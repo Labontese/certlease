@@ -3,15 +3,15 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-13b-PLAN.md complete: slices S1, S2, S4, S3, S6a, S6h, S6b, S5, S7 and S8 of 10 done, S8 not yet merged (the chain rule for the log and ops keys; the log and ops lines of the ceremony output; the signer's log and ops keys from the bundle in force; audit verify across log-key changes, with each change's seal and the checkpoint's signer; the signer's start, install, prepare, doctor and --previous reader across log-key changes, every signer walk reading the logged bundles as a chain and refusing a log resting at a seal, and export-log's seals; leaf kind 17, log_key_handover, in tlog and audit verify; install-bundle installing a log-key change, sealed by the old key and taken over by the new one in one transaction; ca-rotate prepare --role log; root sign --log-rotate; the end-to-end test, the revoke recover tests across a log-key change and the runbook procedure)"
-last_updated: "2026-12-12T16:00:00.000Z"
+stopped_at: "03-13r-PLAN.md slice A0 of 11 done, not yet merged (the plan, the ROADMAP waves and every KEYROSTER_ test and CI variable but the bot's renamed to CERTLEASE_, on both sides in one commit; the plan's gate block run; the reverse-substitution check passing as A0). 03-13b-PLAN.md is complete: slices S1 to S8 merged, KEY-08 stays pending until 03-13c, which now follows 03-13r"
+last_updated: "2026-12-13T08:00:00.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
 state_head: cd1c98795c963feba8894048b12d113b32caecb8
 progress:
   total_phases: 6
   completed_phases: 1
-  total_plans: 83
+  total_plans: 84
   completed_plans: 78
   percent: 17
 ---
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-10-04)
 ## Current Position
 
 Phase: 03 (Linux Agent and Revocation) — EXECUTING
-Plan: 43 of 48
+Plan: 43 of 49
 Status: Ready to execute
 Last activity: 2026-10-24 — Phase 03 execution started
 
