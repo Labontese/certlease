@@ -280,10 +280,10 @@ while IFS= read -r l; do
   test "$(env "$e=777" bash -c "$l; printf %s \"\$$v\"")" = 777
   test "$(env "KEYROSTER_${e#CERTLEASE_}=777" bash -c "$l; printf %s \"\$$v\"")" != 777
   n=$((n+1))
-done < <(grep -hE '^[A-Z_]+THRESHOLD=' test/systemd/smoke.sh test/systemd/agent-smoke.sh)
+done < <(grep -hE '^[A-Z_]*THRESHOLD=' test/systemd/smoke.sh test/systemd/agent-smoke.sh)
 test "$n" -eq 4
 setters=$( { git grep -ohE 'CERTLEASE_[A-Z0-9_]+:' -- .github/workflows; git grep -ohE '(^|[[:space:];(])(export )?CERTLEASE_[A-Z0-9_]+=' -- '*.sh' '*.yml' '*.ps1'; } | grep -oE 'CERTLEASE_[A-Z0-9_]+' | sort -u)
-readers=$( { git grep -ohE 'CERTLEASE_[A-Z0-9_]+' -- '*.go' '*.ps1'; git grep -ohE '[$][{]?CERTLEASE_[A-Z0-9_]+' -- '*.sh' '*.yml'; } | grep -oE 'CERTLEASE_[A-Z0-9_]+' | sort -u)
+readers=$( { git grep -ohE 'CERTLEASE_[A-Z0-9_]+' -- '*.go' '*.ps1'; git grep -ohE '([$][{]?|env:)CERTLEASE_[A-Z0-9_]+' -- '*.sh' '*.yml'; } | grep -oE 'CERTLEASE_[A-Z0-9_]+' | sort -u)
 test -n "$setters"
 test -z "$(comm -23 <(printf '%s\n' "$setters") <(printf '%s\n' "$readers"))"
 # A0-GATES-END
