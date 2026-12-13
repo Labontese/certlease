@@ -149,8 +149,8 @@ func TestOpenRootRefusals(t *testing.T) {
 		}
 	})
 
-	t.Run("x25519_recipient", func(t *testing.T) {
-		id, err := age.GenerateX25519Identity()
+	t.Run("public_key_recipient", func(t *testing.T) {
+		id, err := age.GenerateHybridIdentity()
 		if err != nil {
 			t.Fatal(err)
 		}
