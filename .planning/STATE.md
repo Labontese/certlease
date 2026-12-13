@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-13r-PLAN.md slice A0 of 11 done, not yet merged (the plan, the ROADMAP waves and every KEYROSTER_ test and CI variable but the bot's renamed to CERTLEASE_, on both sides in one commit; the plan's gate block run; the reverse-substitution check passing as A0). 03-13b-PLAN.md is complete: slices S1 to S8 merged, KEY-08 stays pending until 03-13c, which now follows 03-13r"
+stopped_at: "03-13r-PLAN.md slice A0 of 11 done, not yet merged (the plan, the ROADMAP waves and every KEYROSTER_ variable but the bot's renamed to CERTLEASE_, on both sides in one commit; the plan's gate block run; the reverse-substitution check passing as A0). 03-13b-PLAN.md is complete: slices S1 to S8 merged, KEY-08 stays pending until 03-13c, which now follows 03-13r"
 last_updated: "2026-12-13T08:00:00.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
