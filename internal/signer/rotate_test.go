@@ -18,13 +18,13 @@ import (
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/keystore"
-	_ "github.com/Labontese/keyroster/internal/keystore/agent" // registers the "agent" backend
-	"github.com/Labontese/keyroster/internal/keystore/software"
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/keystore"
+	_ "github.com/Labontese/certlease/internal/keystore/agent" // registers the "agent" backend
+	"github.com/Labontese/certlease/internal/keystore/software"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestPrepareGeneration (03-12): PrepareGeneration records the next CA key

@@ -18,10 +18,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	probecert "github.com/Labontese/keyroster/internal/agent/probe"
-	"github.com/Labontese/keyroster/internal/agent/state"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	probecert "github.com/Labontese/certlease/internal/agent/probe"
+	"github.com/Labontese/certlease/internal/agent/state"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // withOutbox gives h the outbox an enrolled host has (the applier writes

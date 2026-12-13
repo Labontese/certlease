@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // command is one keyroster-signer subcommand. Commands (serve, version,

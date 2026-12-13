@@ -21,8 +21,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // mhtNames are the host names of the CA lines TestMachineHostTrust plants

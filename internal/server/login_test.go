@@ -21,11 +21,11 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/custodytext"
-	"github.com/Labontese/keyroster/internal/serverdb"
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/webauthn/webauthntest"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/serverdb"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // The fixed answers of the login routes.

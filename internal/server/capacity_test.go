@@ -20,10 +20,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // settle is how long a capacity test waits once a count was reached

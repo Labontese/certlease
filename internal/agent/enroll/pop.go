@@ -19,9 +19,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Namespace is the SSHSIG namespace of the proof, and Domain its first

@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // VerifySignatures counts the distinct admins of pol who signed doc with a

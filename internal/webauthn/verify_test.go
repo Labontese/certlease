@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/webauthn/webauthntest"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
 const (

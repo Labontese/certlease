@@ -17,9 +17,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/enroll"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/enroll"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // enrollHost is a test host with an outbox (root 0750, as install makes it

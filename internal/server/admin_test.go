@@ -24,13 +24,13 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/adminauth"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/serverdb"
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/adminauth"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverdb"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // uniform401 is the one body of every admin authentication failure.

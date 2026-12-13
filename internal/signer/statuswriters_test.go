@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // statusWatched are the names of the fields Status reports or reads

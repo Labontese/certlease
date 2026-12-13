@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // CAChanges is the CA-change section of a successor, for the root holders

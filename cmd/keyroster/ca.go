@@ -16,12 +16,12 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/custodytext"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 func init() {

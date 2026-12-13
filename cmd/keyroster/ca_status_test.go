@@ -15,8 +15,8 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/custodytext"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // lockedBuffer is a stderr the fake signer can read while the CLI writes

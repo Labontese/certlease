@@ -5,9 +5,9 @@ import (
 	"crypto/x509"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/server/servertest"
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/webauthn/webauthntest"
+	"github.com/Labontese/certlease/internal/server/servertest"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
 // FuzzSPKIFromCOSE: the COSE key comes from the authenticator through the

@@ -11,9 +11,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/keystore"
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/tlog"
+	"github.com/Labontese/certlease/internal/keystore"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/tlog"
 )
 
 // signHookBackend is a memBackend whose keys call hooks[fingerprint] before

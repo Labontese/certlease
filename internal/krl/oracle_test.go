@@ -20,7 +20,7 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
+	"github.com/Labontese/certlease/internal/cert"
 )
 
 // oracleKeygen returns the path of ssh-keygen, the KRL oracle. It skips

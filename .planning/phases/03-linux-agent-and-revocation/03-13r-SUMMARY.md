@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan)
-tags: [rename, ci, tracking]
-status: in progress (slice A0 of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path)
+tags: [rename, ci, tracking, module-path]
+status: in progress (slices A0 and A of 11)
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0 is written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0 and A are written so far.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -98,3 +98,54 @@ All run on the commit before this docs commit (the code, workflows and scripts a
 - The CI lanes: the pull request's own run is the first run of the changed workflows (`e2e`, `e2e-tpm`, `e2e-pkcs11`, `systemd`, `ci`) and of the distro scripts. Locally only their compile or syntax was checked, and the gate block exercised the shared variable names.
 - `scripts/softhsm-setup.sh`, `scripts/swtpm-setup.sh` and `test/distro/*.sh` were renamed without a run.
 - The capslock script was not run; the identical binaries stand in for it.
+
+## A: the module path
+
+Base: origin/main 76abf81 (A0 merged, #148). The code commit is d441b2f; every proof below ran on it, and the docs commit that carries this section changes only this file and STATE.
+
+### What A does
+
+- `github.com/Labontese/keyroster` becomes `github.com/Labontese/certlease` wherever it is a module or package path: the module line of `go.mod` and of `tools/go.mod` (`.../tools`), every import and every package-path string in Go files, the keys of the three capslock baselines under `test/capslock/`, and the two scripts that name packages by path (`scripts/capslock-check.sh`, `scripts/testonly-firewall.sh`). 387 files, 1,410 lines added and 1,410 removed (2,820 changed lines; the plan estimated 2,800 to 2,900). No Go identifier, string, command directory or file name changed beyond the path. `go.sum` is unchanged.
+- Kept for E: the 16 repository-URL lines (`https://`, `projects/` and `uri=` forms in the README, SECURITY.md, the issue forms, five systemd unit files, and the two `Documentation=` lines that `internal/agent/apply/units.go` writes into the agent's units), and the two `repo=Labontese/keyroster` lines of the apply scripts.
+- The substitution is a hand-written Perl script, `github.com/Labontese/keyroster` not preceded by `https://`, `projects/` or `uri=`, applied to the 387 files that match. The checker's own apply mode was not used, so the checker stays an independent check.
+- There are no `-ldflags -X` targets in the repository, no module path in `.golangci.yml`, workflows, JSON other than the three baselines, or YAML, and no string that is built from pieces of the module path. The other `Labontese` strings are the owner's handle in CODEOWNERS, the code of conduct and CONTRIBUTING.
+- gofmt reports nothing: the renamed import lines keep their sort order, because only the segment after `Labontese/` differs between neighbours.
+
+### How the diff was read
+
+- All 387 files, by the distinct-line method: every distinct added line and every distinct removed line of the staged diff with its count. There are 86 distinct lines each way (imports with and without aliases or `_`, the capslock keys, four path strings in code and two scripts, and the two module lines). The two lists are equal once `certlease` is mapped back to `keyroster`, and the lists read from the staged diff are byte-equal to the ones read before staging.
+- File by file: the staged blob of each of the 387 files, with the module path mapped back, has the same SHA-256 as the base's blob (387 of 387; none differs).
+- The seven files that are not Go (`go.mod`, `tools/go.mod`, the three baselines, the two scripts) were read as one diff per call. No file has a carriage return.
+
+### The checker
+
+Tool: the reverse-substitution check, now sha256 8b870516f1cca70513a99894019238aeb17cb8ee3a9d64c52621a15069742ddc. This hash replaces the one A0 pinned, for this slice and the later ones. The Go residue check is unchanged and is not a gate for this slice.
+
+On the code commit the check ran with A0's hash (a0625551...): `--step7 76abf81 d441b2f A` exited 0, twice (quiet and verbose), and no exception was used. Step 7: 5 binaries built from both trees, 84 help texts, 1,974 `go list -deps` lines and 157 capslock pairs, all equal after the reverse map.
+
+On the docs commit it then exited 1, "unlisted difference": its rule for this file allowed added lines only, while every slice also updates the `subsystem`, `tags` and `status` lines and the sentence that lists the written slices. One exception was added for exactly those four lines (at most 8 changed lines). Because the tool changed, every R0 control ran again and the result table is identical to A0's. Two more bad cases on top of this branch, a changed line in A0's section and a changed `plan:` line in the frontmatter, are each refused with "unlisted difference". With the new hash the slice passes with `--step7`; the exceptions used are the STATE progress lines, those lines of this file, and this section.
+
+### Proofs on the code commit
+
+| proof | command and result |
+|---|---|
+| verify | the plan's A: no old module path left (the regular expression with the three lookbehinds finds nothing); 16 repository-URL lines; both TESTONLY entries resolve with `go list`; `scripts/testonly-firewall.sh` clean (6 GOOS and tag combinations); then a scratch command in `cmd/zzscratch` that imports `webauthntest` makes the script report `TEST-ONLY` for all 6 combinations and exit non-zero; the scratch directory is removed (`cmd/` holds the five command directories again); `scripts/capslock-check.sh` passes (signer 97 pairs, agent 37, fetcher 23, each equal to its baseline; agent EXEC leaves the module only through `internal/agent/execsite`, 2 edges); `go test -race -count=1 -timeout 15m ./...`. First run: exit 1 on one package (see "Deviations"). Second run of the whole command: exit 0, 36 packages ok |
+| TESTONLY row | as in the first row: the scratch command is picked up by the script's `./cmd/...` scan, so nothing needed to move |
+| 1 | `gofmt -l .` empty; `go mod verify` all modules verified; the test half is the second verify run above |
+| 2 | `go build` and `go vet` with CGO_ENABLED=0 for linux, windows and darwin, and the CLI for freebsd: exit 0 each. Tag sets `e2e`, `e2e,e2erotation`, `e2e,e2ekeyrotation`, `e2e,e2emachine`, `e2e,e2eprobe`, `e2e,systemdsmoke`, `e2e_pkcs11`, `e2e_tpm`, `keyroster_e2e` (the agent's tag keeps its name until C1): `go vet` and `go test -count=1 -run '^$'` exit 0. `e2edistro`: `go vet` exit 0, `go test -c -tags e2edistro -o /dev/null ./test/distro/` exit 0, and `-run '^$'` for every other package exit 0 (as in A0, `TestMain` of `test/distro` cannot run outside a container). `go list -deps -tags piv` and `-tags piv,pivfake` exit 0. `bash -n` on both smoke scripts exit 0; every build loop word names a directory under `cmd/`. 39 checks in the driver, all ok. golangci-lint 2.14.0 for GOOS linux, windows and darwin: 0 issues, exit 0 each |
+| 3 | the checker, above |
+| 4 | covered by the checker's step 7: base and slice binaries print 84 help texts, and the slice's, mapped back, equal the base's. The binaries embed the module path, so they are not byte-identical to the base's (they were in A0) |
+| 5 | step 7's `go list -deps` and capslock output, mapped back, equal the base's; `scripts/capslock-check.sh` ran for real (baselines changed with the path) and passes |
+| 6 | no `go install` or `go get` of the module and no proxy URL outside `.planning` and `.claude`; `go.sum` unchanged against the base; `tools/go.mod` names only its own module, and it requires nothing of the main module |
+
+### Deviations
+
+- The first run of the verify command failed in `internal/agent/apply`: `panic: test timed out after 15m0s`, with `TestStatus` and two of its subtests running when the alarm fired. Every other package of that run passed. No other command was running in the Linux environment at the time. The package alone, with `-race` and the same 15 minute limit, passed in 570 s (`ok`, exit 0), and the whole verify command run again once passed. This package is known to take most of its 900 s limit and to fail under load from the packages that run beside it; its code is not touched by this slice apart from import lines. Both results are recorded here; no limit was raised.
+- Proof 2 for the `e2edistro` tag follows A0's correction (a test binary compile instead of `-run '^$'` on `test/distro`).
+- The 380 Go files were read by the distinct-line method above, not one diff per call; the carriage-return check was run once over all 387 files in one loop, not one call per file.
+
+### What stays UNVERIFIED
+
+- The CI lanes: this pull request's own run is the first run of this change on Windows, macOS, the OpenSSH end-to-end lanes, the distribution matrix, piv and systemd. Locally those were only compiled or syntax-checked.
+- Nothing under `test/e2e` ran; the compile checks above are all there is locally.
+- That nothing outside this repository reads the module path. By reading, nothing does: there is no `go install` or `go get` of it anywhere, and no release configuration.

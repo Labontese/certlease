@@ -30,14 +30,14 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/adminauth"
-	"github.com/Labontese/keyroster/internal/custodytext"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/adminauth"
+	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // countingAgent is an in-memory ssh-agent that counts the sign requests

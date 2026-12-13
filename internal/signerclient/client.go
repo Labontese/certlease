@@ -9,7 +9,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // defaultTimeout bounds a request when ctx has no deadline. It matches the

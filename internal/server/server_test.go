@@ -21,12 +21,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/custodytext"
-	"github.com/Labontese/keyroster/internal/server/web"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/serverdb"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/server/web"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverdb"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // testRPID is the relying party of the test policies.

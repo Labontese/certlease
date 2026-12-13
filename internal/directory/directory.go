@@ -20,9 +20,9 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/webauthn"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/webauthn"
 )
 
 // Namespace is the SSHSIG namespace of admin signatures over a directory.

@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/sshsig"
+	"github.com/Labontese/certlease/internal/sshsig"
 )
 
 // Verification errors.

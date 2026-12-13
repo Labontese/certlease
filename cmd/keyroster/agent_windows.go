@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Labontese/keyroster/internal/winagent"
+	"github.com/Labontese/certlease/internal/winagent"
 )
 
 // keyroster agent exists only on Windows. On Linux and macOS the login key

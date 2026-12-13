@@ -15,11 +15,11 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/execsite"
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	certpkg "github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	certpkg "github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // ErrNotInstalled is a check on a host where current names no generation

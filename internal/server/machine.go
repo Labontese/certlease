@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // The machine renew route's per-client rate (03-11b, b-C2). Its global

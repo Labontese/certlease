@@ -9,10 +9,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // verifyRecovery checks one revocation_recovery entry (kind 15, 03-06b) at

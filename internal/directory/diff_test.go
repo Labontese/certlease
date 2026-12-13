@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/webauthn"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/webauthn"
 )
 
 func vectorV1(t *testing.T) *Directory {

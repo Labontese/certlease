@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/serverdb"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverdb"
 )
 
 // Config configures a Server.

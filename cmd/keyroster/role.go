@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 func init() {

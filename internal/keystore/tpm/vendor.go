@@ -11,7 +11,7 @@ import (
 	"github.com/google/go-tpm/tpm2"
 	"github.com/google/go-tpm/tpm2/transport"
 
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // physicalManufacturers are the TPM manufacturer IDs that map to custody

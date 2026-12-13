@@ -28,8 +28,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // trustClock is the client's clock for every CA-set reader of the CLI

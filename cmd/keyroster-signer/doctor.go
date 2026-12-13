@@ -19,14 +19,14 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/doctor"
-	"github.com/Labontese/keyroster/internal/keystore"
-	"github.com/Labontese/keyroster/internal/keystore/software"
-	"github.com/Labontese/keyroster/internal/keystore/tpm"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/signer"
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/doctor"
+	"github.com/Labontese/certlease/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore/software"
+	"github.com/Labontese/certlease/internal/keystore/tpm"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/signer"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 func init() {

@@ -11,8 +11,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Labontese/keyroster/internal/audit"
-	"github.com/Labontese/keyroster/internal/signerdb"
+	"github.com/Labontese/certlease/internal/audit"
+	"github.com/Labontese/certlease/internal/signerdb"
 )
 
 func init() {

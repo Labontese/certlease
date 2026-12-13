@@ -19,11 +19,11 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/mod/sumdb/note"
 
-	"github.com/Labontese/keyroster/internal/audit"
-	"github.com/Labontese/keyroster/internal/keystore"
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/audit"
+	"github.com/Labontese/certlease/internal/keystore"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // memKey is a software CA key for in-package tests.

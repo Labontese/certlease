@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
-	"github.com/Labontese/keyroster/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/execsite"
 )
 
 // showRunner answers Detect's one systemctl show with output built from

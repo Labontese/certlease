@@ -12,10 +12,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/paths"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	"github.com/Labontese/keyroster/internal/agent/state"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/paths"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/state"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // ErrResetPending refuses keyroster-agent reset-directory while an apply

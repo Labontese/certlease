@@ -13,9 +13,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/adminauth"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/adminauth"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // AdminUsersPath is the admin route that creates a pending account and

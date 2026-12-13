@@ -14,7 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/cert"
+	"github.com/Labontese/certlease/internal/cert"
 )
 
 // TestAgentLifetime adds a key and its certificate with a 2 s lifetime to a

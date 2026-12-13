@@ -23,7 +23,7 @@ import (
 	"github.com/google/go-tpm/tpm2"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // These tests need swtpm: CERTLEASE_SWTPM names the binary, otherwise

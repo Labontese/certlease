@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // forgetWait is the deadline of every wait of the forget e2e tests:

@@ -17,8 +17,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/tlspin"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/tlspin"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // testRoot is a self-signed CA certificate in PEM and its pin.

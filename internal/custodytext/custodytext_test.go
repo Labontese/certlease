@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // allRoles is every role of a software ca-init.

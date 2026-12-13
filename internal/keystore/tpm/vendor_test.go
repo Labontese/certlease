@@ -5,7 +5,7 @@ package tpm
 import (
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // TestCustodyForManufacturer (D-WR-02): the mapping fails closed. Only the

@@ -23,13 +23,13 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	"github.com/Labontese/keyroster/internal/agent/state"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/state"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // sshd log lines that name why a login was refused, taken from the

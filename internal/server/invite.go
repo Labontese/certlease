@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/serverdb"
+	"github.com/Labontese/certlease/internal/serverdb"
 )
 
 // inviteTokenLen is the length of an invite token: 32 bytes as unpadded

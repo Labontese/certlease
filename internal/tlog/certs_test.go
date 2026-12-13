@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // certSigner returns a fresh Ed25519 signer (03-12e).

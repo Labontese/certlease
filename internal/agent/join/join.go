@@ -26,9 +26,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/tlspin"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/tlspin"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Prefix starts every join string.

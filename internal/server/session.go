@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/serverdb"
+	"github.com/Labontese/certlease/internal/serverdb"
 )
 
 // The web session (02-10, RESEARCH V3): an opaque 32-byte random ID, sent

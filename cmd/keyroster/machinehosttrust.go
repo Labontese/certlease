@@ -31,7 +31,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // machineHostTrustExit is the exit status of a machine renew whose

@@ -1,5 +1,5 @@
 {
-  "github.com/Labontese/keyroster/cmd/keyroster-agent-fetch": [
+  "github.com/Labontese/certlease/cmd/keyroster-agent-fetch": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",
@@ -10,11 +10,11 @@
     "CAPABILITY_UNANALYZED",
     "CAPABILITY_UNSAFE_POINTER"
   ],
-  "github.com/Labontese/keyroster/internal/agent/enroll": [
+  "github.com/Labontese/certlease/internal/agent/enroll": [
     "CAPABILITY_NETWORK",
     "CAPABILITY_REFLECT"
   ],
-  "github.com/Labontese/keyroster/internal/agent/fetch": [
+  "github.com/Labontese/certlease/internal/agent/fetch": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_NETWORK",
@@ -22,10 +22,10 @@
     "CAPABILITY_REFLECT",
     "CAPABILITY_SYSTEM_CALLS"
   ],
-  "github.com/Labontese/keyroster/internal/agent/spool": [
+  "github.com/Labontese/certlease/internal/agent/spool": [
     "CAPABILITY_FILES"
   ],
-  "github.com/Labontese/keyroster/internal/serverclient": [
+  "github.com/Labontese/certlease/internal/serverclient": [
     "CAPABILITY_NETWORK",
     "CAPABILITY_REFLECT"
   ],

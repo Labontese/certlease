@@ -29,8 +29,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // ErrKeyNotPresent means no non-certificate key in the agent has the pinned

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/execsite"
 )
 
 // showRunner answers systemctl show with a fixed output and records the

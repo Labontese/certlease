@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/adminauth"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/adminauth"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // adminServer serves AdminUsersPath with h behind a test root and returns

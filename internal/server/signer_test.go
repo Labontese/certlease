@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestSocketSignerLoginReadsPastSendDeadline (03-02 pre-merge review): the

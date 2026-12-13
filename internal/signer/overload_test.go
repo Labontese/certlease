@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestOverloadDoesNotStallAccept (A-WR-07): with every connection slot busy

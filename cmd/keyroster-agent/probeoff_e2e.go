@@ -5,7 +5,7 @@ package main
 import (
 	"io"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/apply"
 )
 
 // checkProbeOff accepts --probe-self-test off in the e2e test build

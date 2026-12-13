@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/hostcert"
+	"github.com/Labontese/certlease/internal/agent/hostcert"
 )
 
 // Self-test refusals.

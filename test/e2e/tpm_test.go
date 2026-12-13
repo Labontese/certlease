@@ -33,9 +33,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/mod/sumdb/note"
 
-	"github.com/Labontese/keyroster/internal/audit"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/audit"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // tpmOpts parses CERTLEASE_TPM_OPTS. Like the rest of e2e it fails, never

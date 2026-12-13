@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // errNotFound is a chain request for a version that was never installed.

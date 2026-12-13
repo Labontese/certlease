@@ -13,8 +13,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/paths"
-	"github.com/Labontese/keyroster/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/paths"
+	"github.com/Labontese/certlease/internal/agent/spool"
 )
 
 const testID = "0123456789abcdef0123456789abcdef"

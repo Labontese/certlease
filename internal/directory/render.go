@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Render caps, F07 (03-08h). They are the host agent's generation caps

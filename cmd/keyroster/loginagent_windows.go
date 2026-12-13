@@ -8,7 +8,7 @@ import (
 	"net"
 	"os"
 
-	"github.com/Labontese/keyroster/internal/winagent"
+	"github.com/Labontese/certlease/internal/winagent"
 )
 
 // connectLoginAgent connects keyroster login to keyroster's own agent

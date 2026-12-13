@@ -17,12 +17,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/agent/hostcert"
-	probecert "github.com/Labontese/keyroster/internal/agent/probe"
-	certpkg "github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/agent/hostcert"
+	probecert "github.com/Labontese/certlease/internal/agent/probe"
+	certpkg "github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // lockedEngine is h's bare engine past the apply lock, as the gate's

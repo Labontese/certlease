@@ -13,8 +13,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
-	"github.com/Labontese/keyroster/internal/directory"
+	"github.com/Labontese/certlease/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/directory"
 )
 
 // restartSSHD restarts sshd, so it loads configuration written by hand.

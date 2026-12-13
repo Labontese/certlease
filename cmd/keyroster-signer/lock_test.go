@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/signer"
+	"github.com/Labontese/certlease/internal/signer"
 )
 
 // TestStateDirLock (A-CR-01, C-CR-01): serve, ca-init and install-bundle

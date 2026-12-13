@@ -20,7 +20,7 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/Labontese/keyroster/internal/cert"
+	"github.com/Labontese/certlease/internal/cert"
 )
 
 func openTemp(t *testing.T) (*DB, string) {

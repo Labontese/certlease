@@ -20,8 +20,8 @@ import (
 	ykpiv "github.com/go-piv/piv-go/v2/piv"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // These tests run the real backend (option and secret-file checks, slot

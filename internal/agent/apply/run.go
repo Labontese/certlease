@@ -15,9 +15,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	probecert "github.com/Labontese/keyroster/internal/agent/probe"
-	"github.com/Labontese/keyroster/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	probecert "github.com/Labontese/certlease/internal/agent/probe"
+	"github.com/Labontese/certlease/internal/agent/spool"
 )
 
 // DefaultInterval is how often keyroster-agent run looks at the spool, and

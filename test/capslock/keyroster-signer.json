@@ -7,7 +7,7 @@
     "CAPABILITY_NETWORK",
     "CAPABILITY_UNANALYZED"
   ],
-  "github.com/Labontese/keyroster/cmd/keyroster-signer": [
+  "github.com/Labontese/certlease/cmd/keyroster-signer": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_EXEC",
     "CAPABILITY_FILES",
@@ -20,15 +20,15 @@
     "CAPABILITY_UNANALYZED",
     "CAPABILITY_UNSAFE_POINTER"
   ],
-  "github.com/Labontese/keyroster/internal/audit": [
+  "github.com/Labontese/certlease/internal/audit": [
     "CAPABILITY_MODIFY_SYSTEM_STATE",
     "CAPABILITY_REFLECT",
     "CAPABILITY_UNANALYZED"
   ],
-  "github.com/Labontese/keyroster/internal/directory": [
+  "github.com/Labontese/certlease/internal/directory": [
     "CAPABILITY_ARBITRARY_EXECUTION"
   ],
-  "github.com/Labontese/keyroster/internal/keystore": [
+  "github.com/Labontese/certlease/internal/keystore": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",
@@ -38,16 +38,16 @@
     "CAPABILITY_SYSTEM_CALLS",
     "CAPABILITY_UNANALYZED"
   ],
-  "github.com/Labontese/keyroster/internal/keystore/agent": [
+  "github.com/Labontese/certlease/internal/keystore/agent": [
     "CAPABILITY_NETWORK"
   ],
-  "github.com/Labontese/keyroster/internal/keystore/software": [
+  "github.com/Labontese/certlease/internal/keystore/software": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_READ_SYSTEM_STATE",
     "CAPABILITY_UNANALYZED"
   ],
-  "github.com/Labontese/keyroster/internal/keystore/tpm": [
+  "github.com/Labontese/certlease/internal/keystore/tpm": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",
@@ -55,10 +55,10 @@
     "CAPABILITY_REFLECT",
     "CAPABILITY_SYSTEM_CALLS"
   ],
-  "github.com/Labontese/keyroster/internal/krl": [
+  "github.com/Labontese/certlease/internal/krl": [
     "CAPABILITY_REFLECT"
   ],
-  "github.com/Labontese/keyroster/internal/signer": [
+  "github.com/Labontese/certlease/internal/signer": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",
@@ -70,7 +70,7 @@
     "CAPABILITY_UNANALYZED",
     "CAPABILITY_UNSAFE_POINTER"
   ],
-  "github.com/Labontese/keyroster/internal/signerdb": [
+  "github.com/Labontese/certlease/internal/signerdb": [
     "CAPABILITY_EXEC",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",
@@ -82,10 +82,10 @@
     "CAPABILITY_UNANALYZED",
     "CAPABILITY_UNSAFE_POINTER"
   ],
-  "github.com/Labontese/keyroster/internal/sshsig": [
+  "github.com/Labontese/certlease/internal/sshsig": [
     "CAPABILITY_ARBITRARY_EXECUTION"
   ],
-  "github.com/Labontese/keyroster/internal/trust": [
+  "github.com/Labontese/certlease/internal/trust": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",

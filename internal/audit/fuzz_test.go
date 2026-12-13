@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // FuzzVerifyExport: Verify never panics on arbitrary input (Forget seeds

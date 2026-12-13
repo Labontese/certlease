@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestRecoveryNearPublishableMaximum (PR #69 review, D-R1): a recovery of

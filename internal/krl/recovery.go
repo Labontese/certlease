@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Labontese/keyroster/internal/cert"
+	"github.com/Labontese/certlease/internal/cert"
 )
 
 // MaxRecoveryEntries bounds the entries one recovery derives (equal to

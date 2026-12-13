@@ -28,16 +28,16 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/execsite"
-	probecert "github.com/Labontese/keyroster/internal/agent/probe"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	"github.com/Labontese/keyroster/internal/agent/state"
-	certpkg "github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/certprofile"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/execsite"
+	probecert "github.com/Labontese/certlease/internal/agent/probe"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/state"
+	certpkg "github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/certprofile"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // TestMain fixes the umask: readTrusted refuses a configuration file or

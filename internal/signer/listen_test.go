@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/signer"
+	"github.com/Labontese/certlease/internal/signer"
 )
 
 // TestListenKeepsLiveSocket (A-CR-01): Listen replaces a stale socket but

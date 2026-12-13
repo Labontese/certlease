@@ -1,4 +1,4 @@
-module github.com/Labontese/keyroster/tools
+module github.com/Labontese/certlease/tools
 
 go 1.26.0
 

@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/rootceremony"
+	"github.com/Labontese/certlease/internal/rootceremony"
 )
 
 // maxMachineKeyFileBytes bounds the private key file keyroster machine

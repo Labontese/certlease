@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/krl"
+	"github.com/Labontese/certlease/internal/krl"
 )
 
 // Candidate refusals: a generation that fails one is never installed.

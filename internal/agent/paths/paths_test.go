@@ -24,7 +24,7 @@ var agentDirs = []string{"internal/agent/apply", "internal/agent/state", "intern
 const execsiteDir = "internal/agent/execsite"
 
 // execsitePath is its import path.
-const execsitePath = "github.com/Labontese/keyroster/internal/agent/execsite"
+const execsitePath = "github.com/Labontese/certlease/internal/agent/execsite"
 
 func moduleRoot(t *testing.T) string {
 	t.Helper()

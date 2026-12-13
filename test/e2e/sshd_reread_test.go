@@ -21,7 +21,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/krl"
+	"github.com/Labontese/certlease/internal/krl"
 )
 
 // rereadEnv is one sshd whose trust files are read through a current

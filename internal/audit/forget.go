@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // verifyForget checks one host_forget entry (kind 16, 03-08c) at index,

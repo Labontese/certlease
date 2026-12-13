@@ -12,8 +12,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // connDeadline bounds one connection: peer check, one request, one response.
