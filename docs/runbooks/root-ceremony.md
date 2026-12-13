@@ -620,10 +620,10 @@ You need everything from [What you need](#what-you-need), plus:
 
    ```
    /tmp/keyroster root successor-policy --prev /media/transfer/prev/policy.json \
-     --webauthn-rp-id keyroster.example.org --out /media/transfer/policy-next.json
+     --webauthn-rp-id certlease.example.org --out /media/transfer/policy-next.json
    ```
 
-   Add `--webauthn-origin https://keyroster.example.org:8443` (repeatable)
+   Add `--webauthn-origin https://certlease.example.org:8443` (repeatable)
    when the login page is served on another port; the default origin is
    `https://<rp-id>`. It prints the old and the new `rp_id` and origins,
    the new policy's SHA-256 and, on stderr:

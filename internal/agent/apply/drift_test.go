@@ -234,7 +234,7 @@ func TestDriftProbeAccount(t *testing.T) {
 	t.Run("nss_allowgroups_reported_not_held", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
-		h.writeRootFile("etc/group", []byte("wheel:x:10:root\nkeyroster-probe:x:990:\n"), 0o644)
+		h.writeRootFile("etc/group", []byte("wheel:x:10:root\ncertlease-probe:x:990:\n"), 0o644)
 		h.writeRootFile("etc/nsswitch.conf", []byte("group: files sss\n"), 0o644)
 		h.setFor("allowgroups wheel\n")
 		r, err := h.check()

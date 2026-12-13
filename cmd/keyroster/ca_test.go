@@ -92,7 +92,7 @@ func TestCAIssueRefusesPrivateKey(t *testing.T) {
 
 // TestCAIssueAdminEvidence: ca issue signs the request's exact signing
 // bytes with every --admin-key from the agent, as admin-sshsig/v1 evidence
-// under keyroster/issue-request/v1 (D-13), and refuses to send a request
+// under certlease/issue-request/v1 (D-13), and refuses to send a request
 // without an admin key or with a key the agent does not hold.
 func TestCAIssueAdminEvidence(t *testing.T) {
 	var admins []ed25519.PrivateKey
@@ -132,7 +132,7 @@ func TestCAIssueAdminEvidence(t *testing.T) {
 			if got := ssh.FingerprintSHA256(sig.PublicKey()); got != fps[i] {
 				t.Fatalf("evidence %d signed by %s, want %s", i, got, fps[i])
 			}
-			if err := sig.Verify("keyroster/issue-request/v1", req.SigningBytes()); err != nil {
+			if err := sig.Verify("certlease/issue-request/v1", req.SigningBytes()); err != nil {
 				t.Fatalf("evidence %d does not verify over the signing bytes: %v", i, err)
 			}
 		}
@@ -174,7 +174,7 @@ const (
 // TestCAIssueInstallation (03-14d, F15): ca issue refuses a malformed
 // --installation-id as a usage error before it contacts the socket, sends
 // the ID it was given in a v2 request signed under
-// keyroster/issue-request/v2, and adds a hint to the signer's three
+// certlease/issue-request/v2, and adds a hint to the signer's three
 // installation refusals and, when the flag was set, to malformed_request
 // (an older signer), keeping the signer's own text.
 func TestCAIssueInstallation(t *testing.T) {

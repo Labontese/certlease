@@ -1493,8 +1493,8 @@ func TestVerifyKindsWithoutChecks(t *testing.T) {
 
 // The relying party of the audit login fixtures.
 const (
-	auditRPID   = "keyroster.example.org"
-	auditOrigin = "https://keyroster.example.org"
+	auditRPID   = "certlease.example.org"
+	auditOrigin = "https://certlease.example.org"
 )
 
 // loginFixture is a fixture whose log also holds directory_install and
@@ -2554,7 +2554,7 @@ func (rf *revokeFixture) fillKeyCap() []byte {
 }
 
 // asV1 returns an edit that logs req as a 03-01 v1 request (no
-// installation ID, keyroster/revoke-request/v1), signed by the admin under
+// installation ID, certlease/revoke-request/v1), signed by the admin under
 // namespace.
 func (rf *revokeFixture) asV1(req *wire.RevokeRequest, namespace string) func(*tlog.RevokeBody) {
 	return func(b *tlog.RevokeBody) {
@@ -2588,7 +2588,7 @@ func TestVerifyRevocations(t *testing.T) {
 		// Installation binding (pre-merge review of PR #61, owner decision
 		// 2026-10-26): a v2 request names its installation; a 03-01 v1
 		// request names none, revokes only by serial and is signed under
-		// keyroster/revoke-request/v1.
+		// certlease/revoke-request/v1.
 		{"revoke_other_installation_refused", func(rf *revokeFixture) {
 			c := rf.issue()
 			rf.revoke(&wire.RevokeRequest{InstallationID: "ffffffffffffffffffffffffffffffff", Target: wire.TargetSerial, CARole: wire.CARoleUser, Serial: c.Serial},
@@ -2604,7 +2604,7 @@ func TestVerifyRevocations(t *testing.T) {
 			c := rf.issue()
 			req := &wire.RevokeRequest{Target: wire.TargetSerial, CARole: wire.CARoleUser, Serial: c.Serial}
 			rf.revoke(req, []tlog.RevokedEntry{serialEntry(c)}, rf.asV1(req, wire.RevokeSSHSIGNamespace))
-		}, "does not approve the logged request under keyroster/revoke-request/v1"},
+		}, "does not approve the logged request under certlease/revoke-request/v1"},
 		{"revoke_v2_under_v1_namespace_refused", func(rf *revokeFixture) {
 			c := rf.issue()
 			req := &wire.RevokeRequest{Target: wire.TargetSerial, CARole: wire.CARoleUser, Serial: c.Serial}
@@ -2615,7 +2615,7 @@ func TestVerifyRevocations(t *testing.T) {
 				}
 				b.Evidence = []wire.Evidence{{Type: wire.EvidenceAdminSSHSIG, Blob: sig}}
 			})
-		}, "does not approve the logged request under keyroster/revoke-request/v2"},
+		}, "does not approve the logged request under certlease/revoke-request/v2"},
 		{"revoke_v1_key_id_refused", func(rf *revokeFixture) {
 			c := rf.issue()
 			req := &wire.RevokeRequest{Target: wire.TargetKeyID, CARole: wire.CARoleUser, KeyID: c.KeyId}
@@ -3232,7 +3232,7 @@ func (rf *revokeFixture) lostHostCert(serial uint64, now time.Time) *ssh.Certifi
 }
 
 // lostProbeCert is a probe certificate as the signer gives one (03-10d):
-// a user certificate for keyroster-probe:web1 under the machine CA, with
+// a user certificate for certlease-probe:web1 under the machine CA, with
 // a kr3 key ID of ca=machine and subject probe.web1, and serial, which the
 // log never logs: a lost probe certificate. Nothing in it says whether it
 // was a positive or a negative probe.

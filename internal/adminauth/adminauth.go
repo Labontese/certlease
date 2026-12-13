@@ -1,9 +1,9 @@
 // Package adminauth authenticates keyroster-server's admin API (D-02).
 // Every request to /api/v1/admin/ carries a detached SSHSIG made with an
 // admin key from the root-signed policy, under the namespace
-// keyroster/admin-api/v1, over Message, seven lines each ending in \n:
+// certlease/admin-api/v1, over Message, seven lines each ending in \n:
 //
-//	keyroster/admin-api/v1
+//	certlease/admin-api/v1
 //	<origin>          https://host[:port] of the server the request is for
 //	<METHOD>
 //	<request-target>  path and query, raw
@@ -57,16 +57,16 @@ import (
 
 const (
 	// Namespace is the SSHSIG namespace of admin API signatures.
-	Namespace = "keyroster/admin-api/v1"
+	Namespace = "certlease/admin-api/v1"
 	// HeaderTime carries the request's timestamp, decimal Unix seconds.
-	HeaderTime = "Keyroster-Admin-Time"
+	HeaderTime = "Certlease-Admin-Time"
 	// HeaderNonce carries the request's nonce, 32 lowercase hex digits.
-	HeaderNonce = "Keyroster-Admin-Nonce"
+	HeaderNonce = "Certlease-Admin-Nonce"
 	// HeaderBodySHA256 carries the SHA-256 of the request body, of the
 	// empty body when there is none: exactly 64 lowercase hex digits.
-	HeaderBodySHA256 = "Keyroster-Admin-Body-SHA256"
+	HeaderBodySHA256 = "Certlease-Admin-Body-SHA256"
 	// HeaderSignature carries the standard base64 of the armored SSHSIG.
-	HeaderSignature = "Keyroster-Admin-Signature"
+	HeaderSignature = "Certlease-Admin-Signature"
 	// MaxSkew is how far a request's timestamp may differ from the
 	// server's clock, either way.
 	MaxSkew = 120 * time.Second

@@ -12,7 +12,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-const testNamespace = "keyroster/test/v1"
+const testNamespace = "certlease/test/v1"
 
 func pemEncode(b *pem.Block) []byte { return pem.EncodeToMemory(b) }
 
@@ -40,7 +40,7 @@ func TestOracleSSHKeygenVerifiesOurSignatures(t *testing.T) {
 			}
 			// Control: the oracle refuses the same signature under another
 			// namespace, so the pass above is meaningful.
-			if out, err := keygenVerify(keygen, allowed, "keyroster/other/v1", sigFile, msg); err == nil {
+			if out, err := keygenVerify(keygen, allowed, "certlease/other/v1", sigFile, msg); err == nil {
 				t.Fatalf("ssh-keygen accepted the signature under the wrong namespace:\n%s", out)
 			}
 		})

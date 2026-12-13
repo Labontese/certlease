@@ -18,7 +18,7 @@ import (
 )
 
 // The installation-binding classification (03-14d; D5). Every signed
-// request type in internal/wire, and every keyroster/ string literal in
+// request type in internal/wire, and every certlease/ string literal in
 // the module's non-test code under internal/ and cmd/, is pinned here: a
 // request names the installation it is for, or carries a recorded
 // exemption. The file names only identifiers that exist without 03-14d's
@@ -52,7 +52,7 @@ var bindTypes = map[string]bindType{
 		"its own RP hostname (reasoned, UNVERIFIED)"},
 }
 
-// bindTag classifies one keyroster/ string value. A bound wire tag names
+// bindTag classifies one certlease/ string value. A bound wire tag names
 // the templated type whose signing bytes begin with it, raw (every bound
 // format prepends its domain as raw bytes); noID checks the template with
 // its InstallationID cleared. A tag outside internal/wire is classified,
@@ -64,33 +64,33 @@ type bindTag struct {
 	class string
 }
 
-// bindTags is every keyroster/ string literal in the module's non-test
+// bindTags is every certlease/ string literal in the module's non-test
 // code under internal/ and cmd/, keyed by value. A tag without the
-// keyroster/ prefix is outside this walk.
+// certlease/ prefix is outside this walk.
 var bindTags = map[string]bindTag{
-	"keyroster/issue-request/v2":         {typ: "IssueRequest", class: "bound (03-14d, F15)"},
-	"keyroster/revoke-request/v2":        {typ: "RevokeRequest", class: "bound"},
-	"keyroster/revoke-recovery/v1":       {typ: "RecoveryRequest", class: "bound"},
-	"keyroster/host-forget-request/v1":   {typ: "ForgetRequest", class: "bound"},
-	"keyroster/host-issue-request/v1":    {typ: "HostIssueRequest", class: "bound (D5; also its PoP namespace)"},
-	"keyroster/probe-issue-request/v1":   {typ: "ProbeIssueRequest", class: "bound (D5; also its PoP namespace)"},
-	"keyroster/machine-issue-request/v1": {typ: "MachineIssueRequest", class: "bound (D5; also its PoP namespace)"},
-	"keyroster/issue-request/v1":         {typ: "IssueRequest", noID: true, class: "bound where the bundle names one: accepted only where the signer's bundle names no installation (Q-C2 A)"},
-	"keyroster/directory/v1":             {class: "bound outside internal/wire, classified, not proven: pinned by TestCheckInstallation (internal/directory)"},
-	"keyroster/krl/v1":                   {class: "bound outside internal/wire, classified, not proven: pinned by TestVerifyManifest/other_installation_refused (internal/krl)"},
-	"keyroster/agent-enroll/v1":          {class: "bound outside internal/wire, classified, not proven: pinned by TestPoP/other_installation_refused (internal/agent/enroll)"},
-	"keyroster/trust-bundle/v1":          {class: "bound outside internal/wire, classified, not proven: installation_id optional; carried unchanged by VerifySuccessor (TestInstallationIDSuccessor)"},
-	"keyroster/revoke-request/v1":        {class: "refused: refused since 03-03, read by audit"},
-	"keyroster/policy/v1":                {class: "not a request tag: bound through the bundle's policy_sha256"},
-	"keyroster/log-leaf/v1":              {class: "not a request tag: the log key's own domain"},
-	"keyroster/log/":                     {class: "not a request tag: the log key's checkpoint origin"},
-	"keyroster/login-request/v1":         {class: "exempt, owner-recorded (Q-C8): as LoginIssueRequest in bindTypes"},
-	"keyroster/admin-api/v1":             {class: "exempt, owner-recorded: bound to an exact origin taken from the root-verified policy; assumes each installation has its own hostname, the same assumption as Q-C8 (Q-D1 = A; reasoned, UNVERIFIED)"},
-	"keyroster/agent-identity/v1":        {class: "exempt, owner-recorded: accepted only over mTLS, from the same old identity that signs it, and that identity is bound to the installation at enrollment (enroll.PoP) (Q-D1 = A)"},
+	"certlease/issue-request/v2":         {typ: "IssueRequest", class: "bound (03-14d, F15)"},
+	"certlease/revoke-request/v2":        {typ: "RevokeRequest", class: "bound"},
+	"certlease/revoke-recovery/v1":       {typ: "RecoveryRequest", class: "bound"},
+	"certlease/host-forget-request/v1":   {typ: "ForgetRequest", class: "bound"},
+	"certlease/host-issue-request/v1":    {typ: "HostIssueRequest", class: "bound (D5; also its PoP namespace)"},
+	"certlease/probe-issue-request/v1":   {typ: "ProbeIssueRequest", class: "bound (D5; also its PoP namespace)"},
+	"certlease/machine-issue-request/v1": {typ: "MachineIssueRequest", class: "bound (D5; also its PoP namespace)"},
+	"certlease/issue-request/v1":         {typ: "IssueRequest", noID: true, class: "bound where the bundle names one: accepted only where the signer's bundle names no installation (Q-C2 A)"},
+	"certlease/directory/v1":             {class: "bound outside internal/wire, classified, not proven: pinned by TestCheckInstallation (internal/directory)"},
+	"certlease/krl/v1":                   {class: "bound outside internal/wire, classified, not proven: pinned by TestVerifyManifest/other_installation_refused (internal/krl)"},
+	"certlease/agent-enroll/v1":          {class: "bound outside internal/wire, classified, not proven: pinned by TestPoP/other_installation_refused (internal/agent/enroll)"},
+	"certlease/trust-bundle/v1":          {class: "bound outside internal/wire, classified, not proven: installation_id optional; carried unchanged by VerifySuccessor (TestInstallationIDSuccessor)"},
+	"certlease/revoke-request/v1":        {class: "refused: refused since 03-03, read by audit"},
+	"certlease/policy/v1":                {class: "not a request tag: bound through the bundle's policy_sha256"},
+	"certlease/log-leaf/v1":              {class: "not a request tag: the log key's own domain"},
+	"certlease/log/":                     {class: "not a request tag: the log key's checkpoint origin"},
+	"certlease/login-request/v1":         {class: "exempt, owner-recorded (Q-C8): as LoginIssueRequest in bindTypes"},
+	"certlease/admin-api/v1":             {class: "exempt, owner-recorded: bound to an exact origin taken from the root-verified policy; assumes each installation has its own hostname, the same assumption as Q-C8 (Q-D1 = A; reasoned, UNVERIFIED)"},
+	"certlease/agent-identity/v1":        {class: "exempt, owner-recorded: accepted only over mTLS, from the same old identity that signs it, and that identity is bound to the installation at enrollment (enroll.PoP) (Q-D1 = A)"},
 }
 
 // TestSignedRequestsBindInstallation (03-14d; D5): every signed request
-// type in internal/wire and every keyroster/ string literal in the
+// type in internal/wire and every certlease/ string literal in the
 // module's non-test code is classified by installation binding. A bound
 // type's signing bytes change with its InstallationID and contain it; a
 // bound wire tag is carried, raw, by its type's signing bytes.
@@ -200,7 +200,7 @@ func TestSignedRequestsBindInstallation(t *testing.T) {
 	t.Run("diff_logic", func(t *testing.T) {
 		const src = `package fake
 
-const exampleDomain = "keyroster/x/v1"
+const exampleDomain = "certlease/x/v1"
 
 type A struct{}
 
@@ -218,12 +218,12 @@ func (b B) SigningBytes() []byte { return nil }
 		tags := map[string]string{}
 		bindTagLiterals(fset, f, "src.go", tags)
 		got := append(bindCompare("type", bindSigningTypes([]*ast.File{f}), []string{"A", "Gone"}),
-			bindCompare("tag", tags, []string{"keyroster/y/v1"})...)
+			bindCompare("tag", tags, []string{"certlease/y/v1"})...)
 		want := []string{
 			"unpinned signed request type B",
 			"pinned type not found Gone",
-			"unclassified tag keyroster/x/v1",
-			"classified tag not found keyroster/y/v1",
+			"unclassified tag certlease/x/v1",
+			"classified tag not found certlease/y/v1",
 		}
 		ok := len(got) == len(want)
 		for i := 0; ok && i < len(want); i++ {
@@ -252,7 +252,7 @@ func bindCompare(kind string, found map[string]string, pinned []string) []string
 			out = append(out, fmt.Sprintf("unpinned signed request type %s: a new signed request type names the installation it is for "+
 				"(an InstallationID string field its signing bytes carry) or gets a recorded exemption in bindTypes", n))
 		} else {
-			out = append(out, fmt.Sprintf("unclassified tag %s %s: a new keyroster/ tag is classified in bindTags and in docs/format-registry.md", n, found[n]))
+			out = append(out, fmt.Sprintf("unclassified tag %s %s: a new certlease/ tag is classified in bindTags and in docs/format-registry.md", n, found[n]))
 		}
 	}
 	for _, n := range pinned {
@@ -304,7 +304,7 @@ func bindRecvName(e ast.Expr) string {
 }
 
 // bindTagLiterals adds to out every string literal in f whose value
-// starts with keyroster/, wherever it occurs, keyed by value, with the
+// starts with certlease/, wherever it occurs, keyed by value, with the
 // first package and position seen. Comments are not literals.
 func bindTagLiterals(fset *gotoken.FileSet, f *ast.File, name string, out map[string]string) {
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -313,7 +313,7 @@ func bindTagLiterals(fset *gotoken.FileSet, f *ast.File, name string, out map[st
 			return true
 		}
 		v, err := strconv.Unquote(lit.Value)
-		if err != nil || !strings.HasPrefix(v, "keyroster/") {
+		if err != nil || !strings.HasPrefix(v, "certlease/") {
 			return true
 		}
 		if _, seen := out[v]; !seen {

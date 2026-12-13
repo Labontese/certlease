@@ -69,9 +69,9 @@ func (s *Signer) Issue(ctx context.Context, peer Peer, req *wire.IssueRequest) (
 	// evidence and before any CA key: the D-04 rule of directories.
 	switch {
 	case s.installationID != "" && req.InstallationID == "":
-		// A keyroster/issue-request/v1 request names no installation, so
+		// A certlease/issue-request/v1 request names no installation, so
 		// its admin signature would be valid in every one; a
-		// keyroster/issue-request/v2 request names it.
+		// certlease/issue-request/v2 request names it.
 		return nil, refusalErr(wire.CodeRefused, "issue_installation_missing", nil)
 	case s.installationID != "" && req.InstallationID != s.installationID:
 		return nil, refusalErr(wire.CodeRefused, "issue_installation_mismatch", nil)

@@ -113,7 +113,7 @@ nothing.
    prints the diff and the new version's SHA-256;
 3. asks `Sign directory version N? [y/N]` (in a script with no terminal it
    refuses unless you pass `--yes`);
-4. signs the version with your SSH key under `keyroster/directory/v1`;
+4. signs the version with your SSH key under `certlease/directory/v1`;
 5. installs it through the server (policy quorum 1), or writes a proposal
    for co-signing (quorum above 1, or `--out DIR`).
 

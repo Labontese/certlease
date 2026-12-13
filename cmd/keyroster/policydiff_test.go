@@ -145,7 +145,7 @@ const oneWayLine = "    pop.hosts is one-way: no later policy may turn it off (p
 
 // diffBase returns the canonical bytes of the test base policy, version 1:
 // policy_genesis_v1 with admins alice (seed 20) and bob (seed 22) at quorum
-// 1, the RP keyroster.example.org and pop hosts=false machines=true, then
+// 1, the RP certlease.example.org and pop hosts=false machines=true, then
 // edited by edit.
 func diffBase(t *testing.T, edit func(p *trust.Policy)) []byte {
 	t.Helper()
@@ -154,7 +154,7 @@ func diffBase(t *testing.T, edit func(p *trust.Policy)) []byte {
 		t.Fatal(err)
 	}
 	p.Admins = append(p.Admins, trust.AdminKey{Name: "bob", Key: seedPub(t, 22)})
-	p.WebAuthn = &trust.WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org"}}
+	p.WebAuthn = &trust.WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org"}}
 	p.PoP = &trust.PoPPolicy{Hosts: false, Machines: true}
 	if edit != nil {
 		edit(p)
@@ -244,15 +244,15 @@ var policyChangeCases = []policyChangeCase{
 		p.WebAuthn = &trust.WebAuthnRP{RPID: "other.example.org", Origins: []string{"https://other.example.org"}}
 	},
 		field: "webauthn", line: "webauthn", text: "  webauthn: CHANGED (rp_id is one-way)",
-		sub: lines("    rp_id: keyroster.example.org -> other.example.org", "    origins: [https://keyroster.example.org] -> [https://other.example.org]")},
+		sub: lines("    rp_id: certlease.example.org -> other.example.org", "    origins: [https://certlease.example.org] -> [https://other.example.org]")},
 	{name: "WebAuthnRP.Origins", edit: func(p *trust.Policy) {
-		p.WebAuthn.Origins = []string{"https://keyroster.example.org", "https://keyroster.example.org:8443"}
+		p.WebAuthn.Origins = []string{"https://certlease.example.org", "https://certlease.example.org:8443"}
 	},
 		field: "webauthn", line: "webauthn", text: "  webauthn: CHANGED",
-		sub: lines("    origins: [https://keyroster.example.org] -> [https://keyroster.example.org https://keyroster.example.org:8443]")},
+		sub: lines("    origins: [https://certlease.example.org] -> [https://certlease.example.org https://certlease.example.org:8443]")},
 	{name: "Policy.WebAuthn", edit: func(p *trust.Policy) { p.WebAuthn = nil },
 		field: "webauthn", line: "webauthn", text: "  webauthn: CHANGED (rp_id is one-way)",
-		sub: lines("    rp_id: keyroster.example.org -> (none)", "    origins: [https://keyroster.example.org] -> (none)")},
+		sub: lines("    rp_id: certlease.example.org -> (none)", "    origins: [https://certlease.example.org] -> (none)")},
 	{name: "PoPPolicy.Hosts", edit: func(p *trust.Policy) { p.PoP.Hosts = true },
 		field: "pop", line: "pop", text: "  pop: CHANGED hosts=false machines=true -> hosts=true machines=true",
 		sub: lines(oneWayLine)},
@@ -499,7 +499,7 @@ func TestPolicyBlockBase(t *testing.T) {
 	f := newGoldenFixture(t)
 	setCeremonyNow(t, "2026-10-06T00:00:00Z")
 	pol := f.writePolicy(t, "rp", true, func(p *trust.Policy) {
-		p.WebAuthn = &trust.WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org"}}
+		p.WebAuthn = &trust.WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org"}}
 	})
 	out := filepath.Join(f.dir, "out")
 	f.display(t, pol, out, f.fpA)

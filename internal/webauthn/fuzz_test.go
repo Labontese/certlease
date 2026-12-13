@@ -26,8 +26,8 @@ const ClientDataExtraMembers = `{"type":"webauthn.get","challenge":"CHALLENGE","
 	`"x_object":{"type":"webauthn.create","nested":{"type":"webauthn.create"}}}`
 
 const (
-	fuzzRP     = "keyroster.localhost"
-	fuzzOrigin = "https://keyroster.localhost"
+	fuzzRP     = "certlease.localhost"
+	fuzzOrigin = "https://certlease.localhost"
 )
 
 // FuzzParseClientData (T-02-13, T-02-82): parseClientData never panics,
@@ -99,7 +99,7 @@ func FuzzVerifyAssertion(f *testing.F) {
 		f.Fatal(err)
 	}
 	cred := Credential{ID: bytes.Repeat([]byte{0xc1}, 32), Alg: AlgEdDSA, SPKI: spki}
-	challenge := sha256.Sum256([]byte("keyroster/login-request/v1 fuzz request"))
+	challenge := sha256.Sum256([]byte("certlease/login-request/v1 fuzz request"))
 	rp := sha256.Sum256([]byte(fuzzRP))
 	authData := append(rp[:], 0x05, 0, 0, 0, 0)
 	clientData := []byte(`{"type":"webauthn.get","challenge":"` + base64.RawURLEncoding.EncodeToString(challenge[:]) +

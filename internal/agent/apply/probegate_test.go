@@ -359,7 +359,7 @@ func TestProbeClassify(t *testing.T) {
 			"reordered":     l[1] + l[0] + l[2],
 			"altered":       l[0] + "# probe account, host  web1\n" + l[2],
 			"trailing_line": good + "\n",
-			"wrong_prefix":  l[0] + l[1] + "keyroster-prob:web1\n",
+			"wrong_prefix":  l[0] + l[1] + "certlease-prob:web1\n",
 			"other_host":    l[0] + l[1] + certpkg.ReservedPrincipalPrefix + "web2\n",
 			"intermediate":  intermediateHeader + certpkg.ReservedPrincipalPrefix + "web1\n",
 		} {
@@ -1988,7 +1988,7 @@ func (h *testHost) genNow() *Generation {
 // FuzzParsePasswdLine (03-10b): parsePasswdLine never panics, and a line it
 // accepts has seven fields that join back to the line.
 func FuzzParsePasswdLine(f *testing.F) {
-	for _, s := range []string{"keyroster-probe:x:990:990::/nonexistent:/usr/sbin/nologin", "root:x:0:0:root:/root:/bin/bash", "a:b", "", "x:x:-1:0::/:/bin/sh", "::::::"} {
+	for _, s := range []string{"certlease-probe:x:990:990::/nonexistent:/usr/sbin/nologin", "root:x:0:0:root:/root:/bin/bash", "a:b", "", "x:x:-1:0::/:/bin/sh", "::::::"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, line string) {

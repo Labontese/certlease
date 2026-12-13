@@ -731,12 +731,12 @@ func TestRenderProbeFile(t *testing.T) {
 			}
 			return out
 		}
-		if got, want := list(on.testHost), append(list(off), certpkg.ReservedAccountName); !slices.Equal(got, want) {
+		if got, want := list(on.testHost), slices.Sorted(slices.Values(append(list(off), certpkg.ReservedAccountName))); !slices.Equal(got, want) {
 			t.Fatalf("principals files with probes on %v, want %v", got, want)
 		}
 	})
 	t.Run("file_content_exact", func(t *testing.T) {
-		want := "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n# probe account, host web1\nkeyroster-probe:web1\n"
+		want := "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n# probe account, host web1\ncertlease-probe:web1\n"
 		if got := string(probeFileFor("web1")); got != want {
 			t.Fatalf("%q", got)
 		}

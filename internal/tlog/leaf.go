@@ -4,7 +4,7 @@
 //
 // Every leaf is self-describing and domain-separated:
 //
-//	uint8-length-prefixed "keyroster/log-leaf/v1"
+//	uint8-length-prefixed "certlease/log-leaf/v1"
 //	uint64 index        position in the log, 0-based
 //	uint64 time         microseconds since the Unix epoch
 //	uint8  kind
@@ -27,7 +27,7 @@ import (
 )
 
 // LeafDomain is the domain tag at the start of every leaf (v1).
-const LeafDomain = "keyroster/log-leaf/v1"
+const LeafDomain = "certlease/log-leaf/v1"
 
 // ErrMalformedLeaf reports leaf bytes that do not decode strictly.
 var ErrMalformedLeaf = errors.New("tlog: malformed leaf")
@@ -1601,7 +1601,7 @@ func readEntries(entries *cryptobyte.String, limit int) ([]RevokedEntry, error) 
 // KRLPublishBody records one published KRL version (kind 10): its version,
 // the trust bundle version in force, the manifest's issued_at in whole
 // seconds, the SHA-256 of the KRL bytes, and the canonical manifest with
-// its detached SSHSIG by the ops key (namespace keyroster/krl/v1). The KRL
+// its detached SSHSIG by the ops key (namespace certlease/krl/v1). The KRL
 // bytes themselves are not in the leaf; the manifest binds them.
 type KRLPublishBody struct {
 	KRLVersion      uint64

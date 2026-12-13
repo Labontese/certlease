@@ -26,7 +26,7 @@ import (
 )
 
 // Namespace is the SSHSIG namespace of admin signatures over a directory.
-const Namespace = "keyroster/directory/v1"
+const Namespace = "certlease/directory/v1"
 
 // Limits of a directory.
 const (

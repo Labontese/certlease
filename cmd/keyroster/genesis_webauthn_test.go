@@ -48,28 +48,28 @@ func TestRootGenesisPolicyWebAuthn(t *testing.T) {
 	}
 
 	t.Run("default_origin", func(t *testing.T) {
-		code, _, stderr, out := genesis("default.json", "--webauthn-rp-id", "keyroster.example.org")
+		code, _, stderr, out := genesis("default.json", "--webauthn-rp-id", "certlease.example.org")
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
 		p := readPolicy(out)
-		if p.WebAuthn == nil || p.WebAuthn.RPID != "keyroster.example.org" || !slices.Equal(p.WebAuthn.Origins, []string{"https://keyroster.example.org"}) {
-			t.Fatalf("policy RP %+v, want keyroster.example.org with origin https://keyroster.example.org", p.WebAuthn)
+		if p.WebAuthn == nil || p.WebAuthn.RPID != "certlease.example.org" || !slices.Equal(p.WebAuthn.Origins, []string{"https://certlease.example.org"}) {
+			t.Fatalf("policy RP %+v, want certlease.example.org with origin https://certlease.example.org", p.WebAuthn)
 		}
 	})
 	t.Run("origins_sorted", func(t *testing.T) {
-		code, _, stderr, out := genesis("origins.json", "--webauthn-rp-id", "keyroster.example.org",
-			"--webauthn-origin", "https://keyroster.example.org:8443", "--webauthn-origin", "https://keyroster.example.org")
+		code, _, stderr, out := genesis("origins.json", "--webauthn-rp-id", "certlease.example.org",
+			"--webauthn-origin", "https://certlease.example.org:8443", "--webauthn-origin", "https://certlease.example.org")
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
-		want := []string{"https://keyroster.example.org", "https://keyroster.example.org:8443"}
+		want := []string{"https://certlease.example.org", "https://certlease.example.org:8443"}
 		if p := readPolicy(out); p.WebAuthn == nil || !slices.Equal(p.WebAuthn.Origins, want) {
 			t.Fatalf("policy RP %+v, want origins %q", p.WebAuthn, want)
 		}
 	})
 	t.Run("no_rp_id", func(t *testing.T) {
-		code, _, stderr, out := genesis("no-rp.json", "--webauthn-origin", "https://keyroster.example.org")
+		code, _, stderr, out := genesis("no-rp.json", "--webauthn-origin", "https://certlease.example.org")
 		if code == 0 || !strings.Contains(stderr, "--webauthn-origin needs --webauthn-rp-id") {
 			t.Fatalf("exit %d, stderr %q; want the missing RP ID refusal", code, stderr)
 		}

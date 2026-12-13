@@ -24,7 +24,7 @@ func init() {
 const agentHelp = `usage: keyroster agent
 
 Serves an in-memory ssh-agent on this account's own named pipe,
-\\.\pipe\keyroster-agent-<your SID>. Keys added to it are held in memory
+\\.\pipe\certlease-agent-<your SID>. Keys added to it are held in memory
 only, leave it when their lifetime ends, and the agent exits once its last
 key has expired (or 5 minutes after start when no key was added).
 keyroster login starts it on its own; run it by hand only to inspect it.
@@ -33,7 +33,7 @@ Point the Windows OpenSSH client at it for your keyroster hosts only, with
 this block in ~/.ssh/config (put your keyroster hosts in place of
 <your keyroster hosts>):
   Host <your keyroster hosts>
-      IdentityAgent //./pipe/keyroster-agent-<your SID>
+      IdentityAgent //./pipe/certlease-agent-<your SID>
 (Use forward slashes: OpenSSH reads backslashes in IdentityAgent as escapes.)
 Keep it host-scoped: the inbox ssh.exe and ssh-add.exe do not check who
 serves the pipe, so only your keyroster hosts should rely on it.

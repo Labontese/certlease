@@ -1,11 +1,11 @@
-Successor of trust bundle v1, sha256 5305b6899202797fa6753ab984a07b2835c786a750f17b4c9b991603c86dabbd
+Successor of trust bundle v1, sha256 29130a514be6b53eac1900d53f4f55f23eabc37001a559e36549667a02edc468
 CA entries: unchanged
 Root set: unchanged
 Log key change: unchanged
 Ops key change: unchanged
 Trust bundle version 2, issued 2026-10-06T00:00:00Z
-  prev:          5305b6899202797fa6753ab984a07b2835c786a750f17b4c9b991603c86dabbd
-  policy sha256: f76c3e5a251e6624b875fd5289d9e8799e65fb1b2477337127a38a4df3a511ad
+  prev:          29130a514be6b53eac1900d53f4f55f23eabc37001a559e36549667a02edc468
+  policy sha256: 8d0067c9fb25d56c4c9281cfbc4f71be4015b405863b56d60fc74d0f11d642f5
 Root keys (threshold 2 of 2):
   SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8  ssh-ed25519                        custody=software
     WARNING: SOFTWARE ROOT - this key is not hardware-protected; keep it on offline media
@@ -15,7 +15,7 @@ CA keys:
   host     gen 1   active   SHA256:kLPh7MnG2KoZ74EMsUgw57MmiI+kwHfYDEZKKqb1Tnw  ecdsa-sha2-nistp256  custody=vtpm
   machine  gen 1   active   SHA256:tbmF+7/My1dBY4FK74G3CxiYKMI4NP39WrM3r2Gj9uw  ecdsa-sha2-nistp256  custody=vtpm
 Ops key (KRL authority): SHA256:xdYOYfAqW54EuhVfwuwJx8AAoYAbm1chG9ehYfe8Jdw  ecdsa-sha2-nistp256  custody=vtpm
-Log key: SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc  ecdsa-sha2-nistp256  custody=vtpm  origin=keyroster/log/7d58328f490e72a5
+Log key: SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc  ecdsa-sha2-nistp256  custody=vtpm  origin=certlease/log/7d58328f490e72a5
 Policy version 2:
   admin quorum 1 of 2
   admin alice            SHA256:Sy7Qz9Ql8tk5vYkt3wypNP4pnGftzz06aeXKZcuFbxw  ssh-ed25519
@@ -23,13 +23,13 @@ Policy version 2:
   profile user     max ttl 720h0m0s  default extensions [permit-pty]  allowed extensions []  allowed critical options []
   profile host     max ttl 720h0m0s  default extensions []  allowed extensions []  allowed critical options []
   profile machine  max ttl 24h0m0s  default extensions [permit-pty]  allowed extensions []  allowed critical options []
-  webauthn rp_id keyroster.example.org  origins [https://keyroster.example.org]
+  webauthn rp_id certlease.example.org  origins [https://certlease.example.org]
   pop: none (host agents and machine renewals are off)
   timelock 0s
-Bundle SHA-256: 9f494ec89c79148b578b7accf7f918ce10df0a8f30573d369c11c13c6090aefd
+Bundle SHA-256: 2c1387e35a5120e57a1455623c5336ac56990069479a8222f4f16f44012b0701
 installation id: 00112233445566778899aabbccddeeff
 Policy in force: v1, sha256 d18c6893440b8becc2e13548fe04dfeba6ed0d7d2e7a90e9b24b29ff6f654c63
-Successor policy: v2, sha256 f76c3e5a251e6624b875fd5289d9e8799e65fb1b2477337127a38a4df3a511ad, chained to the policy in force; against it:
+Successor policy: v2, sha256 8d0067c9fb25d56c4c9281cfbc4f71be4015b405863b56d60fc74d0f11d642f5, chained to the policy in force; against it:
 WARNING: this successor changes admins, ca_profiles, which root successor-policy never writes; sign only if each is part of the agreed change
   admin_quorum: carried over
   admins: CHANGED
@@ -41,8 +41,8 @@ WARNING: this successor changes admins, ca_profiles, which root successor-policy
   ca_profiles machine: carried over
   timelock_seconds: carried over
   webauthn: CHANGED (rp_id is one-way)
-    rp_id: (none) -> keyroster.example.org
-    origins: (none) -> [https://keyroster.example.org]
+    rp_id: (none) -> certlease.example.org
+    origins: (none) -> [https://certlease.example.org]
   pop: carried over
 signed by previous root SHA256:4A9jyZBOhnKZvcGQ6TRFbf5Gymb41AfYvYaVmWHD+G4
 signed by previous root SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8

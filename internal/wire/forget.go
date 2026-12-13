@@ -16,7 +16,7 @@ import (
 // every other signed format (03-08c): a request to forget one enrolled
 // agent, which the admins sign and keyroster-signer decides and logs as a
 // host_forget entry before keyroster-server deletes the agent.
-const ForgetRequestDomain = "keyroster/host-forget-request/v1"
+const ForgetRequestDomain = "certlease/host-forget-request/v1"
 
 // ForgetSSHSIGNamespace is the SSHSIG namespace of the admin-sshsig/v1
 // evidence on a ForgetRequest. It equals ForgetRequestDomain (the

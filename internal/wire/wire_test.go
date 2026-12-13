@@ -212,7 +212,7 @@ func TestSigningBytes(t *testing.T) {
 	if !bytes.HasPrefix(sb, []byte(IssueRequestDomain)) {
 		t.Fatalf("SigningBytes starts with %q, want the domain tag %q", sb[:min(len(sb), 32)], IssueRequestDomain)
 	}
-	if IssueRequestDomain != "keyroster/issue-request/v1" {
+	if IssueRequestDomain != "certlease/issue-request/v1" {
 		t.Fatalf("domain tag = %q", IssueRequestDomain)
 	}
 
@@ -641,8 +641,9 @@ const vectorDir = "../../test/vectors"
 
 // TestIssueRequestBytesUnchanged pins the Phase 1 admin request: the
 // SHA-256 of validRequest's body and signing bytes, computed with
-// internal/wire/issue.go as on main before Phase 2 (keyroster/issue-request/v1
-// and admin-sshsig/v1 stay byte-for-byte unchanged).
+// internal/wire/issue.go as on main before Phase 2 (certlease/issue-request/v1
+// and admin-sshsig/v1 stay byte-for-byte unchanged). 03-13r renamed the tag:
+// the first hash is that of the same signing bytes with the tag replaced.
 func TestIssueRequestBytesUnchanged(t *testing.T) {
 	r := validRequest()
 	body, err := r.Marshal()
@@ -650,13 +651,13 @@ func TestIssueRequestBytesUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	sb, bb := sha256.Sum256(r.SigningBytes()), sha256.Sum256(body)
-	if got := hex.EncodeToString(sb[:]); got != "1156dfdbebdacbbbd273d9a8545ba53ec571cf8bb70749e42548c8dd535a3c20" {
+	if got := hex.EncodeToString(sb[:]); got != "ea5d606c61c722658fa92881b7c450f0aab1c13868d3410f9c4a93e83c131903" {
 		t.Fatalf("IssueRequest signing bytes changed: sha256 %s", got)
 	}
 	if got := hex.EncodeToString(bb[:]); got != "d730e405f20155e35dbb861050607d3c0aef9c5213c297da7a09f703fcc7d4f9" {
 		t.Fatalf("IssueRequest body changed: sha256 %s", got)
 	}
-	if TypeIssueRequest != 0x01 || AdminSSHSIGNamespace != "keyroster/issue-request/v1" || EvidenceAdminSSHSIG != "admin-sshsig/v1" {
+	if TypeIssueRequest != 0x01 || AdminSSHSIGNamespace != "certlease/issue-request/v1" || EvidenceAdminSSHSIG != "admin-sshsig/v1" {
 		t.Fatal("an admin-path constant changed")
 	}
 }
@@ -729,7 +730,7 @@ func TestIssueRequestSigningVector(t *testing.T) {
 		if got := r.SigningBytes(); !bytes.Equal(got, want) {
 			t.Fatalf("v1 issue request signing bytes differ from the vector\ngot:  %x\nwant: %x", got, want)
 		}
-		if !bytes.HasPrefix(want, []byte("keyroster/issue-request/v1")) || r.Digest() != sha256.Sum256(want) {
+		if !bytes.HasPrefix(want, []byte("certlease/issue-request/v1")) || r.Digest() != sha256.Sum256(want) {
 			t.Fatal("the v1 vector does not start with the raw v1 domain, or Digest is not its SHA-256")
 		}
 	})
@@ -740,17 +741,17 @@ func TestIssueRequestSigningVector(t *testing.T) {
 		if got := r.SigningBytes(); !bytes.Equal(got, want) {
 			t.Fatalf("v2 issue request signing bytes differ from the vector\ngot:  %x\nwant: %x", got, want)
 		}
-		if !bytes.HasPrefix(want, []byte("keyroster/issue-request/v2")) || r.Digest() != sha256.Sum256(want) {
+		if !bytes.HasPrefix(want, []byte("certlease/issue-request/v2")) || r.Digest() != sha256.Sum256(want) {
 			t.Fatal("the v2 vector does not start with the raw v2 domain, or Digest is not its SHA-256")
 		}
 	})
 	t.Run("v2_derived_from_v1", func(t *testing.T) {
 		v1, v2 := readVector(t, "issue_request_signing_v1.hex"), readVector(t, "issue_request_signing_v2.hex")
-		rest, ok := bytes.CutPrefix(v1, []byte("keyroster/issue-request/v1"))
+		rest, ok := bytes.CutPrefix(v1, []byte("certlease/issue-request/v1"))
 		if !ok {
 			t.Fatal("the v1 vector does not start with the raw v1 domain")
 		}
-		derived := append([]byte("keyroster/issue-request/v2"), 0x00, 0x20)
+		derived := append([]byte("certlease/issue-request/v2"), 0x00, 0x20)
 		derived = append(append(derived, "00112233445566778899aabbccddeeff"...), rest...)
 		if !bytes.Equal(v2, derived) {
 			t.Fatalf("the v2 vector is not the v1 vector with the v2 domain and the ID\ngot:  %x\nwant: %x", v2, derived)
@@ -889,7 +890,7 @@ func TestLoginRequestSigningVector(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("login request signing bytes differ from %s\ngot:  %x\nwant: %x", path, got, want)
 	}
-	if !bytes.HasPrefix(got, []byte("keyroster/login-request/v1")) || LoginRequestDomain != "keyroster/login-request/v1" {
+	if !bytes.HasPrefix(got, []byte("certlease/login-request/v1")) || LoginRequestDomain != "certlease/login-request/v1" {
 		t.Fatalf("signing bytes do not start with the raw domain tag: %q", got[:min(len(got), 32)])
 	}
 	if r.Digest() != sha256.Sum256(want) {
@@ -1010,7 +1011,7 @@ func TestParseLoginIssueSigningBytes(t *testing.T) {
 	for name, in := range map[string][]byte{
 		"empty":                    {},
 		"no_domain_tag":            vector[len(LoginRequestDomain):],
-		"other_domain_tag":         append([]byte("keyroster/issue-request/v1"), vector[len(LoginRequestDomain):]...),
+		"other_domain_tag":         append([]byte("certlease/issue-request/v1"), vector[len(LoginRequestDomain):]...),
 		"request_body_not_signing": body,
 		"evidence_section_after":   append(append([]byte(nil), vector...), 0, 0),
 		"trailing_byte":            append(append([]byte(nil), vector...), 0),
@@ -1112,11 +1113,11 @@ func TestRevokeRequest(t *testing.T) {
 	})
 	t.Run("signing_bytes", func(t *testing.T) {
 		sb := r.SigningBytes()
-		if !bytes.HasPrefix(sb, []byte("keyroster/revoke-request/v2\x00\x20"+testRevokeInstallationID)) ||
+		if !bytes.HasPrefix(sb, []byte("certlease/revoke-request/v2\x00\x20"+testRevokeInstallationID)) ||
 			RevokeSSHSIGNamespace != RevokeRequestDomain || r.Namespace() != RevokeSSHSIGNamespace {
 			t.Fatalf("signing bytes %q", sb[:min(len(sb), 64)])
 		}
-		if v1 := revokeVector(); v1.Namespace() != RevokeSSHSIGNamespaceV1 || RevokeSSHSIGNamespaceV1 != "keyroster/revoke-request/v1" {
+		if v1 := revokeVector(); v1.Namespace() != RevokeSSHSIGNamespaceV1 || RevokeSSHSIGNamespaceV1 != "certlease/revoke-request/v1" {
 			t.Fatalf("a v1 request's namespace is %q", v1.Namespace())
 		}
 		noEv := *r
@@ -1448,7 +1449,7 @@ func TestParseRevokeSigningBytes(t *testing.T) {
 	}
 	padded := append([]byte{0, 0, 0, 0x0c}, []byte("ssh-ed25519x")...) // not a key
 	for name, data := range map[string][]byte{
-		"wrong_domain_tag_refused":     append([]byte("keyroster/issue-request/v1"), targets["serial"].SigningBytes()[len(RevokeRequestDomain):]...),
+		"wrong_domain_tag_refused":     append([]byte("certlease/issue-request/v1"), targets["serial"].SigningBytes()[len(RevokeRequestDomain):]...),
 		"no_domain_tag_refused":        targets["serial"].SigningBytes()[len(RevokeRequestDomain):],
 		"unknown_target_refused":       raw("serial", func(r *RevokeRequest) { r.Target = 5 }),
 		"target_0_refused":             raw("serial", func(r *RevokeRequest) { r.Target = 0 }),
@@ -1731,7 +1732,7 @@ func TestRecoveryRequest(t *testing.T) {
 		if _, err := ParseRecoverySigningBytes(other); !errors.Is(err, ErrMalformed) {
 			t.Fatalf("ParseRecoverySigningBytes under %s = %v", RevokeRequestDomain, err)
 		}
-		if _, err := ParseRecoveryRequest(append([]byte("keyroster/revoke-recovery/v2"), file[len(RecoveryRequestDomain):]...)); !errors.Is(err, ErrMalformed) {
+		if _, err := ParseRecoveryRequest(append([]byte("certlease/revoke-recovery/v2"), file[len(RecoveryRequestDomain):]...)); !errors.Is(err, ErrMalformed) {
 			t.Fatalf("ParseRecoveryRequest under another tag = %v", err)
 		}
 	})
@@ -1754,7 +1755,7 @@ func TestRecoveryRequest(t *testing.T) {
 	})
 }
 
-// TestRecoveryRequestSigningVector pins the keyroster/revoke-recovery/v1
+// TestRecoveryRequestSigningVector pins the certlease/revoke-recovery/v1
 // signing bytes (test/vectors/recovery_request_signing_v1.hex), which
 // every revocation_recovery leaf logs.
 func TestRecoveryRequestSigningVector(t *testing.T) {
@@ -1979,7 +1980,7 @@ func TestForgetRequest(t *testing.T) {
 		}
 	})
 	t.Run("namespace_is_its_own", func(t *testing.T) {
-		if ForgetSSHSIGNamespace != ForgetRequestDomain || ForgetRequestDomain != "keyroster/host-forget-request/v1" {
+		if ForgetSSHSIGNamespace != ForgetRequestDomain || ForgetRequestDomain != "certlease/host-forget-request/v1" {
 			t.Fatalf("ForgetSSHSIGNamespace %q", ForgetSSHSIGNamespace)
 		}
 		for _, other := range []string{AdminSSHSIGNamespace, AdminSSHSIGNamespaceV2, RevokeSSHSIGNamespace, RevokeSSHSIGNamespaceV1, RecoverySSHSIGNamespace, LoginRequestDomain} { // with the v2 issue namespace (03-14d, F15)
@@ -2020,7 +2021,7 @@ func nineDigests() [][32]byte {
 	return out
 }
 
-// TestForgetRequestSigningVector pins the keyroster/host-forget-request/v1
+// TestForgetRequestSigningVector pins the certlease/host-forget-request/v1
 // signing bytes (test/vectors/forget_request_signing_v1.hex), which every
 // host_forget leaf logs (03-08c).
 func TestForgetRequestSigningVector(t *testing.T) {
@@ -2109,8 +2110,8 @@ func TestHostIssueRequestSigningVector(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("host issue request signing bytes differ from %s\ngot:  %x\nwant: %x", path, got, want)
 	}
-	rest, ok := bytes.CutPrefix(want, []byte("keyroster/host-issue-request/v1"))
-	if !ok || HostIssueRequestDomain != "keyroster/host-issue-request/v1" || HostPoPNamespace != HostIssueRequestDomain {
+	rest, ok := bytes.CutPrefix(want, []byte("certlease/host-issue-request/v1"))
+	if !ok || HostIssueRequestDomain != "certlease/host-issue-request/v1" || HostPoPNamespace != HostIssueRequestDomain {
 		t.Fatalf("signing bytes do not start with the raw domain tag")
 	}
 	s := cryptobyte.String(rest)

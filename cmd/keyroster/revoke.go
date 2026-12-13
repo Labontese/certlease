@@ -119,7 +119,7 @@ func openRevocation(ctx context.Context, adminKey string, stderr io.Writer) (*re
 		return nil, err
 	}
 	// The request names the installation of the root-pinned bundle
-	// (keyroster/revoke-request/v2), so this admin signature revokes in no
+	// (certlease/revoke-request/v2), so this admin signature revokes in no
 	// other installation (the T-03-20 rule of directories).
 	if bundle.InstallationID == "" {
 		s.close()
@@ -139,7 +139,7 @@ type confirmedRevoke struct {
 
 // send names the bundle's installation in req (already checked by
 // checkRevokeRequest), signs its signing bytes with the admin key in
-// ssh-agent under keyroster/revoke-request/v2 and sends it through the
+// ssh-agent under certlease/revoke-request/v2 and sends it through the
 // admin API. The server forwards it to the signer, which alone decides
 // and publishes the next KRL. The answer is unsigned, so send confirms it
 // against the KRL the server then serves (confirmRevokeAnswer) and runs

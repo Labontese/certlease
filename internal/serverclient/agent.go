@@ -123,7 +123,7 @@ func (e *HTTPError) Detail() string { return e.api }
 // AgentIdentityDomain is the domain the old identity key signs a new
 // identity's SPKI under: the signed message is the domain, one zero byte
 // and the new SPKI's DER bytes.
-const AgentIdentityDomain = "keyroster/agent-identity/v1"
+const AgentIdentityDomain = "certlease/agent-identity/v1"
 
 // AgentIdentityMessage is the message the old identity key signs for a
 // rotation to newSPKI.

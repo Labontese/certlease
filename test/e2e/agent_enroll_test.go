@@ -70,7 +70,7 @@ var (
 )
 
 // fetchBin builds keyroster-agent-fetch once, like agentBin, with
-// CGO_ENABLED=0: only the pure-Go resolver maps keyroster.localhost to
+// CGO_ENABLED=0: only the pure-Go resolver maps certlease.localhost to
 // loopback.
 func fetchBin(t *testing.T) string {
 	t.Helper()

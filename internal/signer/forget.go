@@ -33,7 +33,7 @@ import (
 //     row, which the relay frame carries outside the signing bytes
 //     (forget_facts_mismatch);
 //  6. admin-sshsig/v1 evidence over the exact signing bytes under
-//     keyroster/host-forget-request/v1 by distinct policy admins: one for
+//     certlease/host-forget-request/v1 by distinct policy admins: one for
 //     an agent never approved, which never received state, and the
 //     policy's admin_quorum for every other (owner decision Q3;
 //     admin_quorum_not_met and the other verifyAdminSignatures details);

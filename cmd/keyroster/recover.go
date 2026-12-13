@@ -116,7 +116,7 @@ type lostCert struct {
 // signer's 300 s skew bound; an expired one it only counts (PR #69
 // review, D-R2). It prints
 // a summary, asks for confirmation unless --yes, signs the request with
-// the admin key in ssh-agent under keyroster/revoke-recovery/v1 and writes
+// the admin key in ssh-agent under certlease/revoke-recovery/v1 and writes
 // it to --out (mode 0600, never over an existing file).
 func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("revoke recover", flag.ContinueOnError)

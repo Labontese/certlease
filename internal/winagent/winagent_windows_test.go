@@ -208,7 +208,7 @@ func testPipe(t *testing.T) string {
 	if _, err := rand.Read(b[:]); err != nil {
 		t.Fatal(err)
 	}
-	return `\\.\pipe\keyroster-agent-test-` + hex.EncodeToString(b[:])
+	return `\\.\pipe\certlease-agent-test-` + hex.EncodeToString(b[:])
 }
 
 // startServe runs Serve on path in the background. The returned channel
@@ -519,7 +519,7 @@ func TestAgent(t *testing.T) {
 		path := testPipe(t)
 		startServe(t, path, Options{Poll: 50 * time.Millisecond, IdleExit: 10 * time.Second})
 		spelled := OpenSSHSpelling(path)
-		if !strings.HasPrefix(spelled, "//./pipe/keyroster-agent-test-") {
+		if !strings.HasPrefix(spelled, "//./pipe/certlease-agent-test-") {
 			t.Fatalf("OpenSSHSpelling(%q) = %q", path, spelled)
 		}
 		conn := dialTest(t, spelled)

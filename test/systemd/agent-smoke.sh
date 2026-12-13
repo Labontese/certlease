@@ -19,7 +19,7 @@
 # which), logs in to the runner's own ssh.service on 127.0.0.1 with a
 # certificate, and waits for keyroster host status to show the heartbeat
 # on the current KRL. 03-10c: before the test this script creates the probe
-# account keyroster-probe with the runbook's own command
+# account certlease-probe with the runbook's own command
 # (test/distro/probe-account.sh debian) and writes the drop-in
 # /etc/ssh/sshd_config.d/10-smoke.conf with LoginGraceTime 10, so that a
 # widening waits about 40 s, ListenAddress 127.0.0.1, so that the agent's

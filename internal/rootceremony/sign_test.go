@@ -109,8 +109,8 @@ func TestSummaryShowsWebAuthnRP(t *testing.T) {
 	if sum, want := Summary(b, p), "  webauthn: none (passkey logins refused)\n"; !strings.Contains(sum, want) {
 		t.Fatalf("Summary lacks %q:\n%s", want, sum)
 	}
-	p.WebAuthn = &trust.WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org", "https://keyroster.example.org:8443"}}
-	want := "  webauthn rp_id keyroster.example.org  origins [https://keyroster.example.org https://keyroster.example.org:8443]\n"
+	p.WebAuthn = &trust.WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org", "https://certlease.example.org:8443"}}
+	want := "  webauthn rp_id certlease.example.org  origins [https://certlease.example.org https://certlease.example.org:8443]\n"
 	if sum := Summary(b, p); !strings.Contains(sum, want) {
 		t.Fatalf("Summary lacks %q:\n%s", want, sum)
 	}

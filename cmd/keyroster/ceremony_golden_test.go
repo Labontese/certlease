@@ -21,6 +21,9 @@ import (
 // updateGolden rewrites the ceremony golden files from the current output
 // (03-14b). It is for a deliberate output change only, never with a mutant
 // applied: a regenerated golden must show only added lines in its diff.
+// Owner exception for the product rename, 03-13r (2026-12-12): each of its
+// pull requests may change golden lines. Only slice B, the formats, changes
+// their bytes; C4 moves the files unchanged.
 var updateGolden = flag.Bool("update-golden", false, "rewrite testdata/ceremony/*.golden from the current output (a deliberate output change only, never with a mutant applied)")
 
 // The fixed installation ID of the fixture's bundle in force, which every
@@ -475,7 +478,7 @@ func checkCeremony(t *testing.T, kind, golden, got string, write bool) {
 // The subtests are not parallel: they share the ceremony clock and agent.
 func TestCeremonyGolden(t *testing.T) {
 	rp := func(p *trust.Policy) {
-		p.WebAuthn = &trust.WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org"}}
+		p.WebAuthn = &trust.WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org"}}
 	}
 
 	t.Run("successor_unchanged", func(t *testing.T) {

@@ -21,7 +21,7 @@ func TestAgentHelpWarnsAgainstSSHAdd(t *testing.T) {
 	}
 	help := strings.Join(strings.Fields(stderr.String()), " ")
 	for _, want := range []string{
-		"Host <your keyroster hosts> IdentityAgent //./pipe/keyroster-agent-<your SID>",
+		"Host <your keyroster hosts> IdentityAgent //./pipe/certlease-agent-<your SID>",
 		"Only keyroster login adds keys to this agent.",
 		"Do not add keys to the pipe with ssh-add or AddKeysToAgent",
 		"do not check who serves it",

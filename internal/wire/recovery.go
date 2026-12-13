@@ -15,7 +15,7 @@ import (
 // revocations a signer restore lost, which keyroster revoke recover
 // prepares offline and keyroster-signer recover-revocations applies under
 // the state lock.
-const RecoveryRequestDomain = "keyroster/revoke-recovery/v1"
+const RecoveryRequestDomain = "certlease/revoke-recovery/v1"
 
 // RecoverySSHSIGNamespace is the SSHSIG namespace of the admin-sshsig/v1
 // evidence on a RecoveryRequest. It equals RecoveryRequestDomain (the

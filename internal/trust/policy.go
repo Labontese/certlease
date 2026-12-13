@@ -96,7 +96,7 @@ type CAProfile struct {
 }
 
 // NamespacePolicy is the SSHSIG namespace of root signatures over a policy.
-const NamespacePolicy = "keyroster/policy/v1"
+const NamespacePolicy = "certlease/policy/v1"
 
 // MaxAdminQuorum is the largest admin quorum a policy may require: an issue
 // request carries at most this many evidence items (wire.MaxEvidence, kept

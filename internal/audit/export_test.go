@@ -63,7 +63,7 @@ func loginIssueFixture(t *testing.T) (*tlog.LoginIssueBody, *ssh.Certificate) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rp := sha256.Sum256([]byte("keyroster.example"))
+	rp := sha256.Sum256([]byte("certlease.example"))
 	authData := append(rp[:], 0x05, 0, 0, 0, 1)
 	blob, err := (&wire.WebAuthnAssertion{CredentialID: []byte{1, 2, 3}, AuthenticatorData: authData, ClientDataJSON: []byte(`{}`), Signature: []byte{9}}).Marshal()
 	if err != nil {

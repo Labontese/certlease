@@ -14,8 +14,8 @@ import (
 // verifyAdminEvidence authorizes req under the installed policy (D-13).
 // Every evidence item must be of type admin-sshsig/v1: an armored SSHSIG
 // under the request's own namespace, req.Namespace() (03-14d, F15:
-// keyroster/issue-request/v2 for a request that names its installation,
-// keyroster/issue-request/v1 for one that does not), over
+// certlease/issue-request/v2 for a request that names its installation,
+// certlease/issue-request/v1 for one that does not), over
 // req.SigningBytes(), made by a key the root-signed policy lists as an
 // admin. Any other type, a signature that does not parse or verify, a
 // wrong namespace and a non-admin signer each refuse the whole request

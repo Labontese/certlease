@@ -31,8 +31,8 @@ import (
 
 // The relying party of the login tracer.
 const (
-	loginRPID   = "keyroster.localhost"
-	loginOrigin = "https://keyroster.localhost"
+	loginRPID   = "certlease.localhost"
+	loginOrigin = "https://certlease.localhost"
 )
 
 // TestLoginSignerEndToEnd is the Phase 2 tracer (KEY-02, AUTHZ-01): a

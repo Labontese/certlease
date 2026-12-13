@@ -32,7 +32,7 @@ import (
 // v2 request (revoke_installation_missing) for that installation
 // (revoke_installation_mismatch: the T-03-20 rule of directories),
 // admin-sshsig/v1 evidence by at least one policy admin over the request's
-// exact signing bytes under keyroster/revoke-request/v2 (one admin
+// exact signing bytes under certlease/revoke-request/v2 (one admin
 // suffices whatever admin_quorum says), a subject kind this version
 // resolves (subject_kind_unsupported; user and host, subjectRole), then
 // one transaction: the bundle still the one loaded at start, the target
@@ -86,7 +86,7 @@ func (s *Signer) Revoke(ctx context.Context, peer Peer, req *wire.RevokeRequest)
 	case s.installationID == "":
 		return nil, refusalErr(wire.CodeUnavailable, "krl_no_installation_id", nil)
 	case req.InstallationID == "":
-		// A keyroster/revoke-request/v1 request (03-01) names no
+		// A certlease/revoke-request/v1 request (03-01) names no
 		// installation, so its admin signature is valid in every one.
 		return nil, refusalErr(wire.CodeRefused, "revoke_installation_missing", nil)
 	case req.InstallationID != s.installationID:
@@ -363,7 +363,7 @@ func certCAKey(certBytes []byte) ([]byte, uint64, error) {
 
 // verifyRevokeEvidence authorizes a revocation under the installed policy
 // (REVOKE-01): every evidence item must be admin-sshsig/v1, an armored
-// SSHSIG under keyroster/revoke-request/v2 over req.SigningBytes() by a
+// SSHSIG under certlease/revoke-request/v2 over req.SigningBytes() by a
 // policy admin, and at least one distinct admin must have signed. One
 // admin suffices whatever admin_quorum says: revocation only ever removes
 // access (the fail-safe direction). It returns the sorted names of the

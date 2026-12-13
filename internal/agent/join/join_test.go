@@ -65,7 +65,7 @@ func valid(t testing.TB) JoinToken {
 		t.Fatal(err)
 	}
 	return JoinToken{
-		Version: Version, Server: "https://keyroster.example:8443", TLSRoots: []string{r1, r2},
+		Version: Version, Server: "https://certlease.example:8443", TLSRoots: []string{r1, r2},
 		TLSPins: slices.Sorted(slices.Values([]string{p1, p2})), TrustPins: slices.Sorted(slices.Values([]string{trustPin(t), trustPin(t)})), Threshold: 2,
 		InstallationID: "0123456789abcdef0123456789abcdef", Token: EncodeToken(tok), ExpectedName: "web1", ExpiresAt: "2026-10-28T12:30:00Z",
 	}
@@ -132,7 +132,7 @@ func TestParse(t *testing.T) {
 		})
 	}
 	refused("empty_server_refused", func(j *JoinToken) { j.Server = "" })
-	refused("server_not_normal_form_refused", func(j *JoinToken) { j.Server = "https://Keyroster.example:8443" })
+	refused("server_not_normal_form_refused", func(j *JoinToken) { j.Server = "https://Certlease.example:8443" })
 	refused("server_ip_literal_refused", func(j *JoinToken) { j.Server = "https://127.0.0.1:8443" })
 	refused("no_tls_roots_refused", func(j *JoinToken) { j.TLSRoots = nil })
 	refused("no_tls_pins_refused", func(j *JoinToken) { j.TLSPins = nil })

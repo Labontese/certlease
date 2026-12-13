@@ -292,7 +292,7 @@ What these rows do not cover:
   `SSH_AUTH_SOCK` accepts both spellings. The evidence:
   `TestInboxSSHOffersAgentCert` and the `ensure_starts_real_agent` case each
   ran a freshly built `keyroster.exe` on the account's own per-SID pipe,
-  `\\.\pipe\keyroster-agent-<SID>`, with no other keyroster agent running.
+  `\\.\pipe\certlease-agent-<SID>`, with no other keyroster agent running.
   `ssh-add.exe -t 4` loaded the key and certificate, `ssh.exe` offered the
   certificate, both were gone after the lifetime, and the agent exited by
   itself. A real `--ttl 5m` login key, added after a cold start, left the

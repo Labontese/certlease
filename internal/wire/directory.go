@@ -17,7 +17,7 @@ const (
 
 // InstallDirectoryRequest asks the signer to install a new directory
 // version online: its canonical bytes and the admins' armored SSHSIG
-// signatures under keyroster/directory/v1. Both fields are
+// signatures under certlease/directory/v1. Both fields are
 // uint24-length-prefixed.
 type InstallDirectoryRequest struct {
 	Directory []byte

@@ -28,6 +28,7 @@ func edKey(t testing.TB, n byte) ssh.Signer {
 // SHA-256("keyroster-test-p256" || n).
 func p256Key(t testing.TB, n byte) ssh.Signer {
 	t.Helper()
+	// 03-13r keeps this text, so that the test keys, the bundle vectors and the goldens' fingerprints stay the same.
 	d := sha256.Sum256(append([]byte("keyroster-test-p256"), n))
 	priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), d[:])
 	if err != nil {

@@ -43,7 +43,7 @@ import (
 // countingAgent is an in-memory ssh-agent that counts the sign requests
 // that sign a directory version: SSHSIG signed data under
 // directory.Namespace. Every admin API request is a sign request too
-// (keyroster/admin-api/v1), so counting every request could never show
+// (certlease/admin-api/v1), so counting every request could never show
 // that a refused directory signature reached no agent.
 type countingAgent struct {
 	agent.ExtendedAgent
@@ -164,7 +164,7 @@ type dirEnv struct {
 	caKeys map[string]*ecdsa.PrivateKey
 
 	mu       sync.Mutex
-	custody  string // the Keyroster-Custody header of every answer
+	custody  string // the Certlease-Custody header of every answer
 	trustDoc []byte
 	doc      []byte // the installed directory, nil for none
 	sigs     []byte

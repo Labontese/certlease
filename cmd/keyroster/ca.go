@@ -221,9 +221,9 @@ func warnCustody(ctx context.Context, socket string, stderr io.Writer) error {
 // adminEvidence signs msg, a request's signing bytes, with each named admin
 // key from the ssh-agent at SSH_AUTH_SOCK, as admin-sshsig/v1 evidence
 // under namespace: the request's own for ca issue (D-13; 03-14d, F15:
-// keyroster/issue-request/v2 with --installation-id,
-// keyroster/issue-request/v1 without),
-// keyroster/host-forget-request/v1 for host forget (03-08c). The signer
+// certlease/issue-request/v2 with --installation-id,
+// certlease/issue-request/v1 without),
+// certlease/host-forget-request/v1 for host forget (03-08c). The signer
 // checks the signatures against the admins in its root-signed policy.
 func adminEvidence(msg []byte, namespace string, fingerprints []string) ([]wire.Evidence, error) {
 	if len(fingerprints) > wire.MaxEvidence {

@@ -39,7 +39,7 @@ import (
 //  9. the certificate: a user certificate of the probe key, signed by the
 //     active machine CA, within the probe profile (cert.CheckIssued under
 //     certprofile.ProbeProfile), with exactly the principal
-//     keyroster-probe:<host>, no extension, exactly the critical options
+//     certlease-probe:<host>, no extension, exactly the critical options
 //     force-command /bin/false and source-address 127.0.0.0/8,::1/128
 //     compared by value, a kr3 key ID with ca=machine naming probe.<host>,
 //     the request and the directory, a rising serial, and a lifetime of
@@ -126,7 +126,7 @@ func verifyProbeIssue(index uint64, body *tlog.ProbeIssueBody, leafMicros uint64
 	if !bytes.Equal(c.Key.Marshal(), probeKey.Marshal()) {
 		return nil, fmt.Errorf("certificate key %s is not the request's probe key", ssh.FingerprintSHA256(c.Key))
 	}
-	if want := []string{"keyroster-probe:" + entry.Name}; !slices.Equal(c.ValidPrincipals, want) {
+	if want := []string{"certlease-probe:" + entry.Name}; !slices.Equal(c.ValidPrincipals, want) {
 		return nil, fmt.Errorf("certificate principals %q, want exactly %q", c.ValidPrincipals, want)
 	}
 	if c.ValidBefore < c.ValidAfter+backdateSeconds {

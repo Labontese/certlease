@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan, the module path)
-tags: [rename, ci, tracking, module-path]
-status: in progress (slices A0 and A of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats)
+tags: [rename, ci, tracking, module-path, formats]
+status: in progress (slices A0, A and B of 11)
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0 and A are written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A and B are written so far.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -149,3 +149,139 @@ On the docs commit it then exited 1, "unlisted difference": its rule for this fi
 - The CI lanes: this pull request's own run is the first run of this change on Windows, macOS, the OpenSSH end-to-end lanes, the distribution matrix, piv and systemd. Locally those were only compiled or syntax-checked.
 - Nothing under `test/e2e` ran; the compile checks above are all there is locally.
 - That nothing outside this repository reads the module path. By reading, nothing does: there is no `go install` or `go get` of it anywhere, and no release configuration.
+
+## B: the formats
+
+Base: origin/main fd84a17 (A merged, #149). Three code commits: 28e82ba (the tests, RED), 01f9fbe (the rename, GREEN) and f6cca62 (one line of an existing test, see "Deviations"). The proofs below ran on f6cca62 unless they name another commit, and the docs commit that carries this section changes only this file and STATE.
+
+### What B does
+
+- Every tag that starts with the old product name and a slash now starts with `certlease/`: the 18 versioned domain tags and SSHSIG namespaces, the checkpoint origin prefix `certlease/log/`, and the tags that only tests use. Both names have nine letters, so no length field and no layout changes.
+- The other format strings: `certlease tpm key probe`, the probe account `certlease-probe` and its principal prefix with the near misses in the tests, the `denyusers` glob `certlease-*`, the `Certlease-Admin-*` and `Certlease-Custody` headers, the Windows pipe prefix `\\.\pipe\certlease-agent-`, and the example hosts `certlease.example`, `.example.org`, `.example.com` and `.localhost`, with the absence check in `cmd/keyroster/user_test.go` that belongs to one of them.
+- Clean break: no verifier accepts an old tag. Each tag is one constant and only its value changed. No production code gained a branch, a list or a comment about the old name.
+- `internal/trust/helpers_test.go` keeps the text of the P-256 test seed and says why, so no test key and no key fingerprint in a fixture changes.
+- `docs/format-registry.md` lists the new tags and reserved names and records the owner's exception to its rule that a tag never changes. The comment on the golden rule in `cmd/keyroster/ceremony_golden_test.go` records the owner's exception for the ceremony goldens.
+- The substitution is a hand-written Perl script, 434 replacements in 114 files. The checker's own apply mode was not used, so the checker stays an independent check. The slice's code is 171 files, 818 lines added and 516 removed (1,334 changed lines, 278 of them in the 51 fixtures; the plan estimated 1,550 to 1,800 plus fixtures).
+
+### How the diff was read
+
+- RED, f6cca62, and in GREEN `wire_test.go`, `helpers_test.go`, `ceremony_golden_test.go`, `format-registry.md` and every fixture: one diff per call. The fixtures are 21 hex vectors, two checkpoint goldens, two bundle vectors, 22 ceremony goldens and four summary goldens.
+- The rest of GREEN, by the distinct-line method: every distinct added and removed line of the staged diff with its count, 363 distinct removed and 376 distinct added. Mapped back to the old name, the only lines without a partner are the hash in `wire_test.go`, its comment, the seed comment, the comment on the golden rule and the registry's paragraph. No file has a carriage return.
+
+### RED and GREEN
+
+`TestOldNameRefused` in five packages has 14 subtests: seven refusals, and seven twins that differ from them in the tag alone. Each test derives the old tag from the constant, so before the rename the "old" tag was the current one.
+
+RED (28e82ba): the seven twins pass and the seven refusals fail on their own assertions.
+
+| leaf | the failing assertion before the rename |
+|---|---|
+| trust `bundle_old_namespace_refused` | `oldname_test.go:81: VerifyGenesisBundle, bundle signed under keyroster/trust-bundle/v1: <nil>, want "trust: root threshold not met: bundle signed by 0 of 2 roots, need 1"`; the same for `VerifySelfSigned` and `VerifySuccessor` |
+| trust `policy_old_namespace_refused` | `oldname_test.go:88: VerifyGenesisBundle, policy signed under keyroster/policy/v1: <nil>, want "trust: root threshold not met: policy signed by 0 of 2 roots, need 1"`; the same for the other two verifiers |
+| trust `bundle_old_log_origin_refused` | `oldname_test.go:111: bundle with the log origin keyroster/log/7d58328f490e72a5: <nil>, want "bundle: trust: log origin does not match the log key: ..."` |
+| krl `manifest_old_namespace_refused` | `oldname_test.go:29: VerifyManifest of a signature under keyroster/krl/v1 = <nil>, want ErrSignature for the namespace` |
+| tlog `leaf_old_domain_refused` | `oldname_test.go:32: DecodeLeaf of a leaf under keyroster/log-leaf/v1 = {Index:7 ...}, <nil>; want ErrMalformedLeaf` |
+| signer `revoke_request_old_namespace_refused` | `oldname_test.go:19: revoke: &{...}, <nil>; want the refusal evidence_wrong_namespace` |
+| adminauth `admin_request_old_namespace_refused` | `oldname_test.go:53: Verify of a request signed under keyroster/admin-api/v1 = <nil>, want ErrNamespace` |
+
+How each refusal is tied to the tag:
+
+- Bundle and policy: the exact error text, which names the document and counts 0 signatures, from all three verifiers of root signatures. The same kind of signature counts as one signer when it is checked under its own namespace.
+- Log origin: `ErrLogOrigin` with the exact text, both origins quoted.
+- Manifest and admin request: the package's sentinel, `sshsig.ErrNamespace` under it, and the text that names both namespaces.
+- Revoke request: the refusal code `evidence_wrong_namespace`, for a request that differs from the twin in the namespace alone, and for one whose signing bytes also start with the old tag, as an older client makes it.
+- Log leaf: `DecodeLeaf` has one sentinel for every malformed leaf. The test writes the old tag over the encoded leaf's tag, so the input differs from the twin in those bytes alone, and the twin decodes.
+
+GREEN: 14 of 14 pass.
+
+### Mutants
+
+Each changes one line on an exported copy of f6cca62; the file was restored and its SHA-256 compared. The six unmutated test runs pass. In every mutant the named leaf is the only subtest that fails.
+
+| mutant | killed by, with the failing line |
+|---|---|
+| the bundle verifier also accepts the old namespace, in `VerifyGenesisBundle`, `VerifySelfSigned` and `VerifySuccessor` (three runs) | `bundle_old_namespace_refused`: `oldname_test.go:81: <verifier>, bundle signed under keyroster/trust-bundle/v1: <nil>, want "... signed by 0 of ..."` |
+| the policy verifier likewise (three runs) | `policy_old_namespace_refused`: `oldname_test.go:88: <verifier>, policy signed under keyroster/policy/v1: <nil>, want "... signed by 0 of ..."` |
+| `Bundle.Validate` accepts the old origin prefix | `bundle_old_log_origin_refused`: `oldname_test.go:111: bundle with the log origin keyroster/log/7d58328f490e72a5: <nil>, want "... want \"certlease/log/7d58328f490e72a5\""` |
+| `DecodeLeaf` accepts the old domain | `leaf_old_domain_refused`: `oldname_test.go:32: DecodeLeaf of a leaf under keyroster/log-leaf/v1 = {Index:7 ...}, <nil>; want ErrMalformedLeaf` |
+| `VerifyManifest` accepts the old namespace | `manifest_old_namespace_refused`: `oldname_test.go:29: VerifyManifest of a signature under keyroster/krl/v1 = <nil>, want ErrSignature for the namespace: signed under "keyroster/krl/v1", want "certlease/krl/v1"` |
+| `verifyRevokeEvidence` accepts the old namespace | `revoke_request_old_namespace_refused`: `oldname_test.go:19: revoke: &{...}, <nil>; want the refusal evidence_wrong_namespace` |
+| `adminauth.Verify` accepts the old namespace over the old message | `admin_request_old_namespace_refused`: `oldname_test.go:53: Verify of a request signed under keyroster/admin-api/v1 = <nil>, want ErrNamespace: signed under "keyroster/admin-api/v1", want "certlease/admin-api/v1"` |
+| one row dropped from `bindTags` (`certlease/krl/v1`) | `TestSignedRequestsBindInstallation/tags`: `installation_test.go:172: unclassified tag certlease/krl/v1 (krl, internal/krl/manifest.go:15:19)` |
+
+### Fixture evidence
+
+Before any change, every regeneration command of the plan ran twice on the base. Two files change on every run:
+
+- `test/vectors/checkpoint_ecdsa_p256.golden`, as the plan says: the signature is randomized.
+- `internal/krl/testdata/fuzz/FuzzParseKRL/sshkeygen_bitmap`, which the plan does not name. `TestOracleReverse` with `-update` writes this fuzz seed from the output of `ssh-keygen -k`, and only bytes 24 to 27 of its 176 differ, inside the KRL's `generated_date` field. It does not hold the product name and is not part of this slice; it was restored after every run. Its own check without `-update`, `CERTLEASE_REQUIRE_ORACLE=1 go test -run '^TestOracleReverse$' ./internal/krl/`, passes.
+
+After the rename every fixture but `issue_request_signing_v2.hex` (see "Deviations") was regenerated by its own test in the plan's order, and a second full round changed only those two files. Compared with the base, with the name mapped back, byte by byte:
+
+| fixture | result |
+|---|---|
+| `bundle_genesis_v1.json`, `bundle_rotation_v1.json` | equal |
+| 20 of the 21 hex vectors | same size, equal. The name stands at offset 0 (signing vectors) or 1 (leaves), and again where a leaf holds a request or the passkey's origin. The certificates in the host, machine and recovery vectors do not hold the name, so their signatures are unchanged |
+| `leaf_probe_issue_v1.hex`, 969 bytes | same size; one span differs, bytes 804 to 868. Parsed, it is the 64-byte signature blob of the certificate in the leaf. The name stands in the leaf's tag, in the embedded request and in the certificate's principal `certlease-probe:web1`, which is why the signature changes. The certificate's signature verifies in both trees |
+| `checkpoint_ed25519.golden` | the signature line: the key hash, which the note format computes over the origin, and the 64 signature bytes |
+| `checkpoint_ecdsa_p256.golden` | the signature line: the signature alone |
+| the 22 ceremony and four summary goldens | 72 lines, each with a SHA-256 of a bundle or a policy: "Successor of trust bundle", `prev`, "Bundle SHA-256", `policy sha256` and "Successor policy" |
+
+The goldens hold 17 distinct changed hashes, 14 of bundles and three of policies with an example host. Each one is the SHA-256 of the base's document with the name, and the hashes of other documents in it, replaced.
+
+The pinned hash in `TestIssueRequestBytesUnchanged` was computed outside the code under test. The base's code wrote the signing bytes of the test's request to a file: 133 bytes, the old tag once, at offset 0.
+
+| input | SHA-256 |
+|---|---|
+| the base's bytes, `sha256sum` | 1156dfdbebdacbbbd273d9a8545ba53ec571cf8bb70749e42548c8dd535a3c20, the old constant |
+| the same file through `sed 's/keyroster/certlease/g'`, `sha256sum` | ea5d606c61c722658fa92881b7c450f0aab1c13868d3410f9c4a93e83c131903, the new constant |
+
+The body hash (d730e405...) covers no tag and is unchanged.
+
+### Other forms of the old tags, and lines that no test reads
+
+- The 747 tracked files outside `.planning` were searched for the old name as hex, escaped bytes, a byte slice, decimal bytes, runes, base64 (every base64 run was also decoded), a literal split by `+` or `%s`, an escape inside it, and reversed. No tag is written in any of these forms. Each pattern was first shown to match a seeded example. `internal/serverclient/client_test.go` uses the hyphenated host `key-roster.example` as a foreign host; it is another name and stays.
+- `deploy/`, `.github/`, `scripts/` and the web assets hold no tag, header, probe name, pipe name or example host.
+- The slice changes 27 lines in docs (apart from the registry, which `internal/tlog` pins) and in shell files. The old name was put back in all 27 at once, and then in one line at a time, on a copy, with every package's tests run without a build tag. The control run, with nothing put back, passed. Only `TestProbeAccountRunbook` notices, for nine lines: `host-setup.md` 1881, 1890, 1899, 1909 and 2055, and `test/distro/probe-account.sh` 23, 29, 35 and 42.
+- No local test reads the other 18: `docs/adr/0009-signed-documents-and-pull-only-agents.md` 13; `docs/cli-reference.md` 60 and 913; `ca-rotation.md` 1240; `enroll-user.md` 116; `host-setup.md` 1863, 1866, 2002 and 2030; `revoke.md` 96, 100 and 679; `root-ceremony.md` 623 and 626; `server-install.md` 19; `docs/security/needs-hardware.md` 295; and the comments on line 13 of `probe-account.sh` and line 22 of `test/systemd/agent-smoke.sh`. They were read against the constants, not run.
+
+### The checker
+
+Tool: the reverse-substitution check, now sha256 b348055c62175c6095b34a67fbc8bbc78c7c9f8c0ee51bb3af813ba5d87c5b79. This hash replaces the one A recorded, for this slice and the later ones. The Go residue check is unchanged and is not a gate for this slice.
+
+On 01f9fbe the check ran with A's hash (8b870516...): `--step7 fd84a17 01f9fbe B` reported nothing in steps 1 to 6 and exited 1 in step 7, "go list -deps differs" for the six system and tag combinations and "capslock output differs" for the three baseline targets. Step 7 mapped only the slice's output back to the old name, and since A the base's output holds the new module path too. It now maps both sides back. One exception was added, for exactly the one old line and the one new line of `internal/agent/apply/probe_test.go` that f6cca62 changes. Because the tool changed, every earlier control ran again and gave the same result. Three more bad cases against the base fd84a17, a weakened form of that assertion, a new dependency and a changed help text, are each refused.
+
+With the new hash the slice passes with `--step7` on f6cca62, exit 0. The exceptions used are the hash lines of the goldens, the signature lines of the two checkpoint goldens, the bytes 804 to 868 of `leaf_probe_issue_v1.hex`, the hash and the comment in `wire_test.go`, the seed comment, the comment on the golden rule, the registry's paragraph, the line of `probe_test.go`, and the five new files.
+
+Independent of the checker, `go list -deps ./cmd/...` for linux, windows and darwin, default and `-tags piv`, prints the same lists on the base and on the slice without any mapping.
+
+### Proofs on the last code commit
+
+| proof | command and result |
+|---|---|
+| verify | the plan's B, exit 0 for every part: the regeneration commands leave every committed fixture unchanged (the ECDSA golden and `sshkeygen_bitmap` restored); `TestCheckpointGolden` passes on the committed ECDSA golden; 14 clean-break subtests pass; `TestSignedRequestsBindInstallation` passes; no old format string, probe form, glob, example host or hex form of the name outside the five `oldname_test.go` files; the trust test seed is kept (2 occurrences). The test run that ends the command is in row 1 |
+| walker row | the two-way comparison passes; non-test Go holds 19 distinct `certlease/` literals and `bindTags` has 19 rows; a dropped row fails the test (see "Mutants"); no `keyroster/` tag is left in non-test Go |
+| 1 | `gofmt -l .` empty, `go mod verify` all modules verified, `go test -race -count=1 -timeout 15m ./...`. First run on f6cca62: exit 1 on one test (see "Deviations"). Second run of the whole command: exit 0, 36 packages ok |
+| 2 | `go build` and `go vet` with CGO_ENABLED=0 for linux, windows and darwin, and the CLI for freebsd: exit 0 each. Tag sets `e2e`, `e2e,e2erotation`, `e2e,e2ekeyrotation`, `e2e,e2emachine`, `e2e,e2eprobe`, `e2e,systemdsmoke`, `e2e_pkcs11`, `e2e_tpm` and `keyroster_e2e`: `go vet` and `go test -count=1 -run '^$'` exit 0. `e2edistro`: `go vet`, `go test -c -tags e2edistro -o /dev/null ./test/distro/` and `-run '^$'` for every other package exit 0. `go list -deps -tags piv` and `-tags piv,pivfake` exit 0. `bash -n` on both smoke scripts exit 0; every build loop word names a directory under `cmd/`. golangci-lint for GOOS linux, windows and darwin: exit 0 each |
+| 3 | the checker, above |
+| 4 | covered by the checker's step 7: the help texts of both trees, mapped back, are equal |
+| 5 | covered by the checker's step 7; in addition the unmapped `go list -deps` lists are equal, and `scripts/capslock-check.sh`, `scripts/dep-firewall.sh` and `scripts/testonly-firewall.sh` exit 0 with unchanged baselines |
+| 6 | no `go install` or `go get` of the module and no proxy URL outside `.planning` and `.claude`; `go.mod`, `go.sum` and `tools/` unchanged against the base; `tools/go.mod` requires nothing of the main module |
+
+### Deviations and plan corrections
+
+- The plan missed a test that depends on where the name sorts. `TestRenderProbeFile/bytes_identical_with_probes_off` in `internal/agent/apply` expected the probe account's file last in a sorted directory listing. `keyroster-probe` sorts after `deploy`, and `certlease-probe` sorts before it, so the test failed on 01f9fbe. f6cca62 sorts the expected list; it still names exactly the same files, and nothing else in that test changed. The plan allows no test change in GREEN beyond the substitution, so this is a deviation and has its own commit. The order matters to no production code: by reading, the agent builds the file set as a sorted union and looks the probe account up by name.
+- The first full run on 01f9fbe also hit the 15 minute limit in `internal/agent/apply`. The package alone, with `-race` and the same limit, finished in 684 s with the failure above as its only one. In the two full runs on f6cca62 it passed in 719 s and 618 s. No limit was raised.
+- The first full run on f6cca62 failed in one test, `TestSignerRestore/restore_older_db` in `internal/signer` ("signer unavailable: clock_regression"); every other package passed. The whole command was run again once and passed, 36 packages ok. During an earlier run without `-race`, `TestStartRefusedOnLogMismatch` failed once; its output was not kept. That test was then run 20 times with `-race` on f6cca62 and 20 times on the base, in a separate clone each: 20 passes and no failure on both.
+- A regeneration always dirties two files, not one: `sshkeygen_bitmap` joins the ECDSA golden, because `ssh-keygen -k` writes the time of the run into the KRL (see "Fixture evidence"). The plan's verify command does not restore it, so it was restored by hand after each run.
+- The plan says that `leaf_login_issue_v1.hex` carries the name under a signature. It does not: the passkey assertion in that vector has the fixed text "signature (test vector)" as its signature, so the file maps back exactly, the origin in `clientDataJSON` included. One vector, not two, differs after mapping back.
+- The plan counts `issue_request_signing_v2.hex` among the vectors that `-update` writes. No test writes it: `TestIssueRequestSigningVector` derives it from the v1 vector by a fixed rule and compares. It was made by that rule outside the code (the v2 tag, two length bytes, the 32 ASCII bytes of the installation ID, the rest of v1), and the test passes on it.
+- In the first regeneration after the substitution two tests failed: `TestIssueRequestSigningVector`, for the reason above, and `TestInstallationIDFormat`, which reads a bundle vector before the same `-update` run rewrites it. The second full round passed.
+- The bundle and policy leaves also cover `VerifySelfSigned` and `VerifySuccessor`, not only the genesis verifier, so that every verifier of root signatures has a test; the mutants cover all three.
+
+### What stays UNVERIFIED
+
+- The CI lanes: this pull request's own run is the first run of this change on Windows, macOS, the OpenSSH end-to-end lanes, the distribution matrix, TPM, PKCS#11, piv and systemd. Locally those were only compiled or syntax-checked. The pipe name on Windows, the probe account's scripts and probe certificates against a real sshd are exercised only there.
+- The 18 lines in docs and comments that no test reads, listed above.
+- That no test in those lanes depends on where the new name sorts. By reading, none does.
+- That nothing outside the owner's test hosts holds an artifact under an old tag. There is no released version.

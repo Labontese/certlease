@@ -317,7 +317,7 @@ func TestAgentSystemdSmoke(t *testing.T) {
 		// makes 127.0.0.1:22 sshd's only listen address and sets LogLevel
 		// VERBOSE, so sshd's lines for the probe account must name the
 		// source 127.0.0.2, and none may name ::1.
-		const probeAccount = "keyroster-probe"
+		const probeAccount = "certlease-probe"
 		var lines []string
 		from := func(addr string) bool {
 			return slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, " "+addr+" ") })

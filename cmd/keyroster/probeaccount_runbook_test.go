@@ -103,7 +103,7 @@ func TestProbeAccountRunbook(t *testing.T) {
 			if strings.Join(arm, "\n") != strings.Join(block, "\n") {
 				t.Errorf("the runbook's block probe-account %s:\n%s\nis not the script's arm %s):\n%s", fam, strings.Join(block, "\n"), fam, strings.Join(arm, "\n"))
 			}
-			if len(block) == 0 || block[0] != "name=${CERTLEASE_PROBE_NAME:-keyroster-probe}" {
+			if len(block) == 0 || block[0] != "name=${CERTLEASE_PROBE_NAME:-certlease-probe}" {
 				t.Errorf("the block probe-account %s does not begin with the name line", fam)
 			}
 		}
@@ -142,7 +142,7 @@ func TestProbeAccountRunbook(t *testing.T) {
 		htrbWant(t, "the machine cap", sec, "at least 6 hours", "60 KRL versions an hour")
 	})
 	t.Run("reservation_and_krl_growth", func(t *testing.T) {
-		htrbWant(t, "the reservation", sec, "`keyroster-probe:`", "`probe.`", "one negative probe serial")
+		htrbWant(t, "the reservation", sec, "`certlease-probe:`", "`probe.`", "one negative probe serial")
 	})
 	t.Run("audit_line", func(t *testing.T) {
 		htrbWant(t, "the audit line", sec, "keyroster audit verify", "probe certificates: N, negative probes no published KRL lists yet: M", "pending_negative_probes")

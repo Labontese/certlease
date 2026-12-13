@@ -3,8 +3,8 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-13r-PLAN.md slices A0 and A of 11 done, A not yet merged (A0, merged: the plan, the ROADMAP waves and every KEYROSTER_ variable but the bot's renamed to CERTLEASE_. A: the Go module path renamed to github.com/Labontese/certlease in go.mod, tools/go.mod, every import, the capslock baselines and two scripts, in one commit; repository URLs and command directories unchanged; the reverse-substitution check passing as A). 03-13b-PLAN.md is complete: slices S1 to S8 merged, KEY-08 stays pending until 03-13c, which now follows 03-13r"
-last_updated: "2026-12-13T10:00:00.000Z"
+stopped_at: "03-13r-PLAN.md slices A0, A and B of 11 done, B not yet merged (A0, merged: the plan, the ROADMAP waves and every KEYROSTER_ variable but the bot's renamed to CERTLEASE_. A, merged: the Go module path renamed to github.com/Labontese/certlease; repository URLs and command directories unchanged. B: every domain tag, SSHSIG namespace, log origin, wire header, the Windows pipe prefix, the reserved probe names and the example hosts renamed as a clean break, the fixtures regenerated, seven refusals of the old name tested; the reverse-substitution check passing as B). 03-13b-PLAN.md is complete: slices S1 to S8 merged, KEY-08 stays pending until 03-13c, which now follows 03-13r"
+last_updated: "2026-12-13T14:00:00.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
 state_head: cd1c98795c963feba8894048b12d113b32caecb8

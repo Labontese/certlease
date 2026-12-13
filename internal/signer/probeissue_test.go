@@ -231,7 +231,7 @@ func TestProbeIssue(t *testing.T) {
 		posReq, _ := e.probeReq(e.ec, "web1", false)
 		pos, _ := e.mustProbe(posReq)
 		for _, c := range []*ssh.Certificate{neg, pos} {
-			if c.CertType != ssh.UserCert || !slices.Equal(c.ValidPrincipals, []string{"keyroster-probe:web1"}) ||
+			if c.CertType != ssh.UserCert || !slices.Equal(c.ValidPrincipals, []string{"certlease-probe:web1"}) ||
 				!bytes.Equal(c.SignatureKey.Marshal(), e.fx.Roles[keystore.RoleMachine].PublicKey().Marshal()) {
 				t.Fatalf("certificate %d: type %d, principals %v, not the machine CA's", c.Serial, c.CertType, c.ValidPrincipals)
 			}
@@ -253,7 +253,7 @@ func TestProbeIssue(t *testing.T) {
 			t.Fatal(err)
 		}
 		c := parseIssued(t, resp.Cert)
-		if c.Serial != resp.Serial || !slices.Equal(c.ValidPrincipals, []string{"keyroster-probe:web1"}) {
+		if c.Serial != resp.Serial || !slices.Equal(c.ValidPrincipals, []string{"certlease-probe:web1"}) {
 			t.Fatalf("over the socket: serial %d (answer %d), principals %v", c.Serial, resp.Serial, c.ValidPrincipals)
 		}
 		k, err := signerclient.GetKRL(context.Background(), sock)
@@ -476,7 +476,7 @@ func TestProbeIssue(t *testing.T) {
 		if !maps.Equal(c.CriticalOptions, map[string]string{"force-command": "/bin/false", "source-address": "127.0.0.0/8,::1/128"}) {
 			t.Fatalf("critical options %v", c.CriticalOptions)
 		}
-		if !slices.Equal(c.ValidPrincipals, []string{"keyroster-probe:web1"}) {
+		if !slices.Equal(c.ValidPrincipals, []string{"certlease-probe:web1"}) {
 			t.Fatalf("principals %v", c.ValidPrincipals)
 		}
 		kid, err := cert.ParseKeyID(c.KeyId)
@@ -1432,7 +1432,7 @@ func TestInstallDirectoryReserved(t *testing.T) {
 	}
 	t.Run("principal_prefix_refused", func(t *testing.T) {
 		e := newHostEnv(t, 90)
-		doc, sigs := e.nextDirectory(t, withPrincipal("keyroster-probe:x"))
+		doc, sigs := e.nextDirectory(t, withPrincipal("certlease-probe:x"))
 		e.refuseInstall(t, &wire.InstallDirectoryRequest{Directory: doc, Sigs: sigs}, "principal_reserved")
 		if c := classify("principal_reserved"); c != tlog.ReasonUnauthorized || codeFor(c) != wire.CodeRefused {
 			t.Fatalf("principal_reserved: class %d, code %s", c, codeFor(c))
@@ -1441,7 +1441,7 @@ func TestInstallDirectoryReserved(t *testing.T) {
 	t.Run("account_name_refused", func(t *testing.T) {
 		e := newHostEnv(t, 90)
 		doc, sigs := e.nextDirectory(t, func(d *directory.Directory) {
-			d.HostGroups[0].Accounts = append([]directory.AccountMap{{Account: "keyroster-probe", Roles: []string{"ops"}}}, d.HostGroups[0].Accounts...)
+			d.HostGroups[0].Accounts = append([]directory.AccountMap{{Account: "certlease-probe", Roles: []string{"ops"}}}, d.HostGroups[0].Accounts...)
 		})
 		e.refuseInstall(t, &wire.InstallDirectoryRequest{Directory: doc, Sigs: sigs}, "account_reserved")
 		if c := classify("account_reserved"); c != tlog.ReasonUnauthorized || codeFor(c) != wire.CodeRefused {
@@ -1451,15 +1451,15 @@ func TestInstallDirectoryReserved(t *testing.T) {
 	t.Run("other_names_fine", func(t *testing.T) {
 		e := newHostEnv(t, 90)
 		doc, sigs := e.nextDirectory(t, func(d *directory.Directory) {
-			withPrincipal("keyroster-probe")(d)
-			withPrincipal("keyroster-probex:a")(d)
-			d.HostGroups[0].Accounts = append([]directory.AccountMap{{Account: "keyroster-probes", Roles: []string{"ops"}}}, d.HostGroups[0].Accounts...)
+			withPrincipal("certlease-probe")(d)
+			withPrincipal("certlease-probex:a")(d)
+			d.HostGroups[0].Accounts = append([]directory.AccountMap{{Account: "certlease-probes", Roles: []string{"ops"}}}, d.HostGroups[0].Accounts...)
 		})
 		e.installDirectory(t, doc, sigs)
 	})
 	t.Run("stored_directory_still_loads", func(t *testing.T) {
 		e := newHostEnv(t, 90)
-		doc, sigs := e.nextDirectory(t, withPrincipal("keyroster-probe:x"))
+		doc, sigs := e.nextDirectory(t, withPrincipal("certlease-probe:x"))
 		e.seedDirectory(t, doc, sigs) // stores it as an earlier signer would have, and reopens the signer on it
 		e.restart(t)
 		if got := e.s.GetDirectory(); got.Version != 2 || !got.Authorized {
@@ -1477,7 +1477,7 @@ func TestIssueReserved(t *testing.T) {
 	t.Run("admin_issue_refused", func(t *testing.T) {
 		e := newHostEnv(t, 90)
 		req := e.request()
-		req.Principals = []string{"keyroster-probe:web1"}
+		req.Principals = []string{"certlease-probe:web1"}
 		req.Evidence = SignRequest(t, req, e.fx.Admins...)
 		_, er := e.s.issueOrRefuse(context.Background(), Peer{UID: 1000}, req)
 		if er == nil || er.Message != "bad_principal" || classify(er.Message) != tlog.ReasonBadPrincipal {
@@ -1490,14 +1490,14 @@ func TestIssueReserved(t *testing.T) {
 		d := loginDirectory(pk, 1, trust.GenesisPrev)
 		for i := range d.Roles {
 			if d.Roles[i].Name == "ops" {
-				d.Roles[i].Principals = slices.Sorted(slices.Values(append(slices.Clone(d.Roles[i].Principals), "keyroster-probe:x")))
+				d.Roles[i].Principals = slices.Sorted(slices.Values(append(slices.Clone(d.Roles[i].Principals), "certlease-probe:x")))
 			}
 		}
 		d.Sort()
 		doc, sigs := signDirectory(t, d, e.fx.Admins...)
 		e.seedDirectory(t, doc, sigs) // a stored directory: InstallDirectory would refuse it
 		req := e.loginReq(t, "alice")
-		req.Principals = slices.Sorted(slices.Values(append(slices.Clone(loginPrincipals), "keyroster-probe:x")))
+		req.Principals = slices.Sorted(slices.Values(append(slices.Clone(loginPrincipals), "certlease-probe:x")))
 		e.refuseLogin(t, approve(t, pk.eddsa, req, nil), "bad_principal")
 	})
 	t.Run("host_issue_refused_for_prefix_principal", func(t *testing.T) {
@@ -1505,7 +1505,7 @@ func TestIssueReserved(t *testing.T) {
 		// or IP addresses, and the colon is neither. Should the host
 		// issuance tail ever get one, the signing funnel refuses it under
 		// the host profile in force, as bad_principal.
-		if err := directory.CheckHostPrincipal("keyroster-probe:web1"); err == nil {
+		if err := directory.CheckHostPrincipal("certlease-probe:web1"); err == nil {
 			t.Fatal("a host entry may name the reserved prefix; this case must then go through HostIssue")
 		}
 		e := newHostEnv(t, 90)
@@ -1517,7 +1517,7 @@ func TestIssueReserved(t *testing.T) {
 			t.Fatal("no host CA or profile")
 		}
 		kid := cert.KeyID{V3: true, CA: "host", Subject: "web1", Request: "000102030405060708090a0b0c0d0e0f", Policy: 1, Directory: 1, Serial: 1}
-		_, err := cert.Build(cert.Request{Profile: profile, Subject: e.ed.PublicKey(), Principals: []string{"keyroster-probe:web1", "web1"},
+		_, err := cert.Build(cert.Request{Profile: profile, Subject: e.ed.PublicKey(), Principals: []string{"certlease-probe:web1", "web1"},
 			Now: e.clock.Now(), ValidFor: time.Minute, KeyID: kid, Serial: 1}, caKey, rand.Reader)
 		var r *refusal
 		if !errors.Is(err, cert.ErrReservedPrincipal) || !errors.As(buildRefusal(err), &r) || r.reason != "bad_principal" {

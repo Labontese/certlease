@@ -17,7 +17,7 @@ import (
 //
 //   - its logged request parses strictly (wire.ParseForgetSigningBytes)
 //     and names the installation of the bundle in force, which has one;
-//   - its evidence is admin-sshsig/v1 under keyroster/host-forget-request/v1
+//   - its evidence is admin-sshsig/v1 under certlease/host-forget-request/v1
 //     over exactly those bytes, every item by an admin of the policy in
 //     force, from at least one distinct admin for an agent never approved
 //     and the policy's admin_quorum for every other (owner decision Q3);

@@ -125,6 +125,14 @@ never shared by two formats, and a format change that verifiers must tell
 apart takes a new version (`/v2`), as the revoke request did. Old versions
 stay listed while audit still reads them.
 
+Recorded exception (03-13r, owner decision 2026-12-12): every tag in the
+table below was renamed once, from the old product name to `certlease`, as
+a clean break while no version had been released; the probe names under
+"Reserved names" were renamed with them. No reader accepts an old tag,
+audit verify included: what was signed or logged under one is refused. The
+lab installs that held such artifacts are wiped and reinstalled, not
+migrated.
+
 "Domain" means the tag is prepended to the signing bytes (with a length
 prefix or a zero byte, as the format says). "SSHSIG" means it is the
 namespace of an SSHSIG signature. Several formats use the same string as
@@ -132,26 +140,26 @@ both.
 
 | Tag | Use | Constant |
 |---|---|---|
-| `keyroster/issue-request/v1` | domain and SSHSIG, admin issue request without an installation ID; accepted only where the signer's bundle names none (03-14d) | `wire.IssueRequestDomain`, `wire.AdminSSHSIGNamespace` |
-| `keyroster/issue-request/v2` | domain and SSHSIG, admin issue request that names its installation (03-14d) | `wire.IssueRequestDomainV2`, `wire.AdminSSHSIGNamespaceV2` |
-| `keyroster/login-request/v1` | domain, login issue request | `wire.LoginRequestDomain` |
-| `keyroster/revoke-request/v2` | domain and SSHSIG, revoke request | `wire.RevokeRequestDomain`, `wire.RevokeSSHSIGNamespace` |
-| `keyroster/revoke-request/v1` | domain and SSHSIG, 03-01 revoke request; refused since 03-03, still read by audit | `wire.RevokeRequestDomainV1`, `wire.RevokeSSHSIGNamespaceV1` |
-| `keyroster/revoke-recovery/v1` | domain and SSHSIG, revocation recovery | `wire.RecoveryRequestDomain`, `wire.RecoverySSHSIGNamespace` |
-| `keyroster/host-forget-request/v1` | domain and SSHSIG, host forget | `wire.ForgetRequestDomain`, `wire.ForgetSSHSIGNamespace` |
-| `keyroster/host-issue-request/v1` | domain and SSHSIG, host issue request | `wire.HostIssueRequestDomain`, `wire.HostPoPNamespace` |
-| `keyroster/probe-issue-request/v1` | domain and SSHSIG, probe issue request | `wire.ProbeIssueRequestDomain`, `wire.ProbePoPNamespace` |
-| `keyroster/machine-issue-request/v1` | domain and SSHSIG, machine issue request | `wire.MachineIssueRequestDomain`, `wire.MachinePoPNamespace` |
-| `keyroster/log-leaf/v1` | domain, Merkle log leaf | `tlog.LeafDomain` |
-| `keyroster/log/` | checkpoint origin prefix (plus 16 hex digits of the log key hash) | `tlog.OriginPrefix`, `trust.LogOriginPrefix` |
-| `keyroster/trust-bundle/v1` | SSHSIG, root-signed trust bundle | `trust.NamespaceBundle` |
-| `keyroster/policy/v1` | SSHSIG, root-signed policy | `trust.NamespacePolicy` |
-| `keyroster/directory/v1` | SSHSIG, admin-signed directory | `directory.Namespace` |
-| `keyroster/krl/v1` | SSHSIG, ops-key-signed KRL manifest | `krl.Namespace` |
-| `keyroster/admin-api/v1` | SSHSIG, admin API request | `adminauth.Namespace` |
-| `keyroster/agent-enroll/v1` | SSHSIG and the PoP `domain` field, host enrollment proof | `enroll.Namespace`, `enroll.Domain` |
-| `keyroster/agent-identity/v1` | domain, agent TLS identity rotation | `serverclient.AgentIdentityDomain` |
-| `keyroster tpm key probe` | digest signed once at start by a TPM CA key, never stored | `tpm.probeDigest` |
+| `certlease/issue-request/v1` | domain and SSHSIG, admin issue request without an installation ID; accepted only where the signer's bundle names none (03-14d) | `wire.IssueRequestDomain`, `wire.AdminSSHSIGNamespace` |
+| `certlease/issue-request/v2` | domain and SSHSIG, admin issue request that names its installation (03-14d) | `wire.IssueRequestDomainV2`, `wire.AdminSSHSIGNamespaceV2` |
+| `certlease/login-request/v1` | domain, login issue request | `wire.LoginRequestDomain` |
+| `certlease/revoke-request/v2` | domain and SSHSIG, revoke request | `wire.RevokeRequestDomain`, `wire.RevokeSSHSIGNamespace` |
+| `certlease/revoke-request/v1` | domain and SSHSIG, 03-01 revoke request; refused since 03-03, still read by audit | `wire.RevokeRequestDomainV1`, `wire.RevokeSSHSIGNamespaceV1` |
+| `certlease/revoke-recovery/v1` | domain and SSHSIG, revocation recovery | `wire.RecoveryRequestDomain`, `wire.RecoverySSHSIGNamespace` |
+| `certlease/host-forget-request/v1` | domain and SSHSIG, host forget | `wire.ForgetRequestDomain`, `wire.ForgetSSHSIGNamespace` |
+| `certlease/host-issue-request/v1` | domain and SSHSIG, host issue request | `wire.HostIssueRequestDomain`, `wire.HostPoPNamespace` |
+| `certlease/probe-issue-request/v1` | domain and SSHSIG, probe issue request | `wire.ProbeIssueRequestDomain`, `wire.ProbePoPNamespace` |
+| `certlease/machine-issue-request/v1` | domain and SSHSIG, machine issue request | `wire.MachineIssueRequestDomain`, `wire.MachinePoPNamespace` |
+| `certlease/log-leaf/v1` | domain, Merkle log leaf | `tlog.LeafDomain` |
+| `certlease/log/` | checkpoint origin prefix (plus 16 hex digits of the log key hash) | `tlog.OriginPrefix`, `trust.LogOriginPrefix` |
+| `certlease/trust-bundle/v1` | SSHSIG, root-signed trust bundle | `trust.NamespaceBundle` |
+| `certlease/policy/v1` | SSHSIG, root-signed policy | `trust.NamespacePolicy` |
+| `certlease/directory/v1` | SSHSIG, admin-signed directory | `directory.Namespace` |
+| `certlease/krl/v1` | SSHSIG, ops-key-signed KRL manifest | `krl.Namespace` |
+| `certlease/admin-api/v1` | SSHSIG, admin API request | `adminauth.Namespace` |
+| `certlease/agent-enroll/v1` | SSHSIG and the PoP `domain` field, host enrollment proof | `enroll.Namespace`, `enroll.Domain` |
+| `certlease/agent-identity/v1` | domain, agent TLS identity rotation | `serverclient.AgentIdentityDomain` |
+| `certlease tpm key probe` | digest signed once at start by a TPM CA key, never stored | `tpm.probeDigest` |
 
 Evidence types and other prefixes:
 
@@ -215,7 +223,7 @@ here in the PR that adds it.
 
 Since 03-14c, `keyroster audit verify --installation-id` checks the installation ID of the trust bundle in force (and refuses an installation-bound log without that flag or --any-installation), and the CLI checks every served bundle against the installation ID its config pins (serverclient.Trust).
 
-Recorded exceptions (03-14d): an issue request v1 is accepted only where the signer's bundle names no installation ID. LoginIssueRequest names none (an owner-recorded residual, Q-C8, which assumes each installation has its own RP hostname). adminauth.Message is bound to an exact origin taken from the root-verified policy, which assumes each installation has its own hostname, the same assumption as Q-C8; and the agent-identity rotation message is accepted only over mTLS, from the same old identity that signs it, and that identity is bound to the installation at enrollment (both owner-approved, Q-D1 = A). TestSignedRequestsBindInstallation (internal/wire/installation_test.go) classifies every keyroster/ string literal in the module's non-test code under internal/ and cmd/, and every signed request type in internal/wire; a tag without the keyroster/ prefix is outside it.
+Recorded exceptions (03-14d): an issue request v1 is accepted only where the signer's bundle names no installation ID. LoginIssueRequest names none (an owner-recorded residual, Q-C8, which assumes each installation has its own RP hostname). adminauth.Message is bound to an exact origin taken from the root-verified policy, which assumes each installation has its own hostname, the same assumption as Q-C8; and the agent-identity rotation message is accepted only over mTLS, from the same old identity that signs it, and that identity is bound to the installation at enrollment (both owner-approved, Q-D1 = A). TestSignedRequestsBindInstallation (internal/wire/installation_test.go) classifies every certlease/ string literal in the module's non-test code under internal/ and cmd/, and every signed request type in internal/wire; a tag without the certlease/ prefix is outside it.
 
 ## Reserved names
 
@@ -223,8 +231,8 @@ Names reserved for probe certificates (03-10). They are refused everywhere else:
 
 | Name | Reserved for | Rule |
 |---|---|---|
-| `keyroster-probe:` | principal prefix of a probe certificate (`keyroster-probe:<host>`) | `cert.Build` and `cert.CheckIssued` refuse it unless the profile is `certprofile.ProbeProfile` (`cert.ReservedPrincipalPrefix`, `ErrReservedPrincipal`). The signer refuses a new directory with a role principal that has it (`principal_reserved`) |
-| `keyroster-probe` | the probe account on a host | the signer refuses a new directory that maps it as a host-group account (`account_reserved`; `cert.ReservedAccountName`) |
+| `certlease-probe:` | principal prefix of a probe certificate (`certlease-probe:<host>`) | `cert.Build` and `cert.CheckIssued` refuse it unless the profile is `certprofile.ProbeProfile` (`cert.ReservedPrincipalPrefix`, `ErrReservedPrincipal`). The signer refuses a new directory with a role principal that has it (`principal_reserved`) |
+| `certlease-probe` | the probe account on a host | the signer refuses a new directory that maps it as a host-group account (`account_reserved`; `cert.ReservedAccountName`) |
 | `probe.` | key ID subject prefix of a probe certificate under `ca=machine` (`sub=probe.<host>`) | the signer refuses a new directory with a machine of that name and a machine request for one (`machine_name_reserved`, install and issuance); the signer and audit refuse a machine subject revoke of such a name (`subject_reserved`) (03-11) |
 
 A directory already stored with such a name still loads and verifies. A login that would carry the prefix is refused at issuance.

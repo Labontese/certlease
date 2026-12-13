@@ -23,13 +23,13 @@ var inviteURLRE = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/enro
 // returns, and parse to itself.
 func FuzzParseInviteURL(f *testing.F) {
 	for _, s := range []string{
-		"https://keyroster.example/enroll/" + inviteToken,
-		"https://keyroster.example:8443/enroll/" + inviteToken,
-		"https://keyroster.example/enroll/" + inviteToken + "?x=1",
+		"https://certlease.example/enroll/" + inviteToken,
+		"https://certlease.example:8443/enroll/" + inviteToken,
+		"https://certlease.example/enroll/" + inviteToken + "?x=1",
 		"https://192.0.2.1/enroll/" + inviteToken,
-		"https://keyroster.example/enroll/%41" + inviteToken[1:],
-		"http://keyroster.example/enroll/" + inviteToken,
-		"https://user@keyroster.example/enroll/" + inviteToken,
+		"https://certlease.example/enroll/%41" + inviteToken[1:],
+		"http://certlease.example/enroll/" + inviteToken,
+		"https://user@certlease.example/enroll/" + inviteToken,
 		"",
 	} {
 		f.Add(s)

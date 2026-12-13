@@ -377,7 +377,7 @@ func checkKeyFile(path, fingerprint string) error {
 
 // probeDigest is what probe signs: a fixed SHA-256 digest, never a
 // certificate or log entry.
-var probeDigest = sha256.Sum256([]byte("keyroster tpm key probe"))
+var probeDigest = sha256.Sum256([]byte("certlease tpm key probe"))
 
 // probe signs probeDigest once with cs and verifies the signature with
 // pub, so a wrong auth value (a corrupt or truncated {role}.auth) stops the

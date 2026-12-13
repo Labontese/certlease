@@ -185,7 +185,7 @@ func requireRedeemed(t *testing.T, what string, rec *httptest.ResponseRecorder) 
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &ans) != nil || string(ans.Certificate) != string(testLoginCert) {
 		t.Fatalf("%s = %d %s, want 200 with the certificate", what, rec.Code, rec.Body)
 	}
-	if rec.Header().Get("Keyroster-Custody") == "" {
+	if rec.Header().Get("Certlease-Custody") == "" {
 		t.Fatalf("%s: the 200 carries no custody header", what)
 	}
 }
@@ -359,7 +359,7 @@ func newLoginEnv(t *testing.T, lim Limits) *signInEnv {
 func TestLoginOptions(t *testing.T) {
 	e := newLoginEnv(t, highSignInLimits)
 	rec := e.request(http.MethodGet, loginOptionsPath+"?user=alice", "", "", "", nil)
-	if rec.Code != http.StatusOK || rec.Header().Get("Keyroster-Custody") == "" {
+	if rec.Code != http.StatusOK || rec.Header().Get("Certlease-Custody") == "" {
 		t.Fatalf("options alice = %d %s", rec.Code, rec.Body)
 	}
 	var o loginOptionsResponse
@@ -528,8 +528,8 @@ func TestLoginApproval(t *testing.T) {
 		if rec := e.approvalPageOf(l); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), banner) {
 			t.Fatalf("approval page = %d without the banner:\n%s", rec.Code, rec.Body)
 		}
-		if rec := e.request(http.MethodGet, loginOptionsPath+"?user=alice", "", "", "", nil); !strings.Contains(rec.Header().Get("Keyroster-Custody"), "user=software") {
-			t.Fatalf("options custody header = %q", rec.Header().Get("Keyroster-Custody"))
+		if rec := e.request(http.MethodGet, loginOptionsPath+"?user=alice", "", "", "", nil); !strings.Contains(rec.Header().Get("Certlease-Custody"), "user=software") {
+			t.Fatalf("options custody header = %q", rec.Header().Get("Certlease-Custody"))
 		}
 	})
 	t.Run("expired_or_redeemed_page_refused", func(t *testing.T) {

@@ -375,16 +375,16 @@ func TestProbeAccountFull(t *testing.T) {
 	t.Run("excluded_by_denyusers", func(t *testing.T) {
 		t.Parallel()
 		h, _ := accountHost(t)
-		h.setFor("denyusers keyroster-*\n")
+		h.setFor("denyusers certlease-*\n")
 		mustReason(t, fullCheck(h, false), accountExcluded)
 	})
 	t.Run("excluded_by_allowgroups", func(t *testing.T) {
 		t.Parallel()
 		h, _ := accountHost(t)
-		h.writeRootFile("etc/group", []byte("wheel:x:10:root\nkeyroster-probe:x:990:\n"), 0o644)
+		h.writeRootFile("etc/group", []byte("wheel:x:10:root\ncertlease-probe:x:990:\n"), 0o644)
 		h.setFor("allowgroups wheel\n")
 		mustReason(t, fullCheck(h, false), accountExcluded)
-		h.setFor("allowgroups wheel\nallowgroups keyroster-probe\n")
+		h.setFor("allowgroups wheel\nallowgroups certlease-probe\n")
 		mustReason(t, fullCheck(h, false), "")
 	})
 	// 03-10c: an AllowGroups non-match holds only while nsswitch.conf takes
@@ -393,7 +393,7 @@ func TestProbeAccountFull(t *testing.T) {
 	t.Run("allowgroups_nss_sources", func(t *testing.T) {
 		t.Parallel()
 		h, _ := accountHost(t)
-		h.writeRootFile("etc/group", []byte("wheel:x:10:root\nkeyroster-probe:x:990:\n"), 0o644)
+		h.writeRootFile("etc/group", []byte("wheel:x:10:root\ncertlease-probe:x:990:\n"), 0o644)
 		h.setFor("allowgroups wheel\n")
 		mustReason(t, fullCheck(h, false), accountExcluded) // no nsswitch.conf
 		for nss, want := range map[string]string{
@@ -407,7 +407,7 @@ func TestProbeAccountFull(t *testing.T) {
 				t.Fatalf("%q: reason %q, want %q", nss, got.Reason, want)
 			}
 		}
-		h.setFor("denygroups keyroster-probe\n")
+		h.setFor("denygroups certlease-probe\n")
 		mustReason(t, fullCheck(h, false), accountExcluded) // a local deny is definite with sss too
 	})
 	t.Run("excluded_user_at_host_does_not_hold", func(t *testing.T) {

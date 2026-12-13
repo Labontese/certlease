@@ -57,7 +57,7 @@ func TestPolicyPoP(t *testing.T) {
 	})
 	t.Run("pop_is_last_field", func(t *testing.T) {
 		p := popPolicy(t, &PoPPolicy{Hosts: true})
-		p.WebAuthn = &WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org"}}
+		p.WebAuthn = &WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org"}}
 		data := mustCanonical(t, p)
 		if !bytes.HasSuffix(data, []byte(`]},"pop":{"hosts":true,"machines":false}}`+"\n")) {
 			t.Fatalf("pop is not the last field, after webauthn:\n%s", data)

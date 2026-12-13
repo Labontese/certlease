@@ -14,7 +14,7 @@ import (
 // every other signed format (D-01, D-13). It is the v1 form, which names
 // no installation: a signer accepts a v1 request only while its trust
 // bundle names none (03-14d, F15).
-const IssueRequestDomain = "keyroster/issue-request/v1"
+const IssueRequestDomain = "certlease/issue-request/v1"
 
 // EvidenceAdminSSHSIG is the evidence type of an admin's detached SSHSIG
 // signature (armored, as ssh-keygen -Y sign writes it) over a request's
@@ -32,7 +32,7 @@ const AdminSSHSIGNamespace = IssueRequestDomain
 
 // IssueRequestDomainV2 separates the signing bytes of an IssueRequest
 // that names its installation (03-14d, F15).
-const IssueRequestDomainV2 = "keyroster/issue-request/v2"
+const IssueRequestDomainV2 = "certlease/issue-request/v2"
 
 // AdminSSHSIGNamespaceV2 is the SSHSIG namespace of the admin-sshsig/v1
 // evidence of an IssueRequest that names its installation (03-14d, F15).

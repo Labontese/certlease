@@ -5,7 +5,7 @@
 // trust bundle against the user's root pins, and prints the evaluation-only
 // banner once per Client when the server reports software custody (D-18).
 //
-// The /api/v1/trust document and the Keyroster-Custody header are defined
+// The /api/v1/trust document and the Certlease-Custody header are defined
 // here once; keyroster-server imports them, so the server and every CLI
 // build agree on the wire shape.
 package serverclient
@@ -43,7 +43,7 @@ import (
 // it: "user=<c>, host=<c>, machine=<c>, ops=<c>, log=<c>". keyroster-server
 // sets it on every response built from a current signer status, and never
 // on a 503 (custody unknown).
-const CustodyHeader = "Keyroster-Custody"
+const CustodyHeader = "Certlease-Custody"
 
 // TrustPath is the server route that serves TrustResponse.
 const TrustPath = "/api/v1/trust"

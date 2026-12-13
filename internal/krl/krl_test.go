@@ -454,7 +454,7 @@ func (f *manifestFixture) sign(t *testing.T, s ssh.Signer, ns string, doc []byte
 }
 
 // TestVerifyManifest (REVOKE-03, D-04): the ops key's signature under
-// keyroster/krl/v1 over a manifest for the pinned installation, a version
+// certlease/krl/v1 over a manifest for the pinned installation, a version
 // above the stored one and the KRL's SHA-256 verifies; every other key,
 // namespace, installation, version and KRL byte is refused with its own
 // sentinel.
@@ -478,7 +478,7 @@ func TestVerifyManifest(t *testing.T) {
 	}{
 		{"root_key_refused", f.sign(t, f.root, Namespace, f.manifest), f.krl, f.manifest, pinnedID, 1, ErrSigner},
 		{"ca_key_refused", f.sign(t, f.ca, Namespace, f.manifest), f.krl, f.manifest, pinnedID, 1, ErrSigner},
-		{"other_namespace_refused", f.sign(t, f.ops, "keyroster/other/v1", f.manifest), f.krl, f.manifest, pinnedID, 1, ErrSignature},
+		{"other_namespace_refused", f.sign(t, f.ops, "certlease/other/v1", f.manifest), f.krl, f.manifest, pinnedID, 1, ErrSignature},
 		{"other_installation_refused", f.sig, f.krl, f.manifest, "ffeeddccbbaa99887766554433221100", 1, ErrInstallation},
 		{"no_pinned_installation_refused", f.sig, f.krl, f.manifest, "", 1, ErrInstallation},
 		{"version_equal_to_stored_refused", f.sig, f.krl, f.manifest, pinnedID, 2, ErrVersion},

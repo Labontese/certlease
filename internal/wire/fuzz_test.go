@@ -203,7 +203,7 @@ func FuzzParseLoginIssueSigningBytes(f *testing.F) {
 // exactly itself, and every refusal is ErrMalformed.
 func FuzzParseWebAuthnAssertion(f *testing.F) {
 	valid, err := (&WebAuthnAssertion{CredentialID: bytes.Repeat([]byte{1}, 32), AuthenticatorData: bytes.Repeat([]byte{7}, 37),
-		ClientDataJSON: []byte(`{"type":"webauthn.get","challenge":"x","origin":"https://keyroster.localhost","crossOrigin":false}`),
+		ClientDataJSON: []byte(`{"type":"webauthn.get","challenge":"x","origin":"https://certlease.localhost","crossOrigin":false}`),
 		Signature:      bytes.Repeat([]byte{9}, 64)}).Marshal()
 	if err != nil {
 		f.Fatal(err)

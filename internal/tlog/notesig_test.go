@@ -315,7 +315,7 @@ func TestOpenCheckpointRejects(t *testing.T) {
 		"extension_line":   signText(origin + "\n1\n" + root + "\next\n"),
 		"leading_zero":     signText(origin + "\n01\n" + root + "\n"),
 		"short_root":       signText(origin + "\n1\n" + base64.StdEncoding.EncodeToString(make([]byte, 31)) + "\n"),
-		"other_origin":     signText("keyroster/log/0000000000000000\n1\n" + root + "\n"),
+		"other_origin":     signText("certlease/log/0000000000000000\n1\n" + root + "\n"),
 		"two_lines":        signText(origin + "\n1\n"),
 		"oversize":         append(signText(origin+"\n1\n"+root+"\n"), make([]byte, MaxCheckpoint)...),
 		"unsigned_garbage": []byte("not a note"),

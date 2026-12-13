@@ -247,7 +247,7 @@ func TestRevokeSerialConfirm(t *testing.T) {
 	t.Run("request_names_installation", func(t *testing.T) {
 		// Pre-merge review of PR #61 (owner decision 2026-10-26): the
 		// request is v2, names the installation of the root-pinned bundle
-		// and is signed under keyroster/revoke-request/v2.
+		// and is signed under certlease/revoke-request/v2.
 		e := newDirEnv(t, 1, 1)
 		e.serveRevoke(ok, e.krlDoc(t, 3, 9, e.bundle.InstallationID, e.ops))
 		if code, _, stderr := run(t, "revoke", "serial", "1729"); code != 0 {
@@ -265,8 +265,8 @@ func TestRevokeSerialConfirm(t *testing.T) {
 			t.Fatalf("request %+v, %v; want one for installation %q", req, err, e.bundle.InstallationID)
 		}
 		sig, err := sshsig.Parse(req.Evidence[0].Blob)
-		if err != nil || sig.Verify("keyroster/revoke-request/v2", req.SigningBytes()) != nil {
-			t.Fatalf("the evidence is not an SSHSIG under keyroster/revoke-request/v2 over the request: %v", err)
+		if err != nil || sig.Verify("certlease/revoke-request/v2", req.SigningBytes()) != nil {
+			t.Fatalf("the evidence is not an SSHSIG under certlease/revoke-request/v2 over the request: %v", err)
 		}
 	})
 	t.Run("issued_inside_window", func(t *testing.T) {

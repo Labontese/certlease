@@ -29,7 +29,7 @@ import (
 
 // serverRPID is the WebAuthn RP ID of every e2e server. It resolves to
 // loopback for the CGO_ENABLED=0 binaries without any test-only flag.
-const serverRPID = "keyroster.localhost"
+const serverRPID = "certlease.localhost"
 
 // wantCSP is the exact Content-Security-Policy every response carries.
 const wantCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
@@ -75,7 +75,7 @@ type serverEnv struct {
 	Signer *signerEnv
 	CA     *testCA
 	Port   int
-	URL    string // https://keyroster.localhost:<port>
+	URL    string // https://certlease.localhost:<port>
 	// Stderr is the server's output (stdout and stderr), safe to read
 	// while the process writes; Cmd and Done are the process.
 	Stderr *syncBuffer
@@ -91,7 +91,7 @@ type serverEnv struct {
 }
 
 // startServerEnv bootstraps a signer whose policy names RP serverRPID with
-// origin https://keyroster.localhost:<port>, issues a test TLS leaf for
+// origin https://certlease.localhost:<port>, issues a test TLS leaf for
 // serverRPID, starts keyroster-server on 127.0.0.1:<port> and waits until
 // /healthz answers 200. The port is chosen before the signer, so the
 // policy's origin matches what browsers would send.

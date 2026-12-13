@@ -24,7 +24,7 @@ import (
 //     names the installation of the bundle in force, and names the log
 //     before it: its restored size is the entry's index and its restored
 //     root rootBefore;
-//   - its evidence is admin-sshsig/v1 under keyroster/revoke-recovery/v1
+//   - its evidence is admin-sshsig/v1 under certlease/revoke-recovery/v1
 //     over exactly those bytes, every item by an admin of the policy in
 //     force and at least one; the entry records that policy's version;
 //   - its resolution time × 10^6 is not after the leaf time, and its

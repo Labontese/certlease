@@ -17,7 +17,7 @@ import (
 // signing bytes name the installation it is for (InstallationID), so an
 // admin signature for one installation never revokes in another (the
 // T-03-20 rule of directories, 03-04).
-const RevokeRequestDomain = "keyroster/revoke-request/v2"
+const RevokeRequestDomain = "certlease/revoke-request/v2"
 
 // RevokeSSHSIGNamespace is the SSHSIG namespace of the admin-sshsig/v1
 // evidence on a RevokeRequest. It equals RevokeRequestDomain, so an
@@ -29,7 +29,7 @@ const RevokeSSHSIGNamespace = RevokeRequestDomain
 // The signer refuses them since 03-03; audit verify still reads the ones
 // a log holds (ParseRevokeSigningBytes, Namespace).
 const (
-	RevokeRequestDomainV1   = "keyroster/revoke-request/v1"
+	RevokeRequestDomainV1   = "certlease/revoke-request/v1"
 	RevokeSSHSIGNamespaceV1 = RevokeRequestDomainV1
 )
 
