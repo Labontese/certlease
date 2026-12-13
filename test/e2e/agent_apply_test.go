@@ -47,7 +47,7 @@ var (
 	agentBinErr  error
 )
 
-// agentBin builds keyroster-agent once (harness_test.go's TestMain builds
+// agentBin builds certlease-agent once (harness_test.go's TestMain builds
 // the other binaries; the agent is new in 03-05).
 func agentBin(t *testing.T) string {
 	t.Helper()
@@ -57,14 +57,14 @@ func agentBin(t *testing.T) string {
 			agentBinErr = err
 			return
 		}
-		agentBinPath = filepath.Join(filepath.Dir(keyrosterBin), "keyroster-agent")
+		agentBinPath = filepath.Join(filepath.Dir(keyrosterBin), "certlease-agent")
 		// 03-10b: the e2e test build, whose --probe-self-test off the harness
 		// passes for every host but the probe tests' own.
-		cmd := exec.Command("go", "build", "-trimpath", "-tags", "keyroster_e2e", "-o", agentBinPath, "./cmd/keyroster-agent") //nolint:gosec // G204: the go tool on a test-chosen output path
+		cmd := exec.Command("go", "build", "-trimpath", "-tags", "certlease_e2e", "-o", agentBinPath, "./cmd/certlease-agent") //nolint:gosec // G204: the go tool on a test-chosen output path
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			agentBinErr = fmt.Errorf("build keyroster-agent: %w\n%s", err, out)
+			agentBinErr = fmt.Errorf("build certlease-agent: %w\n%s", err, out)
 		}
 	})
 	if agentBinErr != nil {
@@ -145,7 +145,7 @@ func (s *includeSSHD) stop(t *testing.T) {
 	}
 }
 
-// agentHost is one host driven by keyroster-agent from a signer's signed
+// agentHost is one host driven by certlease-agent from a signer's signed
 // state: its root, state directory, spool and sshd.
 type agentHost struct {
 	signer               *signerEnv
@@ -260,13 +260,13 @@ func (h *agentHost) applyArgs(t *testing.T) []string {
 		"--ssh-keygen", filepath.Join(prefix, "bin", "ssh-keygen"), "--reload", "signal"}, h.probeArgs()...)
 }
 
-// agentRun is one keyroster-agent apply --once, started by start.
+// agentRun is one certlease-agent apply --once, started by start.
 type agentRun struct {
 	cmd            *exec.Cmd
 	stdout, stderr strings.Builder
 }
 
-// start starts keyroster-agent apply --once; finish waits for it.
+// start starts certlease-agent apply --once; finish waits for it.
 func (h *agentHost) start(t *testing.T) *agentRun {
 	t.Helper()
 	a := &agentRun{cmd: exec.Command(agentBin(t), h.applyArgs(t)...)}
@@ -292,12 +292,12 @@ func (a *agentRun) finish(t *testing.T) (int, apply.Report, string) {
 	if jerr := json.Unmarshal([]byte(a.stdout.String()), &r); jerr != nil {
 		t.Fatalf("agent report: %v\nstdout:\n%s\nstderr:\n%s", jerr, a.stdout.String(), a.stderr.String())
 	}
-	t.Logf("keyroster-agent apply exit %d: generation=%d intermediate=%d reloaded=%t waited_ms=%d self_test=%q rollback=%t errors=%q",
+	t.Logf("certlease-agent apply exit %d: generation=%d intermediate=%d reloaded=%t waited_ms=%d self_test=%q rollback=%t errors=%q",
 		code, r.Generation, r.Intermediate, r.Reloaded, r.WaitedMS, r.SelfTest, r.Rollback, r.Errors)
 	return code, r, a.stderr.String()
 }
 
-// apply runs keyroster-agent apply --once to the end.
+// apply runs certlease-agent apply --once to the end.
 func (h *agentHost) apply(t *testing.T) (int, apply.Report, string) {
 	t.Helper()
 	return h.start(t).finish(t)
@@ -306,7 +306,7 @@ func (h *agentHost) apply(t *testing.T) (int, apply.Report, string) {
 // current returns the generation current names.
 func (h *agentHost) current(t *testing.T) string {
 	t.Helper()
-	target, err := os.Readlink(filepath.Join(h.root, "etc", "ssh", "keyroster", "current"))
+	target, err := os.Readlink(filepath.Join(h.root, "etc", "ssh", "certlease", "current"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func (h *agentHost) wantRefused(t *testing.T, what string, c agentCert, user, sr
 	t.Logf("%s: refused from %s (sshd: %q)", what, src, logLine)
 }
 
-// TestAgentApplyEndToEnd is 03-05's tracer: keyroster-agent apply --once
+// TestAgentApplyEndToEnd is 03-05's tracer: certlease-agent apply --once
 // drives a real sshd entirely from signed state. The signer's
 // installation-bound bundle (policy with pop.hosts), a directory naming
 // host web1 by the test sshd's host key, and its KRL go into the spool;
@@ -530,7 +530,7 @@ func TestAgentApplyEndToEnd(t *testing.T) {
 	if code == 0 || !r.Rollback || !strings.HasPrefix(r.SelfTest, "fail") {
 		t.Fatalf("self-test failure: exit %d, report %+v\nstderr:\n%s", code, r, stderr)
 	}
-	kr := filepath.Join(h.root, "etc", "ssh", "keyroster")
+	kr := filepath.Join(h.root, "etc", "ssh", "certlease")
 	if lg, err := os.Readlink(filepath.Join(kr, "last-good")); err != nil || lg != last {
 		t.Fatalf("last-good names %q (%v) after the rollback, want %s", lg, err, last)
 	}

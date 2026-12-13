@@ -69,7 +69,7 @@ var (
 	fetchBinErr  error
 )
 
-// fetchBin builds keyroster-agent-fetch once, like agentBin, with
+// fetchBin builds certlease-agent-fetch once, like agentBin, with
 // CGO_ENABLED=0: only the pure-Go resolver maps certlease.localhost to
 // loopback.
 func fetchBin(t *testing.T) string {
@@ -80,12 +80,12 @@ func fetchBin(t *testing.T) string {
 			fetchBinErr = err
 			return
 		}
-		fetchBinPath = filepath.Join(filepath.Dir(keyrosterBin), "keyroster-agent-fetch")
-		cmd := exec.Command("go", "build", "-trimpath", "-o", fetchBinPath, "./cmd/keyroster-agent-fetch")
+		fetchBinPath = filepath.Join(filepath.Dir(keyrosterBin), "certlease-agent-fetch")
+		cmd := exec.Command("go", "build", "-trimpath", "-o", fetchBinPath, "./cmd/certlease-agent-fetch")
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			fetchBinErr = fmt.Errorf("build keyroster-agent-fetch: %w\n%s", err, out)
+			fetchBinErr = fmt.Errorf("build certlease-agent-fetch: %w\n%s", err, out)
 		}
 	})
 	if fetchBinErr != nil {
@@ -94,7 +94,7 @@ func fetchBin(t *testing.T) string {
 	return fetchBinPath
 }
 
-// enrolledHost is one host enrolled through keyroster-agent install, with
+// enrolledHost is one host enrolled through certlease-agent install, with
 // its applier loop and fetcher running.
 type enrolledHost struct {
 	*agentHost
@@ -131,8 +131,8 @@ func newEnrolledHostLayout(t *testing.T, env *signerEnv, sshdExtra ...string) *a
 	return h
 }
 
-// startEnrolled starts keyroster-agent run (--interval 1s) and
-// keyroster-agent-fetch (--poll 1s) for h.
+// startEnrolled starts certlease-agent run (--interval 1s) and
+// certlease-agent-fetch (--poll 1s) for h.
 func startEnrolled(t *testing.T, h *agentHost) *enrolledHost {
 	t.Helper()
 	e := &enrolledHost{agentHost: h}
@@ -141,7 +141,7 @@ func startEnrolled(t *testing.T, h *agentHost) *enrolledHost {
 	return e
 }
 
-// startRun starts e's keyroster-agent run (--interval 1s).
+// startRun starts e's certlease-agent run (--interval 1s).
 func (e *enrolledHost) startRun(t *testing.T) {
 	t.Helper()
 	h := e.agentHost
@@ -150,10 +150,10 @@ func (e *enrolledHost) startRun(t *testing.T) {
 		"--sshd", filepath.Join(prefix, "sbin", "sshd"), "--sshd-config", h.sshd.cfg,
 		"--ssh-keygen", filepath.Join(prefix, "bin", "ssh-keygen"), "--reload", "signal", "--interval", "1s"}
 	runArgs = append(runArgs, h.probeArgs()...)
-	e.runCmd, e.run, e.runDone = startDaemon(t, "keyroster-agent run", envWithout("SSH_AUTH_SOCK"), agentBin(t), runArgs...)
+	e.runCmd, e.run, e.runDone = startDaemon(t, "certlease-agent run", envWithout("SSH_AUTH_SOCK"), agentBin(t), runArgs...)
 }
 
-// restartRun stops e's keyroster-agent run, waits for it to exit and
+// restartRun stops e's certlease-agent run, waits for it to exit and
 // starts it again, as a reboot, a restart or an upgrade does: its first
 // round applies, a no-op when nothing new is in the spool.
 func (e *enrolledHost) restartRun(t *testing.T) {
@@ -162,12 +162,12 @@ func (e *enrolledHost) restartRun(t *testing.T) {
 	select {
 	case <-e.runDone:
 	case <-time.After(10 * time.Second):
-		t.Fatal("keyroster-agent run did not stop")
+		t.Fatal("certlease-agent run did not stop")
 	}
 	e.startRun(t)
 }
 
-// startFetch starts e's keyroster-agent-fetch, with --poll 1s, or poll
+// startFetch starts e's certlease-agent-fetch, with --poll 1s, or poll
 // when one is given (03-09's host-certificate tests poll every 5 s).
 func (e *enrolledHost) startFetch(t *testing.T, poll ...time.Duration) {
 	t.Helper()
@@ -176,9 +176,9 @@ func (e *enrolledHost) startFetch(t *testing.T, poll ...time.Duration) {
 	if len(poll) > 0 {
 		every = poll[0]
 	}
-	e.fetchCmd, e.fetch, e.fetchDn = startDaemon(t, "keyroster-agent-fetch", envWithout("SSH_AUTH_SOCK"), fetchBin(t),
-		"--config", filepath.Join(h.root, "etc", "keyroster-agent", "fetch.json"),
-		"--dir", filepath.Join(h.root, "var", "lib", "keyroster-agent-fetch"),
+	e.fetchCmd, e.fetch, e.fetchDn = startDaemon(t, "certlease-agent-fetch", envWithout("SSH_AUTH_SOCK"), fetchBin(t),
+		"--config", filepath.Join(h.root, "etc", "certlease-agent", "fetch.json"),
+		"--dir", filepath.Join(h.root, "var", "lib", "certlease-agent-fetch"),
 		"--spool", filepath.Join(h.state, "spool"), "--outbox", filepath.Join(h.state, "outbox"), "--poll", every.String())
 }
 
@@ -189,7 +189,7 @@ func (e *enrolledHost) stopFetch(t *testing.T) {
 	select {
 	case <-e.fetchDn:
 	case <-time.After(10 * time.Second):
-		t.Fatal("keyroster-agent-fetch did not stop")
+		t.Fatal("certlease-agent-fetch did not stop")
 	}
 }
 
@@ -221,7 +221,7 @@ func (h *agentHost) lastApply(t *testing.T) *agentLastApply {
 
 // TestAgentEnrollEndToEnd is 03-07's tracer (AGENT-01..03, REVOKE-02,
 // REVOKE-03): an admin mints a join token with keyroster host join-token;
-// keyroster-agent install lays out the host from the join file; the
+// certlease-agent install lays out the host from the join file; the
 // fetcher enrolls over mTLS with the applier's host-key proof of
 // possession; keyroster host pending lists the host and keyroster host
 // approve signs it into the directory; the fetcher then pulls the signed
@@ -273,14 +273,14 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	}
 	t.Logf("keyroster host join-token: %s", strings.TrimSpace(out))
 
-	// 3. keyroster-agent install, with the test user standing in for
-	// keyroster-agent.
+	// 3. certlease-agent install, with the test user standing in for
+	// certlease-agent.
 	h := newEnrolledHostLayout(t, env.Signer)
 	code, iout := runBin(t, agentBin(t), "", "install", "--root", h.root, "--state-dir", h.state, "--join-file", joinFile, "--fetch-user", login)
 	if code != 0 {
-		t.Fatalf("keyroster-agent install exited %d:\n%s", code, iout)
+		t.Fatalf("certlease-agent install exited %d:\n%s", code, iout)
 	}
-	t.Logf("keyroster-agent install: %s", strings.TrimSpace(iout))
+	t.Logf("certlease-agent install: %s", strings.TrimSpace(iout))
 
 	// 4. The applier's loop and the fetcher; the host enrolls.
 	eh := startEnrolled(t, h)
@@ -295,26 +295,26 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	if !regexp.MustCompile(`agent identity: SHA256:[A-Za-z0-9+/]{43}\n`).MatchString(pending) || !strings.Contains(pending, "host key: "+fingerprint(t, h.sshd.hostKey)) {
 		t.Fatalf("host pending does not show the identity and the host key %s:\n%s", fingerprint(t, h.sshd.hostKey), pending)
 	}
-	// keyroster-agent identity on the host prints exactly those lines.
+	// certlease-agent identity on the host prints exactly those lines.
 	prefix := opensshPrefix(t)
 	code, ident := runBin(t, agentBin(t), "", "identity", "--state-dir", h.state, "--root", h.root,
 		"--sshd", filepath.Join(prefix, "sbin", "sshd"), "--sshd-config", h.sshd.cfg)
 	lines := strings.Split(strings.TrimSpace(ident), "\n")
 	if code != 0 || len(lines) != 2 {
-		t.Fatalf("keyroster-agent identity exited %d:\n%s", code, ident)
+		t.Fatalf("certlease-agent identity exited %d:\n%s", code, ident)
 	}
 	for _, l := range lines {
 		if !strings.Contains(pending, "  "+l+"\n") {
-			t.Fatalf("keyroster-agent identity prints %q, which host pending does not:\n%s", l, pending)
+			t.Fatalf("certlease-agent identity prints %q, which host pending does not:\n%s", l, pending)
 		}
 	}
-	t.Logf("keyroster-agent identity:\n%s", ident)
+	t.Logf("certlease-agent identity:\n%s", ident)
 	before := time.Now()
 
 	// 5. Approval: a directory version with host web1 and the enrolled key.
 	// With --yes, host approve signs only the host keys the admin compared
 	// (--host-key, every one; PR #71 review D-R4): here the ones
-	// keyroster-agent identity printed.
+	// certlease-agent identity printed.
 	approveArgs := []string{"host", "approve", "web1", "--group", "lab", "--principal", "web1", "--yes"}
 	for _, l := range lines {
 		if fp, ok := strings.CutPrefix(l, "host key: "); ok {
@@ -386,7 +386,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	code, kv := runBin(t, agentBin(t), "", "krl-version", "--root", h.root, "--state-dir", h.state)
 	m := regexp.MustCompile(`^installed KRL version: ([0-9]+)\n$`).FindStringSubmatch(kv)
 	if code != 0 || m == nil || m[1] != strconv.FormatUint(h.lastApply(t).KRLVersion, 10) {
-		t.Fatalf("keyroster-agent krl-version exited %d: %q (the last apply reports KRL v%d)", code, kv, h.lastApply(t).KRLVersion)
+		t.Fatalf("certlease-agent krl-version exited %d: %q (the last apply reports KRL v%d)", code, kv, h.lastApply(t).KRLVersion)
 	}
 	if code, out := runCrossCheck(t, served, m[1]); code != 0 || !strings.Contains(out, "cross-check passed: the kept server copy's KRL v"+m[1]+" ") {
 		t.Fatalf("the cross-check against the server's own copy: exit %d:\n%s", code, out)

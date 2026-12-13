@@ -23,7 +23,7 @@ func init() {
 	})
 }
 
-const preflightUsage = `usage: keyroster-agent preflight [--root DIR] [--state-dir DIR] [--spool DIR]
+const preflightUsage = `usage: certlease-agent preflight [--root DIR] [--state-dir DIR] [--spool DIR]
        [--sshd PATH] [--sshd-config PATH] [--ssh-keygen PATH] [--probe-account NAME]
 
 Checks whether the agent can manage this host's sshd without editing
@@ -41,12 +41,12 @@ an apply holding the lock).
 
 Without --sshd and --sshd-config the service that runs sshd is detected
 (systemd or OpenRC). While the state directory (default
-/var/lib/keyroster-agent) does not exist, as before enrollment, the policy
+/var/lib/certlease-agent) does not exist, as before enrollment, the policy
 and account checks do not run.
 `
 
 // defaultStateDir is the applier's state directory in production.
-const defaultStateDir = "/var/lib/keyroster-agent"
+const defaultStateDir = "/var/lib/certlease-agent"
 
 // keygenPaths are where ssh-keygen is looked for without --ssh-keygen.
 var keygenPaths = []string{"/usr/bin/ssh-keygen", "/bin/ssh-keygen"}
@@ -113,7 +113,7 @@ func or(a, b string) string {
 	return b
 }
 
-// runPreflight is keyroster-agent preflight.
+// runPreflight is certlease-agent preflight.
 func runPreflight(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("preflight", flag.ContinueOnError)
 	fset.SetOutput(stderr)

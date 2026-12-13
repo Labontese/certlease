@@ -29,7 +29,7 @@ func appendFile(t *testing.T, p, text string) {
 
 // TestDropInRepair is owner decision D-R2 (PR #68 review, F15: "Repair +
 // report") and F1: once a generation of the agent's is installed,
-// 00-keyroster.conf is the agent's own file. A drop-in that differs from
+// 00-certlease.conf is the agent's own file. A drop-in that differs from
 // DropIn is drift the apply repairs and check reports, never a refusal
 // that would hold back a KRL; a foreign file there is refused only at the
 // first install; a preflight's trial left on an installed host is
@@ -189,7 +189,7 @@ func TestDropInRepair(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := h.apply(); !errors.Is(err, ErrForeignTrust) || h.exists(h.l.Current()) || readFile(t, h.l.DropIn()) != "PasswordAuthentication yes\n" {
-			t.Fatalf("a foreign 00-keyroster.conf at the first install: %v, current %t", err, h.exists(h.l.Current()))
+			t.Fatalf("a foreign 00-certlease.conf at the first install: %v, current %t", err, h.exists(h.l.Current()))
 		}
 	})
 	t.Run("noop_apply_replaces_trial_on_installed_host", func(t *testing.T) {

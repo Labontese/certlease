@@ -19,7 +19,7 @@ import (
 // keep a newer KRL in current than accepted/ holds, and an accepted
 // version can be newer than current's until its swap). 0 means none. It
 // only reads, through descriptors opened without following links, and
-// takes no lock (keyroster-agent krl-version, the restore cross-check of
+// takes no lock (certlease-agent krl-version, the restore cross-check of
 // signer-install.md, T-03-277). The state directory must pass the
 // state_dir_unsafe check.
 func InstalledKRLVersion(l Layout) (uint64, error) {

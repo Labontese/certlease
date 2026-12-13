@@ -1,6 +1,6 @@
 // Package join is the agent's join string (AGENT-01, D-02): one opaque
 // line an admin mints with keyroster host join-token and copies to the
-// host, where keyroster-agent install reads it from a 0600 file. It
+// host, where certlease-agent install reads it from a 0600 file. It
 // carries the one-time enrollment token and everything the agent pins at
 // enrollment, so its first contact is free of trust on first use: the
 // agent server's URL, the TLS root certificates and their SPKI pins (the
@@ -267,9 +267,9 @@ func ParseExpiry(s string) (time.Time, error) {
 // FormatExpiry writes t as RFC 3339 UTC with whole seconds.
 func FormatExpiry(t time.Time) string { return t.UTC().Truncate(time.Second).Format(time.RFC3339) }
 
-// FetchConfig is <root>/etc/keyroster-agent/fetch.json, written by
-// keyroster-agent install from a join string (canonical JSON, root,
-// group keyroster-agent, 0640): all the fetcher learns of the pins, the
+// FetchConfig is <root>/etc/certlease-agent/fetch.json, written by
+// certlease-agent install from a join string (canonical JSON, root,
+// group certlease-agent, 0640): all the fetcher learns of the pins, the
 // agent server's URL and its TLS roots with their pins. The trust pins and
 // threshold stay in the applier's root-only pins.json (D-02).
 type FetchConfig struct {
@@ -278,8 +278,8 @@ type FetchConfig struct {
 	TLSPins  []string `json:"tls_pins"`
 }
 
-// FetcherToken is <root>/var/lib/keyroster-agent-fetch/join-token, written
-// by install (canonical JSON, keyroster-agent, 0600) and removed by the
+// FetcherToken is <root>/var/lib/certlease-agent-fetch/join-token, written
+// by install (canonical JSON, certlease-agent, 0600) and removed by the
 // fetcher once the server accepted its enrollment: the one-time token and
 // what the fetcher's enrollment request names.
 type FetcherToken struct {

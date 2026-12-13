@@ -227,7 +227,7 @@ func Verify(p PoP, hostKeys []ssh.PublicKey, sigs [][]byte) error {
 }
 
 // IdentityFingerprint is how an agent's TLS identity is shown for the
-// approval comparison, by keyroster-agent identity, keyroster host
+// approval comparison, by certlease-agent identity, keyroster host
 // approve and the server's log: "SHA256:" and the unpadded standard
 // base64 of the SHA-256 of its SubjectPublicKeyInfo DER (spkiHash), the
 // form of an OpenSSH key fingerprint.
@@ -249,13 +249,13 @@ func SortHostKeys(keys []ssh.PublicKey) []string {
 // The enrollment hand-over between the fetcher and the root applier, in
 // files (03-07, F2). The fetcher writes RequestFile and IdentityFile into
 // the spool; the applier answers with AnswerFile in the outbox, which only
-// it can write and the fetcher can read (root:keyroster-agent 2750, files
+// it can write and the fetcher can read (root:certlease-agent 2750, files
 // 0640). Both sides read each other's files through spool.ReadFileAt.
 const (
 	RequestFile = "enroll-request.json"
 	AnswerFile  = "enroll-pop.json"
 	// IdentityFile is the fetcher's TLS identity, a PEM PUBLIC KEY block
-	// (its SPKI), for keyroster-agent identity.
+	// (its SPKI), for certlease-agent identity.
 	IdentityFile = "identity.pub"
 	// MaxRequestFile bounds RequestFile and IdentityFile as the applier
 	// reads them, and MaxAnswerFile AnswerFile as the fetcher reads it.

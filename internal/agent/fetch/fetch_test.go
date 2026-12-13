@@ -880,10 +880,10 @@ func TestNextPoll(t *testing.T) {
 
 // TestNoListener (AGENT-02): the fetcher has no code path that opens a
 // listening socket: no Listen or ListenPacket call of any package in
-// internal/agent/fetch or cmd/keyroster-agent-fetch.
+// internal/agent/fetch or cmd/certlease-agent-fetch.
 func TestNoListener(t *testing.T) {
 	files := 0
-	for _, dir := range []string{".", "../../../cmd/keyroster-agent-fetch"} {
+	for _, dir := range []string{".", "../../../cmd/certlease-agent-fetch"} {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)

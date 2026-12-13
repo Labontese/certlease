@@ -28,7 +28,7 @@ func init() {
 	})
 }
 
-const runUsage = `usage: keyroster-agent run [--spool DIR] [--state-dir DIR] [--root DIR]
+const runUsage = `usage: certlease-agent run [--spool DIR] [--state-dir DIR] [--root DIR]
        [--sshd PATH] [--sshd-config PATH] [--ssh-keygen PATH] [--reload STRATEGY]
        [--interval D]
 

@@ -22,7 +22,7 @@ func init() {
 	})
 }
 
-const checkUsage = `usage: keyroster-agent check [--root DIR] [--state-dir DIR]
+const checkUsage = `usage: certlease-agent check [--root DIR] [--state-dir DIR]
        [--sshd PATH] [--sshd-config PATH] [--probe-account NAME]
 
 Compares sshd -T, and sshd -T -C for every managed account, with the
@@ -42,7 +42,7 @@ manifest has named for 2 hours without the host accepting it
 them, so read the JSON.
 `
 
-// runCheck is keyroster-agent check.
+// runCheck is certlease-agent check.
 func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("check", flag.ContinueOnError)
 	fset.SetOutput(stderr)

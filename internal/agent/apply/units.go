@@ -8,17 +8,17 @@ import (
 	"strings"
 )
 
-// The agent's two services (03-08, D-05), as keyroster-agent install
+// The agent's two services (03-08, D-05), as certlease-agent install
 // writes them: systemd units on a systemd host, OpenRC scripts on an
 // OpenRC host.
 const (
-	ApplierUnit = "keyroster-agent.service"
-	FetcherUnit = "keyroster-agent-fetch.service"
+	ApplierUnit = "certlease-agent.service"
+	FetcherUnit = "certlease-agent-fetch.service"
 	// ApplierScript and FetcherScript are the OpenRC service names.
-	ApplierScript = "keyroster-agent"
-	FetcherScript = "keyroster-agent-fetch"
+	ApplierScript = "certlease-agent"
+	FetcherScript = "certlease-agent-fetch"
 	// FetchUser is the fetcher's system user and group.
-	FetchUser = "keyroster-agent"
+	FetchUser = "certlease-agent"
 	// DefaultBinDir is where the binaries are installed.
 	DefaultBinDir = "/usr/local/bin"
 )
@@ -27,12 +27,12 @@ const (
 // LOW, REVIEWS L215): exactly these, so /etc/ssh itself stays read-only
 // for the applier (D-08 adoption is a hand-run apply --once) and systemd
 // refuses to start a unit whose ReadWritePaths path is missing, which is
-// why install creates /etc/ssh/keyroster first.
+// why install creates /etc/ssh/certlease first.
 const (
-	applierKeyrosterDir = "/etc/ssh/keyroster"
+	applierCertleaseDir = "/etc/ssh/certlease"
 	applierDropInDir    = "/etc/ssh/sshd_config.d"
-	fetchDir            = "/var/lib/keyroster-agent-fetch"
-	fetchConfig         = "/etc/keyroster-agent/fetch.json"
+	fetchDir            = "/var/lib/certlease-agent-fetch"
+	fetchConfig         = "/etc/certlease-agent/fetch.json"
 )
 
 // UnitConfig is what the units name: the binaries' directory and the
@@ -56,7 +56,7 @@ func (c UnitConfig) check() error {
 	return nil
 }
 
-// ApplierSystemdUnit is keyroster-agent.service: the root applier's loop,
+// ApplierSystemdUnit is certlease-agent.service: the root applier's loop,
 // sandboxed. NoNewPrivileges, ProtectSystem=strict with exactly three
 // writable paths, no IP traffic but loopback (the self-test dials sshd
 // there; the owner's D-05 network answer loopback-only, 03-05), no
@@ -66,12 +66,12 @@ func ApplierSystemdUnit(c UnitConfig) (string, error) {
 	if err := c.check(); err != nil {
 		return "", err
 	}
-	return `# keyroster-agent: the agent's root applier (03-08, D-05). Written by
-# keyroster-agent install; see docs/runbooks/host-setup.md "Running the agent".
+	return `# certlease-agent: the agent's root applier (03-08, D-05). Written by
+# certlease-agent install; see docs/runbooks/host-setup.md "Running the agent".
 # It verifies the signed state the fetcher spooled and applies it to sshd's
 # trust files. It opens no listening socket and sends IP traffic only to
 # loopback (its self-test); /etc/ssh stays read-only to it, so taking over a
-# Phase 2 host is a hand-run "sudo keyroster-agent apply --once".
+# Phase 2 host is a hand-run "sudo certlease-agent apply --once".
 [Unit]
 Description=keyroster agent applier (applies signed state to sshd)
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/host-setup.md
@@ -86,14 +86,14 @@ Type=exec
 # first connection with the trust files of before the boot. systemd creates
 # it here, outside this sandbox ("+"), root:root 0755 as sshd requires.
 ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /run/sshd
-ExecStart=` + filepath.Join(c.BinDir, "keyroster-agent") + ` run --state-dir ` + c.StateDir + `
+ExecStart=` + filepath.Join(c.BinDir, "certlease-agent") + ` run --state-dir ` + c.StateDir + `
 Restart=on-failure
 RestartSec=5s
 UMask=0022
 
 # File system: everything read-only but exactly these three paths.
 ProtectSystem=strict
-ReadWritePaths=` + applierKeyrosterDir + ` ` + applierDropInDir + ` ` + c.StateDir + `
+ReadWritePaths=` + applierCertleaseDir + ` ` + applierDropInDir + ` ` + c.StateDir + `
 ProtectHome=read-only
 PrivateTmp=yes
 PrivateDevices=yes
@@ -130,15 +130,15 @@ WantedBy=multi-user.target
 `, nil
 }
 
-// FetcherSystemdUnit is keyroster-agent-fetch.service: the unprivileged
-// fetcher as user keyroster-agent with no capabilities, writing only its
+// FetcherSystemdUnit is certlease-agent-fetch.service: the unprivileged
+// fetcher as user certlease-agent with no capabilities, writing only its
 // own directory and the spool; it reads fetch.json and the outbox.
 func FetcherSystemdUnit(c UnitConfig) (string, error) {
 	if err := c.check(); err != nil {
 		return "", err
 	}
-	return `# keyroster-agent-fetch: the agent's unprivileged fetcher (03-08, D-05).
-# Written by keyroster-agent install; see docs/runbooks/host-setup.md
+	return `# certlease-agent-fetch: the agent's unprivileged fetcher (03-08, D-05).
+# Written by certlease-agent install; see docs/runbooks/host-setup.md
 # "Running the agent". It does all of the agent's network I/O (to the
 # server fetch.json names), writes only its own directory and the spool,
 # and runs no program.
@@ -150,7 +150,7 @@ After=network-online.target
 
 [Service]
 Type=exec
-ExecStart=` + filepath.Join(c.BinDir, "keyroster-agent-fetch") + ` --config ` + fetchConfig + ` --dir ` + fetchDir + ` --spool ` + c.spool() + ` --outbox ` + c.outbox() + `
+ExecStart=` + filepath.Join(c.BinDir, "certlease-agent-fetch") + ` --config ` + fetchConfig + ` --dir ` + fetchDir + ` --spool ` + c.spool() + ` --outbox ` + c.outbox() + `
 Restart=on-failure
 RestartSec=10s
 User=` + FetchUser + `
@@ -199,7 +199,7 @@ WantedBy=multi-user.target
 `, nil
 }
 
-// ApplierOpenRCScript is /etc/init.d/keyroster-agent. OpenRC has no
+// ApplierOpenRCScript is /etc/init.d/certlease-agent. OpenRC has no
 // sandbox of its own: the applier runs as root, and the fetcher's user is
 // its only separation. UNVERIFIED until 03-16 (PLAT-01).
 func ApplierOpenRCScript(c UnitConfig) (string, error) {
@@ -207,11 +207,11 @@ func ApplierOpenRCScript(c UnitConfig) (string, error) {
 		return "", err
 	}
 	return `#!/sbin/openrc-run
-# keyroster-agent: the agent's root applier (03-08). Written by keyroster-agent
+# certlease-agent: the agent's root applier (03-08). Written by certlease-agent
 # install; see docs/runbooks/host-setup.md "Running the agent". UNVERIFIED
 # until 03-16.
 description="keyroster agent applier"
-command="` + filepath.Join(c.BinDir, "keyroster-agent") + `"
+command="` + filepath.Join(c.BinDir, "certlease-agent") + `"
 command_args="run --state-dir ` + c.StateDir + `"
 command_background=true
 pidfile="/run/${RC_SVCNAME}.pid"
@@ -225,8 +225,8 @@ depend() {
 `, nil
 }
 
-// FetcherOpenRCScript is /etc/init.d/keyroster-agent-fetch, run as
-// keyroster-agent (command_user). start-stop-daemon opens output_log only
+// FetcherOpenRCScript is /etc/init.d/certlease-agent-fetch, run as
+// certlease-agent (command_user). start-stop-daemon opens output_log only
 // after it dropped to that user, so start_pre creates the log as the
 // user's first (checkpath; PR #72 review C7). UNVERIFIED until 03-16.
 func FetcherOpenRCScript(c UnitConfig) (string, error) {
@@ -234,11 +234,11 @@ func FetcherOpenRCScript(c UnitConfig) (string, error) {
 		return "", err
 	}
 	return `#!/sbin/openrc-run
-# keyroster-agent-fetch: the agent's unprivileged fetcher (03-08). Written by
-# keyroster-agent install; see docs/runbooks/host-setup.md "Running the agent".
+# certlease-agent-fetch: the agent's unprivileged fetcher (03-08). Written by
+# certlease-agent install; see docs/runbooks/host-setup.md "Running the agent".
 # UNVERIFIED until 03-16.
 description="keyroster agent fetcher"
-command="` + filepath.Join(c.BinDir, "keyroster-agent-fetch") + `"
+command="` + filepath.Join(c.BinDir, "certlease-agent-fetch") + `"
 command_args="--config ` + fetchConfig + ` --dir ` + fetchDir + ` --spool ` + c.spool() + ` --outbox ` + c.outbox() + `"
 command_user="` + FetchUser + `"
 command_background=true

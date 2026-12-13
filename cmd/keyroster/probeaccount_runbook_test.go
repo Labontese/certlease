@@ -133,7 +133,7 @@ func TestProbeAccountRunbook(t *testing.T) {
 		htrbWant(t, "the upgrade order", sec, "the signer first, then the server, then the agents", "`probe_detail`")
 	})
 	t.Run("unit_override", func(t *testing.T) {
-		htrbWant(t, "the other account name", sec, "systemctl edit keyroster-agent", "--probe-account", "`keyroster-agent preflight`", "`keyroster-agent check`")
+		htrbWant(t, "the other account name", sec, "systemctl edit certlease-agent", "--probe-account", "`certlease-agent preflight`", "`certlease-agent check`")
 		if !regexp.MustCompile(`(?m)^ExecStart=$`).MatchString(sec) {
 			t.Error("the unit override has no empty ExecStart= line")
 		}
@@ -152,7 +152,7 @@ func TestProbeAccountRunbook(t *testing.T) {
 	})
 	t.Run("ci_labels", func(t *testing.T) {
 		htrbWant(t, "the CI labels", sec, "Run in CI", "`TestDistroProbe`", "`TestDistroProbeFacts`", "`TestAgentSystemdSmoke`", "UNVERIFIED", "the e2e test build")
-		if tag := "keyroster_" + "e2e"; strings.Contains(sec, tag) {
+		if tag := "certlease_" + "e2e"; strings.Contains(sec, tag) {
 			t.Error("the section names the test-build tag")
 		}
 	})

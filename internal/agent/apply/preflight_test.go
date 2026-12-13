@@ -234,7 +234,7 @@ func TestPreflight(t *testing.T) {
 		h.publishDir(h.spec("role:ops"))
 		refused(t, h.mustPreflight(), CodeHostPoPNotEnabled)
 		// The apply refuses it too, and writes nothing.
-		if _, err := h.apply(); !errors.Is(err, ErrHostPoPNotEnabled) || h.exists(h.l.Current()) || h.exists(h.l.DropIn()) || h.exists(h.l.KeyrosterDir()) {
+		if _, err := h.apply(); !errors.Is(err, ErrHostPoPNotEnabled) || h.exists(h.l.Current()) || h.exists(h.l.DropIn()) || h.exists(h.l.CertleaseDir()) {
 			t.Fatalf("apply without pop.hosts: %v, current %t", err, h.exists(h.l.Current()))
 		}
 	})
@@ -392,7 +392,7 @@ func TestPreflight(t *testing.T) {
 		}
 		r, err := h.preflight()
 		if err != nil || finding(r, CodeForeignTrust) == nil || readFile(t, h.l.DropIn()) != "PasswordAuthentication yes\n" {
-			t.Fatalf("a foreign 00-keyroster.conf: %+v, %v", r, err)
+			t.Fatalf("a foreign 00-certlease.conf: %+v, %v", r, err)
 		}
 	})
 	t.Run("apply_in_progress_is_a_tool_error", func(t *testing.T) {

@@ -141,7 +141,7 @@ func TestHostTrustRunbooks(t *testing.T) {
 		}
 		htrbWant(t, "item 4a, host-CA rotation", htrbBetween(sec, "**4a. ", "**5. The costs.**"),
 			"T-03-417", "only through a refresh", "a `keyroster login` without `--no-known-hosts` or an admin's `keyroster known-hosts sync` writes its `@cert-authority` line",
-			"an account has refreshed once its managed `keyroster_known_hosts` holds the new host CA's line", "narrowing never adds one", "Each host whose certificate keyroster-agent renews",
+			"an account has refreshed once its managed `keyroster_known_hosts` holds the new host CA's line", "narrowing never adds one", "Each host whose certificate certlease-agent renews",
 			"at most about 20 days after the switch", "moves only when an admin issues it a new certificate", "refuses each host from that host's move on", "cannot be rotated safely",
 			"unless an admin runs `keyroster known-hosts sync` as that account",
 			"after ceremony 1's install and before ceremony 2's install", "and the file then holds the new host CA's line", "so a refresh that wrote only the old line is repeated", "`TestHostCARotation`",

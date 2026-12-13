@@ -83,13 +83,13 @@ name (with its matrix value) in one of the workflows under
 | `e2e-rotation (10.5p1)` | `e2e.yml` | the same three tests against the OpenSSH 10.5p1 build |
 | `e2e-keyrotation (9.5p1)` | `e2e.yml` | the key-rotation end-to-end tests (`TestEmergencyCARotation`, build tags `e2e e2ekeyrotation`) against the OpenSSH 9.5p1 build: a compromised user CA key is replaced in one root ceremony, by a prepared key and by the next key, an agent host stops trusting it after one intermediate step, and its key, revoked by key, is refused by a host that kept the old bundle |
 | `e2e-keyrotation (10.5p1)` | `e2e.yml` | the same test against the OpenSSH 10.5p1 build |
-| `e2e-distro (debian:12)` | `e2e-distro.yml` | `test/distro/run.sh` in the Debian 12 image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
-| `e2e-distro (debian:13)` | `e2e-distro.yml` | `test/distro/run.sh` in the Debian 13 image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
-| `e2e-distro (ubuntu:24.04)` | `e2e-distro.yml` | `test/distro/run.sh` in the Ubuntu 24.04 image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
-| `e2e-distro (ubuntu:26.04)` | `e2e-distro.yml` | `test/distro/run.sh` in the Ubuntu 26.04 image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
-| `e2e-distro (almalinux:9)` | `e2e-distro.yml` | `test/distro/run.sh` in the AlmaLinux 9 image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
-| `e2e-distro (alpine)` | `e2e-distro.yml` | `test/distro/run.sh` in the Alpine (latest) image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
-| `e2e-distro (archlinux)` | `e2e-distro.yml` | `test/distro/run.sh` in the Arch Linux (latest) image (pinned by digest): keyroster-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (debian:12)` | `e2e-distro.yml` | `test/distro/run.sh` in the Debian 12 image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (debian:13)` | `e2e-distro.yml` | `test/distro/run.sh` in the Debian 13 image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (ubuntu:24.04)` | `e2e-distro.yml` | `test/distro/run.sh` in the Ubuntu 24.04 image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (ubuntu:26.04)` | `e2e-distro.yml` | `test/distro/run.sh` in the Ubuntu 26.04 image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (almalinux:9)` | `e2e-distro.yml` | `test/distro/run.sh` in the AlmaLinux 9 image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (alpine)` | `e2e-distro.yml` | `test/distro/run.sh` in the Alpine (latest) image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
+| `e2e-distro (archlinux)` | `e2e-distro.yml` | `test/distro/run.sh` in the Arch Linux (latest) image (pinned by digest): certlease-agent against the distribution's own OpenSSH server, run as root in the container |
 | `e2e-pkcs11 (distro-p256)` | `e2e-pkcs11.yml` | the PKCS#11 path with P-256 keys in SoftHSM2, reached through Ubuntu's own ssh-agent |
 | `e2e-pkcs11 (10.5p1-ed25519)` | `e2e-pkcs11.yml` | the PKCS#11 path with Ed25519 keys in SoftHSM2, reached through the OpenSSH 10.5p1 ssh-agent |
 | `e2e-tpm` | `e2e-tpm.yml` | `ca-init --backend tpm` and the TPM keystore tests against swtpm |

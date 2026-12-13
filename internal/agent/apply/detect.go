@@ -268,7 +268,7 @@ func parseExecStart(v string, env func() (envVars, error)) (string, string, erro
 // ErrSSHDCommand is a service whose sshd command line the agent cannot
 // account for (sshd_command_unknown): an argument other than -D, -e and
 // -f <file>, a variable it cannot resolve, or settings it cannot read
-// safely. keyroster-agent preflight reports it as a refusal (exit 3).
+// safely. certlease-agent preflight reports it as a refusal (exit 3).
 var ErrSSHDCommand = errors.New(CodeSSHDCommand)
 
 // unparsedChars are the characters a command-line word or a resolved

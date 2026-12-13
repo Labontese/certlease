@@ -354,12 +354,12 @@ func runHostCAKey(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	now := trustClock()
 	cas := trust.TrustedCAs(b, trust.RoleUser, now)
 	// Every user CA the bundle trusts now (03-12d, OQ-C): a host that
-	// keyroster-agent does not manage needs every line through a rotation.
+	// certlease-agent does not manage needs every line through a rotation.
 	// One active key prints exactly what it always printed; with more, the
 	// generation and state of each go to stderr, never to stdout, which is
 	// the file.
 	if len(cas) != 1 || cas[0].State != "active" {
-		_, _ = fmt.Fprintf(stderr, "keyroster host ca-key: the trust bundle trusts %d user CA keys; a host that keyroster-agent does not manage needs every line of the output.\n", len(cas))
+		_, _ = fmt.Fprintf(stderr, "keyroster host ca-key: the trust bundle trusts %d user CA keys; a host that certlease-agent does not manage needs every line of the output.\n", len(cas))
 	}
 	var out strings.Builder
 	for _, ca := range cas {
@@ -537,7 +537,7 @@ func runHostJoinToken(ctx context.Context, args []string, stdout, stderr io.Writ
 		_, _ = fmt.Fprintln(stderr, warning)
 	}
 	_, err = fmt.Fprintf(stdout, "Wrote the join string for host %s to %s (%s). It expires at %s and enrolls one agent.\n"+
-		"It is a secret: copy it to the host with mode 0600 and run, as root there, keyroster-agent install --join-file <file> "+
+		"It is a secret: copy it to the host with mode 0600 and run, as root there, certlease-agent install --join-file <file> "+
 		"(docs/runbooks/host-setup.md \"Enrolling a host\"). The agent server is %s.\n", name, *out, protection, ans.ExpiresAt, agentURL)
 	return err
 }
@@ -701,7 +701,7 @@ func checkPendingHost(p serverclient.PendingHost) (*pendingHostView, error) {
 }
 
 // describePendingHost writes the block host pending and host approve print
-// for one pending host: the lines keyroster-agent identity prints on the
+// for one pending host: the lines certlease-agent identity prints on the
 // host, for the comparison.
 func describePendingHost(b *strings.Builder, v *pendingHostView) {
 	fact := func(s string) string {
@@ -750,7 +750,7 @@ func runHostPending(ctx context.Context, args []string, stdout, stderr io.Writer
 		describePendingHost(&b, v)
 	}
 	if len(hosts) > 0 {
-		b.WriteString("Compare each fingerprint with `keyroster-agent identity` on the host, then run keyroster host approve NAME --group G --principal P.\n")
+		b.WriteString("Compare each fingerprint with `certlease-agent identity` on the host, then run keyroster host approve NAME --group G --principal P.\n")
 	}
 	if len(served) > 0 {
 		b.WriteString("Approved once and no longer in the directory as active; not waiting for approval (keyroster host forget ends the service):\n")
@@ -767,7 +767,7 @@ func runHostPending(ctx context.Context, args []string, stdout, stderr io.Writer
 // runHostApprove is keyroster host approve NAME --group G --principal P...
 // [--yes] [--out DIR] [--admin-key FP] (AGENT-01): shows the pending
 // host's key and identity fingerprints and facts for the out-of-band
-// comparison with keyroster-agent identity on the host, then signs a
+// comparison with certlease-agent identity on the host, then signs a
 // directory version with a new host entry NAME, the enrolled host keys,
 // the host group and the principals the admin typed (the host add path).
 // The server then treats the agent as approved while that entry is active
@@ -780,7 +780,7 @@ func runHostApprove(ctx context.Context, args []string, stdout, stderr io.Writer
 	group := fset.String("group", "", "the host group the host belongs to (required; exactly one)")
 	var principals, hostKeys stringList
 	fset.Var(&principals, "principal", "a name clients use for the host, in its host certificate (repeatable, 1 to 8): short name, FQDN or address, lowercase, no trailing dot")
-	fset.Var(&hostKeys, "host-key", "the SHA256 fingerprint of a host key, as keyroster-agent identity prints it on the host (repeatable: every host key; required with --yes)")
+	fset.Var(&hostKeys, "host-key", "the SHA256 fingerprint of a host key, as certlease-agent identity prints it on the host (repeatable: every host key; required with --yes)")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -807,7 +807,7 @@ func runHostApprove(ctx context.Context, args []string, stdout, stderr io.Writer
 	// PR #71 review D-R4: with --yes nobody compares the fingerprints this
 	// run prints, so the admin names the ones they compared on the host.
 	if *ef.yes && len(hostKeys) == 0 {
-		_, _ = fmt.Fprintln(stderr, "host approve: --yes needs --host-key SHA256:... for every host key the host has (keyroster-agent identity on the host prints them); nothing was signed")
+		_, _ = fmt.Fprintln(stderr, "host approve: --yes needs --host-key SHA256:... for every host key the host has (certlease-agent identity on the host prints them); nothing was signed")
 		return errUsage
 	}
 	if len(hostKeys) > 0 {
@@ -849,17 +849,17 @@ func runHostApprove(ctx context.Context, args []string, stdout, stderr io.Writer
 	case 1:
 	default:
 		return fmt.Errorf("%d enrolled agents wait under the name %s (two join tokens for one name were used); approving by this name is refused: "+
-			"compare them with keyroster host pending and keyroster-agent identity on each host. Nothing was signed", len(match), name)
+			"compare them with keyroster host pending and certlease-agent identity on each host. Nothing was signed", len(match), name)
 	}
 	var b strings.Builder
 	describePendingHost(&b, match[0])
-	b.WriteString("Compare the agent identity and every host key fingerprint with `keyroster-agent identity` on the host, out of band, before you sign.\n")
+	b.WriteString("Compare the agent identity and every host key fingerprint with `certlease-agent identity` on the host, out of band, before you sign.\n")
 	if _, err := io.WriteString(stdout, b.String()); err != nil {
 		return err
 	}
 	if len(hostKeys) > 0 && !sameFingerprints(hostKeys, match[0].Fingerprint) {
 		return fmt.Errorf("the pending host %s has the host keys %s, not exactly the --host-key fingerprints you gave (%s); "+
-			"compare again with keyroster-agent identity on the host. Nothing was signed",
+			"compare again with certlease-agent identity on the host. Nothing was signed",
 			name, strings.Join(match[0].Fingerprint, ", "), strings.Join(hostKeys, ", "))
 	}
 	return editDirectory(ctx, s, editOpts{Yes: *ef.yes, Out: *ef.out}, stdout, func(d *directory.Directory, _ *trust.Policy) error {

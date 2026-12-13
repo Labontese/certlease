@@ -45,7 +45,7 @@ type FileDrift struct {
 	GotSHA256  string `json:"got_sha256"`
 }
 
-// DriftReport is keyroster-agent check's output (AGENT-05): the
+// DriftReport is certlease-agent check's output (AGENT-05): the
 // generation current named when the check began, every setting and file
 // drift, and the managed accounts sshd's AllowUsers, AllowGroups,
 // DenyUsers or DenyGroups exclude (report only).
@@ -81,7 +81,7 @@ type DriftReport struct {
 }
 
 // DrainingCA is one draining CA entry of the accepted bundle as
-// keyroster-agent check reports it (03-12c): its role, generation, SHA-256
+// certlease-agent check reports it (03-12c): its role, generation, SHA-256
 // fingerprint and end; State is "draining" before the end and
 // "drained (ended <trusted_until>)" from it; InFile when current's
 // user_ca_keys holds its line; Latched when the drop latch holds its key.

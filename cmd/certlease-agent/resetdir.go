@@ -21,7 +21,7 @@ func init() {
 	})
 }
 
-const resetDirectoryUsage = `usage: keyroster-agent reset-directory [--state-dir DIR] [--spool DIR] [--root DIR]
+const resetDirectoryUsage = `usage: certlease-agent reset-directory [--state-dir DIR] [--spool DIR] [--root DIR]
 
 For a host that accepted a directory version a signer restore lost, so it
 refuses the re-made chain (directory_not_verified, "does not chain"):

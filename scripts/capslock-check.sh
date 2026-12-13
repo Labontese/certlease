@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # capslock capability baselines per binary (REPO-02, T-01-61): keyroster-signer,
-# keyroster-agent since 03-05, and keyroster-agent-fetch since 03-07.
+# certlease-agent since 03-05, and certlease-agent-fetch since 03-07.
 #
 #   bash scripts/capslock-check.sh            # compare with the baseline
 #   bash scripts/capslock-check.sh --update   # rewrite the baseline
 #
 # Runs capslock (pinned in tools/go.mod) on each target (./cmd/keyroster-signer,
-# ./cmd/keyroster-agent) for GOOS=linux GOARCH=amd64 with CGO_ENABLED=0, in
+# ./cmd/certlease-agent) for GOOS=linux GOARCH=amd64 with CGO_ENABLED=0, in
 # package mode: for every package in the binary's dependency graph, the
 # capabilities (FILES, NETWORK, EXEC, ...) that capslock finds reachable
 # from it. The check fails when any (package, capability) pair is not in
 # the target's committed baseline (test/capslock/keyroster-signer.json,
-# test/capslock/keyroster-agent.json), so a dependency bump or a code change
+# test/capslock/certlease-agent.json), so a dependency bump or a code change
 # that gives any package a new capability fails CI until a reviewed PR
 # updates the baseline. This is finer than comparing capability names only:
 # the signer as a whole already reaches nearly every capability (through
@@ -28,7 +28,7 @@
 # The package pairs cannot say where a capability enters the code: they
 # list the packages on one example path per capability, so a second exec
 # site in a package that already reaches EXEC adds no pair. For
-# keyroster-agent the check therefore also reads capslock's EXEC call
+# certlease-agent the check therefore also reads capslock's EXEC call
 # graph (-output graph -capabilities EXEC) and fails when any edge from a
 # function of this module to a function outside it starts outside
 # internal/agent/execsite (PR #67 review): every program the agent runs
@@ -153,11 +153,11 @@ check_no_exec() {
 
 status=0
 check_target "keyroster-signer" ./cmd/keyroster-signer "" 0 test/capslock/keyroster-signer.json
-check_target "keyroster-agent" ./cmd/keyroster-agent "" 0 test/capslock/keyroster-agent.json
-check_target "keyroster-agent-fetch" ./cmd/keyroster-agent-fetch "" 0 test/capslock/keyroster-agent-fetch.json
+check_target "certlease-agent" ./cmd/certlease-agent "" 0 test/capslock/certlease-agent.json
+check_target "certlease-agent-fetch" ./cmd/certlease-agent-fetch "" 0 test/capslock/certlease-agent-fetch.json
 if [ "$update" = 0 ]; then
-	check_no_exec "keyroster-agent-fetch" test/capslock/keyroster-agent-fetch.json
-	check_exec_confined "keyroster-agent" ./cmd/keyroster-agent github.com/Labontese/certlease/internal/agent/execsite
+	check_no_exec "certlease-agent-fetch" test/capslock/certlease-agent-fetch.json
+	check_exec_confined "certlease-agent" ./cmd/certlease-agent github.com/Labontese/certlease/internal/agent/execsite
 fi
 if [ "$status" != 0 ]; then
 	echo "capslock-check: a binary gained capabilities; review them, then update the baseline in a reviewed PR (bash scripts/capslock-check.sh --update)" >&2

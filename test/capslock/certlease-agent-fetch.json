@@ -1,5 +1,5 @@
 {
-  "github.com/Labontese/certlease/cmd/keyroster-agent-fetch": [
+  "github.com/Labontese/certlease/cmd/certlease-agent-fetch": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_FILES",
     "CAPABILITY_MODIFY_SYSTEM_STATE",

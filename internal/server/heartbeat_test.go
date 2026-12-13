@@ -29,7 +29,7 @@ import (
 func testHBStatus(seq, dir uint64) heartbeat.Status {
 	h := strings.Repeat("ab", 32)
 	return heartbeat.Status{
-		AgentVersion: "keyroster-agent (devel)",
+		AgentVersion: "certlease-agent (devel)",
 		Bundle:       heartbeat.Doc{Version: 1, SHA256: h}, Policy: heartbeat.Doc{Version: 1, SHA256: h},
 		Directory:   heartbeat.Doc{Version: dir, SHA256: h},
 		KRL:         heartbeat.KRL{Version: 100, SHA256: h, IssuedAt: "2026-10-28T12:00:00Z"},
@@ -110,7 +110,7 @@ func TestHeartbeat(t *testing.T) {
 		if len(ans.Hosts) != 1 || !ans.Hosts[0].NeverApplied || ans.Hosts[0].Heartbeat != nil || ans.Hosts[0].Silent {
 			t.Fatalf("an approved host with no heartbeat: %+v", ans.Hosts)
 		}
-		s := heartbeat.Status{AgentVersion: "keyroster-agent (devel)", Files: []heartbeat.File{}, Seq: 1}
+		s := heartbeat.Status{AgentVersion: "certlease-agent (devel)", Files: []heartbeat.File{}, Seq: 1}
 		if rec := e.heartbeat(t, id, heartbeat.Heartbeat{Status: s}); rec.Code != http.StatusOK {
 			t.Fatalf("a never-applied heartbeat: %d %s", rec.Code, rec.Body.String())
 		}

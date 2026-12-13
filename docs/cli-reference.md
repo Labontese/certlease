@@ -11,8 +11,8 @@ Binaries:
 | [`keyroster`](#keyroster) | Linux, macOS, Windows (the `agent` command: Windows only) | the admin and user command line |
 | [`keyroster-signer`](#keyroster-signer) | Linux | the signing process that holds the CA keys |
 | [`keyroster-server`](#keyroster-server) | Linux | the HTTPS front |
-| [`keyroster-agent`](#keyroster-agent) | Linux | the root applier on an enrolled host |
-| [`keyroster-agent-fetch`](#keyroster-agent-fetch) | Linux | the unprivileged fetcher on an enrolled host |
+| [`certlease-agent`](#certlease-agent) | Linux | the root applier on an enrolled host |
+| [`certlease-agent-fetch`](#certlease-agent-fetch) | Linux | the unprivileged fetcher on an enrolled host |
 
 On other systems the four Linux binaries build, print a message to standard error and exit with status 1. For the procedures that use these commands, see the [runbooks](runbooks).
 
@@ -220,7 +220,7 @@ Mints a one-time join token for host `NAME` through the admin API and writes the
 keyroster host pending [--admin-key FP]
 ```
 
-Lists the enrolled agents that wait for approval, with the key and identity fingerprints to compare with `keyroster-agent identity` on the host. Flags: `--admin-key`. No positional arguments.
+Lists the enrolled agents that wait for approval, with the key and identity fingerprints to compare with `certlease-agent identity` on the host. Flags: `--admin-key`. No positional arguments.
 
 ### host approve
 
@@ -234,7 +234,7 @@ Shows the pending host's key and identity fingerprints, then signs a directory v
 |---|---|---|---|
 | `--group` | string | empty | the host group the host belongs to (required; exactly one) |
 | `--principal` | string, repeatable | none | a name clients use for the host, in its host certificate (repeatable, 1 to 8): short name, FQDN or address, lowercase, no trailing dot |
-| `--host-key` | string, repeatable | none | the SHA256 fingerprint of a host key, as keyroster-agent identity prints it on the host (repeatable: every host key; required with --yes) |
+| `--host-key` | string, repeatable | none | the SHA256 fingerprint of a host key, as certlease-agent identity prints it on the host (repeatable: every host key; required with --yes) |
 
 Also the edit flags.
 
@@ -878,12 +878,12 @@ keyroster-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-l
 | `--state-dir` | string | /var/lib/keyroster-server | directory of the server's state database (created 0700); nothing in it is authority |
 | `--agent-listen` | string | empty | TCP address of the agent listener: the agent routes only, a client certificate required; empty: no agent listener |
 
-# keyroster-agent
+# certlease-agent
 
-Linux only. The root applier on an enrolled host. It verifies signed documents from a spool directory against the pins it alone stores, and installs them into sshd's trust files atomically, with a self-test and a rollback. It has no HTTP, TLS or RPC code; `keyroster-agent-fetch` fills the spool.
+Linux only. The root applier on an enrolled host. It verifies signed documents from a spool directory against the pins it alone stores, and installs them into sshd's trust files atomically, with a self-test and a rollback. It has no HTTP, TLS or RPC code; `certlease-agent-fetch` fills the spool.
 
 ```
-keyroster-agent <command> [arguments]
+certlease-agent <command> [arguments]
 ```
 
 Run with no command, an unknown command or a usage error, it prints the command list and exits with status 2. Any other error exits with status 1. The commands `check` and `preflight` also exit with status 3, as named below. The commands take no positional arguments.
@@ -913,21 +913,21 @@ Used by `apply`, `check`, `identity`, `preflight` and `run`. `--reload` exists o
 | `--probe-account` | string | certlease-probe | the probe account the probe self-test authenticates as |
 | `--probe-self-test` | string | required | the probe self-test: required (off exists only in the e2e test build) |
 
-The state directory default is `/var/lib/keyroster-agent`. `--state-dir` must be an absolute path.
+The state directory default is `/var/lib/certlease-agent`. `--state-dir` must be an absolute path.
 
 ## apply
 
 ```
-keyroster-agent apply --once [--spool DIR] [--state-dir DIR] [--dry-run] [--recover-to-last-good] [service flags] [probe flags]
+certlease-agent apply --once [--spool DIR] [--state-dir DIR] [--dry-run] [--recover-to-last-good] [service flags] [probe flags]
 ```
 
-Verifies the signed documents in the spool against the pins in the state directory and installs the newest state under `ROOT/etc/ssh/keyroster`: a new generation, the sshd drop-in on first install, a self-test over loopback, and a rollback to last-good when it fails. Prints the report as JSON. The first apply, and every drop-in change, runs the preflight checks first and refuses on any refusal. A host set up by hand with the manual runbook's layout is taken over by this command, and only by it. `--once` is required.
+Verifies the signed documents in the spool against the pins in the state directory and installs the newest state under `ROOT/etc/ssh/certlease`: a new generation, the sshd drop-in on first install, a self-test over loopback, and a rollback to last-good when it fails. Prints the report as JSON. The first apply, and every drop-in change, runs the preflight checks first and refuses on any refusal. A host set up by hand with the manual runbook's layout is taken over by this command, and only by it. `--once` is required.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--once` | bool | false | apply once and exit (the only mode in this version) |
 | `--spool` | string | empty | the spool directory (default <state-dir>/spool) |
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory (pins.json, accepted/) |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory (pins.json, accepted/) |
 | `--dry-run` | bool | false | verify and render, print the difference, install nothing |
 | `--recover-to-last-good` | bool | false | leave a layout the agent did not make, back to last-good |
 
@@ -936,28 +936,28 @@ Also the service flags (with `--reload`) and the probe flags.
 ## check
 
 ```
-keyroster-agent check [--state-dir DIR] [service flags] [--probe-account NAME]
+certlease-agent check [--state-dir DIR] [service flags] [--probe-account NAME]
 ```
 
 Compares `sshd -T` (and `sshd -T -C` for every managed account) with the agent's drop-in, and re-hashes the current generation against its record. Fixes nothing. Prints the report as JSON. Exit status: 0 nothing drifted, 3 drift, 2 for a usage or tool error.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory |
 
 Also the service flags (without `--reload`) and `--probe-account`.
 
 ## identity
 
 ```
-keyroster-agent identity [--state-dir DIR] [--spool DIR] [service flags]
+certlease-agent identity [--state-dir DIR] [--spool DIR] [service flags]
 ```
 
 Prints the fetcher's TLS identity (from `identity.pub` in the spool) and the SHA256 fingerprint of every host key an enrollment signs with, in the lines `keyroster host pending` and `keyroster host approve` print. Compare them out of band before an admin approves the host. Changes nothing.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory |
 | `--spool` | string | empty | the spool directory (default <state-dir>/spool) |
 
 Also the service flags (without `--reload`).
@@ -965,7 +965,7 @@ Also the service flags (without `--reload`).
 ## install
 
 ```
-keyroster-agent install --join-file FILE [--root DIR] [--state-dir DIR] [--fetch-user NAME] [--bin-dir DIR]
+certlease-agent install --join-file FILE [--root DIR] [--state-dir DIR] [--fetch-user NAME] [--bin-dir DIR]
 ```
 
 Run as root. Reads the join string that `keyroster host join-token` made (a mode 0600 file, never an argument) and lays out the agent's state directory, the fetcher's directory, `pins.json`, `fetch.json` and the two services (systemd units, or OpenRC scripts; with neither it refuses before it writes anything). It does not enable or start the services. A path that exists as a symlink, as the wrong type, with another owner or with a wider mode is refused before anything is written, and so is a `pins.json` that pins something else. The system user given by `--fetch-user` must exist.
@@ -974,14 +974,14 @@ Run as root. Reads the join string that `keyroster host join-token` made (a mode
 |---|---|---|---|
 | `--join-file` | string | empty | the file holding the join string (required) |
 | `--root` | string | / | the root of the file system the agent's files are under |
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory |
-| `--fetch-user` | string | keyroster-agent | the fetcher's system user (tests set another) |
-| `--bin-dir` | string | /usr/local/bin | the directory the units run keyroster-agent and keyroster-agent-fetch from |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory |
+| `--fetch-user` | string | certlease-agent | the fetcher's system user (tests set another) |
+| `--bin-dir` | string | /usr/local/bin | the directory the units run certlease-agent and certlease-agent-fetch from |
 
 ## krl-version
 
 ```
-keyroster-agent krl-version [--root DIR] [--state-dir DIR]
+certlease-agent krl-version [--root DIR] [--state-dir DIR]
 ```
 
 Prints one line, `installed KRL version: N`: the KRL version this host enforces (0: none yet). It only reads, takes no lock and changes nothing.
@@ -989,19 +989,19 @@ Prints one line, `installed KRL version: N`: the KRL version this host enforces 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--root` | string | / | the root of the file system the agent's files are under |
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory |
 
 ## preflight
 
 ```
-keyroster-agent preflight [--state-dir DIR] [--spool DIR] [service flags] [--probe-account NAME]
+certlease-agent preflight [--state-dir DIR] [--spool DIR] [service flags] [--probe-account NAME]
 ```
 
 Checks whether the agent can manage this host's sshd without editing `sshd_config`, and prints the result as JSON. It changes nothing except a trial copy of the drop-in, which is removed before it exits. Exit status: 0 when nothing refuses the host, 3 when something does, 2 for a usage or tool error. While the state directory does not exist, as before enrollment, the policy and account checks do not run.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory (absent before enrollment) |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory (absent before enrollment) |
 | `--spool` | string | empty | the spool directory (optional) |
 
 Also the service flags (without `--reload`) and `--probe-account`.
@@ -1009,7 +1009,7 @@ Also the service flags (without `--reload`) and `--probe-account`.
 ## reset-directory
 
 ```
-keyroster-agent reset-directory [--root DIR] [--state-dir DIR] [--spool DIR]
+certlease-agent reset-directory [--root DIR] [--state-dir DIR] [--spool DIR]
 ```
 
 Run as root. For a host that accepted a directory version a signer restore lost, so that it refuses the re-made chain. Under the apply lock it drops the accepted directory (the bundle, policy and KRL stay), removes every directory file from the spool, and rewrites the outbox's `accepted.json`. The next apply takes the newest directory from the server, as a first install does. Prints what it dropped.
@@ -1017,13 +1017,13 @@ Run as root. For a host that accepted a directory version a signer restore lost,
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--root` | string | / | the root of the file system the agent's files are under |
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory |
 | `--spool` | string | empty | the spool directory (default <state-dir>/spool) |
 
 ## run
 
 ```
-keyroster-agent run [--spool DIR] [--state-dir DIR] [--interval D] [service flags] [probe flags]
+certlease-agent run [--spool DIR] [--state-dir DIR] [--interval D] [service flags] [probe flags]
 ```
 
 Run as root. The applier's loop. Every `--interval` it answers the fetcher's enrollment request in the outbox and applies new signed documents from the spool, as `apply --once` would, except that it never takes over a host set up by hand. Each apply that changed something prints its report as one JSON line. It logs an error and retries; it never ends on one.
@@ -1031,7 +1031,7 @@ Run as root. The applier's loop. Every `--interval` it answers the fetcher's enr
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--spool` | string | empty | the spool directory (default <state-dir>/spool) |
-| `--state-dir` | string | /var/lib/keyroster-agent | the applier's state directory (pins.json, accepted/, outbox/) |
+| `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory (pins.json, accepted/, outbox/) |
 | `--interval` | duration | 5s | how often the spool is looked at (at least 1s) |
 
 Also the service flags (with `--reload`) and the probe flags.
@@ -1039,18 +1039,18 @@ Also the service flags (with `--reload`) and the probe flags.
 ## version
 
 ```
-keyroster-agent version
+certlease-agent version
 ```
 
-Prints `keyroster-agent <module version> (<revision>) <go version>`.
+Prints `certlease-agent <module version> (<revision>) <go version>`.
 
-# keyroster-agent-fetch
+# certlease-agent-fetch
 
-Linux only. The agent's unprivileged fetcher, run as the system user `keyroster-agent`. It enrolls the host with the join token that `keyroster-agent install` left, then polls the agent server over pinned mTLS and writes the signed state into the spool, where the root applier verifies it. It runs no program and opens no listening socket.
+Linux only. The agent's unprivileged fetcher, run as the system user `certlease-agent`. It enrolls the host with the join token that `certlease-agent install` left, then polls the agent server over pinned mTLS and writes the signed state into the spool, where the root applier verifies it. It runs no program and opens no listening socket.
 
 ```
-keyroster-agent-fetch [--config FILE] [--dir DIR] [--spool DIR] [--outbox DIR] [--poll D]
-keyroster-agent-fetch --rotate-identity [--config FILE] [--dir DIR] [--spool DIR] [--outbox DIR]
+certlease-agent-fetch [--config FILE] [--dir DIR] [--spool DIR] [--outbox DIR] [--poll D]
+certlease-agent-fetch --rotate-identity [--config FILE] [--dir DIR] [--spool DIR] [--outbox DIR]
 ```
 
 Exit status: 0 on a clean stop or a finished rotation, 1 on an error, 2 for a usage error (a bad flag, an argument, a path that is not absolute, or `--poll` below 1s). It stops on SIGINT or SIGTERM. Every poll ends with a heartbeat, the applier's status with this host's clock offset. The poll interval has a uniform jitter of a sixth of it either way.
@@ -1059,9 +1059,9 @@ Exit status: 0 on a clean stop or a finished rotation, 1 on an error, 2 for a us
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--config` | string | /etc/keyroster-agent/fetch.json | fetch.json |
-| `--dir` | string | /var/lib/keyroster-agent-fetch | the fetcher's own directory |
-| `--spool` | string | /var/lib/keyroster-agent/spool | the spool directory |
-| `--outbox` | string | /var/lib/keyroster-agent/outbox | the applier's outbox |
+| `--config` | string | /etc/certlease-agent/fetch.json | fetch.json |
+| `--dir` | string | /var/lib/certlease-agent-fetch | the fetcher's own directory |
+| `--spool` | string | /var/lib/certlease-agent/spool | the spool directory |
+| `--outbox` | string | /var/lib/certlease-agent/outbox | the applier's outbox |
 | `--poll` | duration | 1m0s | the poll interval (at least 1s) |
 | `--rotate-identity` | bool | false | rotate the agent's TLS identity once and exit |

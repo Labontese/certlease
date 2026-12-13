@@ -53,7 +53,7 @@ func TestRunCatchUp(t *testing.T) {
 	<-done
 }
 
-// TestRunChecks (AGENT-05, 03-08): keyroster-agent run writes the status
+// TestRunChecks (AGENT-05, 03-08): certlease-agent run writes the status
 // at start (never applied), after an apply, and after the drift check that
 // follows every apply; then the check runs again only once CheckEvery has
 // passed on the clock, each time writing a status with the new last_check.
@@ -706,7 +706,7 @@ func TestRunHeldNoise(t *testing.T) {
 	}
 }
 
-// trustLoop is keyroster-agent run on a test host, stepped one iteration
+// trustLoop is certlease-agent run on a test host, stepped one iteration
 // at a time, counting the applies it reports (03-12c).
 type trustLoop struct {
 	t       *testing.T
@@ -778,7 +778,7 @@ func (lp *trustLoop) idle(what string, want int32) {
 	}
 }
 
-// TestRunTrustDue (03-12c): keyroster-agent run applies when the host's
+// TestRunTrustDue (03-12c): certlease-agent run applies when the host's
 // clock reaches a draining CA's end, with no new document, and is idle
 // before and after.
 func TestRunTrustDue(t *testing.T) {
@@ -828,7 +828,7 @@ func TestRunTrustDue(t *testing.T) {
 		if n := lp.round(); n != 3 {
 			t.Fatalf("CHECK: the iteration after trust_expired: %d applies, want 3\n%s", n, log.String())
 		}
-		line := "keyroster-agent run: ERROR trust_expired: user g1 " + fp(old) + " ended " + drainAt + " and is still in user_ca_keys; applying"
+		line := "certlease-agent run: ERROR trust_expired: user g1 " + fp(old) + " ended " + drainAt + " and is still in user_ca_keys; applying"
 		if !strings.Contains(log.String(), line) {
 			t.Fatalf("CHECK: the log lacks %q:\n%s", line, log.String())
 		}
@@ -1097,7 +1097,7 @@ func TestRunTrustDue(t *testing.T) {
 		lp.next()
 		h.clock.advance(time.Minute)
 		lp.round()
-		line := "keyroster-agent run: ERROR trust_latch: unreadable: " + h.l.State(trustLatchFile) + " does not read"
+		line := "certlease-agent run: ERROR trust_latch: unreadable: " + h.l.State(trustLatchFile) + " does not read"
 		if got := strings.Count(log.String(), line); got != 2 {
 			t.Fatalf("CHECK: %d lines %q after two checks, want 2:\n%s", got, line, log.String())
 		}

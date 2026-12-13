@@ -18,7 +18,7 @@ import (
 	"github.com/Labontese/certlease/internal/trust"
 )
 
-// ErrResetPending refuses keyroster-agent reset-directory while an apply
+// ErrResetPending refuses certlease-agent reset-directory while an apply
 // is unfinished (a pending marker): the operator finishes it first.
 var ErrResetPending = errors.New("reset_apply_unfinished")
 
@@ -34,7 +34,7 @@ type ResetReport struct {
 
 var spoolDirectoryRE = regexp.MustCompile(`^directory-[1-9][0-9]{0,19}\.json(\.sigs)?$`)
 
-// ResetDirectory is keyroster-agent reset-directory (owner decision D-R2,
+// ResetDirectory is certlease-agent reset-directory (owner decision D-R2,
 // PR #71 review F5), run by root on a host whose accepted directory is a
 // version a signer restore lost, so the re-made chain never verifies
 // against it. Under the apply lock, with no apply unfinished, it:
@@ -104,7 +104,7 @@ func resetDirectory(l Layout, spoolDir string, log io.Writer) (*ResetReport, err
 		return nil, err
 	}
 	if m != nil {
-		return nil, fmt.Errorf("%w: an apply stopped mid-move (%s); run keyroster-agent apply --once first", ErrResetPending, l.State(pendingFile))
+		return nil, fmt.Errorf("%w: an apply stopped mid-move (%s); run certlease-agent apply --once first", ErrResetPending, l.State(pendingFile))
 	}
 	r := &ResetReport{}
 	afd, err := e.acceptedFd()

@@ -4,13 +4,13 @@
 #
 #   keyroster-signer: no network, template, exec or plugin packages, no
 #   TPM simulator, no WebAuthn attestation stack (BANNED, EXCEPTIONS).
-#   keyroster-agent (the root applier, 03-05): no HTTP, RPC, TLS, SMTP,
+#   certlease-agent (the root applier, 03-05): no HTTP, RPC, TLS, SMTP,
 #   templates, plugins or WebAuthn stack (AGENT_BANNED). os/exec is allowed
 #   for this target only, imported only by internal/agent/execsite, whose
 #   constructors internal/agent/paths' TestPaths pins and to which
 #   capslock-check confines EXEC. Its only network use is the loopback self-test (the
 #   owner's D-05 answer, loopback-only), through net and x/crypto/ssh.
-#   keyroster-agent-fetch (the unprivileged fetcher, 03-07): all of the
+#   certlease-agent-fetch (the unprivileged fetcher, 03-07): all of the
 #   agent's network I/O, so HTTP and TLS are allowed, but no exec, plugin,
 #   template, SMTP or WebAuthn stack (FETCH_BANNED). The os/exec <-
 #   modernc.org/libc exception does not apply: the fetcher links no SQLite.
@@ -67,7 +67,7 @@ EXCEPTIONS=(
 	"os/exec modernc.org/libc"
 )
 
-# AGENT_BANNED is keyroster-agent's banned list (03-05 Task 4). 03-07 adds
+# AGENT_BANNED is certlease-agent's banned list (03-05 Task 4). 03-07 adds
 # the fetcher as its own target.
 AGENT_BANNED=(
 	net/http
@@ -83,7 +83,7 @@ AGENT_BANNED=(
 )
 AGENT_EXCEPTIONS=()
 
-# FETCH_BANNED is keyroster-agent-fetch's banned list (03-07 Task 3, D-05):
+# FETCH_BANNED is certlease-agent-fetch's banned list (03-07 Task 3, D-05):
 # the fetcher runs no program (T-03-43), so os/exec has no exception here.
 FETCH_BANNED=(
 	os/exec
@@ -157,8 +157,8 @@ check_target() {
 for tags in "" piv; do
 	check_target keyroster-signer ./cmd/keyroster-signer "$tags" BANNED EXCEPTIONS
 done
-check_target keyroster-agent ./cmd/keyroster-agent "" AGENT_BANNED AGENT_EXCEPTIONS
-check_target keyroster-agent-fetch ./cmd/keyroster-agent-fetch "" FETCH_BANNED FETCH_EXCEPTIONS
+check_target certlease-agent ./cmd/certlease-agent "" AGENT_BANNED AGENT_EXCEPTIONS
+check_target certlease-agent-fetch ./cmd/certlease-agent-fetch "" FETCH_BANNED FETCH_EXCEPTIONS
 
 if [ "$status" != 0 ]; then
 	echo "dep-firewall: banned packages in a binary's dependency graph (see above)" >&2

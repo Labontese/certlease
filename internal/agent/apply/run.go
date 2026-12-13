@@ -20,7 +20,7 @@ import (
 	"github.com/Labontese/certlease/internal/agent/spool"
 )
 
-// DefaultInterval is how often keyroster-agent run looks at the spool, and
+// DefaultInterval is how often certlease-agent run looks at the spool, and
 // DefaultRetry how long it waits before an apply that failed runs again
 // on an unchanged spool. DefaultCheckEvery and DefaultCheckJitter are the
 // drift check's period and its uniform jitter either way (AGENT-05: every
@@ -32,7 +32,7 @@ const (
 	DefaultCheckJitter = 60 * time.Second
 )
 
-// RunConfig is keyroster-agent run: Config for each apply (AllowAdoption
+// RunConfig is certlease-agent run: Config for each apply (AllowAdoption
 // is never set here, D-08: a Phase 2 takeover is a hand-run apply --once),
 // the loop interval and the retry delay, and Out, where each apply that
 // was not a no-op writes its report as one JSON line.
@@ -121,7 +121,7 @@ func Run(ctx context.Context, rc RunConfig, l Layout) error {
 	rc.AllowAdoption = false
 	logf := func(format string, args ...any) {
 		if rc.Log != nil {
-			_, _ = fmt.Fprintf(rc.Log, "keyroster-agent run: "+format+"\n", args...)
+			_, _ = fmt.Fprintf(rc.Log, "certlease-agent run: "+format+"\n", args...)
 		}
 	}
 	var (
@@ -230,7 +230,7 @@ func Run(ctx context.Context, rc RunConfig, l Layout) error {
 			status(StatusUpdate{Checked: true, CheckErr: err})
 			return
 		case d.Drift():
-			logf("ERROR drift: generation %d: %d setting, %d file and %d foreign findings (keyroster-agent check prints them)", d.Generation, len(d.Settings), len(d.Files), len(d.Foreign))
+			logf("ERROR drift: generation %d: %d setting, %d file and %d foreign findings (certlease-agent check prints them)", d.Generation, len(d.Settings), len(d.Files), len(d.Foreign))
 		}
 		// 03-12c: current still holds a CA key that the render omits (its
 		// end has passed, or the drop latch holds it), for example after an

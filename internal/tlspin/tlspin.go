@@ -1,7 +1,7 @@
 // Package tlspin holds the pure parts of keyroster's server pinning: the
 // server URL rule, the TLS root SPKI pin and the PEM root parser. It
 // imports neither net/http nor crypto/tls, so the root agent applier
-// (keyroster-agent, whose graph has no HTTP or TLS code, D-05) can check a
+// (certlease-agent, whose graph has no HTTP or TLS code, D-05) can check a
 // join string with the same rules the CLI and the fetcher connect with
 // (03-07). serverclient re-exports every function here under its old name.
 package tlspin

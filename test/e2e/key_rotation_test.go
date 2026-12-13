@@ -49,7 +49,7 @@ func keyRotKeyLine(t *testing.T, path string) string {
 // dropped (a copy of caRotUserCALines, 03-13).
 func keyRotUserCALines(t *testing.T, h *agentHost, userCAs ...string) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "keyroster", "current", "user_ca_keys")) //nolint:gosec // test fixture
+	data, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "certlease", "current", "user_ca_keys")) //nolint:gosec // test fixture
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func keyRotSpool(t *testing.T, h *agentHost, st *wire.StatusResponse) {
 
 // TestEmergencyCARotation (03-13, D-14, KEY-08, REVOKE-01) replaces a
 // compromised user CA key end to end, with the real binaries, a
-// keyroster-server and two hosts whose sshd keyroster-agent drives. The
+// keyroster-server and two hosts whose sshd certlease-agent drives. The
 // active key is refused as a key revocation. A freshly prepared key
 // replaces it in one root ceremony (a wrong fingerprint refused first):
 // host A, which applies the successor, refuses the old CA's certificate
@@ -336,7 +336,7 @@ func TestEmergencyCARotation(t *testing.T) {
 		t.Fatalf("step 7: live user CA lines of host B %q, want generation 1 only", got)
 	}
 	hB.wantRefused(t, "step 7: c1 on host B through the KRL", c1, login, "127.0.0.5", logRevoked)
-	if code, out := sshKeygenQ(t, filepath.Join(hB.root, "etc", "ssh", "keyroster", "current", "revoked.krl"), c1.cert); code != 1 || !strings.Contains(out, "REVOKED") {
+	if code, out := sshKeygenQ(t, filepath.Join(hB.root, "etc", "ssh", "certlease", "current", "revoked.krl"), c1.cert); code != 1 || !strings.Contains(out, "REVOKED") {
 		t.Fatalf("step 7: ssh-keygen -Q of host B's live KRL and c1 exited %d, want 1 and REVOKED:\n%s", code, out)
 	}
 	hA.refreshSpool(t)

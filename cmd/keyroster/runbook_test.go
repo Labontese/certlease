@@ -91,7 +91,7 @@ func hostSetupSection(t *testing.T, prefix string) string {
 }
 
 // TestHostSetupHandManagedCAKeyRule (03-12d, T-03-76): step 1 of
-// host-setup.md tells the operator of a host that keyroster-agent does not
+// host-setup.md tells the operator of a host that certlease-agent does not
 // manage to keep its keyroster_user_ca.pub equal to the output of
 // keyroster host ca-key, says when to replace it, and that such a host is
 // outside the live count of host status.
@@ -110,7 +110,7 @@ func TestHostSetupHandManagedCAKeyRule(t *testing.T) {
 }
 
 // TestHostSetupLiveCountRemedy (03-12d, T-03-447): the live count follows
-// the agent's own next check, keyroster-agent check writes no status (so
+// the agent's own next check, certlease-agent check writes no status (so
 // it never changes the count), and a stuck host waits for the manual
 // recovery.
 func TestHostSetupLiveCountRemedy(t *testing.T) {
@@ -125,7 +125,7 @@ func TestHostSetupLiveCountRemedy(t *testing.T) {
 		}
 	}
 	if strings.Contains(flat, "as root on the host runs one") {
-		t.Error("host-setup.md Running the agent still says keyroster-agent check moves the count")
+		t.Error("host-setup.md Running the agent still says certlease-agent check moves the count")
 	}
 }
 
@@ -1127,7 +1127,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 		flat := normalizeSpace(strings.ReplaceAll(data, "\\\n", " "))
 		for _, want := range []string{
 			"Before ceremony 2", "upgrade gate", "switch_floor", "live on", "keyroster host forget", "--previous",
-			"drain_window_too_short", "burned", "fresh output directory", "retire-key", "keyroster-agent check",
+			"drain_window_too_short", "burned", "fresh output directory", "retire-key", "certlease-agent check",
 			"trust_expired", "bundle_behind", "clients have refreshed", "every copy of a refused bundle", "UNVERIFIED", "residual",
 		} {
 			if !strings.Contains(flat, want) {
@@ -1229,7 +1229,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"(UNVERIFIED: no test shows a kept certificate surviving that refusal)",
 				"until it takes that bundle or the old certificate runs out, after which clients refuse it",
 				"uses the host profile's `max_ttl_seconds`",
-				"each host whose certificate keyroster-agent renews keeps serving its certificate by the old host CA",
+				"each host whose certificate certlease-agent renews keeps serving its certificate by the old host CA",
 				"unless the agent replaces it earlier",
 				"A certificate the agent obtains lives the smaller of 30 days and the host cap",
 				"at most about 20 days after the switch, and for many hosts sooner",

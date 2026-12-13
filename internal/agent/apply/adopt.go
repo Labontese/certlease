@@ -56,7 +56,7 @@ const (
 )
 
 // adoptCommand is what the operator runs to take a recognised host over.
-const adoptCommand = "sudo keyroster-agent apply --once"
+const adoptCommand = "sudo certlease-agent apply --once"
 
 // StructuralPhase2 is the structural Phase 2 check (PR #57 review): it
 // changes nothing and needs no signed state. present is whether
@@ -242,7 +242,7 @@ func principalsDiff(path, group, account string, got, want []byte, version uint6
 		}
 		return fmt.Sprintf("%s: only the header differs (the file names %s, the agent's verified directory is version %d); %s", path, fileVersion, version, rerender)
 	}
-	return fmt.Sprintf("%s: its principal lines (%s) differ from directory version %d's (%s); %s, or run keyroster-agent apply --dry-run to see what the agent would install",
+	return fmt.Sprintf("%s: its principal lines (%s) differ from directory version %d's (%s); %s, or run certlease-agent apply --dry-run to see what the agent would install",
 		path, strings.Join(principalSet(got), " "), version, strings.Join(principalSet(want), " "), rerender)
 }
 

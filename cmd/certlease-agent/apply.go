@@ -22,19 +22,19 @@ func init() {
 	})
 }
 
-const applyUsage = `usage: keyroster-agent apply --once [--spool DIR] [--state-dir DIR] [--root DIR]
+const applyUsage = `usage: certlease-agent apply --once [--spool DIR] [--state-dir DIR] [--root DIR]
        [--sshd PATH] [--sshd-config PATH] [--ssh-keygen PATH] [--reload STRATEGY]
        [--dry-run] [--recover-to-last-good]
 
 Verifies the signed documents in the spool against the pins in the state
-directory and installs the newest state under ROOT/etc/ssh/keyroster: a new
+directory and installs the newest state under ROOT/etc/ssh/certlease: a new
 generation, swapped in through an intermediate generation when a change
 both adds and removes, the sshd drop-in on first install, a self-test over
 loopback, and a rollback to last-good when it fails. The report is printed
 as JSON. The first apply, and every drop-in change, runs the preflight's
-checks first and refuses on any refusal (keyroster-agent preflight).
+checks first and refuses on any refusal (certlease-agent preflight).
 
---spool defaults to <state-dir>/spool, --state-dir to /var/lib/keyroster-agent.
+--spool defaults to <state-dir>/spool, --state-dir to /var/lib/certlease-agent.
 
 STRATEGY is how sshd is reloaded when the drop-in changes: signal (SIGHUP
 to the PidFile sshd -T names), systemd:<unit>.service (systemctl reload),
@@ -56,7 +56,7 @@ out of "stuck: pending_state_unknown" (a layout the agent did not make),
 run by hand after inspection.
 `
 
-// applyArgs are keyroster-agent apply's parsed flags.
+// applyArgs are certlease-agent apply's parsed flags.
 type applyArgs struct {
 	once, dryRun, recover bool
 	spool, stateDir       string
@@ -102,7 +102,7 @@ func parseApply(args []string, stderr io.Writer) (applyArgs, error) {
 	return applyArgs{once: *once, dryRun: *dryRun, recover: *recoverFlag, spool: spool, stateDir: l.StateDir, svc: svc, probe: probe}, nil
 }
 
-// runApply is keyroster-agent apply --once.
+// runApply is certlease-agent apply --once.
 func runApply(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	a, err := parseApply(args, stderr)
 	if err != nil {
@@ -135,7 +135,7 @@ func runApply(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if !a.dryRun {
 		var herr error
 		if hc, herr = apply.HostCerts(ctx, cfg, l); herr != nil {
-			_, _ = fmt.Fprintf(stderr, "keyroster-agent: ERROR host certificates: %v\n", herr)
+			_, _ = fmt.Fprintf(stderr, "certlease-agent: ERROR host certificates: %v\n", herr)
 		}
 	}
 	out, merr := json.MarshalIndent(struct {

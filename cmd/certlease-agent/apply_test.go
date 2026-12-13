@@ -10,7 +10,7 @@ import (
 
 // TestApplyFlags pins apply's path defaults: they are run's and identity's
 // (--state-dir defaultStateDir, --spool <state-dir>/spool), so the
-// sudo keyroster-agent apply --once that host-setup.md and the code's hints
+// sudo certlease-agent apply --once that host-setup.md and the code's hints
 // name runs as written. parseApply only parses: no service detection and
 // no file access, so nothing here touches /var/lib.
 func TestApplyFlags(t *testing.T) {
@@ -19,9 +19,9 @@ func TestApplyFlags(t *testing.T) {
 		args            []string
 		spool, stateDir string
 	}{
-		{"no_path_flag", []string{"--once"}, "/var/lib/keyroster-agent/spool", "/var/lib/keyroster-agent"},
+		{"no_path_flag", []string{"--once"}, "/var/lib/certlease-agent/spool", "/var/lib/certlease-agent"},
 		{"state_dir_only", []string{"--once", "--state-dir", "/x"}, "/x/spool", "/x"},
-		{"spool_only", []string{"--once", "--spool", "/y"}, "/y", "/var/lib/keyroster-agent"},
+		{"spool_only", []string{"--once", "--spool", "/y"}, "/y", "/var/lib/certlease-agent"},
 		{"both", []string{"--once", "--spool", "/y", "--state-dir", "/x/"}, "/y", "/x"},
 	} {
 		var stderr strings.Builder
@@ -47,7 +47,7 @@ func TestApplyFlags(t *testing.T) {
 	}
 	var stderr strings.Builder
 	if _, err := parseApply([]string{"-h"}, &stderr); !errors.Is(err, errUsage) ||
-		!strings.Contains(stderr.String(), "--spool defaults to <state-dir>/spool, --state-dir to /var/lib/keyroster-agent.") {
+		!strings.Contains(stderr.String(), "--spool defaults to <state-dir>/spool, --state-dir to /var/lib/certlease-agent.") {
 		t.Errorf("apply -h: %v, %q, want the usage naming both defaults", err, stderr.String())
 	}
 }

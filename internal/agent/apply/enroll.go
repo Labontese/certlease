@@ -177,7 +177,7 @@ func samePoP(a, b enroll.PoP) bool {
 // whose public half does not match its .pub.
 func hostSigners(d Dump) ([]ssh.Signer, error) {
 	if a := d.One("hostkeyagent"); a != "" && a != "none" {
-		return nil, fmt.Errorf("%w: sshd uses host keys held by an agent (HostKeyAgent %s), which keyroster-agent cannot sign with", ErrHostKeyUnreadable, a)
+		return nil, fmt.Errorf("%w: sshd uses host keys held by an agent (HostKeyAgent %s), which certlease-agent cannot sign with", ErrHostKeyUnreadable, a)
 	}
 	pubs, err := hostKeys(d)
 	if err != nil {
@@ -283,7 +283,7 @@ func CheckStateDirs(l Layout) error {
 	return nil
 }
 
-// Identity is what keyroster-agent identity prints for the approval
+// Identity is what certlease-agent identity prints for the approval
 // comparison (03-07): the fetcher's TLS identity, as
 // enroll.IdentityFingerprint of the SPKI in the spool's identity.pub, and
 // the host keys an enrollment signs with (those of a type a directory host

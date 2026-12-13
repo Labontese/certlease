@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// command is one keyroster-agent subcommand; commands live in their own
+// command is one certlease-agent subcommand; commands live in their own
 // files and register from an init function.
 type command struct {
 	Name    string
@@ -48,13 +48,13 @@ func (e *exitError) Unwrap() error { return e.err }
 // or a duplicate name: programming errors caught at start-up.
 func register(c command) {
 	if c.Name == "" {
-		panic("keyroster-agent: register: empty command name")
+		panic("certlease-agent: register: empty command name")
 	}
 	if c.Run == nil {
-		panic("keyroster-agent: register: command " + c.Name + " has no Run function")
+		panic("certlease-agent: register: command " + c.Name + " has no Run function")
 	}
 	if _, dup := registry[c.Name]; dup {
-		panic("keyroster-agent: register: duplicate command " + c.Name)
+		panic("certlease-agent: register: duplicate command " + c.Name)
 	}
 	registry[c.Name] = c
 }
@@ -69,7 +69,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 	c, ok := registry[args[0]]
 	if !ok {
-		_, _ = fmt.Fprintf(stderr, "keyroster-agent: unknown command %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease-agent: unknown command %q\n", args[0])
 		printUsage(stderr)
 		return 2
 	}
@@ -77,7 +77,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		var ee *exitError
 		if errors.As(err, &ee) {
 			if ee.err != nil {
-				_, _ = fmt.Fprintf(stderr, "keyroster-agent %s: %v\n", c.Name, ee.err)
+				_, _ = fmt.Fprintf(stderr, "certlease-agent %s: %v\n", c.Name, ee.err)
 			}
 			return ee.code
 		}
@@ -85,7 +85,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			printUsage(stderr)
 			return 2
 		}
-		_, _ = fmt.Fprintf(stderr, "keyroster-agent %s: %v\n", c.Name, err)
+		_, _ = fmt.Fprintf(stderr, "certlease-agent %s: %v\n", c.Name, err)
 		return 1
 	}
 	return 0
@@ -99,7 +99,7 @@ func printUsage(w io.Writer) {
 	}
 	sort.Strings(names)
 	var b strings.Builder
-	b.WriteString("usage: keyroster-agent <command> [arguments]\n\ncommands:\n")
+	b.WriteString("usage: certlease-agent <command> [arguments]\n\ncommands:\n")
 	for _, name := range names {
 		fmt.Fprintf(&b, "  %-12s %s\n", name, registry[name].Summary)
 	}
@@ -109,7 +109,7 @@ func printUsage(w io.Writer) {
 func init() {
 	register(command{
 		Name:    "version",
-		Summary: "print the keyroster-agent version and build information",
+		Summary: "print the certlease-agent version and build information",
 		Run:     runVersion,
 	})
 }
@@ -129,6 +129,6 @@ func runVersion(_ context.Context, args []string, stdout, _ io.Writer) error {
 			}
 		}
 	}
-	_, err := fmt.Fprintf(stdout, "keyroster-agent %s (%s) %s\n", version, revision, runtime.Version())
+	_, err := fmt.Fprintf(stdout, "certlease-agent %s (%s) %s\n", version, revision, runtime.Version())
 	return err
 }

@@ -22,7 +22,7 @@ func init() {
 	})
 }
 
-const identityUsage = `usage: keyroster-agent identity [--state-dir DIR] [--spool DIR] [--root DIR]
+const identityUsage = `usage: certlease-agent identity [--state-dir DIR] [--spool DIR] [--root DIR]
        [--sshd PATH] [--sshd-config PATH]
 
 Prints the fetcher's TLS identity (from identity.pub in the spool) and the
@@ -64,7 +64,7 @@ func runIdentity(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	}
 	var b strings.Builder
 	if id.Agent == "" {
-		b.WriteString("agent identity: none yet (start keyroster-agent-fetch, which writes it)\n")
+		b.WriteString("agent identity: none yet (start certlease-agent-fetch, which writes it)\n")
 	} else {
 		fmt.Fprintf(&b, "agent identity: %s\n", id.Agent)
 	}
