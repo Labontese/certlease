@@ -731,7 +731,7 @@ func TestRenderProbeFile(t *testing.T) {
 			}
 			return out
 		}
-		if got, want := list(on.testHost), append(list(off), certpkg.ReservedAccountName); !slices.Equal(got, want) {
+		if got, want := list(on.testHost), slices.Sorted(slices.Values(append(list(off), certpkg.ReservedAccountName))); !slices.Equal(got, want) {
 			t.Fatalf("principals files with probes on %v, want %v", got, want)
 		}
 	})
