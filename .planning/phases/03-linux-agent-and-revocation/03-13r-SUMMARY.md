@@ -119,9 +119,11 @@ Base: origin/main 76abf81 (A0 merged, #148). The code commit is d441b2f; every p
 
 ### The checker
 
-Tool: the reverse-substitution check, sha256 a0625551a9dec4c3ffc6e4e2a97d110a539d2f7303bf6023f26f36cea5653640 (the hash A0 pinned; it is unchanged, so R0 is not repeated). The Go residue check is not a gate for this slice.
+Tool: the reverse-substitution check, now sha256 8b870516f1cca70513a99894019238aeb17cb8ee3a9d64c52621a15069742ddc. This hash replaces the one A0 pinned, for this slice and the later ones. The Go residue check is unchanged and is not a gate for this slice.
 
-`--step7 76abf81 d441b2f A` exited 0, twice (quiet and verbose). Steps 1 to 6 ok. Step 7: 5 binaries built from both trees, 84 help texts, 1,974 `go list -deps` lines and 157 capslock pairs, all equal after the reverse map. No exception was used: the code commit has none, and the SUMMARY and STATE lines belong to the docs commit that follows.
+On the code commit the check ran with A0's hash (a0625551...): `--step7 76abf81 d441b2f A` exited 0, twice (quiet and verbose), and no exception was used. Step 7: 5 binaries built from both trees, 84 help texts, 1,974 `go list -deps` lines and 157 capslock pairs, all equal after the reverse map.
+
+On the docs commit it then exited 1, "unlisted difference": its rule for this file allowed added lines only, while every slice also updates the `subsystem`, `tags` and `status` lines and the sentence that lists the written slices. One exception was added for exactly those four lines (at most 8 changed lines). Because the tool changed, every R0 control ran again and the result table is identical to A0's. Two more bad cases on top of this branch, a changed line in A0's section and a changed `plan:` line in the frontmatter, are each refused with "unlisted difference". With the new hash the slice passes with `--step7`; the exceptions used are the STATE progress lines, those lines of this file, and this section.
 
 ### Proofs on the code commit
 
