@@ -443,9 +443,23 @@ changes nothing that a host or a client trusts: the bundle in force still
 names the old key, and the ceremony and the rest of the rotation are in
 `docs/runbooks/ca-rotation.md`.
 
+`--role log` prepares the next generation of the log key in the same way,
+with the same flags and checks: the new key must have the custody of log
+generation 1, and the output line reads `role log generation <N> ...`.
+The root ceremony reads its prepare file with
+`keyroster root sign --log-rotate`, and the install of that successor
+makes the new key the log key: the procedure is "Rotating the log key" in
+docs/runbooks/ca-rotation.md, and its refusals are in "Install a log-key
+change" below. A prepared log generation that no installed bundle names
+cannot be removed (03-13d), and with the piv backend it holds one of the
+shared generation slots, so prepare the log key only for a ceremony that
+is planned.
+
 The refusals, by name, and what to do:
 
-- `rotation_role_not_supported`: the log key rotates in 03-13b and the ops key in 03-13c.
+- `rotation_role_not_supported`: prepare takes the roles user, host,
+  machine and log, and the ops key rotates in 03-13c; retire-key takes the
+  roles user, host and machine, and removing an earlier log key is 03-13d's.
 - `rotation_not_supported_on_backend`: the stored backend name is not one
   that rotates (agent, software, tpm and piv rotate).
 - `piv_no_free_slot`: every generation slot from 0x87 to 0x95 is recorded
@@ -455,7 +469,9 @@ The refusals, by name, and what to do:
   role's first generation records; a rotation never changes custody.
 - `rotation_key_revoked`: the KRL already revokes the new key by key, so
   every certificate it signed would be refused once it is active; nothing
-  was recorded. Prepare another key.
+  was recorded. Prepare another key. A log key signs no certificate, but
+  prepare refuses such a key for role log all the same: the check is by
+  key, whatever the role.
 - a key equal to a stored generation of any role, to a root of any bundle
   the log records (a rotated-out root included), to a key of the
   installed bundle or to an admin of the installed policy: select another
@@ -778,6 +794,66 @@ TestInstallPrevious, TestInstallBundlePreviousFlag, TestDrainBinding,
 TestRetireKey, TestServeRefusesWhileBackendHoldsDrainingKey and
 TestDoctorSwitch. UNVERIFIED on a real signer host.)
 
+### Install a log-key change
+
+A successor signed with `keyroster root sign --log-rotate` changes the log
+key (docs/runbooks/ca-rotation.md, "Rotating the log key"). Its install
+needs `--previous` as a switch does, with the same copy of the newest
+saved export and the same three `install_previous_` refusals. One
+transaction writes the bundle, its install entry, whose checkpoint the
+old log key signs (the seal), and the new key's `log_key_handover` entry,
+whose checkpoint the new key signs: all of it or nothing. The signer
+signs with the new key from its next start. The refusals of a log-key
+change, by name, and what to do:
+
+- `bundle_key_unavailable`: at the install, the log key in force does not
+  open in the backend, so the seal cannot be signed; at start, the ops or
+  log key of the bundle in force does not open. For the log key in force there is no
+  way out in this version: the signer can neither seal a change nor serve.
+  Stop, keep the backend and the state directory as they are, and
+  escalate (03-13d). Inside `install_previous_invalid`, the same name
+  means that the earlier log key an export from before an earlier change
+  needs does not open: use the newest saved export, taken after that
+  change's seal.
+- `rotated_key_unavailable`: the new log key does not open, or its
+  checkpoint of the handover entry does not verify under the key the
+  bundle names; nothing was written: a key that does not open is refused
+  before the transaction starts, and a checkpoint that does not verify
+  rolls it back. Check the backend. The bundle is burned: prepare again
+  and repeat the ceremony.
+- `log_key_not_newer`, at the install: the successor names a log key that
+  is no stored log generation above the one in force, or one stored with
+  another algorithm or custody. Nothing was written. The bundle is burned:
+  prepare again on this signer and repeat the ceremony.
+
+The log refusals of a log-key change, which every walk of the log applies
+(at start, in doctor, and in install-bundle, prepare and retire-key):
+
+- `log_ends_at_seal`: the latest checkpoint is the seal of a log-key
+  change, which the install never leaves behind, because it commits the
+  new key's entry in the same transaction.
+- `logged_bundles_not_chained`: the trust bundles the log records are not
+  a chain, each the successor of the one before.
+- `log_key_not_newer`, in a walk: a logged bundle changes the log key to
+  no higher log generation logged before it.
+
+Their `log_key_not_newer` says `log state mismatch` and names a leaf; the
+install's says `bundle refused`. Each of these three means that the
+database was rewritten or cut. Stop, do not edit `signer.db`, and keep
+the database as it is: copy the state directory aside before anything
+else. Compare its audit log with the newest export kept off the box,
+entry by entry, to see where they part, then restore from a backup taken after that export and after the install
+of the last log-key change, as the restore section below says. A restore
+of a backup from before a log-key change is not covered in this version:
+stop and escalate (03-13d). There is no other way out of these in this
+version; what a restore cannot repair is 03-13d's.
+
+(Run in CI: TestLogKeyRotationInstall, TestLogKeyRotationRead,
+TestLogWalkRules, TestInstallBundlePreviousSeals, TestDoctorLogKeyInForce
+and, end to end with the real binaries, TestLogKeyRotation in the
+`e2e-keyrotation` job. UNVERIFIED: a log-key change on a real signer host
+and on the TPM and PIV backends.)
+
 ## Snapshot restore: check the clock first
 
 Certificate serials are microsecond timestamps that only increase (CA-03),
@@ -820,8 +896,15 @@ it: keep each export, and verify the next one with
 > since work again. `serve` and `doctor` accept it, because the older state
 > is exactly what the older log records. The same happens when someone
 > with write access to `signer.db` cuts the log and those tables back to
-> an earlier signed prefix. The CA, ops and log keys cannot be rolled back
-> this way (the bundle must list the keys ca-init recorded). Phase 4 makes
+> an earlier signed prefix. The keys come back with that bundle too. A
+> restore from before a CA switch makes the old CA key the active key
+> again ("Restore from before the last switch" below). A restore from
+> before a log-key change makes the old log key the log key in force
+> again, because it stays in the backend: nothing removes an earlier log
+> key in this version. That restore is not covered in this version: stop
+> and escalate (03-13d). UNVERIFIED: no test starts a signer on a
+> database from before a log-key change. The ops key does not change in
+> this version, so a restore cannot roll it back. Phase 4 makes
 > `serve` refuse to start without a witnessed checkpoint at least as new
 > as the local one; until then this check is the operator's.
 

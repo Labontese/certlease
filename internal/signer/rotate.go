@@ -25,7 +25,8 @@ import (
 // the runbook and the operator search for.
 var (
 	// ErrRotationRole refuses a role whose generations are not supported:
-	// ops and log keys rotate in 03-13c and 03-13b.
+	// prepare takes the CA roles and the log key (03-13b), the ops key
+	// rotates in 03-13c, and retire-key takes the CA roles only.
 	ErrRotationRole = errors.New("rotation_role_not_supported")
 	// ErrRotationBackend refuses a stored backend name that is not a
 	// registered keystore backend.
@@ -56,11 +57,11 @@ func CheckRotationBackend(name string) error {
 	return nil
 }
 
-// PrepareGeneration records the next CA key generation of role (user, host
-// or machine) for a later rotation (03-12, D-14): with selectFP the backend
-// key with that fingerprint, opened at the next generation through
-// keystore.KeyFor, otherwise a key the backend creates
-// (keystore.GenerationProvisioner). The new key must have the custody of
+// PrepareGeneration records the next key generation of role (the CA roles
+// user, host and machine, or log since 03-13b) for a later rotation (03-12,
+// D-14): with selectFP the backend key with that fingerprint, opened at the
+// next generation through keystore.KeyFor, otherwise a key the backend
+// creates (keystore.GenerationProvisioner). The new key must have the custody of
 // the role's generation 1 and may equal no stored generation of any role,
 // no root key of any trust bundle the log records (retired roots
 // included), no key of the installed bundle in any state and no admin of
@@ -69,13 +70,15 @@ func CheckRotationBackend(name string) error {
 // log is checked (generations_not_logged included) before any key is
 // created, so only a failed final commit or a fresh key that collides can
 // leave a created key that no row records, and the error then says so.
+// Its log walk opens only the log key in force and applies the chain rule
+// and log_ends_at_seal, as every signer walk does (03-13b).
 // It changes nothing a host, a client or a trust bundle can see.
 func PrepareGeneration(ctx context.Context, db *signerdb.DB, be keystore.Backend, role keystore.Role, selectFP string,
 	clock serial.Clock) (signerdb.CAGeneration, error) {
 	if db == nil || be == nil {
 		return signerdb.CAGeneration{}, errors.New("signer: PrepareGeneration needs a state database and a keystore backend")
 	}
-	if err := checkRotationRole(role); err != nil {
+	if err := checkGenerationRole(role); err != nil {
 		return signerdb.CAGeneration{}, err
 	}
 	if clock == nil {
@@ -88,13 +91,26 @@ func PrepareGeneration(ctx context.Context, db *signerdb.DB, be keystore.Backend
 	if err != nil {
 		return signerdb.CAGeneration{}, err
 	}
-	if _, err := db.LatestBundle(ctx); errors.Is(err, signerdb.ErrNoBundle) {
+	stored, err := db.LatestBundle(ctx)
+	if errors.Is(err, signerdb.ErrNoBundle) {
 		return signerdb.CAGeneration{}, ErrNoTrustBundle
 	} else if err != nil {
 		return signerdb.CAGeneration{}, err
 	}
-	// The log key is still generation 1 (03-13b rotates it).
-	logKey, err := openRoleKey(be, caKeys, "log")
+	gens, err := db.CAGenerations(ctx)
+	if err != nil {
+		return signerdb.CAGeneration{}, err
+	}
+	// An edited ca_keys row is refused here as at start (03-12, 03-13b).
+	if err := checkCAKeysGeneration1(caKeys, gens); err != nil {
+		return signerdb.CAGeneration{}, err
+	}
+	b, err := trust.ParseBundle(stored.Bundle)
+	if err != nil {
+		return signerdb.CAGeneration{}, fmt.Errorf("signer: installed bundle: %w", err)
+	}
+	// The ca_generation entry is signed by the log key in force (03-13b).
+	logKey, _, err := openKeyInForce(be, b, gens, "log")
 	if err != nil {
 		return signerdb.CAGeneration{}, err
 	}
@@ -105,15 +121,40 @@ func PrepareGeneration(ctx context.Context, db *signerdb.DB, be keystore.Backend
 	return prepareGeneration(ctx, lw, db, be, role, selectFP, clock)
 }
 
-// checkRotationRole accepts the CA roles user, host and machine.
+// errOpsGenerations is the refusal of the ops role: its key rotates in
+// 03-13c.
+func errOpsGenerations() error {
+	return fmt.Errorf("%w: role ops: ops key generations arrive in 03-13c", ErrRotationRole)
+}
+
+// checkRotationRole accepts the CA roles user, host and machine: the roles
+// ca-rotate retire-key (RetireKeys) takes. An earlier log key is not a
+// draining CA key; its removal is 03-13d's.
 func checkRotationRole(role keystore.Role) error {
 	switch role {
 	case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine:
 		return nil
-	case keystore.RoleOps, keystore.RoleLog:
-		return fmt.Errorf("%w: role %s: log key generations arrive in 03-13b and ops key generations in 03-13c", ErrRotationRole, role)
+	case keystore.RoleOps:
+		return errOpsGenerations()
+	case keystore.RoleLog:
+		return fmt.Errorf("%w: role log: retire-key removes draining CA keys; removing an earlier log key is 03-13d's", ErrRotationRole)
 	default:
 		return fmt.Errorf("%w: unknown role %q (user, host or machine)", ErrRotationRole, role)
+	}
+}
+
+// checkGenerationRole accepts the roles whose next generation ca-rotate
+// prepare (PrepareGeneration and prepareGeneration) records: the CA roles
+// and, since a log-key change installs (03-13b), the log key. The ops key
+// rotates in 03-13c.
+func checkGenerationRole(role keystore.Role) error {
+	switch role {
+	case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine, keystore.RoleLog:
+		return nil
+	case keystore.RoleOps:
+		return errOpsGenerations()
+	default:
+		return fmt.Errorf("%w: unknown role %q (user, host, machine or log)", ErrRotationRole, role)
 	}
 }
 
@@ -124,7 +165,7 @@ func checkRotationRole(role keystore.Role) error {
 // the ca_generation entry in one logTx.
 func prepareGeneration(ctx context.Context, lw *Signer, db *signerdb.DB, be keystore.Backend, role keystore.Role, selectFP string,
 	clock serial.Clock) (signerdb.CAGeneration, error) {
-	if err := checkRotationRole(role); err != nil {
+	if err := checkGenerationRole(role); err != nil {
 		return signerdb.CAGeneration{}, err
 	}
 	stored, err := db.LatestBundle(ctx)
@@ -463,7 +504,9 @@ var retireProof = []byte("keyroster-signer ca-rotate retire-key: the active key 
 // names the key and its certificate identities, with the stored socket,
 // for the operator to remove. It returns the result, and with it
 // ErrRetireIncomplete while any generation is still held. It writes no log
-// leaf and no row.
+// leaf and no row. Its log walk, before any of that, opens only the log key
+// in force and applies the chain rule and log_ends_at_seal, as every signer
+// walk does (03-13b).
 func RetireKeys(ctx context.Context, db *signerdb.DB, be keystore.Backend, role keystore.Role) (*RetireResult, error) {
 	if db == nil || be == nil {
 		return nil, errors.New("signer: RetireKeys needs a state database and a keystore backend")
@@ -493,7 +536,7 @@ func RetireKeys(ctx context.Context, db *signerdb.DB, be keystore.Backend, role 
 	if err != nil {
 		return nil, err
 	}
-	logKey, err := openRoleKey(be, caKeys, "log")
+	logKey, _, err := openKeyInForce(be, ts.bundle, gens, "log")
 	if err != nil {
 		return nil, err
 	}

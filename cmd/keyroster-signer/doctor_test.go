@@ -27,6 +27,7 @@ import (
 	"github.com/Labontese/keyroster/internal/signer"
 	"github.com/Labontese/keyroster/internal/signerdb"
 	"github.com/Labontese/keyroster/internal/sshsig"
+	"github.com/Labontese/keyroster/internal/tlog"
 	"github.com/Labontese/keyroster/internal/trust"
 	"github.com/Labontese/keyroster/internal/wire"
 )
@@ -285,6 +286,39 @@ func TestDoctorGenerationsAndMarker(t *testing.T) {
 		}
 	}
 	t.Fatalf("doctor printed no OK generations line:\n%s", out)
+}
+
+// TestDoctorReplacedLogGeneration (03-13b): once a bundle naming a later log
+// generation is in force, doctor lists the log generation it replaced as
+// replaced, never as prepared; the generation in force is active and a later
+// one prepared.
+func TestDoctorReplacedLogGeneration(t *testing.T) {
+	t.Run("doctor_replaced_log_generation_not_prepared", func(t *testing.T) {
+		var (
+			gens []signerdb.CAGeneration
+			keys []ssh.PublicKey
+		)
+		for _, n := range []uint32{1, 2, 3} {
+			_, priv, err := ed25519.GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := ssh.NewSignerFromKey(priv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys = append(keys, s.PublicKey())
+			gens = append(gens, signerdb.CAGeneration{Role: "log", Generation: n, PublicKey: s.PublicKey().Marshal(), Alg: s.PublicKey().Type(), Custody: "software"})
+		}
+		b := &trust.Bundle{Log: trust.LogEntry{Key: trust.FormatKey(keys[1])}}
+		states := map[uint32]string{}
+		for _, f := range generationFacts(gens, b) {
+			states[f.Generation] = f.State
+		}
+		if states[1] != "replaced" || states[2] != "active" || states[3] != "prepared" {
+			t.Fatalf("doctor lists log generations 1, 2 and 3 as %q, %q and %q; want replaced, active and prepared", states[1], states[2], states[3])
+		}
+	})
 }
 
 // TestDoctorUnrecordedGenerationFile (03-12, 03-12f): a
@@ -586,5 +620,78 @@ func TestDoctorSwitch(t *testing.T) {
 		if code != 0 || strings.Contains(out, "draining_key_still_usable") || strings.Contains(out, "draining_key_unchecked") {
 			t.Fatalf("doctor with an agent that no longer lists %s exited %d:\n%s", fp1, code, out)
 		}
+	})
+}
+
+// TestDoctorLogKeyInForce (03-13b): doctor checks the log under the log key
+// of the bundle in force, never under the ca_keys row. Someone who can
+// write signer.db replaces the recorded log key with their own and
+// re-signs the latest checkpoint with it, as in TestCheckTrustLogKeySwapped:
+// the log check alone would pass against that row, and doctor fails it.
+func TestDoctorLogKeyInForce(t *testing.T) {
+	t.Run("doctor_reads_log_key_in_force", func(t *testing.T) {
+		st, _ := bootstrapped(t)
+		if code, out := runSigner(t, "doctor", "--state-dir", st.dir); code != 0 || !strings.Contains(out, "OK log:") {
+			t.Fatalf("control: doctor exited %d:\n%s", code, out)
+		}
+		ctx := context.Background()
+		db, err := signerdb.Open(st.db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hashes, err := db.LeafHashes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tree, err := tlog.FromHashes(hashes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, err := tree.Root()
+		if err != nil {
+			t.Fatal(err)
+		}
+		attacker := newTestSigner(t)
+		origin := tlog.Origin(attacker.PublicKey())
+		ns, err := tlog.NewNoteSigner(origin, attacker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := tlog.SignCheckpoint(tlog.Checkpoint{Origin: origin, Size: tree.Size(), Root: root}, ns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.WithTx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`UPDATE ca_keys SET pubkey = ? WHERE role = 'log'`, attacker.PublicKey().Marshal()); err != nil {
+				return err
+			}
+			_, err := tx.Exec(`UPDATE checkpoint SET note = ? WHERE size = ?`, signed, tree.Size())
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runSigner(t, "doctor", "--state-dir", st.dir)
+		if code != 1 || strings.Contains(out, "OK log:") {
+			t.Fatalf("doctor with the recorded log key and the checkpoint swapped exited %d, want 1 without OK log:\n%s", code, out)
+		}
+		requireLine(t, out, "FAIL log_mismatch:")
+	})
+	t.Run("doctor_no_bundle_ca_keys_log_row_edited", func(t *testing.T) {
+		// Before the genesis install the log key in force is generation 1,
+		// so the log check alone passes after an edit of the ca_keys log
+		// row; doctor still compares the row with generation 1.
+		s := newDoctorState(t)
+		if code, out := s.doctor(t); code != 0 {
+			t.Fatalf("control: doctor exited %d:\n%s", code, out)
+		}
+		s.exec(t, `UPDATE ca_keys SET pubkey = ? WHERE role = 'log'`, newTestSigner(t).PublicKey().Marshal())
+		code, out := s.doctor(t)
+		if code != 1 || !strings.Contains(out, "ca_keys log") {
+			t.Fatalf("doctor with the ca_keys log row edited and no bundle exited %d, want 1 naming ca_keys log:\n%s", code, out)
+		}
+		requireLine(t, out, "FAIL trust_mismatch:")
 	})
 }
