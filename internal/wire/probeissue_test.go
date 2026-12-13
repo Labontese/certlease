@@ -68,7 +68,7 @@ func handProbeSigningBytes(t testing.TB) []byte {
 		return append(b, v...)
 	}
 	var b []byte
-	b = append(b, "keyroster/probe-issue-request/v1"...)
+	b = append(b, "certlease/probe-issue-request/v1"...)
 	b = u16(b, []byte("0123456789abcdef0123456789abcdef"))
 	b = u16(b, []byte("web1"))
 	b = u16(b, key(0x11))
@@ -288,7 +288,7 @@ func TestProbeIssueRequest(t *testing.T) {
 		if !bytes.Equal(fromFile, want) {
 			t.Fatalf("%s differs from the hand-built bytes", path)
 		}
-		if ProbeIssueRequestDomain != "keyroster/probe-issue-request/v1" || ProbePoPNamespace != ProbeIssueRequestDomain ||
+		if ProbeIssueRequestDomain != "certlease/probe-issue-request/v1" || ProbePoPNamespace != ProbeIssueRequestDomain ||
 			EvidenceProbePoP != "probe-pop/v1" || TypeProbeIssueRequest != 0x0B {
 			t.Fatal("the probe request constants changed")
 		}

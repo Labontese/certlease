@@ -93,11 +93,11 @@ keyroster revoke serial SERIAL --ca user --reason "laptop lost"
 printable ASCII, at most 256 bytes, and goes into the audit log with the
 request. The command verifies the served trust bundle against your root
 pins first, then signs the request in ssh-agent under
-`keyroster/revoke-request/v2`. The request names the installation ID of
+`certlease/revoke-request/v2`. The request names the installation ID of
 that bundle, so your signature revokes in no other installation: the
 signer refuses a request for another installation
 (`revoke_installation_mismatch`) and a 03-01 request under
-`keyroster/revoke-request/v1`, which names none
+`certlease/revoke-request/v1`, which names none
 (`revoke_installation_missing`). Run in CI (signer, audit and CLI tests,
 03-03 pre-merge review).
 
@@ -676,7 +676,7 @@ written or run. The refusal ran in the signer's unit tests
 keyroster-server serves the published KRL to any TLS client at
 `GET /api/v1/krl`: a JSON document with the KRL bytes, a canonical
 manifest and the ops key's detached SSHSIG over it (namespace
-`keyroster/krl/v1`). The signer publishes its first KRL, which revokes
+`certlease/krl/v1`). The signer publishes its first KRL, which revokes
 nothing, the first time `serve` starts with a trust bundle that carries
 an installation ID, before it accepts a request, so a 404 `no_krl` now
 means the signer has not published yet: its bundle has no installation

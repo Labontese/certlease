@@ -16,7 +16,7 @@ import (
 // request for a probe certificate, a restricted machine-CA user
 // certificate for an ephemeral probe key, which the agent uses to prove
 // that its own sshd accepts and enforces what it was given.
-const ProbeIssueRequestDomain = "keyroster/probe-issue-request/v1"
+const ProbeIssueRequestDomain = "certlease/probe-issue-request/v1"
 
 // ProbePoPNamespace is the SSHSIG namespace of both evidence items of a
 // ProbeIssueRequest (03-10). It equals ProbeIssueRequestDomain, so a host

@@ -1093,7 +1093,7 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 	if gone {
 		b.WriteString("  override: --host-gone\n")
 	}
-	b.WriteString("Signing the forget (keyroster/host-forget-request/v1):\n")
+	b.WriteString("Signing the forget (certlease/host-forget-request/v1):\n")
 	fmt.Fprintf(&b, "  agent identity: %s\n  enrolled as: %s (enrolled %s)\n", c.Identity, c.Name, c.EnrolledAt)
 	for i, k := range c.Keys {
 		fmt.Fprintf(&b, "  host key: %s %s\n", c.Fingerprint[i], strings.Fields(k)[0])

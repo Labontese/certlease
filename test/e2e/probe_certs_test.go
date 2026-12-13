@@ -187,7 +187,7 @@ func probeSSHD(t *testing.T, caPub, krlFile string) *sshdRun {
 		extra = append(extra, "RevokedKeys "+krlFile)
 	}
 	return startSSHDWithLog(t, sshdOptions{UserCAPub: caPub, Extra: extra,
-		Principals: map[string][]string{currentUser(t): {"keyroster-probe:web1", "keyroster-probe:web2", "keyroster-probe:web3", "keyroster-probe:web4"}}})
+		Principals: map[string][]string{currentUser(t): {"certlease-probe:web1", "certlease-probe:web2", "certlease-probe:web3", "certlease-probe:web4"}}})
 }
 
 // TestProbeCertsAgainstSSHD (03-10, D-06, T-03-64, T-03-68): a probe pair
@@ -308,7 +308,7 @@ func TestProbeCertsAgainstSSHD(t *testing.T) {
 
 	// wrong_ca_pair_refused: the same principal under the user CA.
 	wrongCAKey := newUserKey(t, "id_wrong_ca")
-	sshKeygen(t, "-q", "-s", env.Signer.RoleKeyFiles["user"], "-I", "wrong-ca", "-n", "keyroster-probe:web1", wrongCAKey+".pub")
+	sshKeygen(t, "-q", "-s", env.Signer.RoleKeyFiles["user"], "-I", "wrong-ca", "-n", "certlease-probe:web1", wrongCAKey+".pub")
 	wrongCA := pubKey(t, readPub(t, wrongCAKey+"-cert.pub"))
 	sshdWrongCA := probeSSHD(t, machineCA, publishedFile)
 	wrongCAResult := pkQuery(t, sshdWrongCA, sources["wrong_ca_pair_refused"], user, wrongCA)
@@ -367,9 +367,9 @@ func TestProbeCertsAgainstSSHD(t *testing.T) {
 	// same principal and user, from the same source 127.0.0.4.
 	src := sources["source_address_checked_in_query"]
 	okKey, badKey := newUserKey(t, "id_src_ok"), newUserKey(t, "id_src_bad")
-	sshKeygen(t, "-q", "-s", env.Signer.RoleKeyFiles["machine"], "-I", "src-ok", "-n", "keyroster-probe:web1", "-z", "11",
+	sshKeygen(t, "-q", "-s", env.Signer.RoleKeyFiles["machine"], "-I", "src-ok", "-n", "certlease-probe:web1", "-z", "11",
 		"-O", "source-address="+src+"/32", okKey+".pub")
-	sshKeygen(t, "-q", "-s", env.Signer.RoleKeyFiles["machine"], "-I", "src-bad", "-n", "keyroster-probe:web1", "-z", "12",
+	sshKeygen(t, "-q", "-s", env.Signer.RoleKeyFiles["machine"], "-I", "src-bad", "-n", "certlease-probe:web1", "-z", "12",
 		"-O", "source-address=::1/128", badKey+".pub")
 	sshdSrc := probeSSHD(t, machineCA, publishedFile)
 	srcOK := pkQuery(t, sshdSrc, src, user, pubKey(t, readPub(t, okKey+"-cert.pub")))
@@ -387,7 +387,7 @@ func TestProbeCertsAgainstSSHD(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.CertType != ssh.UserCert || !slices.Equal(c.ValidPrincipals, []string{"keyroster-probe:web1"}) || kid.CA != "machine" ||
+			if c.CertType != ssh.UserCert || !slices.Equal(c.ValidPrincipals, []string{"certlease-probe:web1"}) || kid.CA != "machine" ||
 				kid.Subject != "probe.web1" || c.ValidBefore-c.ValidAfter-300 != 86400 || len(c.Extensions) != 0 ||
 				!maps.Equal(c.CriticalOptions, map[string]string{"force-command": "/bin/false", "source-address": "127.0.0.0/8,::1/128"}) ||
 				!slices.Equal(c.SignatureKey.Marshal(), machineCAKey.Marshal()) {
@@ -649,10 +649,10 @@ func TestProbeSSHDFacts(t *testing.T) {
 			"-O", "source-address=127.0.0.0/8,::1/128", key+".pub")
 		return pubKey(t, readPub(t, key+"-cert.pub"))
 	}
-	accepted := certFor("id_accepted", "keyroster-probe:web1")
-	refused := certFor("id_refused", "keyroster-probe:web9") // no principals file line names it
+	accepted := certFor("id_accepted", "certlease-probe:web1")
+	refused := certFor("id_refused", "certlease-probe:web9") // no principals file line names it
 	start := func() *sshdRun {
-		return startSSHDWithLog(t, sshdOptions{UserCAPub: ca + ".pub", Principals: map[string][]string{user: {"keyroster-probe:web1"}}})
+		return startSSHDWithLog(t, sshdOptions{UserCAPub: ca + ".pub", Principals: map[string][]string{user: {"certlease-probe:web1"}}})
 	}
 
 	// refused_queries_until_blocked and pk_ok_then_abort_until_blocked on

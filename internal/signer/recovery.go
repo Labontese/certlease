@@ -121,7 +121,7 @@ var recoveryRoles = map[string]wire.CARole{
 // its size and root (recovery_log_mismatch), so it applies once and to
 // nothing else; its request ID is unused (duplicate_request); its evidence
 // is admin-sshsig/v1 by at least one admin of the policy in force over its
-// signing bytes under keyroster/revoke-recovery/v1
+// signing bytes under certlease/revoke-recovery/v1
 // (recovery_evidence_invalid); every import verifies under the ops key of
 // the bundle in force and its installation ID, parses, and carries the
 // manifest's version in its header (recovery_import_invalid); every

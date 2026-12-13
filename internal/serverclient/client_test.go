@@ -559,7 +559,7 @@ func TestClientTransport(t *testing.T) {
 	})
 
 	t.Run("no_proxy", func(t *testing.T) {
-		tr, ok := clientFor(t, "https://keyroster.example", r, nil).http.Transport.(*http.Transport)
+		tr, ok := clientFor(t, "https://certlease.example", r, nil).http.Transport.(*http.Transport)
 		if !ok || tr.Proxy != nil {
 			t.Fatalf("transport %T with Proxy set; want an *http.Transport with Proxy nil", tr)
 		}
@@ -613,7 +613,7 @@ func trustDocFull(t *testing.T, admin ssh.Signer, installationID string, roots [
 			{Role: trust.RoleHost, MaxTTLSeconds: 2592000, DefaultExtensions: []string{}, AllowedExtensions: []string{}, AllowedCriticalOptions: []string{}},
 			{Role: trust.RoleMachine, MaxTTLSeconds: 86400, DefaultExtensions: []string{"permit-pty"}, AllowedExtensions: []string{}, AllowedCriticalOptions: []string{}},
 		},
-		WebAuthn: &trust.WebAuthnRP{RPID: "keyroster.example", Origins: []string{"https://keyroster.example"}},
+		WebAuthn: &trust.WebAuthnRP{RPID: "certlease.example", Origins: []string{"https://certlease.example"}},
 	}
 	policy, err := p.Canonical()
 	if err != nil {
@@ -830,7 +830,7 @@ func TestClientTrust(t *testing.T) {
 }
 
 func TestParseServerURL(t *testing.T) {
-	for _, ok := range []string{"https://keyroster.example", "https://keyroster.example:8443", "https://key-roster.example", "https://localhost:8443", "https://" + strings.Repeat("a", 63) + ".example"} {
+	for _, ok := range []string{"https://certlease.example", "https://certlease.example:8443", "https://key-roster.example", "https://localhost:8443", "https://" + strings.Repeat("a", 63) + ".example"} {
 		if u, err := ParseServerURL(ok); err != nil || u.String() != ok {
 			t.Errorf("ParseServerURL(%q) = %v, %v", ok, u, err)
 		}
@@ -839,15 +839,15 @@ func TestParseServerURL(t *testing.T) {
 	// the serialization of the policy's webauthn origins: a lowercase
 	// host, no trailing dot and no default port 443.
 	for in, want := range map[string]string{
-		"https://Keyroster.Example.COM":    "https://keyroster.example.com",
+		"https://Certlease.Example.COM":    "https://certlease.example.com",
 		"https://LOCALHOST:8443":           "https://localhost:8443",
-		"https://keyroster.example.":       "https://keyroster.example",
-		"https://keyroster.example.:8443":  "https://keyroster.example:8443",
-		"https://keyroster.example:443":    "https://keyroster.example",
-		"https://KeyRoster.Example.:443":   "https://keyroster.example",
-		"HTTPS://keyroster.example:8443":   "https://keyroster.example:8443",
-		"https://keyroster.example:4430":   "https://keyroster.example:4430",
-		"https://keyroster.example:443443": "",
+		"https://certlease.example.":       "https://certlease.example",
+		"https://certlease.example.:8443":  "https://certlease.example:8443",
+		"https://certlease.example:443":    "https://certlease.example",
+		"https://CertLease.Example.:443":   "https://certlease.example",
+		"HTTPS://certlease.example:8443":   "https://certlease.example:8443",
+		"https://certlease.example:4430":   "https://certlease.example:4430",
+		"https://certlease.example:443443": "",
 	} {
 		u, err := ParseServerURL(in)
 		if want == "" {
@@ -861,9 +861,9 @@ func TestParseServerURL(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"http://keyroster.example", "https://192.0.2.1", "https://[::1]:8443", "https://keyroster.example/path",
-		"https://keyroster.example/", "https://keyroster.example?x=1", "https://keyroster.example#f",
-		"https://user@keyroster.example", "https://keyroster.example:0", "https://keyroster.example:99999", "keyroster.example",
+		"http://certlease.example", "https://192.0.2.1", "https://[::1]:8443", "https://certlease.example/path",
+		"https://certlease.example/", "https://certlease.example?x=1", "https://certlease.example#f",
+		"https://user@certlease.example", "https://certlease.example:0", "https://certlease.example:99999", "certlease.example",
 		// IP literals that net.ParseIP alone does not see: an IPv6 zone,
 		// a trailing dot, and the short and numeric forms OS resolvers
 		// read as IPv4 addresses.
@@ -873,7 +873,7 @@ func TestParseServerURL(t *testing.T) {
 		// sub-delimiters (shell metacharacters among them), empty labels,
 		// a hyphen at a label's edge, an underscore.
 		"https://a!b.example", "https://a$(id).example", "https://a;b.example", "https://a&b.example", "https://a'b.example",
-		"https://keyroster.example:", "https://a..b.example", "https://-x.example", "https://x-.example", "https://a_b.example", "https://" + strings.Repeat("a", 64) + ".example",
+		"https://certlease.example:", "https://a..b.example", "https://-x.example", "https://x-.example", "https://a_b.example", "https://" + strings.Repeat("a", 64) + ".example",
 	} {
 		if _, err := ParseServerURL(bad); err == nil {
 			t.Errorf("ParseServerURL(%q) accepted", bad)
@@ -955,23 +955,23 @@ func TestConnectErrorTimeout(t *testing.T) {
 // wrapping (deferred from 02-06 round 4).
 func TestConnectErrorOpTimeout(t *testing.T) {
 	dial := &net.OpError{Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 443}, Err: os.ErrDeadlineExceeded}
-	dns := &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "i/o timeout", Name: "keyroster.example", Server: "192.0.2.53:53", IsTimeout: true}}
+	dns := &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "i/o timeout", Name: "certlease.example", Server: "192.0.2.53:53", IsTimeout: true}}
 	for _, tc := range []struct {
 		err  error
 		want string
 	}{
 		{dial, "dial tcp 192.0.2.1:443: i/o timeout"},
 		{fmt.Errorf("Get: %w", dial), "dial tcp 192.0.2.1:443: i/o timeout"},
-		{dns, "dial tcp: lookup keyroster.example on 192.0.2.53:53: i/o timeout"},
+		{dns, "dial tcp: lookup certlease.example on 192.0.2.53:53: i/o timeout"},
 	} {
-		got := ConnectError("keyroster.example", tc.err, ErrTLSRootNotPinned)
+		got := ConnectError("certlease.example", tc.err, ErrTLSRootNotPinned)
 		if got.Error() != tc.want || !errors.Is(got, tc.err) {
 			t.Errorf("ConnectError(%q) = %q, want %q with the original as its cause", tc.err, got, tc.want)
 		}
 	}
 	// Control: a timeout that is not a network operation's keeps the
 	// CLI's own words.
-	if got := ConnectError("keyroster.example", fakeTimeout{"padded"}, ErrTLSRootNotPinned); got.Error() != "timed out talking to keyroster.example" {
+	if got := ConnectError("certlease.example", fakeTimeout{"padded"}, ErrTLSRootNotPinned); got.Error() != "timed out talking to certlease.example" {
 		t.Errorf("ConnectError(fakeTimeout) = %q", got)
 	}
 }

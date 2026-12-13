@@ -47,7 +47,7 @@ func joinFile(t *testing.T) (string, *join.JoinToken) {
 		t.Fatal(err)
 	}
 	rk, _ := ssh.NewPublicKey(rpub)
-	j := join.JoinToken{Version: join.Version, Server: "https://keyroster.example:8443", TLSRoots: []string{string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))},
+	j := join.JoinToken{Version: join.Version, Server: "https://certlease.example:8443", TLSRoots: []string{string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))},
 		TLSPins: []string{tlspin.PinOf(c)}, TrustPins: []string{ssh.FingerprintSHA256(rk)}, Threshold: 1, InstallationID: "0123456789abcdef0123456789abcdef",
 		Token: join.EncodeToken(make([]byte, join.TokenBytes)), ExpectedName: "web1", ExpiresAt: "2026-10-28T12:30:00Z"}
 	s, err := join.Format(j)

@@ -131,7 +131,7 @@ func (pf *probeFixture) addProbe(key ssh.Signer, negative bool, pre, tamper, pos
 	if pre != nil {
 		pre(p)
 	}
-	p.principals = []string{"keyroster-probe:" + p.req.HostName}
+	p.principals = []string{"certlease-probe:" + p.req.HostName}
 	p.bodyNegative = p.req.Negative
 	hs, err := sshsig.Sign(rand.Reader, p.hostPoPKey, p.hostNS, p.req.SigningBytes())
 	if err != nil {
@@ -351,7 +351,7 @@ func TestVerifyProbeIssue(t *testing.T) {
 	})
 	t.Run("wrong_principal_fails", func(t *testing.T) {
 		pf := newProbeFixture(t)
-		pf.addProbe(pf.key, false, nil, nil, func(p *probeIssue) { p.principals = []string{"keyroster-probe:web3"} })
+		pf.addProbe(pf.key, false, nil, nil, func(p *probeIssue) { p.principals = []string{"certlease-probe:web3"} })
 		pf.wantFail(t, "certificate principals")
 	})
 	t.Run("extension_fails", func(t *testing.T) {
@@ -449,7 +449,7 @@ func probeReservedCases(t *testing.T) {
 		// Built under a test profile that allows the prefix: what a signer
 		// that skipped the rule would log.
 		c, err := cert.Build(cert.Request{Profile: cert.Profile{CertType: ssh.UserCert, MaxTTL: time.Hour, ReservedPrincipals: true},
-			Subject: newSigner(t, "ed25519").PublicKey(), Principals: []string{"keyroster-probe:web1"}, Now: issuedAt(pf.serial),
+			Subject: newSigner(t, "ed25519").PublicKey(), Principals: []string{"certlease-probe:web1"}, Now: issuedAt(pf.serial),
 			ValidFor: 10 * time.Minute, KeyID: kid, Serial: pf.serial}, pf.ca, rand.Reader)
 		if err != nil {
 			t.Fatal(err)

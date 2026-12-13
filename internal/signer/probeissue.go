@@ -27,7 +27,7 @@ import (
 // ProbeIssue decides on one host agent's request for a probe certificate
 // (03-10, D-06) and, if it passes, issues it. A probe certificate is a user
 // certificate of the machine CA for exactly the principal
-// keyroster-probe:<host> and the request's ephemeral probe key, with no
+// certlease-probe:<host> and the request's ephemeral probe key, with no
 // extension and exactly the critical options force-command /bin/false and
 // source-address 127.0.0.0/8,::1/128, so sshd accepts it only for the
 // probe account of that host, from loopback, with no session. The agent

@@ -16,7 +16,7 @@ import (
 func TestProbeFlags(t *testing.T) {
 	var stderr bytes.Buffer
 	a, err := parseApply([]string{"--once"}, &stderr)
-	if err != nil || *a.probe.account != "keyroster-probe" || *a.probe.mode != "required" {
+	if err != nil || *a.probe.account != "certlease-probe" || *a.probe.mode != "required" {
 		t.Fatalf("defaults: %+v, %v (%s)", a.probe, err, stderr.String())
 	}
 	for _, args := range [][]string{

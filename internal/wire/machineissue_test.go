@@ -50,7 +50,7 @@ func handMachineSigningBytes() []byte {
 	k = binary.BigEndian.AppendUint32(k, 32)
 	k = append(k, bytes.Repeat([]byte{0x33}, 32)...)
 	var b []byte
-	b = append(b, "keyroster/machine-issue-request/v1"...)
+	b = append(b, "certlease/machine-issue-request/v1"...)
 	b = u16(b, []byte("0123456789abcdef0123456789abcdef"))
 	b = u16(b, []byte("ci"))
 	b = u16(b, k)
@@ -238,7 +238,7 @@ func TestMachineIssueRequest(t *testing.T) {
 		}
 	})
 	t.Run("constants_and_frame", func(t *testing.T) {
-		if MachineIssueRequestDomain != "keyroster/machine-issue-request/v1" || MachinePoPNamespace != MachineIssueRequestDomain ||
+		if MachineIssueRequestDomain != "certlease/machine-issue-request/v1" || MachinePoPNamespace != MachineIssueRequestDomain ||
 			EvidenceMachinePoP != "machine-pop/v1" || TypeMachineIssueRequest != 0x0C {
 			t.Fatal("the machine request constants changed")
 		}

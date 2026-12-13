@@ -44,8 +44,8 @@ var ldhHost = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)
 // letter-digit-hyphen form and no path, and normalizes to itself.
 func FuzzParseServerURL(f *testing.F) {
 	for _, s := range []string{
-		"https://keyroster.example", "https://keyroster.example:8443", "http://keyroster.example",
-		"https://192.0.2.1", "https://[::1]", "https://keyroster.example/x", "https://u@h.example", "https://h.example:0",
+		"https://certlease.example", "https://certlease.example:8443", "http://certlease.example",
+		"https://192.0.2.1", "https://[::1]", "https://certlease.example/x", "https://u@h.example", "https://h.example:0",
 		"https://[fe80::1%25eth0]:8443", "https://192.0.2.1.", "https://127.1", "https://a!b.example", "https://a$b.example",
 	} {
 		f.Add(s)

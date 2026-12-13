@@ -10,7 +10,7 @@
 # Each arm creates a system account with no home and the family's nologin
 # shell, then sets its shadow field to exactly "*" (no usable password,
 # not locked) with usermod; no command edits /etc/shadow by hand.
-# CERTLEASE_PROBE_NAME names another account (default keyroster-probe).
+# CERTLEASE_PROBE_NAME names another account (default certlease-probe).
 # POSIX sh: Alpine has no bash.
 set -eu
 
@@ -20,26 +20,26 @@ if [ "$#" -ne 1 ]; then
 fi
 case "$1" in
 debian)
-	name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+	name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 	test -x /usr/sbin/nologin
 	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$name"
 	usermod --password '*' "$name"
 	;;
 rhel)
-	name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+	name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 	test -x /sbin/nologin
 	useradd --system --no-create-home --home-dir /nonexistent --shell /sbin/nologin "$name"
 	usermod --password '*' "$name"
 	;;
 alpine)
-	name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+	name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 	test -x /sbin/nologin
 	command -v usermod >/dev/null 2>&1 || apk add -q shadow
 	adduser -S -D -H -h /nonexistent -s /sbin/nologin "$name"
 	usermod --password '*' "$name"
 	;;
 arch)
-	name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+	name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 	test -x /usr/bin/nologin
 	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/bin/nologin "$name"
 	usermod --password '*' "$name"

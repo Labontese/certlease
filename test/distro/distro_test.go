@@ -410,7 +410,7 @@ func probeHost(t *testing.T, edit hostEdit) *host {
 		t.Fatalf("probes-on first install: exit %d, %+v", code, r)
 	}
 	b, err := os.ReadFile("/etc/ssh/keyroster/current/principals/" + probeName) //nolint:gosec // G304: the generation under test
-	if err != nil || !strings.Contains(string(b), "\nkeyroster-probe:web1\n") {
+	if err != nil || !strings.Contains(string(b), "\ncertlease-probe:web1\n") {
 		t.Fatalf("the probe principals file: %v %q", err, b)
 	}
 	return h
@@ -426,7 +426,7 @@ type probeCert struct {
 // mintProbe makes a certificate with the real probe certificate's shape
 // (internal/signer/probeissue.go): the machine CA, the probe profile, a
 // kr3 key ID ca=machine subject probe.web1, the one principal
-// keyroster-probe:web1, the two critical options, no extension, 600 s.
+// certlease-probe:web1, the two critical options, no extension, 600 s.
 func (w *world) mintProbe() probeCert {
 	w.t.Helper()
 	pol, err := trust.ParsePolicy(w.policyDoc)

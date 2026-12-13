@@ -69,7 +69,7 @@ func (e *logEnv) issuesUnder(t *testing.T, req *wire.IssueRequest) {
 }
 
 // TestIssueInstallation (03-14d, F15): an admin issue request names the
-// installation it is for (keyroster/issue-request/v2 signs the ID first).
+// installation it is for (certlease/issue-request/v2 signs the ID first).
 // A signer whose bundle names an installation refuses a request without
 // one (issue_installation_missing) or for another
 // (issue_installation_mismatch), and one whose bundle names none refuses

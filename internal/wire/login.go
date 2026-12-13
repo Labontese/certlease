@@ -11,7 +11,7 @@ import (
 // LoginRequestDomain separates the signing bytes of a LoginIssueRequest
 // from every other signed format. A WebAuthn assertion approves a login
 // request by signing a challenge equal to SHA-256 of those bytes.
-const LoginRequestDomain = "keyroster/login-request/v1"
+const LoginRequestDomain = "certlease/login-request/v1"
 
 // EvidenceWebAuthnAssertion is the evidence type of a WebAuthn assertion
 // (a WebAuthnAssertion blob) over a login request's Digest (KEY-02, D-17).

@@ -7,7 +7,7 @@
 // a per-user named pipe, honours each key's lifetime, keeps keys only in
 // memory, and exits once its last key has expired.
 //
-// The pipe is \\.\pipe\keyroster-agent-<user SID>. Its security descriptor
+// The pipe is \\.\pipe\certlease-agent-<user SID>. Its security descriptor
 // grants only that SID and denies network logons, and the first-instance
 // creation refuses an existing pipe, so neither a second agent nor a squatter
 // can take it over. Clients check the pipe's server process with
@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	pipePrefix = `\\.\pipe\keyroster-agent-`
+	pipePrefix = `\\.\pipe\certlease-agent-`
 
 	// DefaultPoll is how often Serve expires keys and checks its exit rule.
 	DefaultPoll = 5 * time.Second
@@ -58,7 +58,7 @@ func currentSID() (*windows.SID, error) {
 }
 
 // PipePath returns the current user's agent pipe,
-// \\.\pipe\keyroster-agent-<SID>.
+// \\.\pipe\certlease-agent-<SID>.
 func PipePath() (string, error) {
 	sid, err := currentSID()
 	if err != nil {

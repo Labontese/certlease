@@ -74,7 +74,7 @@ const (
 )
 
 // probeFileFor is the probe account's principals file for host: two
-// comment lines and the one principal keyroster-probe:<host>.
+// comment lines and the one principal certlease-probe:<host>.
 func probeFileFor(host string) []byte {
 	return []byte(probeFileHeader + probeFileHost + host + "\n" + certpkg.ReservedPrincipalPrefix + host + "\n")
 }
@@ -98,7 +98,7 @@ func isProbeFile(b []byte, host string) bool {
 // isCurProbeFile is isProbeFile for the generation current names, which a
 // hold or a settle may have made from an intermediate: it also accepts
 // the intermediate header alone and the intermediate header followed by
-// exactly one line keyroster-probe:<name> (Intermediate writes its header
+// exactly one line certlease-probe:<name> (Intermediate writes its header
 // into every principals file).
 func isCurProbeFile(b []byte) bool {
 	if isProbeFile(b, "") {

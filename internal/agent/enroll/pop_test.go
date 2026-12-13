@@ -95,7 +95,7 @@ func TestPoP(t *testing.T) {
 		}
 	})
 	t.Run("other_namespace_refused", func(t *testing.T) {
-		wrong, err := sshsig.Sign(rand.Reader, signers[0], "keyroster/agent-enroll/v2", mustCanonical(t, p))
+		wrong, err := sshsig.Sign(rand.Reader, signers[0], "certlease/agent-enroll/v2", mustCanonical(t, p))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +133,7 @@ func TestPoP(t *testing.T) {
 			t.Fatal(err)
 		}
 		for name, edit := range map[string]func(q *PoP){
-			"domain":           func(q *PoP) { q.Domain = "keyroster/other" },
+			"domain":           func(q *PoP) { q.Domain = "certlease/other" },
 			"installation":     func(q *PoP) { q.InstallationID = strings.ToUpper(q.InstallationID) },
 			"hash_uppercase":   func(q *PoP) { q.TokenSHA256 = strings.ToUpper(q.TokenSHA256) },
 			"no_host_keys":     func(q *PoP) { q.HostKeys = nil },

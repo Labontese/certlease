@@ -63,7 +63,7 @@ type loginServer struct {
 	url    string
 	ca     ssh.Signer // the bundle's active user CA
 	caMax  uint64     // the policy's user CA cap, in seconds
-	custom string     // the Keyroster-Custody header
+	custom string     // the Certlease-Custody header
 
 	trustDoc []byte
 

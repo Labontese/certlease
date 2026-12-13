@@ -22,8 +22,8 @@ import (
 // The oracle's relying party: the same RP ID and origins for both
 // verifiers.
 const (
-	oracleRP     = "keyroster.example.org"
-	oracleOrigin = "https://keyroster.example.org"
+	oracleRP     = "certlease.example.org"
+	oracleOrigin = "https://certlease.example.org"
 )
 
 // oracleVector is one assertion and how it was made.
@@ -185,7 +185,7 @@ func oracleVectors(t *testing.T, alg int64) []oracleVector {
 		mk("invalid_utf8", auth.Assert(oracleRP, oracleOrigin, ch, webauthntest.WithClientDataJSON(
 			[]byte("{\"type\":\"webauthn.get\xff\",\"challenge\":\""+b64+"\",\"origin\":\""+oracleOrigin+"\"}")))),
 		mk("cross_origin_string_false", auth.Assert(oracleRP, oracleOrigin, ch, cd(`,"crossOrigin":"false"`))),
-		mk("origin_http_scheme", auth.Assert(oracleRP, "http://keyroster.example.org", ch)),
+		mk("origin_http_scheme", auth.Assert(oracleRP, "http://certlease.example.org", ch)),
 		mk("origin_other_host", auth.Assert(oracleRP, "https://other.example.org", ch)),
 		mk("origin_extra_port", auth.Assert(oracleRP, oracleOrigin+":8443", ch)),
 		mk("type_not_string", auth.Assert(oracleRP, oracleOrigin, ch, webauthntest.WithClientDataJSON(

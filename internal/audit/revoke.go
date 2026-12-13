@@ -151,7 +151,7 @@ func (rs *revocations) groupCut(g *subjectGroup) error {
 //
 //   - its logged request bytes parse strictly (wire.ParseRevokeSigningBytes)
 //     and its evidence is admin-sshsig/v1 under the request's namespace
-//     (keyroster/revoke-request/v2, or v1 for a 03-01 serial request) over
+//     (certlease/revoke-request/v2, or v1 for a 03-01 serial request) over
 //     exactly those bytes, every item by an admin of the policy in force
 //     and at least one admin (the signer's rule: one admin revokes); the
 //     entry records that policy's version, the bundle in force has an
@@ -411,8 +411,8 @@ func keyFingerprint(blob []byte) string {
 // verifyRevokeAdmins checks a revoke, recovery or forget entry's evidence
 // the way the signer authorizes the request (verifyAdminSignatures): every
 // item admin-sshsig/v1, an SSHSIG under namespace (the logged request's:
-// keyroster/revoke-request/v2, or v1 for a 03-01 request;
-// keyroster/revoke-recovery/v1; keyroster/host-forget-request/v1) over msg
+// certlease/revoke-request/v2, or v1 for a 03-01 request;
+// certlease/revoke-recovery/v1; certlease/host-forget-request/v1) over msg
 // by an admin of pol, and at least quorum distinct admins: 1 for a revoke
 // and a recovery, owner decision Q3's rule for a forget (03-08c). An admin
 // who signed twice counts once.
@@ -449,7 +449,7 @@ func verifyRevokeAdmins(evidence []wire.Evidence, msg []byte, namespace string, 
 
 // verifyKRLPublish checks one krl_publish entry (kind 10) at index, with
 // leaf time leafMicros: the manifest is signed by the ops key of the
-// bundle in force under keyroster/krl/v1, for the bundle's installation
+// bundle in force under certlease/krl/v1, for the bundle's installation
 // ID, and names the bundle version in force and the entry's own index;
 // the entry's issued_at (IssuedAtSeconds, whole seconds) is the
 // manifest's and, × 10^6, not after the leaf time; the version is the

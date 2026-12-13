@@ -101,7 +101,7 @@ func TestLeafIssueVector(t *testing.T) {
 	}
 	u16 := func() int { return int(binary.BigEndian.Uint16(take(2))) }
 	u24 := func() int { b := take(3); return int(b[0])<<16 | int(b[1])<<8 | int(b[2]) }
-	if n := int(take(1)[0]); string(take(n)) != "keyroster/log-leaf/v1" {
+	if n := int(take(1)[0]); string(take(n)) != "certlease/log-leaf/v1" {
 		t.Fatal("domain tag")
 	}
 	if binary.BigEndian.Uint64(take(8)) != 7 || binary.BigEndian.Uint64(take(8)) != 1_700_000_000_000_002 {
@@ -200,7 +200,7 @@ func TestDecodeLeafStrict(t *testing.T) {
 		"empty":            nil,
 		"trailing_byte":    append(append([]byte(nil), raw...), 0),
 		"truncated":        raw[:len(raw)-1],
-		"wrong_domain":     append([]byte{21}, append([]byte("keyroster/log-leaf/v2"), raw[22:]...)...),
+		"wrong_domain":     append([]byte{21}, append([]byte("certlease/log-leaf/v2"), raw[22:]...)...),
 		"unknown_kind":     rawKindLeaf(t, Leaf{Kind: Kind(250), Body: refusal}), // a number no plan claims (03-10)
 		"body_of_another":  EncodeLeaf(Leaf{Kind: KindIssue, Body: refusal}),
 		"summary_no_count": EncodeLeaf(Leaf{Kind: KindRefusalSummary, Body: make([]byte, 18)}),
@@ -282,7 +282,7 @@ func loginIssueVector(t testing.TB) (Leaf, *LoginIssueBody) {
 	blob, err := (&wire.WebAuthnAssertion{
 		CredentialID:      credID,
 		AuthenticatorData: authData,
-		ClientDataJSON:    []byte(`{"type":"webauthn.get","challenge":"test-vector","origin":"https://keyroster.example.org","crossOrigin":false}`),
+		ClientDataJSON:    []byte(`{"type":"webauthn.get","challenge":"test-vector","origin":"https://certlease.example.org","crossOrigin":false}`),
 		Signature:         []byte("signature (test vector)"),
 	}).Marshal()
 	if err != nil {
@@ -983,7 +983,7 @@ func probeIssueVector(t testing.TB) (Leaf, *ProbeIssueBody) {
 	opts := map[string]string{"force-command": "/bin/false", "source-address": "127.0.0.0/8,::1/128"}
 	c, err := cert.Build(cert.Request{Profile: cert.Profile{CertType: ssh.UserCert, MaxTTL: 90 * time.Second,
 		AllowedCriticalOptions: []string{"force-command", "source-address"}, ReservedPrincipals: true}, Subject: probeKey,
-		Principals: []string{"keyroster-probe:web1"}, Now: time.Unix(1_700_000_000, 0), ValidFor: 90 * time.Second, KeyID: kid,
+		Principals: []string{"certlease-probe:web1"}, Now: time.Unix(1_700_000_000, 0), ValidFor: 90 * time.Second, KeyID: kid,
 		Serial: serial, CriticalOptions: opts}, ca, zeroReader{})
 	if err != nil {
 		t.Fatal(err)
@@ -1351,7 +1351,7 @@ func TestCAGenerationLeafVector(t *testing.T) {
 			kind                            uint8
 			gen                             uint32
 		)
-		if !s.ReadUint8LengthPrefixed(&tag) || string(tag) != "keyroster/log-leaf/v1" ||
+		if !s.ReadUint8LengthPrefixed(&tag) || string(tag) != "certlease/log-leaf/v1" ||
 			!s.ReadUint64(&index) || index != 7 || !s.ReadUint64(&tm) || tm != 1_700_000_000_000_007 ||
 			!s.ReadUint8(&kind) || kind != 14 || !s.ReadUint24LengthPrefixed(&b) || !s.Empty() {
 			t.Fatalf("the vector's leaf header: tag %q index %d time %d kind %d", tag, index, tm, kind)

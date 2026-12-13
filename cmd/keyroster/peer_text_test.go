@@ -297,7 +297,7 @@ func TestPeerTextCannotForgeAdvice(t *testing.T) {
 		url := serveTrustDoc(t, srvDoc(t, srv), "user=software,"+paddedAdvice, srv.leaf)
 		stderr := initAt(t, url)
 		requirePeerTextContained(t, stderr, nil)
-		if !strings.Contains(stderr, `malformed Keyroster-Custody header [peer text, cut to 40 bytes: "user=software, keyroster init:`) {
+		if !strings.Contains(stderr, `malformed Certlease-Custody header [peer text, cut to 40 bytes: "user=software, keyroster init:`) {
 			t.Errorf("stderr does not show the header as a short excerpt: %.2000s", stderr)
 		}
 	})

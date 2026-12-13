@@ -944,7 +944,7 @@ func TestHostForget(t *testing.T) {
 			t.Fatalf("the request %s", e.lastPost)
 		}
 		signedBy(t, req, e.fps[1], e.fps[2])
-		for _, want := range []string{"Signing the forget (keyroster/host-forget-request/v1)", "approved once: true, removal version: 3",
+		for _, want := range []string{"Signing the forget (certlease/host-forget-request/v1)", "approved once: true, removal version: 3",
 			"removal confirmed at directory v4, sha256 " + strings.Repeat("cd", 32), "signed by admin key: " + e.fps[1], "signed by admin key: " + e.fps[2]} {
 			if !strings.Contains(stdout, want) {
 				t.Errorf("the output lacks %q:\n%s", want, stdout)

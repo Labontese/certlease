@@ -81,7 +81,7 @@ func (e *logEnv) served(t *testing.T) wire.RecoveryImport {
 
 // recoveryRequest is a recovery request for e's log as it is now (its
 // size and root), importing imports and carrying certs, created now on
-// the signer's clock and signed under keyroster/revoke-recovery/v1 by
+// the signer's clock and signed under certlease/revoke-recovery/v1 by
 // signers (the fixture's first admin when none is given). edit (optional)
 // changes the request before it is signed.
 func (e *logEnv) recoveryRequest(t *testing.T, imports []wire.RecoveryImport, certs []wire.RecoveredCertificate, edit func(*wire.RecoveryRequest), signers ...ssh.Signer) *wire.RecoveryRequest {
@@ -274,7 +274,7 @@ func makeCert(t *testing.T, ca ssh.Signer, certType uint32, role, subject string
 }
 
 // makeProbeCert returns a probe certificate as signer/probeissue.go gives
-// one (03-10d): a user certificate for keyroster-probe:<host> whose kr3
+// one (03-10d): a user certificate for certlease-probe:<host> whose kr3
 // key ID has ca=machine and subject probe.<host>, with serial, valid
 // before validBefore, signed by ca (the machine CA). Nothing in it says
 // whether it was a positive or a negative probe.

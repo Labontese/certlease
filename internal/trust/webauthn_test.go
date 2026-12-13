@@ -43,16 +43,16 @@ func TestPolicyWebAuthn(t *testing.T) {
 	})
 	t.Run("round_trip", func(t *testing.T) {
 		p := goldenPolicy(t)
-		p.WebAuthn = &WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org", "https://keyroster.example.org:8443"}}
+		p.WebAuthn = &WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org", "https://certlease.example.org:8443"}}
 		data := mustCanonical(t, p)
-		if !bytes.Contains(data, []byte(`,"webauthn":{"rp_id":"keyroster.example.org","origins":["https://keyroster.example.org","https://keyroster.example.org:8443"]}}`)) {
+		if !bytes.Contains(data, []byte(`,"webauthn":{"rp_id":"certlease.example.org","origins":["https://certlease.example.org","https://certlease.example.org:8443"]}}`)) {
 			t.Fatalf("webauthn is not the last field of the canonical policy:\n%s", data)
 		}
 		got, err := ParsePolicy(data)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.WebAuthn == nil || got.WebAuthn.RPID != "keyroster.example.org" || len(got.WebAuthn.Origins) != 2 {
+		if got.WebAuthn == nil || got.WebAuthn.RPID != "certlease.example.org" || len(got.WebAuthn.Origins) != 2 {
 			t.Fatalf("round trip lost the RP: %+v", got.WebAuthn)
 		}
 	})
@@ -67,10 +67,10 @@ func TestPolicyWebAuthnRPID(t *testing.T) {
 		rp   string
 		ok   bool
 	}{
-		{"dns_name_accepted", "keyroster.example.org", true},
+		{"dns_name_accepted", "certlease.example.org", true},
 		{"tailnet_machine_accepted", "machine.tailnet.ts.net", true},
 		{"c_tailnet_machine_accepted", "machine.tailnet.c.ts.net", true},
-		{"localhost_subdomain_accepted", "keyroster.localhost", true},
+		{"localhost_subdomain_accepted", "certlease.localhost", true},
 		{"ip_literal_refused", "127.0.0.1", false},
 		{"ipv6_literal_refused", "[::1]", false},
 		{"port_refused", "example.org:8443", false},
@@ -101,7 +101,7 @@ func TestPolicyWebAuthnRPID(t *testing.T) {
 // TestPolicyWebAuthnOrigins covers the origin rule: exactly https://<rp_id>
 // with an optional port other than 443, in a sorted duplicate-free list.
 func TestPolicyWebAuthnOrigins(t *testing.T) {
-	const rp = "keyroster.example.org"
+	const rp = "certlease.example.org"
 	for _, tc := range []struct {
 		name    string
 		origins []string

@@ -1,10 +1,10 @@
-Successor of trust bundle v1, sha256 5305b6899202797fa6753ab984a07b2835c786a750f17b4c9b991603c86dabbd
+Successor of trust bundle v1, sha256 29130a514be6b53eac1900d53f4f55f23eabc37001a559e36549667a02edc468
 CA entries: unchanged
 Root set: unchanged
-Log key change: CHANGED SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc -> SHA256:jMgutfFhaeKM6SYsAJdeMmAPyEHcY/NIv28TD/Q4jPk, new origin keyroster/log/8cc82eb5f16169e2
+Log key change: CHANGED SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc -> SHA256:jMgutfFhaeKM6SYsAJdeMmAPyEHcY/NIv28TD/Q4jPk, new origin certlease/log/8cc82eb5f16169e2
 Ops key change: unchanged
 Trust bundle version 2, issued 2026-10-06T00:00:00Z
-  prev:          5305b6899202797fa6753ab984a07b2835c786a750f17b4c9b991603c86dabbd
+  prev:          29130a514be6b53eac1900d53f4f55f23eabc37001a559e36549667a02edc468
   policy sha256: d18c6893440b8becc2e13548fe04dfeba6ed0d7d2e7a90e9b24b29ff6f654c63
 Root keys (threshold 2 of 2):
   SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8  ssh-ed25519                        custody=software
@@ -15,7 +15,7 @@ CA keys:
   host     gen 1   active   SHA256:kLPh7MnG2KoZ74EMsUgw57MmiI+kwHfYDEZKKqb1Tnw  ecdsa-sha2-nistp256  custody=vtpm
   machine  gen 1   active   SHA256:tbmF+7/My1dBY4FK74G3CxiYKMI4NP39WrM3r2Gj9uw  ecdsa-sha2-nistp256  custody=vtpm
 Ops key (KRL authority): SHA256:xdYOYfAqW54EuhVfwuwJx8AAoYAbm1chG9ehYfe8Jdw  ecdsa-sha2-nistp256  custody=vtpm
-Log key: SHA256:jMgutfFhaeKM6SYsAJdeMmAPyEHcY/NIv28TD/Q4jPk  ssh-ed25519  custody=software  origin=keyroster/log/8cc82eb5f16169e2
+Log key: SHA256:jMgutfFhaeKM6SYsAJdeMmAPyEHcY/NIv28TD/Q4jPk  ssh-ed25519  custody=software  origin=certlease/log/8cc82eb5f16169e2
 Policy version 1:
   admin quorum 1 of 1
   admin alice            SHA256:Sy7Qz9Ql8tk5vYkt3wypNP4pnGftzz06aeXKZcuFbxw  ssh-ed25519
@@ -25,7 +25,7 @@ Policy version 1:
   webauthn: none (passkey logins refused)
   pop: none (host agents and machine renewals are off)
   timelock 0s
-Bundle SHA-256: 4a59332efa207c679fdcb74555f7763225d0863095c14a0992529c7dcef324cd
+Bundle SHA-256: c7b22761ed425e1c1f735fd9ea880440c4945af9db7f23ec29914d096ac492ae
 installation id: 00112233445566778899aabbccddeeff
 Policy in force: v1, sha256 d18c6893440b8becc2e13548fe04dfeba6ed0d7d2e7a90e9b24b29ff6f654c63
 Successor policy: unchanged, every field carried over

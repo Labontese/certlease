@@ -666,34 +666,34 @@ func reservedReq(t *testing.T, ps []string, flag bool) (Request, ssh.Signer) {
 }
 
 // TestBuildReserved (03-10, Q4, T-03-367): the principal prefix
-// keyroster-probe: is signed only under a profile with ReservedPrincipals,
+// certlease-probe: is signed only under a profile with ReservedPrincipals,
 // which only certprofile.ProbeProfile sets, and CheckIssued holds every
 // logged certificate to the same rule.
 func TestBuildReserved(t *testing.T) {
-	if ReservedPrincipalPrefix != "keyroster-probe:" || ReservedAccountName != "keyroster-probe" || !errors.Is(ErrReservedPrincipal, ErrPrincipal) {
+	if ReservedPrincipalPrefix != "certlease-probe:" || ReservedAccountName != "certlease-probe" || !errors.Is(ErrReservedPrincipal, ErrPrincipal) {
 		t.Fatal("the reserved names or the error changed")
 	}
 	t.Run("refused_without_flag", func(t *testing.T) {
-		req, ca := reservedReq(t, []string{"keyroster-probe:web1"}, false)
+		req, ca := reservedReq(t, []string{"certlease-probe:web1"}, false)
 		if _, err := Build(req, ca, rand.Reader); !errors.Is(err, ErrReservedPrincipal) || !errors.Is(err, ErrPrincipal) {
 			t.Fatalf("Build = %v, want ErrReservedPrincipal (an ErrPrincipal)", err)
 		}
 	})
 	t.Run("refused_among_others", func(t *testing.T) {
-		req, ca := reservedReq(t, []string{"alice", "keyroster-probe:web1", "ops"}, false)
+		req, ca := reservedReq(t, []string{"alice", "certlease-probe:web1", "ops"}, false)
 		if _, err := Build(req, ca, rand.Reader); !errors.Is(err, ErrReservedPrincipal) {
 			t.Fatalf("Build = %v, want ErrReservedPrincipal", err)
 		}
 	})
 	t.Run("allowed_with_flag", func(t *testing.T) {
-		req, ca := reservedReq(t, []string{"keyroster-probe:web1"}, true)
+		req, ca := reservedReq(t, []string{"certlease-probe:web1"}, true)
 		c, err := Build(req, ca, rand.Reader)
-		if err != nil || c.ValidPrincipals[0] != "keyroster-probe:web1" {
+		if err != nil || c.ValidPrincipals[0] != "certlease-probe:web1" {
 			t.Fatalf("Build under the flag = %v", err)
 		}
 	})
 	t.Run("prefix_is_exact", func(t *testing.T) {
-		for _, p := range []string{"keyroster-probe", "keyroster-probex:a", "xkeyroster-probe:a", "keyroster-prob:a"} {
+		for _, p := range []string{"certlease-probe", "certlease-probex:a", "xcertlease-probe:a", "certlease-prob:a"} {
 			req, ca := reservedReq(t, []string{p}, false)
 			if _, err := Build(req, ca, rand.Reader); err != nil {
 				t.Errorf("%q refused: %v", p, err)
@@ -701,7 +701,7 @@ func TestBuildReserved(t *testing.T) {
 		}
 	})
 	t.Run("check_issued_refuses", func(t *testing.T) {
-		req, ca := reservedReq(t, []string{"keyroster-probe:web1"}, true)
+		req, ca := reservedReq(t, []string{"certlease-probe:web1"}, true)
 		c, err := Build(req, ca, rand.Reader)
 		if err != nil {
 			t.Fatal(err)

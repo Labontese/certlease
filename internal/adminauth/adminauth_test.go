@@ -81,15 +81,15 @@ func adminOf(name string, s ssh.Signer) trust.AdminKey {
 var tNow = time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 
 const (
-	testOrigin = "https://keyroster.example"
+	testOrigin = "https://certlease.example"
 	testPath   = "/api/v1/admin/users?x=1"
 	testBody   = `{"name":"alice","reinvite":false}`
 )
 
 func TestMessage(t *testing.T) {
 	sum := sha256.Sum256([]byte("b"))
-	got := string(Message("https://keyroster.example:8443", "POST", "/p?q=1", sum, 1760961600, "0123456789abcdef0123456789abcdef"))
-	want := "keyroster/admin-api/v1\nhttps://keyroster.example:8443\nPOST\n/p?q=1\n" +
+	got := string(Message("https://certlease.example:8443", "POST", "/p?q=1", sum, 1760961600, "0123456789abcdef0123456789abcdef"))
+	want := "certlease/admin-api/v1\nhttps://certlease.example:8443\nPOST\n/p?q=1\n" +
 		"3e23e8160039594a33894f6564e1b1348bbd7a0088d42c4acb73eeaed59c009d\n" +
 		"1760961600\n0123456789abcdef0123456789abcdef\n"
 	if got != want {
@@ -150,7 +150,7 @@ func TestVerify(t *testing.T) {
 		// Signed for one deployment, presented to another that trusts the
 		// same admin key.
 		h := sign(t, adminKey, "POST", testPath, testBody, tNow)
-		for _, origin := range []string{"https://staging.example", "https://keyroster.example:8443", "https://KEYROSTER.example"} {
+		for _, origin := range []string{"https://staging.example", "https://certlease.example:8443", "https://CERTLEASE.example"} {
 			if name, err := verifyAt(h, origin, "POST", testPath, testBody); !errors.Is(err, ErrMismatch) || name != "" {
 				t.Fatalf("verified for %s: %q, %v; want ErrMismatch", origin, name, err)
 			}
@@ -244,7 +244,7 @@ func TestVerify(t *testing.T) {
 		{"wrong_namespace", func(t *testing.T) http.Header {
 			h := sign(t, adminKey, "POST", testPath, testBody, tNow)
 			msg := Message(testOrigin, "POST", testPath, sha256.Sum256([]byte(testBody)), tNow.Unix(), h.Get(HeaderNonce))
-			sig, err := sshsig.Sign(rand.Reader, adminKey, "keyroster/issue-request/v1", msg)
+			sig, err := sshsig.Sign(rand.Reader, adminKey, "certlease/issue-request/v1", msg)
 			if err != nil {
 				t.Fatal(err)
 			}

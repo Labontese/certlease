@@ -736,7 +736,7 @@ func TestRenderProbeFile(t *testing.T) {
 		}
 	})
 	t.Run("file_content_exact", func(t *testing.T) {
-		want := "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n# probe account, host web1\nkeyroster-probe:web1\n"
+		want := "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n# probe account, host web1\ncertlease-probe:web1\n"
 		if got := string(probeFileFor("web1")); got != want {
 			t.Fatalf("%q", got)
 		}

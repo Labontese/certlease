@@ -125,7 +125,7 @@ var inviteToken = base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x42}
 // inviteOrigin its one webauthn origin. The CLI never connects to it; it
 // only checks that an invite URL names it.
 const (
-	inviteRPID   = "keyroster.example"
+	inviteRPID   = "certlease.example"
 	inviteOrigin = "https://" + inviteRPID
 )
 
@@ -390,13 +390,13 @@ func TestUserAdd(t *testing.T) {
 // advice appended, with AdminJSON's text (clock hint included) kept in
 // front; at a policy origin, and for any other error, nothing changes.
 func TestAdminOriginDiagnosis(t *testing.T) {
-	origins := []string{"https://keyroster.example", "https://keyroster.example:8443"}
+	origins := []string{"https://certlease.example", "https://certlease.example:8443"}
 	authErr := fmt.Errorf("https://localhost:9443/api/v1/admin/users: %w (your clock differs from the server by 120s)", serverclient.ErrAdminAuth)
 
 	t.Run("not_policy_origin", func(t *testing.T) {
 		got := adminOriginDiagnosis(authErr, "https://localhost:9443", origins)
 		if !errors.Is(got, serverclient.ErrAdminAuth) || !strings.HasPrefix(got.Error(), authErr.Error()+". ") ||
-			!strings.Contains(got.Error(), "https://localhost:9443 is not a webauthn origin of the root-signed policy (https://keyroster.example, https://keyroster.example:8443)") ||
+			!strings.Contains(got.Error(), "https://localhost:9443 is not a webauthn origin of the root-signed policy (https://certlease.example, https://certlease.example:8443)") ||
 			!strings.HasSuffix(got.Error(), errAdminOriginAdvice.Error()) {
 			t.Fatalf("got %q; want the 401 text kept and the diagnosis appended", got)
 		}
@@ -484,9 +484,9 @@ func TestUserAddPeerText(t *testing.T) {
 		// An upper-case scheme and host, the default port and an empty
 		// fragment marker are accepted, and the URL printed is the one
 		// rebuilt from its parts, never the received text.
-		newUserAddEnv(t, agentCustody, forged("HTTPS://KeyRoster.Example:443/enroll/"+inviteToken+"#", "2026-10-21T12:00:00Z"))
+		newUserAddEnv(t, agentCustody, forged("HTTPS://CertLease.Example:443/enroll/"+inviteToken+"#", "2026-10-21T12:00:00Z"))
 		code, stdout, stderr := run(t, "user", "add", "carol")
-		if code != 0 || !strings.Contains(stdout, "Invite for carol: "+good+"\n") || strings.Contains(stdout, "KeyRoster") || strings.Contains(stdout, "#") {
+		if code != 0 || !strings.Contains(stdout, "Invite for carol: "+good+"\n") || strings.Contains(stdout, "CertLease") || strings.Contains(stdout, "#") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s\nwant the invite printed as %s", code, stderr, stdout, good)
 		}
 	})

@@ -17,7 +17,7 @@ func FuzzSSHSIGParse(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	seed, err := Sign(rand.Reader, s, "keyroster/trust-bundle/v1", []byte("{}\n"))
+	seed, err := Sign(rand.Reader, s, "certlease/trust-bundle/v1", []byte("{}\n"))
 	if err != nil {
 		f.Fatal(err)
 	}

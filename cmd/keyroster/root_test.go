@@ -1722,7 +1722,7 @@ func TestRootSuccessorPolicy(t *testing.T) {
 		t.Fatalf("genesis-policy exited %d: %s", code, stderr)
 	}
 	withRP := filepath.Join(dir, "with-rp.json")
-	if code, _, stderr := run(t, "root", "genesis-policy", "--admin", "alice="+admin, "--webauthn-rp-id", "keyroster.example.org", "--out", withRP); code != 0 {
+	if code, _, stderr := run(t, "root", "genesis-policy", "--admin", "alice="+admin, "--webauthn-rp-id", "certlease.example.org", "--out", withRP); code != 0 {
 		t.Fatalf("genesis-policy with RP exited %d: %s", code, stderr)
 	}
 	read := func(t *testing.T, path string) ([]byte, *trust.Policy) {
@@ -1771,16 +1771,16 @@ func TestRootSuccessorPolicy(t *testing.T) {
 	}
 
 	t.Run("adds_rp", func(t *testing.T) {
-		code, stdout, stderr, out := successor("v2.json", "--prev", plain, "--webauthn-rp-id", "keyroster.example.org")
+		code, stdout, stderr, out := successor("v2.json", "--prev", plain, "--webauthn-rp-id", "certlease.example.org")
 		if code != 0 {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
-		wantSuccessor(t, plain, out, "keyroster.example.org", []string{"https://keyroster.example.org"})
+		wantSuccessor(t, plain, out, "certlease.example.org", []string{"https://certlease.example.org"})
 		if !strings.Contains(stderr, "WARNING: rp_id is a one-way setting.") || strings.Contains(stdout, "WARNING") {
 			t.Fatalf("the one-way warning is not on stderr only:\nstdout %s\nstderr %s", stdout, stderr)
 		}
 		data, _ := read(t, out)
-		for _, want := range []string{"rp_id:   (none) -> keyroster.example.org", "origins: (none) -> https://keyroster.example.org",
+		for _, want := range []string{"rp_id:   (none) -> certlease.example.org", "origins: (none) -> https://certlease.example.org",
 			"sha256: " + trust.SHA256Hex(data), "successor of policy v1"} {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("stdout lacks %q:\n%s", want, stdout)
@@ -1794,14 +1794,14 @@ func TestRootSuccessorPolicy(t *testing.T) {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
 		wantSuccessor(t, withRP, out, "login.example.org", []string{"https://login.example.org", "https://login.example.org:8443"})
-		if !strings.Contains(stdout, "rp_id:   keyroster.example.org -> login.example.org") || !strings.Contains(stderr, "one-way") {
+		if !strings.Contains(stdout, "rp_id:   certlease.example.org -> login.example.org") || !strings.Contains(stderr, "one-way") {
 			t.Fatalf("old and new RP or warning missing:\nstdout %s\nstderr %s", stdout, stderr)
 		}
 	})
 	t.Run("out_exists", func(t *testing.T) {
 		existing := filepath.Join(dir, "existing.json")
 		writeTestFile(t, existing, []byte("keep me"))
-		code, _, stderr := run(t, "root", "successor-policy", "--prev", plain, "--webauthn-rp-id", "keyroster.example.org", "--out", existing)
+		code, _, stderr := run(t, "root", "successor-policy", "--prev", plain, "--webauthn-rp-id", "certlease.example.org", "--out", existing)
 		data, _ := os.ReadFile(existing) //nolint:gosec // G304: a file inside the test's TempDir
 		if code == 0 || !strings.Contains(stderr, "already exists") || string(data) != "keep me" {
 			t.Fatalf("exit %d, stderr %q, file %q; want the refusal and the file unchanged", code, stderr, data)
@@ -1811,14 +1811,14 @@ func TestRootSuccessorPolicy(t *testing.T) {
 		data, _ := read(t, plain)
 		reformatted := filepath.Join(dir, "reformatted.json")
 		writeTestFile(t, reformatted, append(bytes.TrimSuffix(data, []byte("\n")), ' ', '\n'))
-		code, _, stderr, out := successor("from-reformatted.json", "--prev", reformatted, "--webauthn-rp-id", "keyroster.example.org")
+		code, _, stderr, out := successor("from-reformatted.json", "--prev", reformatted, "--webauthn-rp-id", "certlease.example.org")
 		if code == 0 || !strings.Contains(stderr, "not canonical") {
 			t.Fatalf("exit %d, stderr %q; want the canonical refusal", code, stderr)
 		}
 		wantNothing(t, out)
 	})
 	t.Run("rp_unchanged", func(t *testing.T) {
-		code, _, stderr, out := successor("same.json", "--prev", withRP, "--webauthn-rp-id", "keyroster.example.org")
+		code, _, stderr, out := successor("same.json", "--prev", withRP, "--webauthn-rp-id", "certlease.example.org")
 		if code == 0 || !strings.Contains(stderr, "nothing to change") {
 			t.Fatalf("exit %d, stderr %q; want the nothing-to-change refusal", code, stderr)
 		}
@@ -1830,7 +1830,7 @@ func TestRootSuccessorPolicy(t *testing.T) {
 	}{
 		{"rp_id_ip_literal", "192.0.2.10", "IP address", nil},
 		{"rp_id_tailnet_domain", "tail1234.ts.net", "tailnet domain", nil},
-		{"origin_with_path", "keyroster.example.org", "is not https://keyroster.example.org", []string{"https://keyroster.example.org/login"}},
+		{"origin_with_path", "certlease.example.org", "is not https://certlease.example.org", []string{"https://certlease.example.org/login"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := []string{"--prev", plain, "--webauthn-rp-id", tc.rpID}
@@ -1853,7 +1853,7 @@ func TestRootSuccessorPolicy(t *testing.T) {
 		}
 		last := filepath.Join(dir, "last.json")
 		writeTestFile(t, last, data)
-		code, _, stderr, out := successor("after-last.json", "--prev", last, "--webauthn-rp-id", "keyroster.example.org")
+		code, _, stderr, out := successor("after-last.json", "--prev", last, "--webauthn-rp-id", "certlease.example.org")
 		if code == 0 || !strings.Contains(stderr, "last possible version") {
 			t.Fatalf("exit %d, stderr %q; want the last-version refusal", code, stderr)
 		}
@@ -1862,8 +1862,8 @@ func TestRootSuccessorPolicy(t *testing.T) {
 	t.Run("missing_flags", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"--prev", plain, "--out", filepath.Join(dir, "x.json")},
-			{"--prev", plain, "--webauthn-rp-id", "keyroster.example.org"},
-			{"--out", filepath.Join(dir, "y.json"), "--webauthn-rp-id", "keyroster.example.org"},
+			{"--prev", plain, "--webauthn-rp-id", "certlease.example.org"},
+			{"--out", filepath.Join(dir, "y.json"), "--webauthn-rp-id", "certlease.example.org"},
 		} {
 			code, _, stderr := run(t, append([]string{"root", "successor-policy"}, args...)...)
 			if code == 0 || !strings.Contains(stderr, "--prev and --out are required, with --webauthn-rp-id, --pop-hosts or --pop-machines") {
@@ -2116,7 +2116,7 @@ func TestRootSuccessorPolicyPoP(t *testing.T) {
 	admin := filepath.Join(dir, "alice.pub")
 	writeTestFile(t, admin, ssh.MarshalAuthorizedKey(pub))
 	plain := filepath.Join(dir, "plain.json")
-	if code, _, stderr := run(t, "root", "genesis-policy", "--admin", "alice="+admin, "--webauthn-rp-id", "keyroster.example.org", "--out", plain); code != 0 {
+	if code, _, stderr := run(t, "root", "genesis-policy", "--admin", "alice="+admin, "--webauthn-rp-id", "certlease.example.org", "--out", plain); code != 0 {
 		t.Fatalf("genesis-policy exited %d: %s", code, stderr)
 	}
 	successor := func(t *testing.T, name string, extra ...string) (int, string, string, *trust.Policy) {
@@ -2145,7 +2145,7 @@ func TestRootSuccessorPolicyPoP(t *testing.T) {
 		if strings.Contains(stdout, "rp_id:") || strings.Contains(stderr, "rp_id is a one-way setting") {
 			t.Fatalf("an RP change is reported though the RP was not changed:\nstdout %s\nstderr %s", stdout, stderr)
 		}
-		if p.WebAuthn == nil || p.WebAuthn.RPID != "keyroster.example.org" {
+		if p.WebAuthn == nil || p.WebAuthn.RPID != "certlease.example.org" {
 			t.Fatalf("the RP was not carried over: %+v", p.WebAuthn)
 		}
 	})
@@ -2175,7 +2175,7 @@ func TestRootSuccessorPolicyPoP(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "noop.json")); !os.IsNotExist(err) {
 			t.Fatal("noop.json was written")
 		}
-		code, _, stderr, _ = successor(t, "noop-rp.json", "--prev", plain, "--webauthn-rp-id", "keyroster.example.org")
+		code, _, stderr, _ = successor(t, "noop-rp.json", "--prev", plain, "--webauthn-rp-id", "certlease.example.org")
 		if code == 0 || !strings.Contains(stderr, "nothing to change") {
 			t.Fatalf("an unchanged RP: exit %d, stderr %q", code, stderr)
 		}
@@ -2185,7 +2185,7 @@ func TestRootSuccessorPolicyPoP(t *testing.T) {
 		if code != 0 || p.WebAuthn.RPID != "login.example.org" || p.PoP == nil || !p.PoP.Hosts {
 			t.Fatalf("exit %d, stderr %q, policy %+v", code, stderr, p)
 		}
-		if !strings.Contains(stdout, "rp_id:   keyroster.example.org -> login.example.org") || !strings.Contains(stdout, "pop: (none) -> hosts=true") ||
+		if !strings.Contains(stdout, "rp_id:   certlease.example.org -> login.example.org") || !strings.Contains(stdout, "pop: (none) -> hosts=true") ||
 			!strings.Contains(stderr, "rp_id is a one-way setting") || !strings.Contains(stderr, note) {
 			t.Fatalf("output:\nstdout %s\nstderr %s", stdout, stderr)
 		}

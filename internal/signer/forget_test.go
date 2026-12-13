@@ -340,7 +340,7 @@ func TestForgetAgent(t *testing.T) {
 		req.HostKeyFingerprints = nil
 		e.refused(req, "malformed_request")
 	})
-	if !strings.HasPrefix(wire.ForgetSSHSIGNamespace, "keyroster/host-forget-request/") {
+	if !strings.HasPrefix(wire.ForgetSSHSIGNamespace, "certlease/host-forget-request/") {
 		t.Fatal("the forget namespace changed")
 	}
 }

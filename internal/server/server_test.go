@@ -30,7 +30,7 @@ import (
 )
 
 // testRPID is the relying party of the test policies.
-const testRPID = "keyroster.example"
+const testRPID = "certlease.example"
 
 // logBuffer is the recorder of server log lines: a bytes.Buffer behind a
 // mutex, so a test can read it while handlers write. Every slog JSON

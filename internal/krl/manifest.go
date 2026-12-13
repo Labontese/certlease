@@ -12,7 +12,7 @@ import (
 
 // Namespace is the SSHSIG namespace of the ops key's signature over a KRL
 // manifest. A signature under any other namespace never verifies as one.
-const Namespace = "keyroster/krl/v1"
+const Namespace = "certlease/krl/v1"
 
 // Size bounds of a published KRL version (F12).
 const (
@@ -39,7 +39,7 @@ const (
 var (
 	ErrManifest     = errors.New("krl: malformed manifest")
 	ErrSigner       = errors.New("krl: the manifest is not signed by the bundle's ops key")
-	ErrSignature    = errors.New("krl: the manifest signature does not verify under keyroster/krl/v1")
+	ErrSignature    = errors.New("krl: the manifest signature does not verify under certlease/krl/v1")
 	ErrInstallation = errors.New("krl: the manifest is for another installation")
 	ErrVersion      = errors.New("krl: the KRL version is not above the stored version")
 	ErrDigest       = errors.New("krl: the KRL bytes do not match the manifest's SHA-256")

@@ -36,13 +36,13 @@ type Profile struct {
 }
 
 // The names reserved for probe certificates (03-10, Q4): the principal
-// prefix of the probe account's principal keyroster-probe:<host>, which
+// prefix of the probe account's principal certlease-probe:<host>, which
 // Build and CheckIssued refuse unless the profile sets
 // ReservedPrincipals, and the probe account's name, which the signer
 // refuses as a host-group account at directory install.
 const (
-	ReservedPrincipalPrefix = "keyroster-probe:"
-	ReservedAccountName     = "keyroster-probe"
+	ReservedPrincipalPrefix = "certlease-probe:"
+	ReservedAccountName     = "certlease-probe"
 )
 
 // ErrReservedPrincipal is a principal with ReservedPrincipalPrefix under a

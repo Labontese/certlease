@@ -10,7 +10,7 @@ A host agent runs as root and edits sshd's trust files. If it applies whatever t
 ## Decision
 
 - Every document that changes who may log in is signed by a key the server does not hold. The trust bundle and policy are signed by the root, the directory by the admin quorum, and each KRL version by the ops key. TLS and mTLS give confidentiality and keep out noise. They are not the authority.
-- The KRL travels as its bytes plus a manifest (installation ID, KRL version, SHA-256, issue time, bundle version, log index) that the ops key signs under `keyroster/krl/v1`. The encoder writes no signature section.
+- The KRL travels as its bytes plus a manifest (installation ID, KRL version, SHA-256, issue time, bundle version, log index) that the ops key signs under `certlease/krl/v1`. The encoder writes no signature section.
 - The agent only pulls over outbound connections. It has no listening port and a closed set of typed operations, with no remote exec and no file or script endpoint.
 - The agent is two processes. An unprivileged fetcher has the network. A root applier has no network access beyond loopback, which its unit allows for its self-test against the local sshd. It re-verifies everything the fetcher hands it and writes only an allowlist of paths.
 - Before it installs a KRL, the applier parses it and has the host's own `ssh-keygen -Q` read it. It swaps the KRL in with the other trust files as one generation, self-tests against sshd over loopback and rolls back to the last good generation when the self-test fails. An older KRL version never replaces a newer one. The host alerts when its KRL is 24 hours old and never locks out because of age (D-10).

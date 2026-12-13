@@ -56,7 +56,7 @@ func TestSignVerifyRoundTrip(t *testing.T) {
 			if err := sig.Verify(testNamespace, []byte("other\n")); err == nil {
 				t.Fatal("verified another message")
 			}
-			if err := sig.Verify("keyroster/other/v1", msg); !errors.Is(err, ErrNamespace) {
+			if err := sig.Verify("certlease/other/v1", msg); !errors.Is(err, ErrNamespace) {
 				t.Fatalf("wrong namespace: err = %v, want ErrNamespace", err)
 			}
 		})

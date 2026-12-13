@@ -20,11 +20,11 @@ import (
 )
 
 const (
-	testRP     = "keyroster.example.org"
-	testOrigin = "https://keyroster.example.org"
+	testRP     = "certlease.example.org"
+	testOrigin = "https://certlease.example.org"
 )
 
-var testChallenge = sha256.Sum256([]byte("keyroster/login-request/v1 test request"))
+var testChallenge = sha256.Sum256([]byte("certlease/login-request/v1 test request"))
 
 func newAuth(t *testing.T, alg int64) *webauthntest.Authenticator {
 	t.Helper()
@@ -217,7 +217,7 @@ func TestWebAuthnMutationMatrix(t *testing.T) {
 				{"trailing_data", valid(cd(`{"type":"webauthn.get","challenge":"CHALLENGE","origin":"ORIGIN"}{}`)), webauthn.ErrClientData},
 				{"type_create", valid(webauthntest.WithType("webauthn.create")), webauthn.ErrType},
 				{"challenge_mismatch", auth.Assert(testRP, testOrigin, otherChallenge), webauthn.ErrChallenge},
-				{"origin_http_scheme", auth.Assert(testRP, "http://keyroster.example.org", testChallenge), webauthn.ErrOrigin},
+				{"origin_http_scheme", auth.Assert(testRP, "http://certlease.example.org", testChallenge), webauthn.ErrOrigin},
 				{"origin_other_host", auth.Assert(testRP, "https://other.example.org", testChallenge), webauthn.ErrOrigin},
 				{"origin_extra_port", auth.Assert(testRP, testOrigin+":8443", testChallenge), webauthn.ErrOrigin},
 				{"cross_origin_true", valid(cd(`{"type":"webauthn.get","challenge":"CHALLENGE","origin":"ORIGIN","crossOrigin":true}`)), webauthn.ErrCrossOrigin},

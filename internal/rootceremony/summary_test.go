@@ -202,7 +202,7 @@ func TestSummaryFieldsCovered(t *testing.T) {
 		"CAProfile.AllowedCriticalOptions": func(p *trust.Policy) { p.CAProfiles[0].AllowedCriticalOptions = []string{"force-command"} },
 		"WebAuthnRP.RPID":                  func(p *trust.Policy) { p.WebAuthn.RPID = "other.example.org" },
 		"WebAuthnRP.Origins": func(p *trust.Policy) {
-			p.WebAuthn.Origins = append(p.WebAuthn.Origins, "https://keyroster.example.org:8443")
+			p.WebAuthn.Origins = append(p.WebAuthn.Origins, "https://certlease.example.org:8443")
 		},
 		"PoPPolicy.Hosts":    func(p *trust.Policy) { p.PoP.Hosts = true },
 		"PoPPolicy.Machines": func(p *trust.Policy) { p.PoP.Machines = false },
@@ -239,7 +239,7 @@ func TestSummaryFieldsCovered(t *testing.T) {
 	}
 	base := func() *trust.Policy {
 		return summaryPolicy(t, "policy_genesis_v1.json", func(p *trust.Policy) {
-			p.WebAuthn = &trust.WebAuthnRP{RPID: "keyroster.example.org", Origins: []string{"https://keyroster.example.org"}}
+			p.WebAuthn = &trust.WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org"}}
 			p.PoP = &trust.PoPPolicy{Hosts: false, Machines: true}
 		})
 	}

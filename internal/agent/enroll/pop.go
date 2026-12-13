@@ -27,7 +27,7 @@ import (
 // Namespace is the SSHSIG namespace of the proof, and Domain its first
 // field, so a signature made for it means nothing anywhere else.
 const (
-	Namespace = "keyroster/agent-enroll/v1"
+	Namespace = "certlease/agent-enroll/v1"
 	Domain    = Namespace
 )
 

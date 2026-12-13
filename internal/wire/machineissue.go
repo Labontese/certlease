@@ -15,7 +15,7 @@ import (
 // MachineIssueRequest from every other signed format (03-11): the request
 // of the holder of a machine key for a machine certificate under its
 // admin-signed directory entry's name.
-const MachineIssueRequestDomain = "keyroster/machine-issue-request/v1"
+const MachineIssueRequestDomain = "certlease/machine-issue-request/v1"
 
 // MachinePoPNamespace is the SSHSIG namespace of the machine-pop/v1
 // evidence on a MachineIssueRequest. It equals MachineIssueRequestDomain

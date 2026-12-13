@@ -792,10 +792,10 @@ func TestProbePairSpacing(t *testing.T) {
 		}
 		return c
 	}
-	accepted := certFor("id_spacing_accepted", "keyroster-probe:web1")
-	refused := certFor("id_spacing_refused", "keyroster-probe:web9")
+	accepted := certFor("id_spacing_accepted", "certlease-probe:web1")
+	refused := certFor("id_spacing_refused", "certlease-probe:web9")
 	start := func() *sshdRun {
-		return startSSHDWithLog(t, sshdOptions{UserCAPub: ca + ".pub", Principals: map[string][]string{user: {"keyroster-probe:web1"}}})
+		return startSSHDWithLog(t, sshdOptions{UserCAPub: ca + ".pub", Principals: map[string][]string{user: {"certlease-probe:web1"}}})
 	}
 	query := func(s *sshdRun, key ssh.PublicKey, src string, c *ssh.Certificate) (apply.ProbeOutcome, error) {
 		return apply.ProbeQuery(context.Background(), apply.ProbeTarget{

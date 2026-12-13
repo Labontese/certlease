@@ -24,14 +24,14 @@ import (
 // NamespaceBundle is the SSHSIG namespace of root signatures over a trust
 // bundle. A signature under one namespace never verifies under another
 // (NamespacePolicy is in policy.go).
-const NamespaceBundle = "keyroster/trust-bundle/v1"
+const NamespaceBundle = "certlease/trust-bundle/v1"
 
 // GenesisPrev is the prev hash of a version 1 bundle or policy.
 const GenesisPrev = "0000000000000000000000000000000000000000000000000000000000000000"
 
 // LogOriginPrefix starts every keyroster log origin (same rule as
 // internal/tlog.Origin; the two are cross-checked by the signer in 01-07).
-const LogOriginPrefix = "keyroster/log/"
+const LogOriginPrefix = "certlease/log/"
 
 // CA roles, in the fixed order the bundle lists them.
 const (
@@ -374,7 +374,7 @@ func checkOnlineKey(where, key, alg, custody string) (ssh.PublicKey, error) {
 	return pub, nil
 }
 
-// LogOrigin returns the log origin for a log key: "keyroster/log/" plus the
+// LogOrigin returns the log origin for a log key: "certlease/log/" plus the
 // first 16 hex digits of the SHA-256 of the key's SSH wire encoding.
 func LogOrigin(logKey ssh.PublicKey) string {
 	sum := sha256.Sum256(logKey.Marshal())

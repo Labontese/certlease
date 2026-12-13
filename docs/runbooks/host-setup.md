@@ -1860,10 +1860,10 @@ host that is not a CI image.
 **Why it exists.** Before an addition of access goes live, the agent proves
 with the unsigned publickey query that its sshd accepts a certificate of
 the machine CA and refuses one that only the KRL revokes (D-06). It asks as
-the probe account, `keyroster-probe` by default. The probe certificates
+the probe account, `certlease-probe` by default. The probe certificates
 are keyless for any other purpose: each is restricted to the force-command
 `/bin/false` and loopback sources, and its only principal is
-`keyroster-probe:<host>`, which only the probe account's principals file
+`certlease-probe:<host>`, which only the probe account's principals file
 on that host lists. Until the account exists and is right, the agent holds
 every addition with `probe_held:<reason>`; removals, revocations and KRLs
 never wait (owner answers Q2 and Q-B, 2026-11-07).
@@ -1878,7 +1878,7 @@ use another name, set `CERTLEASE_PROBE_NAME` before the block and see
 probe-account debian
 
 ```sh
-name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 test -x /usr/sbin/nologin
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$name"
 usermod --password '*' "$name"
@@ -1887,7 +1887,7 @@ usermod --password '*' "$name"
 probe-account rhel
 
 ```sh
-name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 test -x /sbin/nologin
 useradd --system --no-create-home --home-dir /nonexistent --shell /sbin/nologin "$name"
 usermod --password '*' "$name"
@@ -1896,7 +1896,7 @@ usermod --password '*' "$name"
 probe-account alpine
 
 ```sh
-name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 test -x /sbin/nologin
 command -v usermod >/dev/null 2>&1 || apk add -q shadow
 adduser -S -D -H -h /nonexistent -s /sbin/nologin "$name"
@@ -1906,7 +1906,7 @@ usermod --password '*' "$name"
 probe-account arch
 
 ```sh
-name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-certlease-probe}
 test -x /usr/bin/nologin
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/bin/nologin "$name"
 usermod --password '*' "$name"
@@ -1999,7 +1999,7 @@ change.
   loopback.
 - `probe_held:account_is_managed`: a host group maps the probe account, so
   the directory renders its principals file. Fix: unmap the account from
-  every host group; the signer refuses `keyroster-probe` as a host-group
+  every host group; the signer refuses `certlease-probe` as a host-group
   account.
 - `probe_held:cert_missing`: the agent has no usable probe certificate pair
   yet (the usual state for a few fetch polls after the first install).
@@ -2027,7 +2027,7 @@ change.
   negative probes ran in the last hour. Fix: wait; the budget protects
   sshd's per-source penalties.
 
-**Another account name.** The default is `keyroster-probe`. For another
+**Another account name.** The default is `certlease-probe`. For another
 name, create it with `CERTLEASE_PROBE_NAME=NAME` and the block, then
 override the applier's command line with `systemctl edit keyroster-agent`:
 an empty `ExecStart=` line clears the unit's own, and the next line is the
@@ -2052,7 +2052,7 @@ certificate lives min(7 days, the machine cap), and below 6 hours the
 signer publishes up to 60 KRL versions an hour for the negatives, each of
 which every host applies.
 
-**Reserved names and the KRL.** The principal prefix `keyroster-probe:` is
+**Reserved names and the KRL.** The principal prefix `certlease-probe:` is
 reserved for probe certificates, and so are machine names that start with
 `probe.` (the probe certificate's subject is `probe.<host>`). The KRL gains
 one negative probe serial entry per host per probe lifetime.

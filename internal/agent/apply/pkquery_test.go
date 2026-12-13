@@ -111,7 +111,7 @@ func testProbeCert(t *testing.T, serial uint64) *ssh.Certificate {
 		t.Fatal(err)
 	}
 	ca := newTestSigner(t)
-	c := &ssh.Certificate{Key: k, Serial: serial, CertType: ssh.UserCert, ValidPrincipals: []string{"keyroster-probe:web1"}, ValidBefore: ssh.CertTimeInfinity}
+	c := &ssh.Certificate{Key: k, Serial: serial, CertType: ssh.UserCert, ValidPrincipals: []string{"certlease-probe:web1"}, ValidBefore: ssh.CertTimeInfinity}
 	c.SignatureKey = ca.PublicKey()
 	c.Signature = &ssh.Signature{Format: ssh.KeyAlgoED25519, Blob: make([]byte, ed25519.SignatureSize)}
 	return c

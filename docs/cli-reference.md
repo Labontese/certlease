@@ -57,7 +57,7 @@ The commands that change the admin-signed directory share these flags. Each buil
 
 ## agent
 
-Windows only. `keyroster agent` serves an in-memory ssh-agent on a named pipe of the current account, `\\.\pipe\keyroster-agent-<your SID>`. It takes no flags and no arguments. Keys added to it are held in memory only and leave it when their lifetime ends. The agent exits once its last key has expired, or 5 minutes after start when no key was added. `keyroster login` starts it on its own. Only `keyroster login` should add keys to it. The command prints the pipe name and an `IdentityAgent` block for `~/.ssh/config`. An agent started from an elevated shell cannot be used from a normal shell.
+Windows only. `keyroster agent` serves an in-memory ssh-agent on a named pipe of the current account, `\\.\pipe\certlease-agent-<your SID>`. It takes no flags and no arguments. Keys added to it are held in memory only and leave it when their lifetime ends. The agent exits once its last key has expired, or 5 minutes after start when no key was added. `keyroster login` starts it on its own. Only `keyroster login` should add keys to it. The command prints the pipe name and an `IdentityAgent` block for `~/.ssh/config`. An agent started from an elevated shell cannot be used from a normal shell.
 
 ## audit
 
@@ -910,7 +910,7 @@ Used by `apply`, `check`, `identity`, `preflight` and `run`. `--reload` exists o
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--probe-account` | string | keyroster-probe | the probe account the probe self-test authenticates as |
+| `--probe-account` | string | certlease-probe | the probe account the probe self-test authenticates as |
 | `--probe-self-test` | string | required | the probe self-test: required (off exists only in the e2e test build) |
 
 The state directory default is `/var/lib/keyroster-agent`. `--state-dir` must be an absolute path.

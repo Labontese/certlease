@@ -14,7 +14,7 @@ import (
 )
 
 // OriginPrefix starts every keyroster log origin.
-const OriginPrefix = "keyroster/log/"
+const OriginPrefix = "certlease/log/"
 
 // MaxCheckpoint bounds a signed checkpoint note.
 const MaxCheckpoint = 16 << 10
@@ -24,7 +24,7 @@ const MaxCheckpoint = 16 << 10
 var ErrMalformedCheckpoint = errors.New("tlog: malformed checkpoint")
 
 // Origin returns the log origin (and note key name) for a log key:
-// "keyroster/log/" plus the first 16 hex digits of the SHA-256 of the key's
+// "certlease/log/" plus the first 16 hex digits of the SHA-256 of the key's
 // SSH wire encoding. A different log key is a different log.
 func Origin(logKey ssh.PublicKey) string {
 	sum := sha256.Sum256(logKey.Marshal())

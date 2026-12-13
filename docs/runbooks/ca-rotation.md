@@ -1237,7 +1237,7 @@ answer no to the prompt if anything differs:
   of the summary lists the roots of the bundle in force at the agreed
   threshold.
 - **The two key lines** right after it:
-  `Log key change: CHANGED SHA256:<old> -> SHA256:<new>, new origin keyroster/log/<...>`,
+  `Log key change: CHANGED SHA256:<old> -> SHA256:<new>, new origin certlease/log/<...>`,
   whose new fingerprint is the one in the transcript's `Log key rotation`
   row, the new log key fingerprint as read from the signer console, and
   whose old one is the log key in force; and `Ops key change: unchanged`.

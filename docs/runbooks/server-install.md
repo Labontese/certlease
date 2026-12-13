@@ -16,7 +16,7 @@ expired.
 > (`TestServerInitEndToEnd`, `TestServerRefusesStart` and
 > `TestServerSIGHUPDuringStartup` in `test/e2e/server_test.go`) runs the real
 > `keyroster-server` binary against a real signer. It uses a test CA and the
-> name `keyroster.localhost`, and runs `keyroster init` against it. Those
+> name `certlease.localhost`, and runs `keyroster init` against it. Those
 > tests cover the start-up refusals, the headers, the banner, the JSON log
 > lines and a SIGHUP reload. **No CI job runs the systemd units below.**
 > `systemd-analyze verify` passed on them on the development workstation.

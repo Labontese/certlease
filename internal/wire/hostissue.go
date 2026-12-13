@@ -16,7 +16,7 @@ import (
 // from every other signed format (03-09): a host agent's request for a
 // host certificate for one of its host keys, under its admin-signed
 // directory entry's name.
-const HostIssueRequestDomain = "keyroster/host-issue-request/v1"
+const HostIssueRequestDomain = "certlease/host-issue-request/v1"
 
 // HostPoPNamespace is the SSHSIG namespace of the host-pop/v1 evidence on
 // a HostIssueRequest. It equals HostIssueRequestDomain (the repository's

@@ -30,8 +30,8 @@ import (
 
 // The relying party of the login tests.
 const (
-	loginRP     = "keyroster.localhost"
-	loginOrigin = "https://keyroster.localhost"
+	loginRP     = "certlease.localhost"
+	loginOrigin = "https://certlease.localhost"
 )
 
 // loginPrincipals is what role ops of loginDirectory grants.
@@ -301,7 +301,7 @@ func (e *logEnv) restartUnderPolicy(t *testing.T, edit func(*trust.Policy)) {
 // requests it must be issued, with the extension carried once as the
 // default, not refused by cert.Build as an extra outside AllowedExtensions.
 func TestLoginDefaultExtension(t *testing.T) {
-	const rpID, origin = "keyroster.localhost", "https://keyroster.localhost"
+	const rpID, origin = "certlease.localhost", "https://certlease.localhost"
 	ctx := context.Background()
 	fx := NewFixture(t, 1, 1)
 	fx.PolicyEdit = func(p *trust.Policy) {
@@ -491,7 +491,7 @@ func TestLoginRefusalMatrix(t *testing.T) {
 			return req
 		}},
 		{"origin_mismatch/http_scheme", "origin_mismatch", func(t *testing.T, e *logEnv) *wire.LoginIssueRequest {
-			return withOrigin(t, e.loginReq(t, "alice"), "http://keyroster.localhost")
+			return withOrigin(t, e.loginReq(t, "alice"), "http://certlease.localhost")
 		}},
 		{"origin_mismatch/other_host", "origin_mismatch", func(t *testing.T, e *logEnv) *wire.LoginIssueRequest {
 			return withOrigin(t, e.loginReq(t, "alice"), "https://other.localhost")
