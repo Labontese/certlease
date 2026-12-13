@@ -20,14 +20,14 @@ import (
 // TestAgentLifetime adds a key and its certificate with a 2 s lifetime to a
 // real OpenSSH ssh-agent through dialAgent, and checks that both are listed
 // and then gone after 3 s. It skips when ssh-agent is not on PATH, unless
-// KEYROSTER_REQUIRE_SSH_AGENT=1 (set in CI), where that is a failure.
+// CERTLEASE_REQUIRE_SSH_AGENT=1 (set in CI), where that is a failure.
 func TestAgentLifetime(t *testing.T) {
 	sshAgent, err := exec.LookPath("ssh-agent")
 	if err != nil {
-		if os.Getenv("KEYROSTER_REQUIRE_SSH_AGENT") == "1" {
-			t.Fatalf("ssh-agent not found and KEYROSTER_REQUIRE_SSH_AGENT=1: %v", err)
+		if os.Getenv("CERTLEASE_REQUIRE_SSH_AGENT") == "1" {
+			t.Fatalf("ssh-agent not found and CERTLEASE_REQUIRE_SSH_AGENT=1: %v", err)
 		}
-		t.Skipf("ssh-agent not found (set KEYROSTER_REQUIRE_SSH_AGENT=1 to fail instead): %v", err)
+		t.Skipf("ssh-agent not found (set CERTLEASE_REQUIRE_SSH_AGENT=1 to fail instead): %v", err)
 	}
 
 	// A short directory: Unix socket paths are limited to about 104 bytes

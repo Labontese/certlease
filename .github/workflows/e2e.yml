@@ -61,7 +61,7 @@ jobs:
       - name: Run the e2e suite
         run: |
           mkdir -p e2e-logs
-          KEYROSTER_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
+          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
             go test -tags e2e -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-$OPENSSH_VERSION.log"
       # The harness prints the sshd, signer and agent logs of every failed
       # test into the go test output captured above.
@@ -115,7 +115,7 @@ jobs:
       - name: Run the probe e2e tests
         run: |
           mkdir -p e2e-logs
-          KEYROSTER_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
+          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
             go test -tags "e2e e2eprobe e2emachine" -run '^(TestProbeCertsAgainstSSHD|TestProbeSSHDFacts|TestProbeSelfTestEndToEnd|TestProbePairSpacing|TestMachineIdentityEndToEnd)$' -count=1 -timeout 12m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-probe-$OPENSSH_VERSION.log"
       - name: Check that both probe tests ran and passed
         run: |
@@ -166,7 +166,7 @@ jobs:
       - name: Run the rotation e2e tests
         run: |
           mkdir -p e2e-logs
-          KEYROSTER_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
+          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
             go test -tags "e2e e2erotation" -run '^(TestCANextAndAbort|TestCARotationNoFailedLogin|TestHostCARotation)$' -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-rotation-$OPENSSH_VERSION.log"
       - name: Check that every rotation test ran and passed
         run: |
@@ -213,7 +213,7 @@ jobs:
       - name: Run the key-rotation e2e tests
         run: |
           mkdir -p e2e-logs
-          KEYROSTER_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
+          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
             go test -tags "e2e e2ekeyrotation" -run '^(TestEmergencyCARotation|TestLogKeyRotation)$' -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-keyrotation-$OPENSSH_VERSION.log"
       - name: Check that every key-rotation test ran and passed
         run: |

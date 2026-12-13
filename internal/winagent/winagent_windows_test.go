@@ -57,8 +57,8 @@ func TestMain(m *testing.M) {
 // squatEnv names the pipe a squatter child serves; squatSDDLEnv, when set,
 // is the security descriptor the child gives it instead of the agent's own.
 const (
-	squatEnv     = "KEYROSTER_WINAGENT_TEST_SQUAT"
-	squatSDDLEnv = "KEYROSTER_WINAGENT_TEST_SQUAT_SDDL"
+	squatEnv     = "CERTLEASE_WINAGENT_TEST_SQUAT"
+	squatSDDLEnv = "CERTLEASE_WINAGENT_TEST_SQUAT_SDDL"
 )
 
 // squat is the squatter child: it creates path with the agent's own DACL (or

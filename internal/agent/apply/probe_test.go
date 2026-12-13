@@ -1082,7 +1082,7 @@ func TestProbeSites(t *testing.T) {
 // negatives hold across processes, each reservation taken under apply.lock.
 // The helper processes are this test binary run again.
 func TestNegativeProbeBudgetAcrossProcesses(t *testing.T) {
-	if dir := os.Getenv("KEYROSTER_PROBE_HELPER"); dir != "" {
+	if dir := os.Getenv("CERTLEASE_PROBE_HELPER"); dir != "" {
 		probeBudgetHelper(dir)
 		return
 	}
@@ -1091,7 +1091,7 @@ func TestNegativeProbeBudgetAcrossProcesses(t *testing.T) {
 	start := func(at uint64, mode string) (*exec.Cmd, io.WriteCloser, *bufio.Scanner) {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], "-test.run=^TestNegativeProbeBudgetAcrossProcesses$") //nolint:gosec // the test binary itself
-		cmd.Env = append(os.Environ(), "KEYROSTER_PROBE_HELPER="+dir, "KEYROSTER_PROBE_AT="+strconv.FormatUint(at, 10), "KEYROSTER_PROBE_MODE="+mode)
+		cmd.Env = append(os.Environ(), "CERTLEASE_PROBE_HELPER="+dir, "CERTLEASE_PROBE_AT="+strconv.FormatUint(at, 10), "CERTLEASE_PROBE_MODE="+mode)
 		in, err := cmd.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -1168,12 +1168,12 @@ func TestNegativeProbeBudgetAcrossProcesses(t *testing.T) {
 // probeBudgetHelper is one helper process of
 // TestNegativeProbeBudgetAcrossProcesses: it marks that it started, takes
 // apply.lock, prints when it holds it (mode hold, then waits for a line on
-// stdin), reserves a negative at KEYROSTER_PROBE_AT and prints the result
+// stdin), reserves a negative at CERTLEASE_PROBE_AT and prints the result
 // with the time it held the lock, then releases.
 func probeBudgetHelper(dir string) {
-	at, _ := strconv.ParseInt(os.Getenv("KEYROSTER_PROBE_AT"), 10, 64)
-	mode := os.Getenv("KEYROSTER_PROBE_MODE")
-	_ = os.WriteFile(filepath.Join(dir, "started-"+os.Getenv("KEYROSTER_PROBE_AT")), nil, 0o600) //nolint:gosec // G703: the test's own temporary directory
+	at, _ := strconv.ParseInt(os.Getenv("CERTLEASE_PROBE_AT"), 10, 64)
+	mode := os.Getenv("CERTLEASE_PROBE_MODE")
+	_ = os.WriteFile(filepath.Join(dir, "started-"+os.Getenv("CERTLEASE_PROBE_AT")), nil, 0o600) //nolint:gosec // G703: the test's own temporary directory
 	fd, err := spool.OpenDir(dir)
 	if err != nil {
 		fmt.Println("result error", err)

@@ -1872,13 +1872,13 @@ never wait (owner answers Q2 and Q-B, 2026-11-07).
 what CI runs (`test/distro/probe-account.sh`, which a runbook gate keeps
 equal to these blocks): a system account with no home and the family's
 nologin shell, then the shadow field set to exactly `*` with `usermod`. To
-use another name, set `KEYROSTER_PROBE_NAME` before the block and see
+use another name, set `CERTLEASE_PROBE_NAME` before the block and see
 "Another account name" below.
 
 probe-account debian
 
 ```sh
-name=${KEYROSTER_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
 test -x /usr/sbin/nologin
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$name"
 usermod --password '*' "$name"
@@ -1887,7 +1887,7 @@ usermod --password '*' "$name"
 probe-account rhel
 
 ```sh
-name=${KEYROSTER_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
 test -x /sbin/nologin
 useradd --system --no-create-home --home-dir /nonexistent --shell /sbin/nologin "$name"
 usermod --password '*' "$name"
@@ -1896,7 +1896,7 @@ usermod --password '*' "$name"
 probe-account alpine
 
 ```sh
-name=${KEYROSTER_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
 test -x /sbin/nologin
 command -v usermod >/dev/null 2>&1 || apk add -q shadow
 adduser -S -D -H -h /nonexistent -s /sbin/nologin "$name"
@@ -1906,7 +1906,7 @@ usermod --password '*' "$name"
 probe-account arch
 
 ```sh
-name=${KEYROSTER_PROBE_NAME:-keyroster-probe}
+name=${CERTLEASE_PROBE_NAME:-keyroster-probe}
 test -x /usr/bin/nologin
 useradd --system --no-create-home --home-dir /nonexistent --shell /usr/bin/nologin "$name"
 usermod --password '*' "$name"
@@ -2028,7 +2028,7 @@ change.
   sshd's per-source penalties.
 
 **Another account name.** The default is `keyroster-probe`. For another
-name, create it with `KEYROSTER_PROBE_NAME=NAME` and the block, then
+name, create it with `CERTLEASE_PROBE_NAME=NAME` and the block, then
 override the applier's command line with `systemctl edit keyroster-agent`:
 an empty `ExecStart=` line clears the unit's own, and the next line is the
 original one (as `systemctl cat keyroster-agent` shows it; here with the

@@ -26,9 +26,9 @@ import (
 	"github.com/Labontese/keyroster/internal/keystore"
 )
 
-// These tests need swtpm: KEYROSTER_SWTPM names the binary, otherwise
+// These tests need swtpm: CERTLEASE_SWTPM names the binary, otherwise
 // swtpm is looked up on PATH. Without it they skip, unless
-// KEYROSTER_TPM_REQUIRE=1 (set by the e2e-tpm workflow, which runs them
+// CERTLEASE_TPM_REQUIRE=1 (set by the e2e-tpm workflow, which runs them
 // under -race), when a missing swtpm fails them.
 
 var allRoles = []keystore.Role{keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine, keystore.RoleOps, keystore.RoleLog}
@@ -37,12 +37,12 @@ var allRoles = []keystore.Role{keystore.RoleUser, keystore.RoleHost, keystore.Ro
 // socket path. The swtpm is stopped at cleanup.
 func startSWTPM(t *testing.T) string {
 	t.Helper()
-	bin := os.Getenv("KEYROSTER_SWTPM")
+	bin := os.Getenv("CERTLEASE_SWTPM")
 	if bin == "" {
 		var err error
 		if bin, err = exec.LookPath("swtpm"); err != nil {
-			if os.Getenv("KEYROSTER_TPM_REQUIRE") == "1" {
-				t.Fatal("swtpm not found and KEYROSTER_TPM_REQUIRE=1")
+			if os.Getenv("CERTLEASE_TPM_REQUIRE") == "1" {
+				t.Fatal("swtpm not found and CERTLEASE_TPM_REQUIRE=1")
 			}
 			t.Skip("swtpm not installed; the e2e-tpm workflow runs these tests")
 		}

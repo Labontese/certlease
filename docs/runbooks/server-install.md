@@ -187,7 +187,7 @@ the server is not running.
 
    ```
    install -d -o root -g root -m 0755 /etc/keyroster
-   printf 'KEYROSTER_TLS_NAME=%s\n' '<server>.<tailnet>.ts.net' > /etc/keyroster/tailscale-cert.env
+   printf 'CERTLEASE_TLS_NAME=%s\n' '<server>.<tailnet>.ts.net' > /etc/keyroster/tailscale-cert.env
    chown root:root /etc/keyroster/tailscale-cert.env
    chmod 0644 /etc/keyroster/tailscale-cert.env
    ```

@@ -47,7 +47,7 @@ jobs:
       OPENSSH_VERSION: "10.5p1"
       LANE: ${{ matrix.lane }}
       AGENT: ${{ matrix.agent }}
-      KEYROSTER_PKCS11_KEYTYPE: ${{ matrix.keytype }}
+      CERTLEASE_PKCS11_KEYTYPE: ${{ matrix.keytype }}
     defaults:
       run:
         shell: bash
@@ -81,15 +81,15 @@ jobs:
           *) echo "unknown agent '$AGENT'" >&2; exit 1 ;;
           esac
           test -x "$agent"
-          echo "KEYROSTER_SSH_AGENT=$agent" >>"$GITHUB_ENV"
+          echo "CERTLEASE_SSH_AGENT=$agent" >>"$GITHUB_ENV"
       - name: Record tool versions
         run: |
           dpkg-query -W softhsm2 libsofthsm2 opensc openssh-client
-          "$(dirname "$KEYROSTER_SSH_AGENT")/ssh" -V
+          "$(dirname "$CERTLEASE_SSH_AGENT")/ssh" -V
       - name: Run the PKCS#11 e2e suite
         run: |
           mkdir -p e2e-logs
-          KEYROSTER_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
+          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
             go test -tags e2e_pkcs11 -count=1 -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-pkcs11-$LANE.log"
       # The harness prints the agent, signer and sshd logs of every failed
       # test into the go test output captured above.

@@ -36,4 +36,4 @@ cp "$repo/test/distro/probe-account.sh" "$work/probe-account.sh"
 chmod 0755 "$work/run-in.sh" "$work/probe-account.sh" "$work/keyroster-agent" "$work/distro.test"
 
 echo "== $image"
-docker run --rm -e KEYROSTER_DISTRO="$image" -v "$work:/k:ro" "$image" /bin/sh /k/run-in.sh
+docker run --rm -e CERTLEASE_DISTRO="$image" -v "$work:/k:ro" "$image" /bin/sh /k/run-in.sh

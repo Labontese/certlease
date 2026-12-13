@@ -18,16 +18,16 @@ import (
 // and points SSH_AUTH_SOCK at it, so keyroster login's default
 // connectLoginAgent runs unchanged. It returns a function that lists the
 // agent. Like 02-02's TestAgentLifetime (whose lookup this copies), it
-// skips when ssh-agent is not on PATH, unless KEYROSTER_REQUIRE_SSH_AGENT=1
+// skips when ssh-agent is not on PATH, unless CERTLEASE_REQUIRE_SSH_AGENT=1
 // (set in CI's build-test and cli-macos jobs), where that is a failure.
 func startLoginTestAgent(t *testing.T) func(t *testing.T) []*agent.Key {
 	t.Helper()
 	sshAgent, err := exec.LookPath("ssh-agent")
 	if err != nil {
-		if os.Getenv("KEYROSTER_REQUIRE_SSH_AGENT") == "1" {
-			t.Fatalf("ssh-agent not found and KEYROSTER_REQUIRE_SSH_AGENT=1: %v", err)
+		if os.Getenv("CERTLEASE_REQUIRE_SSH_AGENT") == "1" {
+			t.Fatalf("ssh-agent not found and CERTLEASE_REQUIRE_SSH_AGENT=1: %v", err)
 		}
-		t.Skipf("ssh-agent not found (set KEYROSTER_REQUIRE_SSH_AGENT=1 to fail instead): %v", err)
+		t.Skipf("ssh-agent not found (set CERTLEASE_REQUIRE_SSH_AGENT=1 to fail instead): %v", err)
 	}
 	// A short directory: Unix socket paths are limited to about 104 bytes
 	// on macOS.

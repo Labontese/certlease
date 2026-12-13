@@ -2,8 +2,8 @@
 phase: 03-linux-agent-and-revocation
 plan: 13c
 type: execute
-wave: 43
-depends_on: ["03-13b"]
+wave: 44
+depends_on: ["03-13r"]
 files_modified:
   - .planning/phases/03-linux-agent-and-revocation/03-13c-PLAN.md
   - .planning/ROADMAP.md

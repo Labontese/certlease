@@ -2030,12 +2030,12 @@ func TestInstallPrevious(t *testing.T) {
 // and appended in batched transactions. It reports the heap in use after
 // a forced collection, which must not grow with n beyond the hash list.
 // It runs only with -bench; leaves=5000000 also needs
-// KEYROSTER_BENCH_LARGE=1.
+// CERTLEASE_BENCH_LARGE=1.
 func BenchmarkInstallBundleDrainScan(b *testing.B) {
 	for _, n := range []int{100_000, 1_000_000, 5_000_000} {
 		b.Run(fmt.Sprintf("leaves=%d", n), func(b *testing.B) {
-			if n > 1_000_000 && os.Getenv("KEYROSTER_BENCH_LARGE") != "1" {
-				b.Skip("set KEYROSTER_BENCH_LARGE=1 to run leaves=5000000")
+			if n > 1_000_000 && os.Getenv("CERTLEASE_BENCH_LARGE") != "1" {
+				b.Skip("set CERTLEASE_BENCH_LARGE=1 to run leaves=5000000")
 			}
 			fx := NewFixture(b, 1, 1)
 			path := filepath.Join(b.TempDir(), "signer.db")

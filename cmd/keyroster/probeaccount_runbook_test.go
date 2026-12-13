@@ -103,7 +103,7 @@ func TestProbeAccountRunbook(t *testing.T) {
 			if strings.Join(arm, "\n") != strings.Join(block, "\n") {
 				t.Errorf("the runbook's block probe-account %s:\n%s\nis not the script's arm %s):\n%s", fam, strings.Join(block, "\n"), fam, strings.Join(arm, "\n"))
 			}
-			if len(block) == 0 || block[0] != "name=${KEYROSTER_PROBE_NAME:-keyroster-probe}" {
+			if len(block) == 0 || block[0] != "name=${CERTLEASE_PROBE_NAME:-keyroster-probe}" {
 				t.Errorf("the block probe-account %s does not begin with the name line", fam)
 			}
 		}

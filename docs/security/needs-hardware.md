@@ -357,10 +357,10 @@ What these rows do not cover:
   gone 57 s after it (table above). Other gcr versions are UNVERIFIED.
 - **Linux, OpenSSH ssh-agent:** `TestAgentLifetime` adds a key and certificate
   with a 2 s lifetime to a real `ssh-agent` and checks that both are gone
-  after 3 s. It runs in `build-test`, where `KEYROSTER_REQUIRE_SSH_AGENT=1`
+  after 3 s. It runs in `build-test`, where `CERTLEASE_REQUIRE_SSH_AGENT=1`
   turns a missing `ssh-agent` into a failure.
 - **macOS:** the CLI unit tests and `TestAgentLifetime` run in CI (`cli-macos`),
-  where `KEYROSTER_REQUIRE_SSH_AGENT=1` makes a missing `ssh-agent` fail the
+  where `CERTLEASE_REQUIRE_SSH_AGENT=1` makes a missing `ssh-agent` fail the
   job instead of skipping the lifetime test. A browser and passkey login on
   macOS is **UNVERIFIED**: there is no Mac in the homelab.
 

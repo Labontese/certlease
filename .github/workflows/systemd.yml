@@ -42,10 +42,10 @@ jobs:
           uname -r
       # sudo resets PATH (secure_path); pass the runner's PATH so the script
       # finds the setup-go toolchain. The script builds as the runner user.
-      # KEYROSTER_SECURITY_THRESHOLD is the gate for `systemd-analyze
+      # CERTLEASE_SECURITY_THRESHOLD is the gate for `systemd-analyze
       # security --threshold` on keyroster-signer.service: exposure x10, so 20
       # is 2.0. Measured on PR #15: 0.7 (SAFE).
-      # KEYROSTER_AGENT_SECURITY_THRESHOLD is the same gate on
+      # CERTLEASE_AGENT_SECURITY_THRESHOLD is the same gate on
       # keyroster-signer-agent.service: 14 is 1.4. Measured offline
       # (systemd-analyze security --offline=yes, WSL Ubuntu 24.04, systemd
       # 255.4): 1.3 (OK); not yet measured on a runner. The same offline run
@@ -54,12 +54,12 @@ jobs:
       # per-directive report.
       - name: Smoke test the sandboxed signer
         env:
-          KEYROSTER_SECURITY_THRESHOLD: "20"
-          KEYROSTER_AGENT_SECURITY_THRESHOLD: "14"
+          CERTLEASE_SECURITY_THRESHOLD: "20"
+          CERTLEASE_AGENT_SECURITY_THRESHOLD: "14"
         run: >-
           sudo env "PATH=$PATH"
-          "KEYROSTER_SECURITY_THRESHOLD=$KEYROSTER_SECURITY_THRESHOLD"
-          "KEYROSTER_AGENT_SECURITY_THRESHOLD=$KEYROSTER_AGENT_SECURITY_THRESHOLD"
+          "CERTLEASE_SECURITY_THRESHOLD=$CERTLEASE_SECURITY_THRESHOLD"
+          "CERTLEASE_AGENT_SECURITY_THRESHOLD=$CERTLEASE_AGENT_SECURITY_THRESHOLD"
           bash test/systemd/smoke.sh
       # 03-08 (PLAT-01, D-05): the host agent's two units under real systemd
       # against the runner's own ssh.service: install, enrollment, the first
@@ -73,12 +73,12 @@ jobs:
       # freely; raise one only in a reviewed PR that records the report.
       - name: Smoke test the agent units
         env:
-          KEYROSTER_AGENT_FETCH_SECURITY_THRESHOLD: "15"
-          KEYROSTER_AGENT_APPLY_SECURITY_THRESHOLD: "20"
+          CERTLEASE_AGENT_FETCH_SECURITY_THRESHOLD: "15"
+          CERTLEASE_AGENT_APPLY_SECURITY_THRESHOLD: "20"
         run: >-
           sudo env "PATH=$PATH"
-          "KEYROSTER_AGENT_FETCH_SECURITY_THRESHOLD=$KEYROSTER_AGENT_FETCH_SECURITY_THRESHOLD"
-          "KEYROSTER_AGENT_APPLY_SECURITY_THRESHOLD=$KEYROSTER_AGENT_APPLY_SECURITY_THRESHOLD"
+          "CERTLEASE_AGENT_FETCH_SECURITY_THRESHOLD=$CERTLEASE_AGENT_FETCH_SECURITY_THRESHOLD"
+          "CERTLEASE_AGENT_APPLY_SECURITY_THRESHOLD=$CERTLEASE_AGENT_APPLY_SECURITY_THRESHOLD"
           bash test/systemd/agent-smoke.sh
       - name: Print the unit journals
         if: failure()

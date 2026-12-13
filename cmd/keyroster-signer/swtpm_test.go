@@ -15,20 +15,20 @@ import (
 // startSWTPM runs a private swtpm with a unixio socket and returns the
 // socket path; the swtpm is stopped at cleanup (03-12f). It is a copy of
 // startSWTPM in internal/keystore/tpm/tpm_test.go, which is private to
-// package tpm, with the same guard: KEYROSTER_SWTPM names the binary,
+// package tpm, with the same guard: CERTLEASE_SWTPM names the binary,
 // otherwise swtpm is looked up on PATH; without it the test skips, unless
-// KEYROSTER_TPM_REQUIRE=1 (set by the e2e-tpm workflow), when a missing
+// CERTLEASE_TPM_REQUIRE=1 (set by the e2e-tpm workflow), when a missing
 // swtpm fails it. A test still closes every backend before it opens the
 // next, but nothing on swtpm checks that: go-tpm's socket transport
 // connects for each command and disconnects after the answer.
 func startSWTPM(t *testing.T) string {
 	t.Helper()
-	bin := os.Getenv("KEYROSTER_SWTPM")
+	bin := os.Getenv("CERTLEASE_SWTPM")
 	if bin == "" {
 		var err error
 		if bin, err = exec.LookPath("swtpm"); err != nil {
-			if os.Getenv("KEYROSTER_TPM_REQUIRE") == "1" {
-				t.Fatal("swtpm not found and KEYROSTER_TPM_REQUIRE=1")
+			if os.Getenv("CERTLEASE_TPM_REQUIRE") == "1" {
+				t.Fatal("swtpm not found and CERTLEASE_TPM_REQUIRE=1")
 			}
 			t.Skip("swtpm not installed; the e2e-tpm workflow runs these tests")
 		}

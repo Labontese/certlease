@@ -29,13 +29,13 @@ const inboxOpenSSH = `C:\Windows\System32\OpenSSH\`
 // account's own pipe, loads a key and certificate with the inbox ssh-add.exe
 // and a 4 s lifetime, checks that the inbox ssh.exe offers the certificate to
 // an SSH server, and that key, certificate and agent are gone afterwards.
-// It skips without the inbox client unless KEYROSTER_REQUIRE_INBOX_SSH=1.
+// It skips without the inbox client unless CERTLEASE_REQUIRE_INBOX_SSH=1.
 func TestInboxSSHOffersAgentCert(t *testing.T) {
 	if _, err := os.Stat(inboxOpenSSH + "ssh.exe"); err != nil {
-		if os.Getenv("KEYROSTER_REQUIRE_INBOX_SSH") == "1" {
-			t.Fatalf("inbox ssh.exe not found and KEYROSTER_REQUIRE_INBOX_SSH=1: %v", err)
+		if os.Getenv("CERTLEASE_REQUIRE_INBOX_SSH") == "1" {
+			t.Fatalf("inbox ssh.exe not found and CERTLEASE_REQUIRE_INBOX_SSH=1: %v", err)
 		}
-		t.Skipf("inbox ssh.exe not found (set KEYROSTER_REQUIRE_INBOX_SSH=1 to fail instead): %v", err)
+		t.Skipf("inbox ssh.exe not found (set CERTLEASE_REQUIRE_INBOX_SSH=1 to fail instead): %v", err)
 	}
 
 	// 1. The account's pipe must be free; then start our own agent on it.

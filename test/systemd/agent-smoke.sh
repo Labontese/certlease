@@ -39,8 +39,8 @@
 #   - APPLY_THRESHOLD for keyroster-agent.service.
 set -euo pipefail
 
-FETCH_THRESHOLD=${KEYROSTER_AGENT_FETCH_SECURITY_THRESHOLD:-15}
-APPLY_THRESHOLD=${KEYROSTER_AGENT_APPLY_SECURITY_THRESHOLD:-20}
+FETCH_THRESHOLD=${CERTLEASE_AGENT_FETCH_SECURITY_THRESHOLD:-15}
+APPLY_THRESHOLD=${CERTLEASE_AGENT_APPLY_SECURITY_THRESHOLD:-20}
 STATE=/var/lib/keyroster-agent
 ACCOUNT=krsmoke
 
@@ -123,7 +123,7 @@ install -m 0755 -o root -g root "$bin/keyroster-agent" "$bin/keyroster-agent-fet
 modcache=$("${build[@]}" go env GOMODCACHE)
 
 step "TestAgentSystemdSmoke (install, both units, enrollment, apply, login, heartbeat)"
-(cd "$repo/test/e2e" && env GOMODCACHE="$modcache" GOFLAGS=-mod=readonly KEYROSTER_OPENSSH_PREFIX=/usr KEYROSTER_SMOKE_ACCOUNT="$ACCOUNT" \
+(cd "$repo/test/e2e" && env GOMODCACHE="$modcache" GOFLAGS=-mod=readonly CERTLEASE_OPENSSH_PREFIX=/usr CERTLEASE_SMOKE_ACCOUNT="$ACCOUNT" \
 	"$bin/agentsmoke.test" -test.run '^TestAgentSystemdSmoke$' -test.v -test.count=1 -test.timeout 35m)
 
 step "The units systemd loaded"

@@ -50,14 +50,14 @@ var revokedWord = regexp.MustCompile(`(?i)\brevoked\b`)
 // requireRealHome returns the runner's real home (03-09b, QB-5): ssh
 // expands ~ from the account database, never $HOME, so the CLIs must
 // write the real ~/.ssh for ssh to read the files. It runs only in CI
-// (GITHUB_ACTIONS=true) or with KEYROSTER_E2E_REAL_HOME=1, requires
+// (GITHUB_ACTIONS=true) or with CERTLEASE_E2E_REAL_HOME=1, requires
 // $HOME to be the account's home and none of the three managed files to
 // exist, and removes them at cleanup (and ~/.ssh when this test created
 // it and it is empty).
 func requireRealHome(t *testing.T) string {
 	t.Helper()
-	if os.Getenv("GITHUB_ACTIONS") != "true" && os.Getenv("KEYROSTER_E2E_REAL_HOME") != "1" {
-		t.Fatal("this test writes the keyroster files in your real ~/.ssh; it runs in CI, or set KEYROSTER_E2E_REAL_HOME=1")
+	if os.Getenv("GITHUB_ACTIONS") != "true" && os.Getenv("CERTLEASE_E2E_REAL_HOME") != "1" {
+		t.Fatal("this test writes the keyroster files in your real ~/.ssh; it runs in CI, or set CERTLEASE_E2E_REAL_HOME=1")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

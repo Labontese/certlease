@@ -9,7 +9,7 @@
 # login shell unexpanded (wsl.exe --exec, not --): $(...) and $VAR expand inside
 # WSL's login shell, where Go is on PATH, and not in wsl.exe's default shell,
 # which has no Go and would turn 'test -z "$(gofmt -l .)"' into a vacuous pass.
-# Set KEYROSTER_WSL_DISTRO to pick a distribution other than the WSL default.
+# Set CERTLEASE_WSL_DISTRO to pick a distribution other than the WSL default.
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
@@ -19,7 +19,7 @@ fi
 
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)
-	MSYS_NO_PATHCONV=1 exec wsl.exe ${KEYROSTER_WSL_DISTRO:+-d "$KEYROSTER_WSL_DISTRO"} \
+	MSYS_NO_PATHCONV=1 exec wsl.exe ${CERTLEASE_WSL_DISTRO:+-d "$CERTLEASE_WSL_DISTRO"} \
 		--cd "$(pwd -W)" --exec bash -lc "$1"
 	;;
 *)

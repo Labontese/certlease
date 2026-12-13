@@ -30,7 +30,7 @@ Revocation reaches sshd as an OpenSSH Key Revocation List (`RevokedKeys`). If th
 
 ## Built today
 
-`internal/krl` holds the encoder (`krl.go`), the parser (`parse.go`) and the manifest (`manifest.go`). `oracle_test.go` checks the encoder against `ssh-keygen -Q` in both directions, and `fuzz_test.go` fuzzes the parser. The oracle tests skip when `ssh-keygen` is missing. The CI job `build-test` sets `KEYROSTER_REQUIRE_ORACLE=1`, so a missing `ssh-keygen` fails the job instead. Which OpenSSH versions that `ssh-keygen` covers: not checked.
+`internal/krl` holds the encoder (`krl.go`), the parser (`parse.go`) and the manifest (`manifest.go`). `oracle_test.go` checks the encoder against `ssh-keygen -Q` in both directions, and `fuzz_test.go` fuzzes the parser. The oracle tests skip when `ssh-keygen` is missing. The CI job `build-test` sets `CERTLEASE_REQUIRE_ORACLE=1`, so a missing `ssh-keygen` fails the job instead. Which OpenSSH versions that `ssh-keygen` covers: not checked.
 
 ## Sources
 

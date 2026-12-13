@@ -64,8 +64,8 @@
 # first exercised by the homelab VM in plan 01-14.
 set -euo pipefail
 
-THRESHOLD=${KEYROSTER_SECURITY_THRESHOLD:-20}
-AGENT_THRESHOLD=${KEYROSTER_AGENT_SECURITY_THRESHOLD:-14}
+THRESHOLD=${CERTLEASE_SECURITY_THRESHOLD:-20}
+AGENT_THRESHOLD=${CERTLEASE_AGENT_SECURITY_THRESHOLD:-14}
 
 SIGNER_SOCK=/run/keyroster-signer/signer.sock
 AGENT_SOCK=/run/keyroster-signer-agent/agent.sock
