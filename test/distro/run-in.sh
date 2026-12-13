@@ -53,8 +53,8 @@ else
 	exit 1
 fi
 
-export KEYROSTER_AGENT=/k/keyroster-agent KEYROSTER_KEYGEN_PACKAGE="$keygen_package"
+export CERTLEASE_AGENT=/k/keyroster-agent CERTLEASE_KEYGEN_PACKAGE="$keygen_package"
 # 03-10c: the family names the arm of probe-account.sh (the runbook's
 # account command) that the probe tests run.
-export KEYROSTER_FAMILY="$family" KEYROSTER_PROBE_ACCOUNT_SH=/k/probe-account.sh
+export CERTLEASE_FAMILY="$family" CERTLEASE_PROBE_ACCOUNT_SH=/k/probe-account.sh
 exec /k/distro.test -test.v -test.count=1 -test.timeout=20m

@@ -5,9 +5,9 @@
 // TPM; in CI and locally that TPM is swtpm, which reports manufacturer IBM
 // and is therefore recorded as custody vtpm.
 //
-// Environment, besides KEYROSTER_OPENSSH_PREFIX (sshd, ssh, ssh-keygen):
+// Environment, besides CERTLEASE_OPENSSH_PREFIX (sshd, ssh, ssh-keygen):
 //
-//	KEYROSTER_TPM_OPTS  the tpm backend options, comma-separated key=value,
+//	CERTLEASE_TPM_OPTS  the tpm backend options, comma-separated key=value,
 //	                    as printed by scripts/swtpm-setup.sh, for example
 //	                    swtpm-socket=/tmp/x/swtpm.sock
 package e2e
@@ -38,19 +38,19 @@ import (
 	"github.com/Labontese/keyroster/internal/trust"
 )
 
-// tpmOpts parses KEYROSTER_TPM_OPTS. Like the rest of e2e it fails, never
+// tpmOpts parses CERTLEASE_TPM_OPTS. Like the rest of e2e it fails, never
 // skips, when unset.
 func tpmOpts(t *testing.T) map[string]string {
 	t.Helper()
-	raw := os.Getenv("KEYROSTER_TPM_OPTS")
+	raw := os.Getenv("CERTLEASE_TPM_OPTS")
 	if raw == "" {
-		t.Fatal("KEYROSTER_TPM_OPTS is not set; start a TPM with scripts/swtpm-setup.sh and use the option it prints")
+		t.Fatal("CERTLEASE_TPM_OPTS is not set; start a TPM with scripts/swtpm-setup.sh and use the option it prints")
 	}
 	opts := map[string]string{}
 	for _, kv := range strings.Split(raw, ",") {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok || k == "" {
-			t.Fatalf("KEYROSTER_TPM_OPTS: %q is not key=value", kv)
+			t.Fatalf("CERTLEASE_TPM_OPTS: %q is not key=value", kv)
 		}
 		opts[k] = v
 	}

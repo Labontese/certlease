@@ -66,16 +66,16 @@ func journal(t *testing.T, since time.Time) string {
 // logs in to 127.0.0.1 as the probe-free account, and the heartbeat
 // shows the host on the current KRL. agent-smoke.sh then checks the
 // cross-user writes and systemd-analyze security. Run only by that
-// script (build tag systemdsmoke), as root, with KEYROSTER_OPENSSH_PREFIX
-// set to the system's (/usr) and KEYROSTER_SMOKE_ACCOUNT naming the
+// script (build tag systemdsmoke), as root, with CERTLEASE_OPENSSH_PREFIX
+// set to the system's (/usr) and CERTLEASE_SMOKE_ACCOUNT naming the
 // account to log in as.
 func TestAgentSystemdSmoke(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Fatal("run by test/systemd/agent-smoke.sh as root")
 	}
-	account := os.Getenv("KEYROSTER_SMOKE_ACCOUNT")
+	account := os.Getenv("CERTLEASE_SMOKE_ACCOUNT")
 	if account == "" {
-		t.Fatal("KEYROSTER_SMOKE_ACCOUNT is not set")
+		t.Fatal("CERTLEASE_SMOKE_ACCOUNT is not set")
 	}
 	since := time.Now()
 	env := startServerEnv(t, serverOpts{PoPHosts: true, AgentListen: true})

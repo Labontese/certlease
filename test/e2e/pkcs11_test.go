@@ -6,11 +6,11 @@
 // PKCS#11 module: each token is reached only through its own OpenSSH
 // ssh-agent, which runs the vendor module in ssh-pkcs11-helper.
 //
-// Environment, besides KEYROSTER_OPENSSH_PREFIX (sshd, ssh, ssh-keygen):
+// Environment, besides CERTLEASE_OPENSSH_PREFIX (sshd, ssh, ssh-keygen):
 //
-//	KEYROSTER_SSH_AGENT       ssh-agent binary that holds the tokens; ssh-add
+//	CERTLEASE_SSH_AGENT       ssh-agent binary that holds the tokens; ssh-add
 //	                          is taken from the same directory
-//	KEYROSTER_PKCS11_KEYTYPE  p256 or ed25519 (Ed25519 needs ssh-agent 10.1+)
+//	CERTLEASE_PKCS11_KEYTYPE  p256 or ed25519 (Ed25519 needs ssh-agent 10.1+)
 //
 // softhsm2 and opensc (pkcs11-tool) must be installed; see
 // scripts/softhsm-setup.sh.
@@ -41,26 +41,26 @@ import (
 // pkcs11Labels maps each ca-init role to its key label in the CA token.
 var pkcs11Labels = map[string]string{"user": "user-ca", "host": "host-ca", "machine": "machine-ca", "ops": "ops", "log": "log"}
 
-// pkcs11Agent returns KEYROSTER_SSH_AGENT. Like the rest of e2e it fails,
+// pkcs11Agent returns CERTLEASE_SSH_AGENT. Like the rest of e2e it fails,
 // never skips, when unset.
 func pkcs11Agent(t *testing.T) string {
 	t.Helper()
-	bin := os.Getenv("KEYROSTER_SSH_AGENT")
+	bin := os.Getenv("CERTLEASE_SSH_AGENT")
 	if bin == "" {
-		t.Fatal("KEYROSTER_SSH_AGENT is not set; point it at the ssh-agent that should hold the PKCS#11 tokens (/usr/bin/ssh-agent or an OpenSSH 10.1+ build)")
+		t.Fatal("CERTLEASE_SSH_AGENT is not set; point it at the ssh-agent that should hold the PKCS#11 tokens (/usr/bin/ssh-agent or an OpenSSH 10.1+ build)")
 	}
 	if _, err := os.Stat(bin); err != nil {
-		t.Fatalf("KEYROSTER_SSH_AGENT=%s: %v", bin, err)
+		t.Fatalf("CERTLEASE_SSH_AGENT=%s: %v", bin, err)
 	}
 	return bin
 }
 
-// pkcs11KeyType returns KEYROSTER_PKCS11_KEYTYPE (p256 or ed25519).
+// pkcs11KeyType returns CERTLEASE_PKCS11_KEYTYPE (p256 or ed25519).
 func pkcs11KeyType(t *testing.T) string {
 	t.Helper()
-	kt := os.Getenv("KEYROSTER_PKCS11_KEYTYPE")
+	kt := os.Getenv("CERTLEASE_PKCS11_KEYTYPE")
 	if kt != "p256" && kt != "ed25519" {
-		t.Fatalf("KEYROSTER_PKCS11_KEYTYPE=%q; want p256 or ed25519", kt)
+		t.Fatalf("CERTLEASE_PKCS11_KEYTYPE=%q; want p256 or ed25519", kt)
 	}
 	return kt
 }
@@ -438,8 +438,8 @@ func runPKCS11FullFlow(t *testing.T, agentBin, keytype string) {
 	}
 }
 
-// TestPKCS11FullFlow runs the KEY-03 flow with KEYROSTER_PKCS11_KEYTYPE
-// keys in KEYROSTER_SSH_AGENT.
+// TestPKCS11FullFlow runs the KEY-03 flow with CERTLEASE_PKCS11_KEYTYPE
+// keys in CERTLEASE_SSH_AGENT.
 func TestPKCS11FullFlow(t *testing.T) {
 	runPKCS11FullFlow(t, pkcs11Agent(t), pkcs11KeyType(t))
 }
@@ -462,7 +462,7 @@ func agentVersion(t *testing.T, agentBin string) (major, minor int) {
 }
 
 // TestPKCS11Ed25519 runs the KEY-03 flow with Ed25519 keys in the token
-// when KEYROSTER_SSH_AGENT is OpenSSH 10.1 or newer. An older agent cannot
+// when CERTLEASE_SSH_AGENT is OpenSSH 10.1 or newer. An older agent cannot
 // use Ed25519 PKCS#11 keys (research Pitfall 2); there the test asserts
 // that the agent refuses them, so the documented minimum stays true.
 func TestPKCS11Ed25519(t *testing.T) {

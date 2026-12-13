@@ -14,7 +14,7 @@
 # swtpm daemon keeps running until killed (kill "$(cat DIR/swtpm.pid)").
 # The last line on stdout is the backend option for the tests:
 #
-#   KEYROSTER_TPM_OPTS=swtpm-socket=DIR/swtpm.sock
+#   CERTLEASE_TPM_OPTS=swtpm-socket=DIR/swtpm.sock
 #
 # Set SWTPM to use another swtpm binary (for example one extracted without
 # root for a local run); the default is swtpm on PATH.
@@ -52,4 +52,4 @@ wait_for() { # wait_for TEST-ARGS... : up to 10 s
 	--pid "file=$dir/swtpm.pid" --log "file=$dir/swtpm.log" --daemon
 wait_for -S "$dir/swtpm.sock" || die "swtpm socket did not appear (log: $(cat "$dir/swtpm.log" 2>/dev/null))"
 echo "swtpm-setup: unixio socket $dir/swtpm.sock" >&2
-echo "KEYROSTER_TPM_OPTS=swtpm-socket=$dir/swtpm.sock"
+echo "CERTLEASE_TPM_OPTS=swtpm-socket=$dir/swtpm.sock"

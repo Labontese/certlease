@@ -143,7 +143,7 @@ func TestDistroProbe(t *testing.T) {
 			}
 			t.Run("account_created", func(t *testing.T) {
 				_ = start(t)
-				family := os.Getenv("KEYROSTER_FAMILY")
+				family := os.Getenv("CERTLEASE_FAMILY")
 				line := passwdLine(t)
 				if f := strings.Split(line, ":"); len(f) != 7 || f[6] != nologinFor[family] {
 					t.Fatalf("passwd line %q, want the shell %s of family %s", line, nologinFor[family], family)

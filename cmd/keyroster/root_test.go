@@ -296,14 +296,14 @@ func TestRootSignTwoOfTwoRoundTrip(t *testing.T) {
 }
 
 // sshKeygenOracle returns ssh-keygen's path, or "" (test continues without
-// the oracle step) when it is missing, unless KEYROSTER_REQUIRE_ORACLE=1
+// the oracle step) when it is missing, unless CERTLEASE_REQUIRE_ORACLE=1
 // (CI), where a missing oracle fails the test.
 func sshKeygenOracle(t *testing.T) string {
 	t.Helper()
 	p, err := exec.LookPath("ssh-keygen")
 	if err != nil {
-		if os.Getenv("KEYROSTER_REQUIRE_ORACLE") == "1" {
-			t.Fatalf("ssh-keygen not found and KEYROSTER_REQUIRE_ORACLE=1: %v", err)
+		if os.Getenv("CERTLEASE_REQUIRE_ORACLE") == "1" {
+			t.Fatalf("ssh-keygen not found and CERTLEASE_REQUIRE_ORACLE=1: %v", err)
 		}
 		t.Logf("ssh-keygen not found; skipping the oracle step: %v", err)
 		return ""

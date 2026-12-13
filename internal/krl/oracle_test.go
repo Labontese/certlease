@@ -24,16 +24,16 @@ import (
 )
 
 // oracleKeygen returns the path of ssh-keygen, the KRL oracle. It skips
-// the test when ssh-keygen is missing, unless KEYROSTER_REQUIRE_ORACLE=1
+// the test when ssh-keygen is missing, unless CERTLEASE_REQUIRE_ORACLE=1
 // (set in CI's build-test job), where a missing oracle is a failure.
 func oracleKeygen(t *testing.T) string {
 	t.Helper()
 	p, err := exec.LookPath("ssh-keygen")
 	if err != nil {
-		if os.Getenv("KEYROSTER_REQUIRE_ORACLE") == "1" {
-			t.Fatalf("ssh-keygen not found and KEYROSTER_REQUIRE_ORACLE=1: %v", err)
+		if os.Getenv("CERTLEASE_REQUIRE_ORACLE") == "1" {
+			t.Fatalf("ssh-keygen not found and CERTLEASE_REQUIRE_ORACLE=1: %v", err)
 		}
-		t.Skipf("ssh-keygen not found (set KEYROSTER_REQUIRE_ORACLE=1 to fail instead): %v", err)
+		t.Skipf("ssh-keygen not found (set CERTLEASE_REQUIRE_ORACLE=1 to fail instead): %v", err)
 	}
 	return p
 }

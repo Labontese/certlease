@@ -76,9 +76,9 @@ dir=$(cd "$dir" && pwd)
 randhex() { od -An -tx1 -N16 /dev/urandom | tr -d ' \n'; }
 randhex >"$dir/pin"
 chmod 0600 "$dir/pin"
-KEYROSTER_SO_PIN=$(randhex)
-KEYROSTER_USER_PIN=$(cat "$dir/pin")
-export KEYROSTER_SO_PIN KEYROSTER_USER_PIN
+CERTLEASE_SO_PIN=$(randhex)
+CERTLEASE_USER_PIN=$(cat "$dir/pin")
+export CERTLEASE_SO_PIN CERTLEASE_USER_PIN
 
 p11() { pkcs11-tool --module "$module" "$@" >/dev/null; }
 
@@ -94,14 +94,14 @@ new_token() {
 	slot=$(pkcs11-tool --module "$module" --list-slots |
 		awk '/^Slot [0-9]+ /{i=$2} /token state: *uninitialized/{print i; exit}')
 	[ -n "$slot" ] || die "no uninitialised SoftHSM2 slot for $2"
-	p11 --init-token --slot-index "$slot" --label "$2" --so-pin env:KEYROSTER_SO_PIN
+	p11 --init-token --slot-index "$slot" --label "$2" --so-pin env:CERTLEASE_SO_PIN
 	p11 --token-label "$2" --init-pin --login --login-type so \
-		--so-pin env:KEYROSTER_SO_PIN --new-pin env:KEYROSTER_USER_PIN
+		--so-pin env:CERTLEASE_SO_PIN --new-pin env:CERTLEASE_USER_PIN
 }
 
 # keypair TOKEN ID LABEL
 keypair() {
-	p11 --token-label "$1" --login --pin env:KEYROSTER_USER_PIN \
+	p11 --token-label "$1" --login --pin env:CERTLEASE_USER_PIN \
 		--keypairgen --key-type "$keytype" --id "$2" --label "$3"
 }
 
@@ -113,7 +113,7 @@ for label in user-ca host-ca machine-ca ops log; do
 done
 new_token root keyroster-root
 keypair keyroster-root 01 root
-unset KEYROSTER_SO_PIN KEYROSTER_USER_PIN
+unset CERTLEASE_SO_PIN CERTLEASE_USER_PIN
 
 cat >"$dir/askpass.sh" <<EOF
 #!/bin/sh

@@ -3,8 +3,8 @@
 #
 # Install as /etc/systemd/system/keyroster-tailscale-cert.service with
 # keyroster-tailscale-cert.timer. /etc/keyroster/tailscale-cert.env
-# (root:root 0644) sets KEYROSTER_TLS_NAME to the machine's full name, for
-# example KEYROSTER_TLS_NAME=<server>.<tailnet>.ts.net. That name is also
+# (root:root 0644) sets CERTLEASE_TLS_NAME to the machine's full name, for
+# example CERTLEASE_TLS_NAME=<server>.<tailnet>.ts.net. That name is also
 # the WebAuthn RP ID: see docs/runbooks/server-install.md before choosing
 # it. Only root may write the env file, because this unit runs as root.
 #
@@ -19,9 +19,9 @@ After=tailscaled.service
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/keyroster/tailscale-cert.env
-# ${KEYROSTER_TLS_NAME} in braces is passed as exactly one argument, so the
+# ${CERTLEASE_TLS_NAME} in braces is passed as exactly one argument, so the
 # env file cannot add flags to this command.
-ExecStart=/usr/bin/tailscale cert --cert-file /etc/keyroster/tls/fullchain.pem --key-file /etc/keyroster/tls/key.pem ${KEYROSTER_TLS_NAME}
+ExecStart=/usr/bin/tailscale cert --cert-file /etc/keyroster/tls/fullchain.pem --key-file /etc/keyroster/tls/key.pem ${CERTLEASE_TLS_NAME}
 # keyroster-server reads the key through its group.
 ExecStartPost=/usr/bin/chgrp keyroster-server /etc/keyroster/tls/key.pem
 ExecStartPost=/usr/bin/chmod 0640 /etc/keyroster/tls/key.pem

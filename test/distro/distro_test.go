@@ -55,12 +55,12 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	distro = os.Getenv("KEYROSTER_DISTRO")
+	distro = os.Getenv("CERTLEASE_DISTRO")
 	if os.Geteuid() != 0 || distro == "" {
 		fmt.Fprintln(os.Stderr, "test/distro runs as root inside a distribution container: bash test/distro/run.sh <image>")
 		os.Exit(1)
 	}
-	agentBin = os.Getenv("KEYROSTER_AGENT")
+	agentBin = os.Getenv("CERTLEASE_AGENT")
 	for _, p := range []string{"/usr/bin/ssh-keygen", "/bin/ssh-keygen"} {
 		if _, err := os.Stat(p); err == nil {
 			keygen = p
@@ -80,7 +80,7 @@ func TestMain(m *testing.M) {
 // creates the managed account.
 func setup() error {
 	if agentBin == "" || keygen == "" {
-		return errors.New("KEYROSTER_AGENT and ssh-keygen are required")
+		return errors.New("CERTLEASE_AGENT and ssh-keygen are required")
 	}
 	if err := os.MkdirAll("/run/sshd", 0o755); err != nil { //nolint:gosec // sshd's privilege separation directory
 		return err
@@ -337,7 +337,7 @@ func checkArgs() []string {
 }
 
 // The probe account of the matrix (03-10c): the runbook's script creates
-// it under a name of its own, passed in KEYROSTER_PROBE_NAME, so that the
+// it under a name of its own, passed in CERTLEASE_PROBE_NAME, so that the
 // script's parameter and --probe-account are both exercised. probeSpec is
 // sshd -T -C for it from the probe's source address.
 const (
@@ -382,12 +382,12 @@ func snapshotAccounts(t *testing.T) {
 func createProbeAccount(t *testing.T) {
 	t.Helper()
 	snapshotAccounts(t)
-	script, family := os.Getenv("KEYROSTER_PROBE_ACCOUNT_SH"), os.Getenv("KEYROSTER_FAMILY")
+	script, family := os.Getenv("CERTLEASE_PROBE_ACCOUNT_SH"), os.Getenv("CERTLEASE_FAMILY")
 	if script == "" || family == "" {
-		t.Fatal("KEYROSTER_PROBE_ACCOUNT_SH and KEYROSTER_FAMILY are required (run-in.sh exports them)")
+		t.Fatal("CERTLEASE_PROBE_ACCOUNT_SH and CERTLEASE_FAMILY are required (run-in.sh exports them)")
 	}
 	cmd := exec.Command("sh", script, family) //nolint:gosec // G204: the runbook's script under test
-	cmd.Env = append(os.Environ(), "KEYROSTER_PROBE_NAME="+probeName)
+	cmd.Env = append(os.Environ(), "CERTLEASE_PROBE_NAME="+probeName)
 	out, err := cmd.CombinedOutput()
 	t.Logf("sh %s %s:\n%s", script, family, out)
 	if err != nil {

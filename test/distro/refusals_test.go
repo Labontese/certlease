@@ -306,5 +306,5 @@ func TestDistroFacts(t *testing.T) {
 		detected = fmt.Sprintf("%s %s %s %s", svc.Manager, svc.SSHD, svc.Config, svc.Reload)
 	}
 	t.Logf("FACT image=%s | sshd=%q | include=%q | casignaturealgorithms=%s | logingracetime=%s | strictmodes=%s | keygen_package=%s | revokedkeys_line_when_unset=%t | detect=%q",
-		distro, version, include, d.One("casignaturealgorithms"), d.One("logingracetime"), d.One("strictmodes"), os.Getenv("KEYROSTER_KEYGEN_PACKAGE"), hasRevoked, detected)
+		distro, version, include, d.One("casignaturealgorithms"), d.One("logingracetime"), d.One("strictmodes"), os.Getenv("CERTLEASE_KEYGEN_PACKAGE"), hasRevoked, detected)
 }
