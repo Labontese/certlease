@@ -17,17 +17,17 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/certprofile"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/keystore"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/certprofile"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/keystore"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // setMachineCap installs a successor policy with the machine cap

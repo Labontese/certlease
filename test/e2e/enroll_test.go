@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/server/servertest"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/webauthn/webauthntest"
+	"github.com/Labontese/certlease/internal/server/servertest"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
 // runCLIIn runs the keyroster binary bin with c's config directories,

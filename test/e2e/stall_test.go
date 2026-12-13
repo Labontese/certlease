@@ -19,8 +19,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/agent/fetch"
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/agent/fetch"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // agentGate is a gated proxy in front of the signer's agent backend

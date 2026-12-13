@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // rotationPassphrase protects the new age software roots in the rotation

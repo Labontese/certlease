@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/sshsig"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestCAIssueRefusesPrivateKey proves that ca issue refuses a private key

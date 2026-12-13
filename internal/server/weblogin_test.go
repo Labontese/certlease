@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/serverdb"
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/webauthn/webauthntest"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/serverdb"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
 // highSignInLimits keeps the sign-in limiters out of tests that are not

@@ -14,7 +14,7 @@ import (
 	winio "github.com/Microsoft/go-winio"
 	"golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/winagent"
+	"github.com/Labontese/certlease/internal/winagent"
 )
 
 // useUnusableLoginAgent leaves keyroster login without a usable agent the

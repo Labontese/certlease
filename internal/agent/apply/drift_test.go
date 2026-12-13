@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/paths"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/paths"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 func (h *testHost) check() (*DriftReport, error) {

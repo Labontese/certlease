@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestRefusalCauseLogged (A-WR-05): the operator log record of an internal

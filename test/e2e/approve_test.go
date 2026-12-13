@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/server/servertest"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/webauthn"
-	"github.com/Labontese/keyroster/internal/webauthn/webauthntest"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/server/servertest"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // adminCLI runs keyroster init for an admin against env with the admin

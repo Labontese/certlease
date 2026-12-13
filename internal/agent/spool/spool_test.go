@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 func writeTestFile(t *testing.T, path string, data []byte) {

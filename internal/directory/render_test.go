@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // renderDir is a directory, built with the 02-01 types, with roles a and b

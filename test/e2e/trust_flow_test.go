@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // TestTrustFlowEndToEnd is the trust tracer: ca-init selects five distinct

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/directory"
+	"github.com/Labontese/certlease/internal/directory"
 )
 
 // rdir is a directory of version v with users alice and bob (both

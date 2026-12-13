@@ -24,12 +24,12 @@ import (
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/keystore"
-	_ "github.com/Labontese/keyroster/internal/keystore/agent" // registers the "agent" backend
-	"github.com/Labontese/keyroster/internal/signer"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/keystore"
+	_ "github.com/Labontese/certlease/internal/keystore/agent" // registers the "agent" backend
+	"github.com/Labontese/certlease/internal/signer"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // capturedRecord is one slog record as the signer emitted it.

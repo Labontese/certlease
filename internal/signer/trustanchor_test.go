@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/tlog"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // attackerPolicy is a policy at version that names one fresh key, not one

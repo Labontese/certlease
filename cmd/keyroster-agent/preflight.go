@@ -12,7 +12,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/apply"
 )
 
 func init() {

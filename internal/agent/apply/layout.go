@@ -10,9 +10,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/hostcert"
-	"github.com/Labontese/keyroster/internal/agent/paths"
-	"github.com/Labontese/keyroster/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/hostcert"
+	"github.com/Labontese/certlease/internal/agent/paths"
+	"github.com/Labontese/certlease/internal/agent/spool"
 )
 
 // Layout is the agent's on-disk layout (internal/agent/paths): the

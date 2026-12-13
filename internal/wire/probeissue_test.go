@@ -19,8 +19,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/directory"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/directory"
 )
 
 // probeVectorKey is the SSH wire form of the Ed25519 key whose 32 bytes

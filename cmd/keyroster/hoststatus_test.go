@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/enroll"
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/enroll"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // hbStatus is a valid status of a host on bundle 1, directory dir, KRL

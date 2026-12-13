@@ -14,8 +14,8 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/krl"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/krl"
 )
 
 // Revocation kinds, as the revocation table stores them.

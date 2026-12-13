@@ -18,13 +18,13 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/enroll"
-	"github.com/Labontese/keyroster/internal/agent/execsite"
-	"github.com/Labontese/keyroster/internal/agent/paths"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	"github.com/Labontese/keyroster/internal/agent/state"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/enroll"
+	"github.com/Labontese/certlease/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/paths"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/state"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // The enrollment hand-over's files (enroll.RequestFile and friends).

@@ -18,11 +18,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/server"
-	"github.com/Labontese/keyroster/internal/serverdb"
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/server"
+	"github.com/Labontese/certlease/internal/serverdb"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 const (

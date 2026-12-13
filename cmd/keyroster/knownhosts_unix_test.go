@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/directory"
+	"github.com/Labontese/certlease/internal/directory"
 )
 
 // useHome makes the writer compute ~/.ssh itself (defaultSSHDir, QB-5)

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // pinnedPrepareFile is the prepare file of

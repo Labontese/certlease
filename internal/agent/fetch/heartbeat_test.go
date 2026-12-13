@@ -20,9 +20,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // validStatus is a status that passes heartbeat.Validate.

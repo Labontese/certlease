@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/tlog"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/tlog"
 )
 
 // serveKRL serves e's signer on a socket in a short temporary directory,

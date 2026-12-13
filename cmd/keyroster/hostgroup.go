@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Labontese/keyroster/internal/directory"
+	"github.com/Labontese/certlease/internal/directory"
 )
 
 func init() {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/trust"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 	"golang.org/x/crypto/ssh"
 )
 

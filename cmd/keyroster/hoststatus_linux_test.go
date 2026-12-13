@@ -5,7 +5,7 @@ package main
 import (
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/apply"
 )
 
 // TestUserCAKeysPath (03-12d): the live count of host status looks for the

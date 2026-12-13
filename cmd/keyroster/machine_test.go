@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // TestMachineCommands covers keyroster machine add, remove and list

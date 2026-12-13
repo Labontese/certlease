@@ -118,7 +118,7 @@ check_exec_confined() {
 	fi
 	# Lines of the DOT graph: "caller" -> "callee". Print each edge from
 	# the module to outside it, marked ok when its caller is in ALLOWED.
-	edges=$(awk -F'" -> "' -v mod="github.com/Labontese/keyroster/" -v allowed="$allowed." '
+	edges=$(awk -F'" -> "' -v mod="github.com/Labontese/certlease/" -v allowed="$allowed." '
 		/ -> / {
 			a = $1; b = $2
 			sub(/^[ \t]*"/, "", a); sub(/"[ \t]*$/, "", b)
@@ -157,7 +157,7 @@ check_target "keyroster-agent" ./cmd/keyroster-agent "" 0 test/capslock/keyroste
 check_target "keyroster-agent-fetch" ./cmd/keyroster-agent-fetch "" 0 test/capslock/keyroster-agent-fetch.json
 if [ "$update" = 0 ]; then
 	check_no_exec "keyroster-agent-fetch" test/capslock/keyroster-agent-fetch.json
-	check_exec_confined "keyroster-agent" ./cmd/keyroster-agent github.com/Labontese/keyroster/internal/agent/execsite
+	check_exec_confined "keyroster-agent" ./cmd/keyroster-agent github.com/Labontese/certlease/internal/agent/execsite
 fi
 if [ "$status" != 0 ]; then
 	echo "capslock-check: a binary gained capabilities; review them, then update the baseline in a reviewed PR (bash scripts/capslock-check.sh --update)" >&2

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // phase2Layout is a hand-set Phase 2 runbook layout for a test host.

@@ -14,8 +14,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/keystore"
-	"github.com/Labontese/keyroster/internal/keystore/agent"
+	"github.com/Labontese/certlease/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore/agent"
 )
 
 // agentServer serves an agent on a Unix socket until stop, which closes

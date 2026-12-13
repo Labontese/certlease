@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // TestCredentialRefusedExitStatus (D-CR-01): an error that wraps

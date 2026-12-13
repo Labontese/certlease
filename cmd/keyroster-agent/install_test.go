@@ -23,9 +23,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/enroll"
-	"github.com/Labontese/keyroster/internal/agent/join"
-	"github.com/Labontese/keyroster/internal/tlspin"
+	"github.com/Labontese/certlease/internal/agent/enroll"
+	"github.com/Labontese/certlease/internal/agent/join"
+	"github.com/Labontese/certlease/internal/tlspin"
 )
 
 // joinFile writes a valid join string to a 0600 file and returns it.

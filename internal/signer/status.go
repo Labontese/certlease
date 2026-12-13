@@ -7,8 +7,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/Labontese/keyroster/internal/signerdb"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/signerdb"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // statusDirectory is the directory part of a Status reply: the installed

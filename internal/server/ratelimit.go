@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // Limits are the rate limits of the admin, invite and web sign-in routes.

@@ -13,10 +13,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/state"
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/state"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Generation file names.

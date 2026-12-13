@@ -15,11 +15,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/execsite"
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/agent/hostcert"
-	probecert "github.com/Labontese/keyroster/internal/agent/probe"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/agent/hostcert"
+	probecert "github.com/Labontese/certlease/internal/agent/probe"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // TestRunCatchUp (PR #71 review F9): with more directory versions queued

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // Config is the keyroster CLI's saved server setup, written by keyroster

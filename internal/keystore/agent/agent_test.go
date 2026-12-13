@@ -21,9 +21,9 @@ import (
 	"golang.org/x/crypto/ssh"
 	sshagent "golang.org/x/crypto/ssh/agent"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/keystore"
-	"github.com/Labontese/keyroster/internal/keystore/agent"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore/agent"
 )
 
 // serveKeyring serves keyring on a Unix socket in a short temporary

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	certpkg "github.com/Labontese/keyroster/internal/cert"
+	certpkg "github.com/Labontese/certlease/internal/cert"
 )
 
 // probeAcct is the probe account of the account tests: the default name.

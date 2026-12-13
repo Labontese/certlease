@@ -21,9 +21,9 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden vectors in test/vectors")

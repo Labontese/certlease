@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/directory"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Client host trust (03-09b, REVOKE-04, D2): keyroster known-hosts sync

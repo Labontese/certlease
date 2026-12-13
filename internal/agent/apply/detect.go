@@ -15,8 +15,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/execsite"
-	"github.com/Labontese/keyroster/internal/agent/paths"
+	"github.com/Labontese/certlease/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/paths"
 )
 
 // ErrNotDetected is a host whose sshd service Detect cannot find: no

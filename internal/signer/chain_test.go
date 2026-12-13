@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/signerclient"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/signerclient"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // TestChain (03-07): GetBundle and GetDirectoryVersion read one installed

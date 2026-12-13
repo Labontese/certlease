@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/sshsig"
+	"github.com/Labontese/certlease/internal/sshsig"
 )
 
 // Seeds of keys that are not golden roots.

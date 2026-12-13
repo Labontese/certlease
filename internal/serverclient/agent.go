@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/enroll"
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/agent/enroll"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
 )
 
 // The agent routes (03-07, AGENT-02). keyroster-server serves them only on

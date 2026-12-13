@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // testCA is a private TLS CA for one test: a P-256 root and leaves issued

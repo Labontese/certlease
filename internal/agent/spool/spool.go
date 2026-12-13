@@ -27,8 +27,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // Refusals of the open contract. Each error's text starts with its code.

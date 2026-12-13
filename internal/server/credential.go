@@ -11,7 +11,7 @@ import (
 
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 
-	"github.com/Labontese/keyroster/internal/webauthn"
+	"github.com/Labontese/certlease/internal/webauthn"
 )
 
 // errUnsupportedCredential is a registered public key keyroster does not

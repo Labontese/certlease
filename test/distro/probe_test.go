@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/apply"
 )
 
 // The probe matrix (03-10c, owner answer P1, 2026-11-07): the runbook's

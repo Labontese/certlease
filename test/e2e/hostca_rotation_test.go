@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/agent/hostcert"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/hostcert"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // The bounds of TestHostCARotation (03-12f2), each from the previous

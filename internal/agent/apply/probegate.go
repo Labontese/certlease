@@ -20,14 +20,14 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/unix"
 
-	"github.com/Labontese/keyroster/internal/agent/heartbeat"
-	"github.com/Labontese/keyroster/internal/agent/hostcert"
-	probecert "github.com/Labontese/keyroster/internal/agent/probe"
-	"github.com/Labontese/keyroster/internal/agent/spool"
-	"github.com/Labontese/keyroster/internal/agent/state"
-	certpkg "github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/krl"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/agent/hostcert"
+	probecert "github.com/Labontese/certlease/internal/agent/probe"
+	"github.com/Labontese/certlease/internal/agent/spool"
+	"github.com/Labontese/certlease/internal/agent/state"
+	certpkg "github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // The probe self-test's results (03-10b, D-06 after owner decision Q2): an

@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // softwareCABanner is the evaluation-only warning for software CA keys

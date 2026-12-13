@@ -15,9 +15,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/directory"
+	"github.com/Labontese/certlease/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/directory"
 )
 
 func init() {

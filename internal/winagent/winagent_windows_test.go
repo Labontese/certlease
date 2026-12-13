@@ -25,7 +25,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/sys/windows"
 
-	"github.com/Labontese/keyroster/internal/cert"
+	"github.com/Labontese/certlease/internal/cert"
 )
 
 // keyrosterExe is a keyroster.exe built from this tree by TestMain, for the
@@ -43,7 +43,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	keyrosterExe = filepath.Join(dir, "keyroster.exe")
-	out, err := exec.Command("go", "build", "-trimpath", "-o", keyrosterExe, "github.com/Labontese/keyroster/cmd/keyroster").CombinedOutput() //nolint:gosec // G204: builds this tree's keyroster.exe into the test's temp dir
+	out, err := exec.Command("go", "build", "-trimpath", "-o", keyrosterExe, "github.com/Labontese/certlease/cmd/keyroster").CombinedOutput() //nolint:gosec // G204: builds this tree's keyroster.exe into the test's temp dir
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "build keyroster.exe: %v\n%s", err, out)
 		_ = os.RemoveAll(dir)

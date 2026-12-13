@@ -17,18 +17,18 @@ import (
 // key stores (KEY-07): a root key handed to this package has no code path
 // to a certificate.
 func TestRootCannotReachCertificateSigning(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "github.com/Labontese/keyroster/internal/rootceremony").Output()
+	out, err := exec.Command("go", "list", "-deps", "github.com/Labontese/certlease/internal/rootceremony").Output()
 	if err != nil {
 		t.Fatalf("go list -deps: %v", err)
 	}
 	deps := strings.Fields(string(out))
-	if !slices.Contains(deps, "github.com/Labontese/keyroster/internal/trust") || !slices.Contains(deps, "golang.org/x/crypto/ssh") {
+	if !slices.Contains(deps, "github.com/Labontese/certlease/internal/trust") || !slices.Contains(deps, "golang.org/x/crypto/ssh") {
 		t.Fatalf("go list -deps output looks wrong (no internal/trust or x/crypto/ssh):\n%s", out)
 	}
 	for _, forbidden := range []string{
-		"github.com/Labontese/keyroster/internal/cert",
-		"github.com/Labontese/keyroster/internal/signer",
-		"github.com/Labontese/keyroster/internal/keystore",
+		"github.com/Labontese/certlease/internal/cert",
+		"github.com/Labontese/certlease/internal/signer",
+		"github.com/Labontese/certlease/internal/keystore",
 	} {
 		for _, d := range deps {
 			if d == forbidden || strings.HasPrefix(d, forbidden+"/") {

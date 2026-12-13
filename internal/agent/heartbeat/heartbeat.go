@@ -32,7 +32,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // File names and caps.

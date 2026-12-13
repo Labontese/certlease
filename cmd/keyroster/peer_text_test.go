@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Full-length pins an attacker wants the user to type. Short markers such

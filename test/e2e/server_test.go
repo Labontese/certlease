@@ -23,8 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/custodytext"
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // serverRPID is the WebAuthn RP ID of every e2e server. It resolves to

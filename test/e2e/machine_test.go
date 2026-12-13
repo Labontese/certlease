@@ -13,8 +13,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/krl"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/krl"
 )
 
 // TestMachineIdentityEndToEnd proves machine identities against real

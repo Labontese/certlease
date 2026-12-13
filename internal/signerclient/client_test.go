@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/wire"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // countingReader yields hdr and then 0x41 bytes forever, counting every

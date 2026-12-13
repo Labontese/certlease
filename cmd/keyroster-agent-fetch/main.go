@@ -20,7 +20,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/fetch"
+	"github.com/Labontese/certlease/internal/agent/fetch"
 )
 
 const usage = `usage: keyroster-agent-fetch [--config FILE] [--dir DIR] [--spool DIR] [--outbox DIR] [--poll D]

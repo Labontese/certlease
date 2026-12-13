@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/Labontese/keyroster/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/apply"
 )
 
 // checkProbeOff refuses --probe-self-test off (03-10b, T-03-243): only the

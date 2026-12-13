@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Labontese/keyroster/internal/serverclient"
+	"github.com/Labontese/certlease/internal/serverclient"
 )
 
 // forgedInstruction is what a hostile peer wants the user to read as the

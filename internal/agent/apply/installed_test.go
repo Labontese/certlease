@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Labontese/keyroster/internal/agent/enroll"
+	"github.com/Labontese/certlease/internal/agent/enroll"
 )
 
 // TestInstalledKRLVersion (T-03-277, the restore cross-check): the KRL

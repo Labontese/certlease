@@ -64,8 +64,8 @@ import (
 	"github.com/google/go-tpm/tpm2/transport"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // Errors of the TPM backend.

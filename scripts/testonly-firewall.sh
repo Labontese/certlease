@@ -23,10 +23,10 @@ cd "$(dirname "$0")/.."
 
 TESTONLY=(
 	# Soft WebAuthn authenticator (02-01).
-	github.com/Labontese/keyroster/internal/webauthn/webauthntest
+	github.com/Labontese/certlease/internal/webauthn/webauthntest
 	# Soft registration helper of keyroster-server (02-08); listed before it
 	# exists so the gate holds from the moment it does.
-	github.com/Labontese/keyroster/internal/server/servertest
+	github.com/Labontese/certlease/internal/server/servertest
 )
 
 # testonly_match prints the TESTONLY entry pkg matches, if any.

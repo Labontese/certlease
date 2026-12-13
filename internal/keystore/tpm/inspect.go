@@ -5,7 +5,7 @@ package tpm
 import (
 	"fmt"
 
-	"github.com/Labontese/keyroster/internal/keystore"
+	"github.com/Labontese/certlease/internal/keystore"
 )
 
 // Inspect opens the TPM named by the stored backend options (device or

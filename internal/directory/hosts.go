@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/Labontese/keyroster/internal/cert"
-	"github.com/Labontese/keyroster/internal/trust"
+	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Limits of the host and machine entries (D-15, D-16).
