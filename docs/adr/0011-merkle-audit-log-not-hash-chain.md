@@ -12,7 +12,7 @@ The core promise is that nobody can hide what they granted. A plain hash chain p
 - The audit log is a Merkle tree with RFC 6962 hashing (`transparency-dev/merkle`), kept in the signer's own database. Only the signer appends to it.
 - An entry and the state change it records commit in one transaction, and a certificate leaves the signer only after its entry has committed.
 - The signer signs checkpoints (origin, size, root hash) with the log key, as C2SP signed notes (`x/mod/sumdb/note`). A log key defines the origin, so a different key is a different log.
-- Entries carry the authorization evidence, so `audit verify` can re-prove it. `keyroster audit verify` checks an export end to end against pinned root fingerprints, and with `--previous` against an earlier checkpoint.
+- Entries carry the authorization evidence, so `audit verify` can re-prove it. `certlease audit verify` checks an export end to end against pinned root fingerprints, and with `--previous` against an earlier checkpoint.
 - Leaf kinds and tags are append-only and live in the format registry. A reader with no check for a kind refuses it.
 
 ## Alternatives considered
@@ -26,12 +26,12 @@ The core promise is that nobody can hide what they granted. A plain hash chain p
 ## Consequences
 
 - Tamper evidence is only as strong as who holds an earlier checkpoint. An operator can check an export against one by hand (`audit verify --previous`). Agents and the CLI are meant to keep a checkpoint and check consistency automatically at sync, and an independent witness is meant to cosign. Both are planned for Phase 4 (VIS-02).
-- A log cannot show a certificate that was signed outside keyroster. Login reconciliation against sshd's own login lines is the planned answer (VIS-05, Phase 5).
+- A log cannot show a certificate that was signed outside certlease. Login reconciliation against sshd's own login lines is the planned answer (VIS-05, Phase 5).
 - Every new leaf kind needs its verification rule in the same change.
 
 ## Built today
 
-The log, the checkpoints, `export-log` and `audit verify` are built, with 17 leaf kinds. Outside `internal/signer` and `internal/audit`, only the CLI's `audit` and `revoke recover` commands import `internal/tlog`: no agent or server code reads the log. `keyroster audit verify --previous` checks that an export extends an earlier checkpoint or export that the operator kept. Missing are the automatic consistency check when an agent or the CLI syncs, a witness and an inclusion-proof view in the UI.
+The log, the checkpoints, `export-log` and `audit verify` are built, with 17 leaf kinds. Outside `internal/signer` and `internal/audit`, only the CLI's `audit` and `revoke recover` commands import `internal/tlog`: no agent or server code reads the log. `certlease audit verify --previous` checks that an export extends an earlier checkpoint or export that the operator kept. Missing are the automatic consistency check when an agent or the CLI syncs, a witness and an inclusion-proof view in the UI.
 
 ## Sources
 

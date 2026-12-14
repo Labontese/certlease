@@ -38,7 +38,7 @@ Owner: Phase 4, next to [Serve refuses to start without a witnessed checkpoint](
 
   (round 5)
 - **Proxmox backup restores.** Name vzdump and Proxmox Backup Server restores next to snapshots, so that the never-boot rule visibly covers them too. (round 5)
-- **A fork-report mode in `keyroster audit verify`.** Today, when step 2 finds a fork, the operator can only stop and escalate.
+- **A fork-report mode in `certlease audit verify`.** Today, when step 2 finds a fork, the operator can only stop and escalate.
   - Both forked exports verify on the pins (shown in a scratch test), so their common prefix is the run of byte-equal verified leaves.
   - A report mode could list the lost entries and the entries logged after the restore, for example logins by users disabled in a lost version.
   - It could also say whether a replay is still possible, which is only when no install followed the restore.
@@ -48,13 +48,13 @@ Owner: Phase 4, next to [Serve refuses to start without a witnessed checkpoint](
 ### File restore and backups
 
 - **Keep the current database.** The file restore block removes the live `signer.db`, `-wal` and `-shm` (signer-install.md:451) without keeping a copy. Move the current set aside instead. If it still opens, export its log under the hold: that is the freshest saved export available. (round 5)
-- **Root acting inside the signer's state directory.** `exec 9<"$S/signer.lock"` (signer-install.md:445) has root open a path that the keyroster-signer account controls. It follows links and opens without O_NONBLOCK, so a planted FIFO hangs the restore and a planted link moves the lock to another file. The block's `rm` and `install` in `$S` have the same problem. Apply step 3.2's rule here too: root reads only its own files, and the lock and the writes run as keyroster-signer (`runuser`), on a lock path checked to be a regular file. (round 5; not reproduced)
+- **Root acting inside the signer's state directory.** `exec 9<"$S/signer.lock"` (signer-install.md:445) has root open a path that the certlease-signer account controls. It follows links and opens without O_NONBLOCK, so a planted FIFO hangs the restore and a planted link moves the lock to another file. The block's `rm` and `install` in `$S` have the same problem. Apply step 3.2's rule here too: root reads only its own files, and the lock and the writes run as certlease-signer (`runuser`), on a lock path checked to be a regular file. (round 5; not reproduced)
 - **Lock the backup copy too.** The backup paragraph (signer-install.md:413-424) copies the set under the hold but does not take `signer.lock` as the restore does, so a manual `install-bundle` started outside systemd can still write during the copy. Take the same `flock`. Also say whether the TPM `{role}.auth` files and the software backend's `software` directory belong in the backup. (round 5)
 - **Check the restored set before step 1.** Run `doctor` (its `db_integrity` check) under the hold right after the file restore. A torn backup is then reported as torn, instead of surfacing later as a refusal from step 1's export or step 2's `audit verify`. (round 4)
 
 ### Hold and copy blocks
 
-- **Check every unit name before writing any drop-in.** The hold block (signer-install.md:366-387) writes and loads both drop-ins before it stops anything, and it checks LoadState only after the stops. Suppose the first name is wrong or not installed, for example `keyroster-server` pasted on a signer-only host. Then:
+- **Check every unit name before writing any drop-in.** The hold block (signer-install.md:366-387) writes and loads both drop-ins before it stops anything, and it checks LoadState only after the stops. Suppose the first name is wrong or not installed, for example `certlease-server` pasted on a signer-only host. Then:
   - the block exits 5 at the first `systemctl stop`;
   - the signer keeps running, or keeps waiting in auto-restart, with the drop-in loaded;
   - a stray `.service.d` directory is left behind;
@@ -99,9 +99,9 @@ Owner: Phase 4, next to [Serve refuses to start without a witnessed checkpoint](
 
   Match the variables and any VM ID. (round 5)
 - **Order checks in `TestRestoreRunbookChecks`.** The test checks that the copy and the firewall reminder are present, not where they are. It places the release block only between the saved-export stop rule and step 3, not after the clock check or the version greps. Check those positions too. (round 4: a lens note, and a Codex claim that was refuted as a defect)
-- **A restore drill on a real signer host.** Run the hold, the file restore and the release once on the homelab signer. Cover what the runbook labels UNVERIFIED there: a running keyroster-server, the TPM drop-in beside the hold, and the firewall rule. Round 4 only reasoned about two more cases; cover them too:
+- **A restore drill on a real signer host.** Run the hold, the file restore and the release once on the homelab signer. Cover what the runbook labels UNVERIFIED there: a running certlease-server, the TPM drop-in beside the hold, and the firewall rule. Round 4 only reasoned about two more cases; cover them too:
   - a reboot while the hold is in force (the drop-ins in /etc persist);
-  - the keyroster-tailscale-cert timer's `try-reload-or-restart` on a held keyroster-server (a no-op on an inactive unit, according to the systemd manual).
+  - the certlease-tailscale-cert timer's `try-reload-or-restart` on a held certlease-server (a no-op on an inactive unit, according to the systemd manual).
 
   (round 4)
 

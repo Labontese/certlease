@@ -5,11 +5,11 @@ Date: 2026-10-04
 
 ## Context
 
-keyroster guards access to servers, so its CA key and its audit log have to stay in the operator's hands. The products it is compared with keep security features behind a paid tier or a hosted service: two-person approval, HSM-backed CA keys, hardware-key enforcement and SSH key discovery are Enterprise features in Teleport or Vault. Openness and the absence of those tiers are the stated differentiator.
+certlease guards access to servers, so its CA key and its audit log have to stay in the operator's hands. The products it is compared with keep security features behind a paid tier or a hosted service: two-person approval, HSM-backed CA keys, hardware-key enforcement and SSH key discovery are Enterprise features in Teleport or Vault. Openness and the absence of those tiers are the stated differentiator.
 
 ## Decision
 
-- keyroster is self-hosted only. There is no hosted offering, and the CA key never leaves the operator's environment.
+- certlease is self-hosted only. There is no hosted offering, and the CA key never leaves the operator's environment.
 - Every security feature is in the open source code (Apache-2.0). Nothing is held back for an enterprise tier.
 - The core function depends on no external service. There is no telemetry, phone-home or license check, and no outbound call except those the operator configures. The server does no ACME itself: TLS certificates come from files the operator provides.
 

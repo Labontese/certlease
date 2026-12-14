@@ -15,9 +15,9 @@ files:
 
 Phase 2 code review, finding F-IN-02 (Info, low, not adversarially verified). Filed after the phase 2 verification (owner decision 2026-10-23).
 
-`checkCustody` (internal/serverclient/client.go, about L735) reads only the server's unauthenticated `Keyroster-Custody` header. That lets a compromised server hide the banner:
+`checkCustody` (internal/serverclient/client.go, about L735) reads only the server's unauthenticated `Certlease-Custody` header. That lets a compromised server hide the banner:
 - The signer runs the software keystore, and the root-signed bundle records `custody=software`.
-- The server sends `Keyroster-Custody: user=tpm,...`.
+- The server sends `Certlease-Custody: user=tpm,...`.
 - The CLI prints no banner.
 
 That contradicts docs/security/custody.md ("no ... configuration of the CLI or the server can hide or soften the warning") and server-install.md (about L364-365). The finding comes from code reading only; no test exercises it (UNVERIFIED).

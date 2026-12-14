@@ -5,14 +5,14 @@ Date: 2026-10-04
 
 ## Context
 
-Access platforms such as Teleport put a gateway or a custom sshd between users and hosts. That buys session recording, web terminals and SSO, at the price of a second large codebase in the path of every login. keyroster is built for a small, auditable attack surface and must work with stock OpenSSH on every target platform, with no patched sshd.
+Access platforms such as Teleport put a gateway or a custom sshd between users and hosts. That buys session recording, web terminals and SSO, at the price of a second large codebase in the path of every login. certlease is built for a small, auditable attack surface and must work with stock OpenSSH on every target platform, with no patched sshd.
 
 ## Decision
 
-- keyroster never carries SSH traffic. Users connect to hosts with their own ssh client.
+- certlease never carries SSH traffic. Users connect to hosts with their own ssh client.
 - Stock sshd verifies user certificates: `TrustedUserCAKeys` names the user CA, `RevokedKeys` the KRL and `AuthorizedPrincipalsFile` the principals.
 - The stock ssh client verifies host certificates: an `@cert-authority` line in a known-hosts file names the host CA, and `RevokedHostKeys` the host KRL.
-- keyroster only issues certificates and keeps those files in sync, on each host and on each client (`keyroster known-hosts sync`).
+- certlease only issues certificates and keeps those files in sync, on each host and on each client (`certlease known-hosts sync`).
 
 ## Alternatives considered
 
@@ -31,7 +31,7 @@ Access platforms such as Teleport put a gateway or a custom sshd between users a
 
 ## Built today
 
-No keyroster component relays SSH traffic. The only SSH connection keyroster opens is the agent's probe self-test, over loopback on the host it runs on. The end-to-end suites against real sshd run in CI (see the required checks in CONTRIBUTING). Only Linux hosts have an agent. Windows, macOS and BSD agents are not built, and neither is the login-level audit by log correlation (login reconciliation, Phase 5).
+No certlease component relays SSH traffic. The only SSH connection certlease opens is the agent's probe self-test, over loopback on the host it runs on. The end-to-end suites against real sshd run in CI (see the required checks in CONTRIBUTING). Only Linux hosts have an agent. Windows, macOS and BSD agents are not built, and neither is the login-level audit by log correlation (login reconciliation, Phase 5).
 
 ## Sources
 

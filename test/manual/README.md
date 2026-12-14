@@ -5,7 +5,7 @@ touches, and where its result goes.
 
 ## Windows inbox OpenSSH 9.5p2 (CA-08)
 
-CA-08 requires that real sshd accepts keyroster certificates on OpenSSH 9.5p2
+CA-08 requires that real sshd accepts certlease certificates on OpenSSH 9.5p2
 and on the latest release. `OpenSSH_for_Windows_9.5p2` is Microsoft's own build
 that ships with Windows. Upstream never released a 9.5p2: the portable tarballs
 go from 9.5p1 to 9.6p1, so CI cannot build it. The CI `e2e` jobs therefore run
@@ -39,7 +39,7 @@ OpenSSH.
    `-Principal` and runs `whoami`:
    - **accept:** `test-cert.pub` names the listed principal. PASS when the
      login succeeds and `whoami` names the principal.
-   - **reject:** `reject-cert.pub` names `keyroster-reject-test`, which is not
+   - **reject:** `reject-cert.pub` names `certlease-reject-test`, which is not
      listed. PASS only when both hold:
      - the login, as the same user, fails with `Permission denied`;
      - sshd logs that the certificate does not contain an authorized principal.
@@ -66,11 +66,11 @@ by process ID if it has not exited.
 
 - `test`: a throwaway private key. Delete it after the run.
 - `test-cert.pub` and `reject-cert.pub`: issued for that key by the user CA,
-  for example with `keyroster ca issue --installation-id <installation id>
+  for example with `certlease ca issue --installation-id <installation id>
   --ca user --pubkey test.pub --principal NAME --subject u:windows-check
   --ttl 12h --admin-key SHA256:...` (the flag is needed where the signer's
   trust bundle names an installation ID, since 03-14d), and again with
-  `--principal keyroster-reject-test --out reject-cert.pub`.
+  `--principal certlease-reject-test --out reject-cert.pub`.
 - `user_ca.pub`: the user CA public key, the `user` entry of the signer's
   `ca-pubkeys.json`.
 

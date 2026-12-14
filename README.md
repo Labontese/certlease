@@ -1,12 +1,12 @@
-# keyroster
+# certlease
 
 [![CI](https://github.com/Labontese/keyroster/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Labontese/keyroster/actions/workflows/ci.yml)
 [![E2E](https://github.com/Labontese/keyroster/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/Labontese/keyroster/actions/workflows/e2e.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Labontese/keyroster/badge)](https://scorecard.dev/viewer/?uri=github.com/Labontese/keyroster)
 
-keyroster is a self-hosted SSH certificate authority and access roster for teams. It issues, tracks, renews and revokes OpenSSH certificates, finds the plain SSH keys that still grant access outside the CA, and keeps a tamper-evident audit log, so that at any moment you know exactly who has access to what and can revoke it immediately. It works with stock OpenSSH and is fully open source, with no security features held back for an enterprise tier.
+certlease is a self-hosted SSH certificate authority and access roster for teams. It issues, tracks, renews and revokes OpenSSH certificates, finds the plain SSH keys that still grant access outside the CA, and keeps a tamper-evident audit log, so that at any moment you know exactly who has access to what and can revoke it immediately. It works with stock OpenSSH and is fully open source, with no security features held back for an enterprise tier.
 
-> **Warning: keyroster is pre-alpha software. It is incomplete, its formats and interfaces will change without notice, and it has not had a security review. Do not use it in production or to protect anything that matters.**
+> **Warning: certlease is pre-alpha software. It is incomplete, its formats and interfaces will change without notice, and it has not had a security review. Do not use it in production or to protect anything that matters.**
 
 ## Status
 
@@ -16,13 +16,13 @@ Discovering and reporting the plain SSH keys that grant access outside the CA (t
 
 ## Get the software
 
-There are no releases yet: no binaries, no packages and no signed artifacts are published. To try keyroster, clone the repository and build it with the Go toolchain named in `go.mod`'s `toolchain` line:
+There are no releases yet: no binaries, no packages and no signed artifacts are published. To try certlease, clone the repository and build it with the Go toolchain named in `go.mod`'s `toolchain` line:
 
 ```
 git clone https://github.com/Labontese/keyroster.git
 cd keyroster
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
-CGO_ENABLED=0 go build -trimpath -o keyroster ./cmd/certlease
+CGO_ENABLED=0 go build -trimpath -o certlease ./cmd/certlease
 ```
 
 The same form builds the other binaries from `./cmd/certlease-signer`, `./cmd/certlease-server`, `./cmd/certlease-agent` and `./cmd/certlease-agent-fetch`. These four run on Linux only. CI builds everything with `CGO_ENABLED=0 go build ./...` (`.github/workflows/ci.yml`), and the runbooks give the same `go build -trimpath -o ...` lines for the signer, the server and the CLI (`docs/runbooks/signer-install.md`, `docs/runbooks/server-install.md`).
@@ -50,7 +50,7 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the pull 
 
 ## License
 
-keyroster is licensed under the [Apache License, Version 2.0](LICENSE).
+certlease is licensed under the [Apache License, Version 2.0](LICENSE).
 
 ## Security
 

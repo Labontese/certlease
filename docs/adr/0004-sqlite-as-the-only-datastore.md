@@ -5,7 +5,7 @@ Date: 2026-10-04
 
 ## Context
 
-keyroster stores users, credentials, roles, hosts, the index of issued certificates, revocations and the audit log. The audit entry and the state change it records must commit together, or the log can disagree with the state. The product promises one binary per role and a setup that takes minutes.
+certlease stores users, credentials, roles, hosts, the index of issued certificates, revocations and the audit log. The audit entry and the state change it records must commit together, or the log can disagree with the state. The product promises one binary per role and a setup that takes minutes.
 
 ## Decision
 

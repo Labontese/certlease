@@ -1,6 +1,6 @@
 # Command-line reference
 
-This reference describes `main`. keyroster is pre-alpha, and its commands, flags and output change without notice.
+This reference describes `main`. certlease is pre-alpha, and its commands, flags and output change without notice.
 
 The help texts below are copied from the flag definitions in the source. Where a help text carries an internal tracker reference in parentheses, the reference is left out. Flag types are Go flag types: `string`, `bool`, `int`, `uint` and `duration` (a Go duration such as `30m`, `12h` or `5s`). A flag marked "repeatable" can be given more than once.
 
@@ -8,7 +8,7 @@ Binaries:
 
 | Binary | Runs on | What it is |
 |---|---|---|
-| [`keyroster`](#keyroster) | Linux, macOS, Windows (the `agent` command: Windows only) | the admin and user command line |
+| [`certlease`](#certlease) | Linux, macOS, Windows (the `agent` command: Windows only) | the admin and user command line |
 | [`certlease-signer`](#certlease-signer) | Linux | the signing process that holds the CA keys |
 | [`certlease-server`](#certlease-server) | Linux | the HTTPS front |
 | [`certlease-agent`](#certlease-agent) | Linux | the root applier on an enrolled host |
@@ -16,15 +16,15 @@ Binaries:
 
 On other systems the four Linux binaries build, print a message to standard error and exit with status 1. For the procedures that use these commands, see the [runbooks](runbooks).
 
-# keyroster
+# certlease
 
 ```
-keyroster <command> [arguments]
+certlease <command> [arguments]
 ```
 
-Run with no command, or with an unknown command, it prints the command list to standard error and exits with status 2. A usage error (a bad flag, a missing argument) prints the same list and exits with status 2. Any other error prints `keyroster <command>: <message>` to standard error and exits with status 1. Some commands use other exit statuses; they are named under the command. Most commands accept flags before or after the positional arguments; `audit verify` wants its flags before the export file.
+Run with no command, or with an unknown command, it prints the command list to standard error and exits with status 2. A usage error (a bad flag, a missing argument) prints the same list and exits with status 2. Any other error prints `certlease <command>: <message>` to standard error and exits with status 1. Some commands use other exit statuses; they are named under the command. Most commands accept flags before or after the positional arguments; `audit verify` wants its flags before the export file.
 
-Commands that act as an admin read the admin key from `ssh-agent` (`SSH_AUTH_SOCK`) and the server and trust pins from the config that `keyroster init` saved.
+Commands that act as an admin read the admin key from `ssh-agent` (`SSH_AUTH_SOCK`) and the server and trust pins from the config that `certlease init` saved.
 
 Commands: [`agent`](#agent), [`audit`](#audit), [`ca`](#ca), [`directory`](#directory), [`group`](#group), [`host`](#host), [`host-group`](#host-group), [`init`](#init), [`known-hosts`](#known-hosts), [`login`](#login), [`machine`](#machine), [`revoke`](#revoke), [`role`](#role), [`root`](#root), [`trust`](#trust), [`user`](#user), [`version`](#version).
 
@@ -36,7 +36,7 @@ Many commands share these flags. They are listed here once and named under each 
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### Edit flags
 
@@ -45,26 +45,26 @@ The commands that change the admin-signed directory share these flags. Each buil
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--yes` | bool | false | sign without asking (needed when stdin is not a terminal); check the printed diff first |
-| `--out` | string | empty | write a proposal directory for co-signing (keyroster directory sign, install) instead of installing |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--out` | string | empty | write a proposal directory for co-signing (certlease directory sign, install) instead of installing |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### Revoke flags
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--reason` | string | empty | a short reason, printable ASCII, recorded in the audit log (at most 256 bytes) |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ## agent
 
-Windows only. `keyroster agent` serves an in-memory ssh-agent on a named pipe of the current account, `\\.\pipe\certlease-agent-<your SID>`. It takes no flags and no arguments. Keys added to it are held in memory only and leave it when their lifetime ends. The agent exits once its last key has expired, or 5 minutes after start when no key was added. `keyroster login` starts it on its own. Only `keyroster login` should add keys to it. The command prints the pipe name and an `IdentityAgent` block for `~/.ssh/config`. An agent started from an elevated shell cannot be used from a normal shell.
+Windows only. `certlease agent` serves an in-memory ssh-agent on a named pipe of the current account, `\\.\pipe\certlease-agent-<your SID>`. It takes no flags and no arguments. Keys added to it are held in memory only and leave it when their lifetime ends. The agent exits once its last key has expired, or 5 minutes after start when no key was added. `certlease login` starts it on its own. Only `certlease login` should add keys to it. The command prints the pipe name and an `IdentityAgent` block for `~/.ssh/config`. An agent started from an elevated shell cannot be used from a normal shell.
 
 ## audit
 
 ### audit verify
 
 ```
-keyroster audit verify --pin SHA256:... [--pin ...] --threshold N [--installation-id ID | --any-installation] [--previous FILE] [--json] EXPORT.jsonl
+certlease audit verify --pin SHA256:... [--pin ...] --threshold N [--installation-id ID | --any-installation] [--previous FILE] [--json] EXPORT.jsonl
 ```
 
 Verifies an audit log export from `certlease-signer export-log`, offline. Reads the export file (exactly one). Prints a summary to standard output, or the result as JSON with `--json`. Exits 0 when the export verifies, 1 when it does not, 2 for a usage error. When the trust bundle in force names an installation, it refuses to verify unless `--installation-id` or `--any-installation` is given.
@@ -83,7 +83,7 @@ Verifies an audit log export from `certlease-signer export-log`, offline. Reads 
 ### ca issue
 
 ```
-keyroster ca issue --pubkey FILE --subject NAME --principal P [--principal ...] --admin-key FP [--admin-key ...] [flags]
+certlease ca issue --pubkey FILE --subject NAME --principal P [--principal ...] --admin-key FP [--admin-key ...] [flags]
 ```
 
 Asks `certlease-signer` for a certificate. Signs the request with each `--admin-key` from `ssh-agent`, sends it over the signer's Unix socket, and writes the certificate to `--out`. It asks the signer for its custody first and refuses to issue when that fails. When any CA key is held in software, it prints a framed evaluation-only banner to standard error; no flag suppresses it. No positional arguments.
@@ -96,7 +96,7 @@ Asks `certlease-signer` for a certificate. Signs the request with each `--admin-
 | `--subject` | string | empty | subject recorded in the key ID, e.g. u:alice (required) |
 | `--ttl` | duration | 1h | certificate validity |
 | `--out` | string | empty | certificate output file (default: {pubkey without .pub}-cert.pub) |
-| `--installation-id` | string | empty | the installation ID the request is for: 32 lowercase hex digits from the installation id line of your ceremony transcript, keyroster init or keyroster trust verify; required when the signer's trust bundle names one, and never copied from the signer |
+| `--installation-id` | string | empty | the installation ID the request is for: 32 lowercase hex digits from the installation id line of your ceremony transcript, certlease init or certlease trust verify; required when the signer's trust bundle names one, and never copied from the signer |
 | `--principal` | string, repeatable | none | principal to certify (repeatable, at least one) |
 | `--admin-key` | string, repeatable | none | SHA256 fingerprint of an admin key in ssh-agent (SSH_AUTH_SOCK) that signs the request (repeatable, at least one; the policy's admin quorum decides how many) |
 | `--extension` | string, repeatable | none | certificate extension to request on top of the CA's defaults, if its policy profile allows it (repeatable) |
@@ -110,7 +110,7 @@ The admin-signed directory: users, groups, roles, hosts and host groups. Subcomm
 ### directory show
 
 ```
-keyroster directory show [--admin-key FP]
+certlease directory show [--admin-key FP]
 ```
 
 Fetches the directory the server serves, checks its signatures against the admins of the root-verified policy, and prints its version, SHA-256, signers, and every user, credential fingerprint, group, role and host group. Flags: `--admin-key`. No positional arguments. That the signer installed the version is the server's word; the output says so.
@@ -118,7 +118,7 @@ Fetches the directory the server serves, checks its signatures against the admin
 ### directory sign
 
 ```
-keyroster directory sign DIR [--yes] [--admin-key FP]
+certlease directory sign DIR [--yes] [--admin-key FP]
 ```
 
 Adds the caller's signature to a proposal directory `DIR` (written by an edit command with `--out`). Checks that the proposal follows the installed directory and fits the policy, shows the difference, and asks for confirmation. An admin who already signed is refused.
@@ -126,12 +126,12 @@ Adds the caller's signature to a proposal directory `DIR` (written by an edit co
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--yes` | bool | false | sign without asking (needed when stdin is not a terminal); check the printed diff first |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### directory install
 
 ```
-keyroster directory install DIR [--yes] [--admin-key FP]
+certlease directory install DIR [--yes] [--admin-key FP]
 ```
 
 Posts a fully signed proposal directory to the server. The signer decides whether the signatures meet the quorum. It signs nothing, so it asks nothing, unless the version removes hosts that hold live certificates: then it asks for consent, revokes those certificates, installs, and sweeps once more.
@@ -139,12 +139,12 @@ Posts a fully signed proposal directory to the server. The signer decides whethe
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--yes` | bool | false | revoke the host certificates the version's host losses name without asking (needed when stdin is not a terminal) |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### directory rebind
 
 ```
-keyroster directory rebind [edit flags]
+certlease directory rebind [edit flags]
 ```
 
 Writes the next directory version with every list unchanged and only the installation ID set, copied from the root-verified trust bundle. It is the one re-sign a deployment needs after its trust bundle first gains an installation ID. It refuses when the bundle has no installation ID, when the installed directory already carries it, and when it carries another. Flags: edit flags. No positional arguments.
@@ -171,7 +171,7 @@ Hosts in the directory, agent enrollment, and manual host setup. Subcommands: `a
 ### host add
 
 ```
-keyroster host add NAME --group G --key FILE... --principal P... [edit flags]
+certlease host add NAME --group G --key FILE... --principal P... [edit flags]
 ```
 
 Registers host `NAME` in a host group with its host public keys and the names its host certificate carries. Nothing about the host is taken from the host itself.
@@ -187,7 +187,7 @@ Also the edit flags.
 ### host remove
 
 ```
-keyroster host remove NAME [edit flags]
+certlease host remove NAME [edit flags]
 ```
 
 Removes the host entry, so the signer no longer issues the host a host certificate.
@@ -195,7 +195,7 @@ Removes the host entry, so the signer no longer issues the host a host certifica
 ### host list
 
 ```
-keyroster host list [--admin-key FP]
+certlease host list [--admin-key FP]
 ```
 
 Lists the hosts of the admin-signed directory the server serves, after verifying its signatures. Flags: `--admin-key`. No positional arguments.
@@ -203,7 +203,7 @@ Lists the hosts of the admin-signed directory the server serves, after verifying
 ### host join-token
 
 ```
-keyroster host join-token NAME [--ttl D] --out FILE [--admin-key FP]
+certlease host join-token NAME [--ttl D] --out FILE [--admin-key FP]
 ```
 
 Mints a one-time join token for host `NAME` through the admin API and writes the join string to `FILE`. The string carries the agent listener's URL, the saved TLS roots and pins, the trust pins and threshold, and the installation ID. It is never printed to standard output or logged.
@@ -212,12 +212,12 @@ Mints a one-time join token for host `NAME` through the admin API and writes the
 |---|---|---|---|
 | `--ttl` | duration | 30m | how long the token stays valid (whole seconds, at most 1h) |
 | `--out` | string | empty | the file to write the join string to, mode 0600 (required; must not exist) |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### host pending
 
 ```
-keyroster host pending [--admin-key FP]
+certlease host pending [--admin-key FP]
 ```
 
 Lists the enrolled agents that wait for approval, with the key and identity fingerprints to compare with `certlease-agent identity` on the host. Flags: `--admin-key`. No positional arguments.
@@ -225,7 +225,7 @@ Lists the enrolled agents that wait for approval, with the key and identity fing
 ### host approve
 
 ```
-keyroster host approve NAME --group G --principal P... [--host-key FP...] [edit flags]
+certlease host approve NAME --group G --principal P... [--host-key FP...] [edit flags]
 ```
 
 Shows the pending host's key and identity fingerprints, then signs a directory version with a new host entry `NAME`, the enrolled host keys, the host group and the principals the admin typed.
@@ -241,48 +241,48 @@ Also the edit flags.
 ### host forget
 
 ```
-keyroster host forget [NAME] [--identity SHA256:...] [--host-gone] [--admin-key FP]...
+certlease host forget [NAME] [--identity SHA256:...] [--host-gone] [--admin-key FP]...
 ```
 
 Deletes one agent on the server, so its identity is refused from then on and its host keys can enroll again with a new join token. The signer authorizes the admins' signed forget and logs it. Needs `NAME`, `--identity`, or both. An agent that the directory still approves is refused: remove its entry first. Signs with each `--admin-key` from one `ssh-agent`; an agent approved once needs the policy's admin quorum.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--admin-key` | string, repeatable | none | SHA256 fingerprint of an admin key in ssh-agent that signs the forget (repeatable: an agent approved once needs the policy's admin quorum, each key from one ssh-agent; the first also signs the request to the server; default: admin_key from keyroster init) |
-| `--identity` | string | empty | the agent identity to forget, SHA256:... as keyroster host pending prints it (needed when more than one agent has the name) |
+| `--admin-key` | string, repeatable | none | SHA256 fingerprint of an admin key in ssh-agent that signs the forget (repeatable: an agent approved once needs the policy's admin quorum, each key from one ssh-agent; the first also signs the request to the server; default: admin_key from certlease init) |
+| `--identity` | string | empty | the agent identity to forget, SHA256:... as certlease host pending prints it (needed when more than one agent has the name) |
 | `--host-gone` | bool | false | forget an agent approved once although its host never confirmed applying its removal (a host that is gone for good); printed and logged |
 
 ### host status
 
 ```
-keyroster host status [--json] [--admin-key FP]
+certlease host status [--json] [--admin-key FP]
 ```
 
 Per host: when it was last seen, the bundle, directory and KRL versions it applied against the current ones, drift, its last apply, a swap in progress, and the stuck, silent, KRL-stale and clock-skew flags. Header lines count the hosts converged on each version. No positional arguments.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 | `--json` | bool | false | print the server's answer as JSON (after the same checks) |
 
 ### host principals
 
 ```
-keyroster host principals GROUP ACCOUNT [--admin-key FP]
-keyroster host principals --host NAME ACCOUNT [--admin-key FP]
+certlease host principals GROUP ACCOUNT [--admin-key FP]
+certlease host principals --host NAME ACCOUNT [--admin-key FP]
 ```
 
 Renders the `AuthorizedPrincipalsFile` of `ACCOUNT` in host group `GROUP`, or in the one host group of host `NAME`, from the verified directory. Standard output carries exactly the file. An account that the host group does not map gets the header-only file, which grants nothing. An unknown host group is an error.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 | `--host` | string | empty | render for this host of the directory (its one host group) instead of naming a GROUP |
 
 ### host ca-key
 
 ```
-keyroster host ca-key
+certlease host ca-key
 ```
 
 Prints one `authorized_keys` line for every user CA key that the trust bundle the server serves trusts at the client's clock, for `TrustedUserCAKeys`. It verifies the bundle against the saved root pins. It needs the saved config but no admin key and no flags.
@@ -301,7 +301,7 @@ A host group maps local accounts to the roles they accept. All subcommands take 
 ## init
 
 ```
-keyroster init --server https://HOST[:PORT] [--tls-pin PIN]... [--root-pin FP]... --threshold N [--user NAME] [--admin-key FP] [flags]
+certlease init --server https://HOST[:PORT] [--tls-pin PIN]... [--root-pin FP]... --threshold N [--user NAME] [--admin-key FP] [flags]
 ```
 
 Probes the server's TLS chain, pins the TLS roots and the trust roots, verifies the trust bundle against the root pins, and saves the client config to `certlease/config.json` in the user's config directory. Without `--tls-pin` it only prints the roots it sees and exits with status 2. It refuses to replace a saved config without `--force`. No positional arguments.
@@ -313,7 +313,7 @@ Probes the server's TLS chain, pins the TLS roots and the trust roots, verifies 
 | `--tls-root-file` | string | empty | PEM file of the TLS root CA(s) to verify the server with, for a private CA (default: the system roots) |
 | `--root-pin` | string, repeatable | none | SHA256 fingerprint of a trust root, obtained out of band (repeatable) |
 | `--threshold` | int | 0 | number of trust roots that must have signed the trust bundle |
-| `--user` | string | empty | your keyroster user name |
+| `--user` | string | empty | your certlease user name |
 | `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent, if you are an admin |
 | `--force` | bool | false | replace an existing config |
 
@@ -322,15 +322,15 @@ Probes the server's TLS chain, pins the TLS roots and the trust roots, verifies 
 ### known-hosts sync
 
 ```
-keyroster known-hosts sync [--admin-key FP]
+certlease known-hosts sync [--admin-key FP]
 ```
 
-Refreshes the files `certlease_known_hosts`, `certlease_revoked_hosts.krl` and `certlease_ssh_config` in `~/.ssh` from the admin-signed directory and the KRL, both verified. `keyroster login` refreshes them too. Exit status: 0 refreshed or unchanged, 3 partly refreshed, 1 the refresh failed. The trust check that runs first can already have removed CA lines that the trust bundle no longer trusts from `certlease_known_hosts`, so files are not guaranteed to be unchanged after a failure. Flags: `--admin-key`. No positional arguments.
+Refreshes the files `certlease_known_hosts`, `certlease_revoked_hosts.krl` and `certlease_ssh_config` in `~/.ssh` from the admin-signed directory and the KRL, both verified. `certlease login` refreshes them too. Exit status: 0 refreshed or unchanged, 3 partly refreshed, 1 the refresh failed. The trust check that runs first can already have removed CA lines that the trust bundle no longer trusts from `certlease_known_hosts`, so files are not guaranteed to be unchanged after a failure. Flags: `--admin-key`. No positional arguments.
 
 ## login
 
 ```
-keyroster login [--role R]... [--ttl D] [--no-browser] [--no-known-hosts]
+certlease login [--role R]... [--ttl D] [--no-browser] [--no-known-hosts]
 ```
 
 Gets a short-lived SSH certificate into your `ssh-agent`. It makes an ephemeral Ed25519 key in memory, prints its fingerprint, begins the login with PKCE, has you approve the exact request with a passkey on the approval page, takes the code from a `127.0.0.1` loopback listener and redeems it. The certificate is accepted only from the root-pinned user CA, for its own key, with exactly the requested principals, and with at least 60 seconds left. The private key is never written to a file. It needs `SSH_AUTH_SOCK` on Unix. No positional arguments.
@@ -349,7 +349,7 @@ Machine identities: an automation's key, roles and max TTL in the directory, and
 ### machine add
 
 ```
-keyroster machine add NAME --key FILE --role R... [--max-ttl D] [edit flags]
+certlease machine add NAME --key FILE --role R... [--max-ttl D] [edit flags]
 ```
 
 Registers a machine with its public key, the roles whose principals its certificates carry, and its max TTL.
@@ -365,15 +365,15 @@ Also the edit flags.
 ### machine remove
 
 ```
-keyroster machine remove NAME [edit flags]
+certlease machine remove NAME [edit flags]
 ```
 
-Removes the machine entry. It revokes nothing: the output ends with a hint to run `keyroster revoke machine`.
+Removes the machine entry. It revokes nothing: the output ends with a hint to run `certlease revoke machine`.
 
 ### machine list
 
 ```
-keyroster machine list [--admin-key FP]
+certlease machine list [--admin-key FP]
 ```
 
 Lists the machines of the verified directory. Flags: `--admin-key`. No positional arguments.
@@ -381,7 +381,7 @@ Lists the machines of the verified directory. Flags: `--admin-key`. No positiona
 ### machine renew
 
 ```
-keyroster machine renew NAME (--agent-key FP | --key FILE [--passphrase-fd N]) --out CERTFILE [--expect-principal P]... [--if-due] [--no-known-hosts]
+certlease machine renew NAME (--agent-key FP | --key FILE [--passphrase-fd N]) --out CERTFILE [--expect-principal P]... [--if-due] [--no-known-hosts]
 ```
 
 An automation host renews its own machine certificate by proof of possession of its key. It signs the request locally (the private key is never sent), checks the server's answer against the root-verified trust bundle, and writes the certificate to `CERTFILE` by temporary file and rename. It needs no admin key. Unless `--no-known-hosts` is given, it also adds the host CA lines that `~/.ssh/certlease_known_hosts` lacks. Exit status: 0 certificate written or not due, 4 certificate in place but host trust not refreshed, 1 refusal or failure, 2 usage.
@@ -398,12 +398,12 @@ An automation host renews its own machine certificate by proof of possession of 
 
 ## revoke
 
-Revokes certificates, keys, users, hosts and machines. `serial`, `key-id` and `key` report the server's answer as the server's, and exit 0 only when the KRL the server then serves verifies against the root-pinned bundle and lists the revocation. Who enforces a revocation, and when, depends on the certificate. A host's sshd refuses a revoked user or machine certificate once the host's keyroster agent has applied the new KRL. A revoked host certificate is refused by SSH clients, once `keyroster login` or `keyroster known-hosts sync` has written the KRL to `~/.ssh/certlease_revoked_hosts.krl`. All subcommands except `recover` take the revoke flags; `recover` has its own flags. Subcommands: `serial`, `key-id`, `key`, `user`, `host`, `machine`, `recover`.
+Revokes certificates, keys, users, hosts and machines. `serial`, `key-id` and `key` report the server's answer as the server's, and exit 0 only when the KRL the server then serves verifies against the root-pinned bundle and lists the revocation. Who enforces a revocation, and when, depends on the certificate. A host's sshd refuses a revoked user or machine certificate once the host's certlease agent has applied the new KRL. A revoked host certificate is refused by SSH clients, once `certlease login` or `certlease known-hosts sync` has written the KRL to `~/.ssh/certlease_revoked_hosts.krl`. All subcommands except `recover` take the revoke flags; `recover` has its own flags. Subcommands: `serial`, `key-id`, `key`, `user`, `host`, `machine`, `recover`.
 
 ### revoke serial
 
 ```
-keyroster revoke serial SERIAL [--ca user|host|machine] [revoke flags]
+certlease revoke serial SERIAL [--ca user|host|machine] [revoke flags]
 ```
 
 Revokes the certificate with that serial.
@@ -415,7 +415,7 @@ Revokes the certificate with that serial.
 ### revoke key-id
 
 ```
-keyroster revoke key-id KEY_ID [--ca user|host|machine] [revoke flags]
+certlease revoke key-id KEY_ID [--ca user|host|machine] [revoke flags]
 ```
 
 Revokes every certificate with that key ID, signed by a CA key of the role. The signer refuses a key ID it never issued. `ssh-keygen -L -f CERT` shows the key ID.
@@ -427,7 +427,7 @@ Revokes every certificate with that key ID, signed by a CA key of the role. The 
 ### revoke key
 
 ```
-keyroster revoke key FILE [revoke flags]
+certlease revoke key FILE [revoke flags]
 ```
 
 Revokes the public key in `FILE` (`authorized_keys` format, such as a `.pub` file) as an explicit KRL key. This refuses the plain key and every certificate for it, whichever CA signed it. A certificate file revokes its key, with a note.
@@ -435,7 +435,7 @@ Revokes the public key in `FILE` (`authorized_keys` format, such as a `.pub` fil
 ### revoke user
 
 ```
-keyroster revoke user NAME [--yes] [--out DIR] [revoke flags]
+certlease revoke user NAME [--yes] [--out DIR] [revoke flags]
 ```
 
 Revokes every live certificate of the user, disables the user in a signed directory version, then revokes what was issued in between. Exit status: 0 done, 1 failure, 3 partial (revoked but the user is not disabled, or the second sweep failed), 4 the disable is only a proposal.
@@ -448,7 +448,7 @@ Revokes every live certificate of the user, disables the user in a signed direct
 ### revoke host
 
 ```
-keyroster revoke host NAME [--keys] [--yes] [--out DIR] [revoke flags]
+certlease revoke host NAME [--keys] [--yes] [--out DIR] [revoke flags]
 ```
 
 The same four steps for a host: its live certificates, the entry disabled, its keys with `--keys`, then a second sweep. Exit status: 0 all done, 1 first sweep or setup failed, 3 partial result, 4 only a proposal for the disable is pending.
@@ -462,7 +462,7 @@ The same four steps for a host: its live certificates, the entry disabled, its k
 ### revoke machine
 
 ```
-keyroster revoke machine NAME [--keys] [--yes] [--out DIR] [revoke flags]
+certlease revoke machine NAME [--keys] [--yes] [--out DIR] [revoke flags]
 ```
 
 The same as `revoke host`, for a machine, with the same exit statuses.
@@ -476,7 +476,7 @@ The same as `revoke host`, for a machine, with the same exit statuses.
 ### revoke recover
 
 ```
-keyroster revoke recover --restored FILE --saved FILE --out FILE [--krl FILE]... [--revoke-lost SERIAL]... [--yes] [--admin-key FP]
+certlease revoke recover --restored FILE --saved FILE --out FILE [--krl FILE]... [--revoke-lost SERIAL]... [--yes] [--admin-key FP]
 ```
 
 Offline. Recovers the revocations that a signer restore lost. It compares the export of the restored signer with the latest export saved before the restore, imports the KRL documents given with `--krl`, prints a summary, asks for confirmation unless `--yes`, signs the request with the admin key in `ssh-agent`, and writes it to `--out` (mode 0600, never over an existing file). Every lost user certificate is revoked; a lost host or machine certificate only when `--revoke-lost` names its serial. `certlease-signer recover-revocations` applies the file. No positional arguments.
@@ -487,7 +487,7 @@ Offline. Recovers the revocations that a signer restore lost. It compares the ex
 | `--saved` | string | empty | the latest export saved before the restore (required) |
 | `--out` | string | empty | write the signed recovery request to this new file (required) |
 | `--yes` | bool | false | sign without asking (needed when stdin is not a terminal) |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 | `--installation-id` | string | empty | the installation ID to check the restored export against when your saved config pins none: 32 lowercase hex digits, from the ceremony transcript's Installation ID line; never written to the config |
 | `--krl` | string, repeatable | none | a KRL document certlease-server kept (krl-served.json) to import (repeatable) |
 | `--revoke-lost` | string, repeatable | none | the serial of a lost host or machine certificate to revoke as well (repeatable) |
@@ -499,7 +499,7 @@ A role grants principals, a max TTL and extensions to users and groups. All subc
 ### role add
 
 ```
-keyroster role add NAME --max-ttl D [--principal P]... [--extension E]... [--user U]... [--group G]... [edit flags]
+certlease role add NAME --max-ttl D [--principal P]... [--extension E]... [--user U]... [--group G]... [edit flags]
 ```
 
 Without `--principal` the role grants `role:NAME`.
@@ -515,7 +515,7 @@ Without `--principal` the role grants `role:NAME`.
 ### role update
 
 ```
-keyroster role update NAME [--max-ttl D] [--principal P]... [--extension E]... [--no-extensions] [edit flags]
+certlease role update NAME [--max-ttl D] [--principal P]... [--extension E]... [--no-extensions] [edit flags]
 ```
 
 A list flag that is given replaces the role's list; an omitted one keeps it. Grants are left as they are.
@@ -530,7 +530,7 @@ A list flag that is given replaces the role's list; an omitted one keeps it. Gra
 ### role remove
 
 ```
-keyroster role remove NAME [edit flags]
+certlease role remove NAME [edit flags]
 ```
 
 Removes the role. Refuses while a host group maps it, naming the host groups.
@@ -538,8 +538,8 @@ Removes the role. Refuses while a host group maps it, naming the host groups.
 ### role grant, role revoke
 
 ```
-keyroster role grant NAME [--user U]... [--group G]... [edit flags]
-keyroster role revoke NAME [--user U]... [--group G]... [edit flags]
+certlease role grant NAME [--user U]... [--group G]... [edit flags]
+certlease role revoke NAME [--user U]... [--group G]... [edit flags]
 ```
 
 Adds users and groups to the role's grants, or removes them. Granting what is granted already, or revoking what is not, is refused.
@@ -556,7 +556,7 @@ The offline root ceremony. These commands run on the offline machine and do not 
 ### root init
 
 ```
-keyroster root init --out FILE.age [--passphrase-fd N]
+certlease root init --out FILE.age [--passphrase-fd N]
 ```
 
 Creates an age-encrypted software root key. Writes `FILE.age` (mode 0600, created exclusively) and `FILE.age.pub`; refuses if either exists. Prints the key's SHA256 fingerprint to standard output and a notice to standard error. No positional arguments.
@@ -569,7 +569,7 @@ Creates an age-encrypted software root key. Writes `FILE.age` (mode 0600, create
 ### root genesis-policy
 
 ```
-keyroster root genesis-policy --admin NAME=FILE.pub [--admin ...] --out FILE [flags]
+certlease root genesis-policy --admin NAME=FILE.pub [--admin ...] --out FILE [flags]
 ```
 
 Writes the first policy. Prints the policy path and its SHA-256. No positional arguments.
@@ -588,7 +588,7 @@ Writes the first policy. Prints the policy path and its SHA-256. No positional a
 ### root successor-policy
 
 ```
-keyroster root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines]
+certlease root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines]
 ```
 
 Writes the successor of the policy in force that sets or changes its WebAuthn relying party, or enables proof-of-possession issuance. Refuses an existing `--out`, a `--prev` that is not a canonical policy, a successor that changes nothing, and one that turns `--pop-hosts` off. Needs `--webauthn-rp-id`, `--pop-hosts` or `--pop-machines`.
@@ -605,7 +605,7 @@ Writes the successor of the policy in force that sets or changes its WebAuthn re
 ### root sign
 
 ```
-keyroster root sign --policy FILE --roots FILE --threshold N --out-dir DIR (--agent-key FP | --key FILE.age) [--ca-pubkeys FILE | --prev DIR --prev-sha256 HEX [CA flags] [--log-rotate FILE --log-rotate-fingerprint SHA256:...]] [flags]
+certlease root sign --policy FILE --roots FILE --threshold N --out-dir DIR (--agent-key FP | --key FILE.age) [--ca-pubkeys FILE | --prev DIR --prev-sha256 HEX [CA flags] [--log-rotate FILE --log-rotate-fingerprint SHA256:...]] [flags]
 ```
 
 Builds the trust bundle and signs the bundle and the policy with one root key. Prints a summary, asks you to type the first 8 hex digits of the bundle hash unless `--confirm` is given, and writes `bundle.json`, `policy.json` and their `.sigs` files into `--out-dir`. A genesis bundle needs `--ca-pubkeys`; a successor needs `--prev`. A successor replaces the log key with `--log-rotate` and the key's fingerprint; a fingerprint that is not the prepare file's key is refused as `log_rotate_fingerprint_mismatch` before anything is written or signed. A document that already holds a signature by the key is not signed again. No positional arguments.
@@ -639,7 +639,7 @@ Builds the trust bundle and signs the bundle and the policy with one root key. P
 ### trust verify
 
 ```
-keyroster trust verify --pin FP [--pin ...] --threshold N --bundle FILE --policy FILE [--prev DIR --prev-sha256 HEX]
+certlease trust verify --pin FP [--pin ...] --threshold N --bundle FILE --policy FILE [--prev DIR --prev-sha256 HEX]
 ```
 
 Verifies a signed trust bundle and policy offline. Reads `--bundle` and its `.sigs` file, and `--policy` and its `.sigs` file. Prints a summary of the bundle, the signers it found, and an `OK:` line. Exits 1 when verification fails. No positional arguments.
@@ -660,20 +660,20 @@ Subcommands: `add`, `pending`, `approve`, `list`, `disable`, `enable`.
 ### user add
 
 ```
-keyroster user add NAME [--reinvite] [--admin-key FP]
+certlease user add NAME [--reinvite] [--admin-key FP]
 ```
 
-Asks the server for a pending account and an invite. Prints the invite URL, the `keyroster init` line built from your own verified config, and the pinned TLS root PEM that line reads. The pending account grants nothing until an admin-signed directory binds a passkey.
+Asks the server for a pending account and an invite. Prints the invite URL, the `certlease init` line built from your own verified config, and the pinned TLS root PEM that line reads. The pending account grants nothing until an admin-signed directory binds a passkey.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--reinvite` | bool | false | replace the invite of a pending account (the old link stops working), or invite a directory user to register one more passkey |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### user pending
 
 ```
-keyroster user pending NAME [--admin-key FP]
+certlease user pending NAME [--admin-key FP]
 ```
 
 Prints the passkey that the pending account `NAME` registered through its invite: its fingerprint, algorithm, backup flags and registration time. With no passkey yet it says whether the invite is open, expired or used. Flags: `--admin-key`.
@@ -681,7 +681,7 @@ Prints the passkey that the pending account `NAME` registered through its invite
 ### user approve
 
 ```
-keyroster user approve NAME --fingerprint FP [--yes] [--out DIR] [--admin-key FP]
+certlease user approve NAME --fingerprint FP [--yes] [--out DIR] [--admin-key FP]
 ```
 
 Binds a pending passkey of `NAME` through an admin-signed directory version. The passkey is the one whose fingerprint equals `--fingerprint`, which the user read off the registration page. Without `--fingerprint` it lists the pending fingerprints and exits with status 2. A fingerprint that matches none is refused and nothing is signed.
@@ -690,13 +690,13 @@ Binds a pending passkey of `NAME` through an admin-signed directory version. The
 |---|---|---|---|
 | `--fingerprint` | string | empty | SHA256:... fingerprint of the passkey, as the user read it off the registration page |
 | `--yes` | bool | false | sign without asking (needed when stdin is not a terminal); check the printed diff first |
-| `--out` | string | empty | write a proposal directory for co-signing (keyroster directory sign, install) instead of installing |
-| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
+| `--out` | string | empty | write a proposal directory for co-signing (certlease directory sign, install) instead of installing |
+| `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init) |
 
 ### user list
 
 ```
-keyroster user list [--admin-key FP]
+certlease user list [--admin-key FP]
 ```
 
 Lists the users of the verified directory with the fingerprints computed from their keys, and the server's pending accounts. Flags: `--admin-key`. No positional arguments.
@@ -704,8 +704,8 @@ Lists the users of the verified directory with the fingerprints computed from th
 ### user disable, user enable
 
 ```
-keyroster user disable NAME [--yes] [--out DIR] [--admin-key FP]
-keyroster user enable NAME [--yes] [--out DIR] [--admin-key FP]
+certlease user disable NAME [--yes] [--out DIR] [--admin-key FP]
+certlease user enable NAME [--yes] [--out DIR] [--admin-key FP]
 ```
 
 Sets the user's status through the directory pipeline. A disabled user keeps its credentials and cannot sign in. An enabled user needs at least one credential. Flags: the same as the edit flags.
@@ -713,10 +713,10 @@ Sets the user's status through the directory pipeline. A disabled user keeps its
 ## version
 
 ```
-keyroster version
+certlease version
 ```
 
-Prints `keyroster <module version> (<revision> <time>) <go version>`. No flags, no arguments.
+Prints `certlease <module version> (<revision> <time>) <go version>`. No flags, no arguments.
 
 # certlease-signer
 
@@ -790,7 +790,7 @@ Checks the state directory, the database, the audit log, the clock and the key c
 certlease-signer export-log --state-dir DIR [--out FILE]
 ```
 
-Exports the audit log as JSON lines, for `keyroster audit verify`. Reads `signer.db` in the state directory, read-only. Writes to standard output, or to `--out` through a temporary file and a rename. Prints the number of exported entries to standard error.
+Exports the audit log as JSON lines, for `certlease audit verify`. Reads `signer.db` in the state directory, read-only. Writes to standard output, or to `--out` through a temporary file and a rename. Prints the number of exported entries to standard error.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -824,7 +824,7 @@ certlease-signer recover-revocations --state-dir DIR --no-recovery-needed
 certlease-signer recover-revocations --state-dir DIR --migrate-only
 ```
 
-Applies the signed recovery request that `keyroster revoke recover --out` wrote, read from standard input, in one transaction. The signer must not be running. A refusal exits 1 with its name and reason, and nothing is written. A successful recovery removes the restore-recovery-pending marker. The two flags exclude each other and read no standard input.
+Applies the signed recovery request that `certlease revoke recover --out` wrote, read from standard input, in one transaction. The signer must not be running. A refusal exits 1 with its name and reason, and nothing is written. A successful recovery removes the restore-recovery-pending marker. The two flags exclude each other and read no standard input.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -953,7 +953,7 @@ Also the service flags (without `--reload`) and `--probe-account`.
 certlease-agent identity [--state-dir DIR] [--spool DIR] [service flags]
 ```
 
-Prints the fetcher's TLS identity (from `identity.pub` in the spool) and the SHA256 fingerprint of every host key an enrollment signs with, in the lines `keyroster host pending` and `keyroster host approve` print. Compare them out of band before an admin approves the host. Changes nothing.
+Prints the fetcher's TLS identity (from `identity.pub` in the spool) and the SHA256 fingerprint of every host key an enrollment signs with, in the lines `certlease host pending` and `certlease host approve` print. Compare them out of band before an admin approves the host. Changes nothing.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -968,7 +968,7 @@ Also the service flags (without `--reload`).
 certlease-agent install --join-file FILE [--root DIR] [--state-dir DIR] [--fetch-user NAME] [--bin-dir DIR]
 ```
 
-Run as root. Reads the join string that `keyroster host join-token` made (a mode 0600 file, never an argument) and lays out the agent's state directory, the fetcher's directory, `pins.json`, `fetch.json` and the two services (systemd units, or OpenRC scripts; with neither it refuses before it writes anything). It does not enable or start the services. A path that exists as a symlink, as the wrong type, with another owner or with a wider mode is refused before anything is written, and so is a `pins.json` that pins something else. The system user given by `--fetch-user` must exist.
+Run as root. Reads the join string that `certlease host join-token` made (a mode 0600 file, never an argument) and lays out the agent's state directory, the fetcher's directory, `pins.json`, `fetch.json` and the two services (systemd units, or OpenRC scripts; with neither it refuses before it writes anything). It does not enable or start the services. A path that exists as a symlink, as the wrong type, with another owner or with a wider mode is refused before anything is written, and so is a `pins.json` that pins something else. The system user given by `--fetch-user` must exist.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|

@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server, the CLI's directory and files)
-tags: [rename, ci, tracking, module-path, formats, agent, signer, server, cli]
-status: in progress (slices A0, A, B, C1, C2, C3 and C4 of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server, the CLI's directory and files, the bare name in code and comments, the prose docs and the living planning files)
+tags: [rename, ci, tracking, module-path, formats, agent, signer, server, cli, comments, docs]
+status: in progress (slices A0, A, B, C1, C2, C3, C4, C5, C6 and D of 11)
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1, C2, C3 and C4 are written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1 to C6 and D are written so far.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -665,3 +665,29 @@ The version line, invite line, status footer, usage texts, origin prefix, config
 ### Deviations, and what stays UNVERIFIED
 
 None from the plan; the added list was read after the commit, not before it. Nothing under `test/e2e` ran, and the Windows-only files were vetted and linted, not run.
+
+## D: the prose docs and the living planning files
+
+Base: origin/main 95229a3 (C6 merged, #158). Three commits: 2a83d92 (the post-quantum todo and its STATE line; tree ff92264a8b9883deb60ffc2d9043e790f8d16a64), ab23bd7 (the substitution; tree 336906c4402dea575d26d5fb3ba882e1afd62bc4) and the docs commit that carries this section; it changes only this file and STATE. The checker ran on ab23bd7 against 2a83d92. No Go file, script, workflow or deploy file changes.
+
+- Commit 0 adds the pending todo for post-quantum SSH keys (byte for byte the owner's text) and its line at the end of STATE's Pending Todos. The ten files it lists exist. Its statement holds on this tree: no list of allowed key types names `ssh-mldsa44-ed25519` (`internal/cert/validate.go`, the three wire issue types, `internal/directory/hosts.go`, the trust bundle and policy, `internal/sshsig`), the host key reader skips it (tested), and `go.mod` has `go 1.26.0` and `golang.org/x/crypto v0.61.0`.
+- The bare name becomes `certlease` in its four case forms outside the keep list: 40 files, 469 replacements, 327 lines each way (planned 650 to 800 changed lines, so 654 here), plus the three name lines (`# certlease` in PROJECT.md, `# Requirements: certlease`, `**certlease** (first working name: ssh-cert-manager)` in `.claude/CLAUDE.md`): 43 files, 330 lines each way. Files: README, SECURITY, CONTRIBUTING, `docs/cli-reference.md` (162 lines), 11 files under `docs/adr`, two issue forms, `test/manual/README.md`, the plans 03-13c, 03-14, 03-15 and 03-16 (03-13d holds no old name) and 18 pending todos. My own Perl substitution, not the checker's apply mode.
+- Unchanged: ROADMAP.md (its open entries hold no old name), the dated lines, todo index and quick tasks of STATE, every finished plan and summary, the `Labontese/keyroster` URLs and README's `cd keyroster` (both wait for E), and the keep list. STATE gets `stopped_at`, `last_updated`, C6 as merged (#158) and one dated note. 27 `.planning` files differ from 95229a3 once this summary is in, all in the living set, none of them ROADMAP.md.
+- Reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (as in C1 to C6), `-v --step7`, base 2a83d92, head ab23bd7: exit 0, `PASS slice=D`. Steps 1 to 6 ok with three exceptions used (the three name lines, one hunk and two changed lines each). Step 7: 5 binaries, 84 help texts, 1,721 `go list -deps` lines and 157 capslock pairs, equal after the reverse map. Not run on the final HEAD, see Deviations.
+- The 311 distinct added and 312 distinct removed lines were listed with counts before the commit. The removed list was read in full; the added list was read with long lines cut, and a Perl map of the removed list onto the added list proves them equal apart from the three name lines. No carriage returns.
+
+### Proofs
+
+- The plan's verify, corrected (see Deviations), and `go test -count=1 -timeout 15m ./...`: the corrected verify prints verify-ok and exits 0, and `go test` printed 36 ok lines and exit 0 on the first run (no `clock_regression` failure). No Go file changes, so no lint, build matrix or `-race` run.
+- Docs against the code: all 187 distinct flag name and help pairs of `docs/cli-reference.md` equal the flag definitions of the five binaries (the code side parsed by script; types were not compared, non-zero defaults equal the `-h` output of the built binaries); the command lists, version lines, config path, pipe name, unit users and drop-in name equal the code. CONTRIBUTING's 32 required checks equal `main-integrity.json`. Every relative link of the seven docs resolves, and every file, test and identifier that README, the ADRs, the issue forms and `test/manual/README.md` name exists; that README's parameters and exit codes equal the script. In the open plans every repository path exists or is a file the plan creates (break-glass files in 03-14, `test/e2e/v4_rehearsal_test.go` in 03-15); `CERTLEASE_V4_SHAPE` is read only by that new test.
+
+### Deviations
+
+- The verify's name-token clause, uncorrected, also prints the four `KEYROSTER_BOT_GH_CONFIG:-` tokens of `scripts/gh-as-bot.sh` and `scripts/merge-gate.sh` (the token class takes the `:-`). With the exclusion `KEYROSTER_BOT_GH_CONFIG(:-)?` it exits 0; the two forms differ by exactly those four tokens.
+- The checker was not run on the final HEAD, because STATE.md keeps its dated lines under the old name. Instead `git diff --stat` from ab23bd7 to the docs commit names only STATE.md and this file, and the full diff of both was read.
+- The status, subsystem, tags and intro lines at the top of this file had stopped at C4; they now name A0 to C6 and D. C5's open item (manual README against its script) is closed: the README names `certlease-reject-test` and `certlease ca issue` as the script does. Two helper scripts were written with shell heredocs, not the Write tool.
+
+### What stays UNVERIFIED
+
+- 03-15 and 03-16 now name `$HOME/certlease-ceremony/...` and the SSH alias `certlease-signer-vm`. 03-15 copies `phase2/guard-literals.txt` from a folder that exists on the owner's machine under the old name, and the alias is the owner's ssh configuration; both need renaming there before those plans run. Not checkable from the repository.
+- Wrong for another reason than the name, left as written: 03-16 puts the agent in `/usr/local/sbin` and the fetcher in `/usr/local/bin` while `install` runs both from one `--bin-dir` (default `/usr/local/bin`); CONTRIBUTING's rows for `e2e-probe` and `e2e-keyrotation` list fewer tests and tags than the workflow runs; README's Status paragraph still calls the trust core the current work; SECURITY.md says custody documentation will come (`docs/security/custody.md` exists) and names only the CLI and the signer in its scope. Nothing under `test/e2e` ran.

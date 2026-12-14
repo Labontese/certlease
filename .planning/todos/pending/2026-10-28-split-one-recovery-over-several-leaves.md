@@ -10,7 +10,7 @@ files:
   - internal/krl/recovery.go
   - internal/signer/recovery.go
   - internal/audit/recovery.go
-  - cmd/keyroster/recover.go
+  - cmd/certlease/recover.go
   - docs/runbooks/signer-install.md
 ---
 

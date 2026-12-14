@@ -27,12 +27,12 @@ The first release is meant to be self-contained, with as small an attack surface
 - The operator needs a DNS name and a TLS certificate that browsers trust, because WebAuthn rejects IP origins and certificate errors.
 - Changing the hostname later invalidates every enrolled passkey. This is one-way.
 - Sign counters are not relied on, because synced passkeys report zero.
-- A credential is bound or reset by installing a new directory version, and that already needs the policy's `admin_quorum` of distinct admin signatures. The CLI can co-sign a proposal (`keyroster directory sign`). The quorum is 1 unless the root sets a higher one, so by default one admin signature suffices.
+- A credential is bound or reset by installing a new directory version, and that already needs the policy's `admin_quorum` of distinct admin signatures. The CLI can co-sign a proposal (`certlease directory sign`). The quorum is 1 unless the root sets a higher one, so by default one admin signature suffices.
 - AUTH-05 ("binding or resetting a user's credential requires admin quorum") is still pending in REQUIREMENTS, assigned to Phase 4. 02-CONTEXT D-01 says Phase 4 raises the quorum value, not the format. ROADMAP's Phase 4 criterion adds that a change to credentials or quorum settings takes effect only after the configured quorum approves it.
 
 ## Built today
 
-Phase 2 is verified: invites, passkey registration, web sign-in and `keyroster login` run, with real logins from Linux and Windows. The macOS real-browser leg is UNVERIFIED. `TestNoNonPasskeySignInRoute` guards the route list. The research also names one-time recovery codes; whether the code has them was not checked. OIDC is not built.
+Phase 2 is verified: invites, passkey registration, web sign-in and `certlease login` run, with real logins from Linux and Windows. The macOS real-browser leg is UNVERIFIED. `TestNoNonPasskeySignInRoute` guards the route list. The research also names one-time recovery codes; whether the code has them was not checked. OIDC is not built.
 
 ## Sources
 

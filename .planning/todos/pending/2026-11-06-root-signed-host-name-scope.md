@@ -8,14 +8,14 @@ files:
   - internal/trust/policy.go
   - internal/directory/directory.go
   - internal/signer/directory.go
-  - cmd/keyroster/knownhosts.go
+  - cmd/certlease/knownhosts.go
   - docs/runbooks/enroll-user.md
   - docs/runbooks/host-setup.md
 ---
 
 ## Problem
 
-The 03-09b pre-merge review (PR #89) found that the client pins whatever host principals an admin-quorum-signed directory lists. `keyroster login` and `keyroster known-hosts sync` write them into the strict Host block and the `@cert-authority` lines; hostTrustName checks their form only. A quorum can therefore make every user's ssh trust only the organisation's host CA for an external name (a public service such as `git.example.com`), so ssh refuses that service's own host key, and anyone holding the org host CA could stand in for it. A mistaken name (a typo, an address) has the same effect. Because the client's names only grow, a wrong name stays in the block, refused, after the admins fix or remove the entry. Only deleting the four files on each client drops it.
+The 03-09b pre-merge review (PR #89) found that the client pins whatever host principals an admin-quorum-signed directory lists. `certlease login` and `certlease known-hosts sync` write them into the strict Host block and the `@cert-authority` lines; hostTrustName checks their form only. A quorum can therefore make every user's ssh trust only the organisation's host CA for an external name (a public service such as `git.example.com`), so ssh refuses that service's own host key, and anyone holding the org host CA could stand in for it. A mistaken name (a typo, an address) has the same effect. Because the client's names only grow, a wrong name stays in the block, refused, after the admins fix or remove the entry. Only deleting the four files on each client drops it.
 
 The review refuted this as a defect of the PR, since the admin quorum is trusted to name hosts. Owner decision D-R3 (2026-11-06) keeps it as a design gap. For now, enroll-user.md ("Which names every client pins") and host-setup.md (the approval step) tell admins and users what the names mean and how a user recovers.
 

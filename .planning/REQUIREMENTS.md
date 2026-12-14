@@ -1,4 +1,4 @@
-# Requirements: ssh-cert-manager
+# Requirements: certlease
 
 **Defined:** 2026-10-04
 **Core Value:** Full visibility — at any moment you know exactly who has access to what, and can revoke it immediately.
