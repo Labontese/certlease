@@ -349,6 +349,7 @@ Recent decisions affecting current work:
 - [2026-10-23] [server] Show the software-custody banner on error, 404 and 429 pages (minor, Phase 4) — [todo file](.planning/todos/pending/2026-10-23-custody-banner-on-error-pages.md) — review B-IN-02.
 - [2026-10-23] [docs] The runbooks say that disabling a user does not end certificates already issued (minor, Phase 3) — [todo file](.planning/todos/pending/2026-10-23-runbooks-say-disable-does-not-end-issued-certificates.md) — review F-IN-01.
 - [2026-10-23] [auth] The CLI takes software custody from the root-signed bundle, not only the server header (minor, Phase 4) — [todo file](.planning/todos/pending/2026-10-23-cli-custody-banner-from-the-root-signed-bundle.md) — review F-IN-02.
+- [2026-12-14] [auth] Post-quantum SSH keys and certificates (minor, Phase 5) — [todo file](.planning/todos/pending/2026-12-14-post-quantum-ssh-keys.md) — OpenSSH's hybrid `ssh-mldsa44-ed25519` is not on any list of allowed key types; inventory first, then subject keys, then CA keys and roots.
 
 ### Blockers/Concerns
 
