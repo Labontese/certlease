@@ -40,7 +40,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 	// is retried once the bucket refilled.
 	run := func(args ...string) (int, string, string) {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 10 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -50,7 +50,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 			// four (GET directory, a sweep of the host's certificates, POST
 			// directory, a second sweep): 4 s.
 			time.Sleep(4 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		return code, out, errOut
 	}
@@ -58,7 +58,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 		t.Helper()
 		code, out, errOut := run(args...)
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -80,7 +80,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 			t.Fatalf("host pending never showed web1's removal confirmed within %s; last answer:\n%s\nA's fetch log:\n%s\nserver log:\n%s", forgetWait, pending, a.fetch.String(), env.Stderr.String())
 		}
 	}
-	t.Logf("keyroster host pending after the removal:\n%s", pending)
+	t.Logf("certlease host pending after the removal:\n%s", pending)
 
 	// 2b. A restarts (PR #74 pre-merge review fix round 2): its first
 	// round is a no-op apply, whose status must still name the committed
@@ -112,7 +112,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 	if m := servedAgentRE.FindStringSubmatch(pending); m == nil || m[1] != idA || !strings.HasPrefix(m[2], "removal confirmed at directory v") {
 		t.Fatalf("after A's restart its removal is no longer confirmed:\n%s\nserver log:\n%s", pending, env.Stderr.String())
 	}
-	t.Logf("keyroster host pending after A's restart:\n%s", pending)
+	t.Logf("certlease host pending after A's restart:\n%s", pending)
 
 	// 3. Agent B: a new host layout, with new host keys and a new
 	// identity, enrolls under web1 and is approved.
@@ -121,10 +121,10 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 	b := joinApprovedHeld(t, env, kr, "web1", func() {
 		code, out, errOut := run("host", "forget", "web1")
 		if code == 0 || !strings.Contains(errOut, "forget_name_ambiguous") || !strings.Contains(errOut, "approved, not yet polled") ||
-			!strings.Contains(errOut, "keyroster host forget --identity "+idA) {
-			t.Fatalf("keyroster host forget web1 while B is approved but has not polled: exit %d:\n%s\n%s", code, out, errOut)
+			!strings.Contains(errOut, "certlease host forget --identity "+idA) {
+			t.Fatalf("certlease host forget web1 while B is approved but has not polled: exit %d:\n%s\n%s", code, out, errOut)
 		}
-		t.Logf("keyroster host forget web1 before B polled (refused):\n%s", errOut)
+		t.Logf("certlease host forget web1 before B polled (refused):\n%s", errOut)
 	})
 	// A must have applied B's directory before the check below means
 	// anything: it then reports host_keys_rotated with last-good's
@@ -155,24 +155,24 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 		!strings.HasPrefix(m[2], "removal confirmed at directory v") {
 		t.Fatalf("after B's approval, A is not shown host_keys_changed and confirmed:\n%s", pending)
 	}
-	t.Logf("keyroster host pending after B's approval:\n%s", pending)
+	t.Logf("certlease host pending after B's approval:\n%s", pending)
 
 	// 4. The name is ambiguous: nothing is sent.
 	code, out, errOut := run("host", "forget", "web1")
-	if code == 0 || !strings.Contains(errOut, "forget_name_ambiguous") || !strings.Contains(errOut, "keyroster host forget --identity "+idA) {
-		t.Fatalf("keyroster host forget web1 with two agents named web1: exit %d:\n%s\n%s", code, out, errOut)
+	if code == 0 || !strings.Contains(errOut, "forget_name_ambiguous") || !strings.Contains(errOut, "certlease host forget --identity "+idA) {
+		t.Fatalf("certlease host forget web1 with two agents named web1: exit %d:\n%s\n%s", code, out, errOut)
 	}
-	t.Logf("keyroster host forget web1 (refused):\n%s", errOut)
-	if !regexp.MustCompile(`keyroster host forget --identity SHA256:[A-Za-z0-9+/]{43}\n(?s:.*)keyroster host forget --identity SHA256:[A-Za-z0-9+/]{43}`).MatchString(errOut) {
+	t.Logf("certlease host forget web1 (refused):\n%s", errOut)
+	if !regexp.MustCompile(`certlease host forget --identity SHA256:[A-Za-z0-9+/]{43}\n(?s:.*)certlease host forget --identity SHA256:[A-Za-z0-9+/]{43}`).MatchString(errOut) {
 		t.Fatalf("the refusal does not name both identities:\n%s", errOut)
 	}
 
 	// 5. Forget A by its identity, without --host-gone.
 	forgot := kr("host", "forget", "--identity", idA)
 	if !strings.Contains(forgot, "Forgot the agent enrolled as web1") || !strings.Contains(forgot, "agent identity: "+idA) || strings.Contains(forgot, "--host-gone") {
-		t.Fatalf("keyroster host forget --identity %s:\n%s", idA, forgot)
+		t.Fatalf("certlease host forget --identity %s:\n%s", idA, forgot)
 	}
-	t.Logf("keyroster host forget --identity %s:\n%s", idA, forgot)
+	t.Logf("certlease host forget --identity %s:\n%s", idA, forgot)
 	// 03-08c: the forget is the one host_forget entry of the signer's log,
 	// which keyroster audit verify checks, naming A's identity and the
 	// confirmation recorded from A's own heartbeat.

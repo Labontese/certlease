@@ -198,8 +198,8 @@ func installThroughServer(t *testing.T, env *serverEnv, admin *cliEnv, doc []byt
 	if err := os.WriteFile(filepath.Join(dir, "directory.json.sigs"), adminSign(t, env.Signer, directory.Namespace, doc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errOut := env.keyroster(t, admin, "", "directory", "install", dir); code != 0 {
-		t.Fatalf("keyroster directory install: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+	if code, out, errOut := env.certlease(t, admin, "", "directory", "install", dir); code != 0 {
+		t.Fatalf("certlease directory install: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
 }
 
@@ -215,7 +215,7 @@ func TestWebSignInEndToEnd(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	for _, name := range []string{"admin1", "alice"} {
 		auth, fp := enroll(t, env, admin, name, webauthn.AlgEdDSA)
-		if code, out, errOut := env.keyroster(t, admin, "", "user", "approve", name, "--fingerprint", fp, "--yes"); code != 0 {
+		if code, out, errOut := env.certlease(t, admin, "", "user", "approve", name, "--fingerprint", fp, "--yes"); code != 0 {
 			t.Fatalf("user approve %s: exit %d:\nstdout:\n%s\nstderr:\n%s", name, code, out, errOut)
 		}
 		if name == "alice" {
@@ -285,14 +285,14 @@ func testWebSignIn(t *testing.T, env *serverEnv, admin *cliEnv, alice *webauthnt
 		if r := w.do(t, http.MethodGet, "/account", nil, nil); r.code != http.StatusOK {
 			t.Fatalf("GET /account before the disable = %d", r.code)
 		}
-		if code, out, errOut := env.keyroster(t, admin, "", "user", "disable", "alice", "--yes"); code != 0 {
+		if code, out, errOut := env.certlease(t, admin, "", "user", "disable", "alice", "--yes"); code != 0 {
 			t.Fatalf("user disable alice: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 		}
 		requireToLogin(t, "GET /account right after the disable", w.do(t, http.MethodGet, "/account", nil, nil))
 		if r := w.begin(t, "alice"); r.code != http.StatusNotFound || strings.TrimSpace(r.body) != `{"error":"no usable passkey for this user"}` {
 			t.Fatalf("begin for disabled alice = %d %s, want the uniform 404", r.code, r.body)
 		}
-		if code, out, errOut := env.keyroster(t, admin, "", "user", "enable", "alice", "--yes"); code != 0 {
+		if code, out, errOut := env.certlease(t, admin, "", "user", "enable", "alice", "--yes"); code != 0 {
 			t.Fatalf("user enable alice: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 		}
 		if fin := w.signIn(t, "alice", alice); fin.code != http.StatusOK {

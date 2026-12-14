@@ -18,7 +18,7 @@ var loopbackCodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
 // errNotApprovedInTime ends a login whose callback did not arrive before
 // the server's approval deadline.
-var errNotApprovedInTime = errors.New("login not approved in time; run keyroster login again")
+var errNotApprovedInTime = errors.New("login not approved in time; run certlease login again")
 
 // loopback is keyroster login's callback listener on 127.0.0.1 (D-12,
 // RESEARCH Pitfalls 4, 5 and 12). It accepts only GET /callback with Host
@@ -54,8 +54,8 @@ func listenLoopback(state string) (*loopback, error) {
 }
 
 const loopbackPage = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>keyroster login</title></head>
-<body><p>keyroster: approved, you can close this tab.</p></body></html>
+<html lang="en"><head><meta charset="utf-8"><title>certlease login</title></head>
+<body><p>certlease: approved, you can close this tab.</p></body></html>
 `
 
 func (l *loopback) handle(w http.ResponseWriter, r *http.Request) {

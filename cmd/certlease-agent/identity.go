@@ -17,7 +17,7 @@ import (
 func init() {
 	register(command{
 		Name:    "identity",
-		Summary: "print this host's agent identity and host key fingerprints, to compare with keyroster host approve",
+		Summary: "print this host's agent identity and host key fingerprints, to compare with certlease host approve",
 		Run:     runIdentity,
 	})
 }
@@ -27,8 +27,8 @@ const identityUsage = `usage: certlease-agent identity [--state-dir DIR] [--spoo
 
 Prints the fetcher's TLS identity (from identity.pub in the spool) and the
 SHA256 fingerprint of every host key an enrollment signs with (the
-Ed25519 and ECDSA host keys sshd -T names), in exactly the lines keyroster
-host pending and keyroster host approve print for this host. Compare them
+Ed25519 and ECDSA host keys sshd -T names), in exactly the lines certlease
+host pending and certlease host approve print for this host. Compare them
 out of band before an admin approves the host. It changes nothing.
 `
 

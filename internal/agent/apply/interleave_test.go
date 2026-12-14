@@ -360,7 +360,7 @@ func newModelHost(t *testing.T, u *universe) *modelHost {
 	// durability are TestApply's, on the ordinary temporary directory.
 	base := t.TempDir()
 	if fi, err := os.Stat("/dev/shm"); err == nil && fi.IsDir() {
-		if d, err := os.MkdirTemp("/dev/shm", "keyroster-model-"); err == nil {
+		if d, err := os.MkdirTemp("/dev/shm", "certlease-model-"); err == nil {
 			t.Cleanup(func() { _ = os.RemoveAll(d) })
 			base = d
 		}

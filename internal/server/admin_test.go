@@ -1066,7 +1066,7 @@ func TestInvitePage(t *testing.T) {
 	t.Run("valid_invite", func(t *testing.T) {
 		r := e.getInvite(t, out.InviteURL)
 		if r.Code != http.StatusOK || !strings.Contains(r.Body.String(), "Welcome, carol") || !strings.Contains(r.Body.String(), testRPID) ||
-			!strings.Contains(r.Body.String(), "run it before keyroster login") {
+			!strings.Contains(r.Body.String(), "run it before certlease login") {
 			t.Fatalf("= %d:\n%s", r.Code, r.Body)
 		}
 		body := r.Body.String()

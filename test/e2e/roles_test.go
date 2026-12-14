@@ -26,7 +26,7 @@ import (
 // principalsHeader is the two header lines RenderPrincipalsFile writes
 // for account in host group web of the installed directory doc.
 func principalsHeader(account string, version uint64, doc []byte) string {
-	return "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n" +
+	return "# certlease: generated AuthorizedPrincipalsFile; do not edit\n" +
 		"# host group web, account " + account + ", directory version " + strconv.FormatUint(version, 10) + " sha256 " + trust.SHA256Hex(doc) + "\n"
 }
 
@@ -61,7 +61,7 @@ func TestRolesHostPrincipalsEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	login := currentUser(t)
 	if !directory.ValidAccountName(login) {
-		t.Fatalf("the test user %q is not a valid keyroster account name", login)
+		t.Fatalf("the test user %q is not a valid certlease account name", login)
 	}
 	env := startServerEnv(t, serverOpts{})
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
@@ -71,7 +71,7 @@ func TestRolesHostPrincipalsEndToEnd(t *testing.T) {
 	// nothing was installed) runs again after the limiter refills.
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -79,12 +79,12 @@ func TestRolesHostPrincipalsEndToEnd(t *testing.T) {
 			// command of N admin requests through at its first retry.
 			// The largest command run through this helper is user approve,
 			// three (GET pending credentials, GET and POST directory): 3 s.
-			t.Logf("keyroster %s was rate-limited; running it again in 3 s", strings.Join(args, " "))
+			t.Logf("certlease %s was rate-limited; running it again in 3 s", strings.Join(args, " "))
 			time.Sleep(3 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -123,8 +123,8 @@ func TestRolesHostPrincipalsEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(gotCA.Marshal(), wantCA.Marshal()) || comment != "keyroster user CA (bundle v1)" {
-		t.Fatalf("host ca-key = %q, want the user CA key %s with comment \"keyroster user CA (bundle v1)\"", caLine, ssh.FingerprintSHA256(wantCA))
+	if !slices.Equal(gotCA.Marshal(), wantCA.Marshal()) || comment != "certlease user CA (bundle v1)" {
+		t.Fatalf("host ca-key = %q, want the user CA key %s with comment \"certlease user CA (bundle v1)\"", caLine, ssh.FingerprintSHA256(wantCA))
 	}
 	caFile := filepath.Join(t.TempDir(), "keyroster_user_ca.pub")
 	if err := os.WriteFile(caFile, []byte(caLine), 0o644); err != nil { //nolint:gosec // test fixture: a public key

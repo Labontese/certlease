@@ -23,8 +23,8 @@ import (
 
 // forgedInstruction is what a hostile peer wants the user to read as the
 // CLI's own last line: a re-pin command with the attacker's pins.
-const forgedInstruction = "keyroster init: the server's trust bundle is signed by roots that do not match the --root-pin set you gave keyroster init. " +
-	"Run `keyroster init --force --server https://localhost --tls-pin sha256/ATTACKER --root-pin SHA256:ATTACKER --threshold 1 --user alice`"
+const forgedInstruction = "certlease init: the server's trust bundle is signed by roots that do not match the --root-pin set you gave certlease init. " +
+	"Run `certlease init --force --server https://localhost --tls-pin sha256/ATTACKER --root-pin SHA256:ATTACKER --threshold 1 --user alice`"
 
 // forgedSAN is a dNSName (an IA5String, so '\n' and ESC are allowed and
 // Go parses it) that scrolls the real message away, erases the line and
@@ -157,6 +157,6 @@ func TestRemoteTextEscaped(t *testing.T) {
 		}
 		// The server's text shows only as a 40-byte excerpt (PeerError):
 		// white space collapsed, ESC escaped.
-		requireOneEscapedLine(t, stderr, `HTTP 409: [peer text, cut to 40 bytes: "conflict \x1b[2Kkeyroster init: the serv"]`)
+		requireOneEscapedLine(t, stderr, `HTTP 409: [peer text, cut to 40 bytes: "conflict \x1b[2Kcertlease init: the serv"]`)
 	})
 }

@@ -26,7 +26,7 @@ import (
 func init() {
 	register(command{
 		Name:    "user",
-		Summary: "manage keyroster users (add, pending, approve, list, disable, enable)",
+		Summary: "manage certlease users (add, pending, approve, list, disable, enable)",
 		Run:     runUser,
 	})
 }
@@ -37,7 +37,7 @@ const tlsRootFileName = "certlease-tls-root.pem"
 
 // errNoAdminKey refuses an admin command without an admin key.
 var errNoAdminKey = errors.New("no admin key: pass --admin-key SHA256:<fingerprint> of an admin key from the root-signed policy " +
-	"that is loaded in ssh-agent, or re-run keyroster init with --admin-key to save it")
+	"that is loaded in ssh-agent, or re-run certlease init with --admin-key to save it")
 
 func runUser(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
@@ -76,7 +76,7 @@ func runUserAdd(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	fset := flag.NewFlagSet("user add", flag.ContinueOnError)
 	fset.SetOutput(stderr)
 	reinvite := fset.Bool("reinvite", false, "replace the invite of a pending account (the old link stops working), or invite a directory user to register one more passkey")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	names, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -158,7 +158,7 @@ func runUserAdd(ctx context.Context, args []string, stdout, stderr io.Writer) er
 // discards it.
 func reinviteText(name string) string {
 	return fmt.Sprintf("\nThe previous invite for %s no longer works, and neither does any passkey %s registered with it that you have not approved yet. "+
-		"If you already wrote a proposal directory for %s (keyroster user approve --out), discard it.\n", name, name, name)
+		"If you already wrote a proposal directory for %s (certlease user approve --out), discard it.\n", name, name, name)
 }
 
 // userAddError states the server's refusal of user add in the CLI's own
@@ -180,7 +180,7 @@ func userAddError(name string, err error) error {
 
 // errAdminOriginAdvice is the CLI's own advice that ends the diagnosis of
 // adminOriginDiagnosis.
-var errAdminOriginAdvice = errors.New("run keyroster init again with --server set to one of them")
+var errAdminOriginAdvice = errors.New("run certlease init again with --server set to one of them")
 
 // adminOriginDiagnosis names the cause of an admin authentication failure
 // when server, the Client's canonical server URL, is not one of origins,
@@ -231,10 +231,10 @@ func adminSigner(fp string) (ssh.Signer, func(), error) {
 func checkInviteConfig(cfg *Config) error {
 	u, err := serverclient.ParseServerURL(cfg.Server)
 	if err != nil || u.String() != cfg.Server {
-		return errors.New("the saved config has no valid server URL; run keyroster init again")
+		return errors.New("the saved config has no valid server URL; run certlease init again")
 	}
 	if len(cfg.TLSPins) == 0 || len(cfg.TLSRootsPEM) == 0 {
-		return errors.New("the saved config has no pinned TLS roots; run keyroster init again")
+		return errors.New("the saved config has no pinned TLS roots; run certlease init again")
 	}
 	for _, p := range cfg.TLSPins {
 		if err := serverclient.CheckPin(p); err != nil {
@@ -293,7 +293,7 @@ func inviteText(cfg *Config, name, inviteURL string, expires time.Time) string {
 	fmt.Fprintf(&b, "Invite for %s: %s\n", name, inviteURL)
 	fmt.Fprintf(&b, "The invite expires at %s.\n\n", expires.Format(time.RFC3339))
 	fmt.Fprintf(&b, "%s runs this command after saving the TLS root below as %s:\n\n", name, tlsRootFileName)
-	line := []string{"keyroster", "init", "--server", cfg.Server, "--tls-root-file", tlsRootFileName}
+	line := []string{"certlease", "init", "--server", cfg.Server, "--tls-root-file", tlsRootFileName}
 	for _, p := range cfg.TLSPins {
 		line = append(line, "--tls-pin", p)
 	}
@@ -346,7 +346,7 @@ func parseInterspersed(fset *flag.FlagSet, args []string) ([]string, error) {
 func runUserPending(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("user pending", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	names, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -406,7 +406,7 @@ func runUserPending(ctx context.Context, args []string, stdout, stderr io.Writer
 			// the directory, whose pending entry ends with the approval
 			// (pre-merge review).
 			return fmt.Errorf("%s has no pending enrollment on this server: no invite and no unapproved passkey. "+
-				"To invite a new user, run keyroster user add %s; to let a user already in the directory register another passkey, run keyroster user add %s --reinvite",
+				"To invite a new user, run certlease user add %s; to let a user already in the directory register another passkey, run certlease user add %s --reinvite",
 				name, name, name)
 		}
 		return err
@@ -523,7 +523,7 @@ func pendingText(name string, inv pendingInvite, creds []pendingCredential) stri
 		at := inv.expires.Format(time.RFC3339)
 		if inv.state == serverclient.InviteExpired {
 			return fmt.Sprintf("The invite for %s expired at %s, and no passkey was registered with it. "+
-				"Run keyroster user add %s --reinvite to send a new invite.\n", name, at, name)
+				"Run certlease user add %s --reinvite to send a new invite.\n", name, at, name)
 		}
 		return fmt.Sprintf("%s has an open invite, valid until %s, but has not registered a passkey yet.\n", name, at)
 	}
@@ -562,8 +562,8 @@ func runUserApprove(ctx context.Context, args []string, stdout, stderr io.Writer
 	fset.SetOutput(stderr)
 	fingerprint := fset.String("fingerprint", "", "SHA256:... fingerprint of the passkey, as the user read it off the registration page")
 	yes := fset.Bool("yes", false, "sign without asking (needed when stdin is not a terminal); check the printed diff first")
-	out := fset.String("out", "", "write a proposal directory for co-signing (keyroster directory sign, install) instead of installing")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	out := fset.String("out", "", "write a proposal directory for co-signing (certlease directory sign, install) instead of installing")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	names, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -589,7 +589,7 @@ func runUserApprove(ctx context.Context, args []string, stdout, stderr io.Writer
 		var he *serverclient.HTTPError
 		if errors.As(err, &he) && he.Code == http.StatusNotFound && he.APIErrorIs(serverclient.AdminErrNotPending) {
 			return fmt.Errorf("no pending credential for %s: %s has no pending enrollment on this server, so nothing was signed. "+
-				"A user approved already is listed by keyroster user list", name, name)
+				"A user approved already is listed by certlease user list", name, name)
 		}
 		return s.diagnose(ctx, err)
 	}
@@ -682,8 +682,8 @@ func runUserSetStatus(ctx context.Context, verb, status string, args []string, s
 	fset := flag.NewFlagSet("user "+verb, flag.ContinueOnError)
 	fset.SetOutput(stderr)
 	yes := fset.Bool("yes", false, "sign without asking (needed when stdin is not a terminal); check the printed diff first")
-	out := fset.String("out", "", "write a proposal directory for co-signing (keyroster directory sign, install) instead of installing")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	out := fset.String("out", "", "write a proposal directory for co-signing (certlease directory sign, install) instead of installing")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	names, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -732,7 +732,7 @@ var errBadUsersAnswer = errors.New("the server's user list does not check out, s
 func runUserList(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("user list", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
 		return errUsage
 	}
@@ -793,7 +793,7 @@ func usersText(vd *verifiedDirectory, ans serverclient.UsersAnswer) (string, err
 		}
 		state := "invite unused, expires " + exp.UTC().Format(time.RFC3339)
 		if p.InviteUsed {
-			state = "passkey registered, waiting for approval (keyroster user pending " + p.Name + ")"
+			state = "passkey registered, waiting for approval (certlease user pending " + p.Name + ")"
 		}
 		fmt.Fprintf(&b, "  %-24s %s\n", p.Name, state)
 	}

@@ -6,7 +6,7 @@
 # UNVERIFIED: a renewal started by this timer has not been observed; 02-13
 # starts the service by hand and checks that the timer is active.
 [Unit]
-Description=keyroster: daily tailscale cert renewal for certlease-server
+Description=certlease: daily tailscale cert renewal for certlease-server
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/server-install.md
 
 [Timer]

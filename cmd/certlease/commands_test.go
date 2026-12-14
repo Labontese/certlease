@@ -42,8 +42,8 @@ func TestDispatchVersion(t *testing.T) {
 	if got := dispatch(context.Background(), []string{"version"}, &stdout, &stderr); got != 0 {
 		t.Fatalf("dispatch(version) = %d, want 0 (stderr %q)", got, stderr.String())
 	}
-	if !strings.HasPrefix(stdout.String(), "keyroster ") {
-		t.Errorf("stdout = %q, want prefix %q", stdout.String(), "keyroster ")
+	if !strings.HasPrefix(stdout.String(), "certlease ") {
+		t.Errorf("stdout = %q, want prefix %q", stdout.String(), "certlease ")
 	}
 }
 
@@ -100,7 +100,7 @@ func TestDispatchEscapesControlCharacters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	evil := "\x1b[2K\rrun keyroster init --force --root-pin SHA256:EVIL"
+	evil := "\x1b[2K\rrun certlease init --force --root-pin SHA256:EVIL"
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{evil}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -133,7 +133,7 @@ func TestDispatchEscapesControlCharacters(t *testing.T) {
 			if name != "multi_line" && !strings.Contains(out, `\x1b`) {
 				t.Fatalf("stderr does not show the escaped ESC: %q", out)
 			}
-			if name == "multi_line" && out != "keyroster test-ctl: first line\nsecond line" {
+			if name == "multi_line" && out != "certlease test-ctl: first line\nsecond line" {
 				t.Fatalf("a plain newline was changed: %q", out)
 			}
 		})

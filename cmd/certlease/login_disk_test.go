@@ -59,7 +59,7 @@ func TestLoginNeverWritesKey(t *testing.T) {
 	stderr, wait := e.start(t)
 	e.drive(t, stderr)
 	if r := wait(); r.code != 0 {
-		t.Fatalf("keyroster login exit %d:\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+		t.Fatalf("certlease login exit %d:\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
 	adds := a.added()
 	if len(adds) != 1 {

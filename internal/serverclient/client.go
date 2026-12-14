@@ -122,8 +122,8 @@ func ParseCustodyHeader(v string) ([]wire.KeyStatus, error) {
 // ErrTLSRootNotPinned means the server's TLS chain does not end in a root
 // the user pinned. It cannot name the new root: with only the pinned roots
 // in the pool, chain building fails before the client sees it.
-var ErrTLSRootNotPinned = errors.New("the server's TLS certificate does not chain to a root you pinned with keyroster init. " +
-	"If its CA changed roots, run `keyroster init --server <URL>` without --tls-pin (add --tls-root-file <new root PEM> for a private CA) " +
+var ErrTLSRootNotPinned = errors.New("the server's TLS certificate does not chain to a root you pinned with certlease init. " +
+	"If its CA changed roots, run `certlease init --server <URL>` without --tls-pin (add --tls-root-file <new root PEM> for a private CA) " +
 	"to print the roots it now presents, compare the pins out of band (docs/runbooks/server-install.md \"TLS root changed\"), " +
 	"then re-run init with --tls-pin and --force, plus your --root-pin, --threshold, --user and (for an admin) --admin-key, " +
 	"since --force replaces the whole config. " +
@@ -134,10 +134,10 @@ var ErrTLSRootNotPinned = errors.New("the server's TLS certificate does not chai
 // own roots but those are not the --root-pin set the user gave keyroster
 // init, for example after a root rotation. The message never names the
 // served roots, so a hostile server cannot hand the user pins to type.
-var ErrTrustRootNotPinned = errors.New("the server's trust bundle is signed by roots that do not match the --root-pin set you gave keyroster init. " +
+var ErrTrustRootNotPinned = errors.New("the server's trust bundle is signed by roots that do not match the --root-pin set you gave certlease init. " +
 	"If the roots were rotated (docs/runbooks/root-ceremony.md \"Rotate the roots\"), get the new root fingerprints and threshold " +
 	"out of band from the root holders' records, never from the server, and run " +
-	"`keyroster init --force --server <URL> --tls-pin <pin> --root-pin <new fp> [--root-pin ...] --threshold <n> " +
+	"`certlease init --force --server <URL> --tls-pin <pin> --root-pin <new fp> [--root-pin ...] --threshold <n> " +
 	"--user <name> [--admin-key <your admin key>]` (--force replaces the whole config)")
 
 // ErrInstallationNotPinned means the saved config pins no installation ID
@@ -147,11 +147,11 @@ var ErrTrustRootNotPinned = errors.New("the server's trust bundle is signed by r
 // the remedy is a re-init. The user form comes first; the automation-host
 // form extends the remedy for a config made without --user.
 var ErrInstallationNotPinned = errors.New("your saved config pins no installation ID, but the server's root-verified trust bundle names one; " +
-	"it was saved before keyroster pinned installations, or before this installation had an ID. " +
+	"it was saved before certlease pinned installations, or before this installation had an ID. " +
 	"Compare the ID with the installation ID on record (the ceremony transcript's Installation ID line, or the one your admin gives you), then run " +
-	"`keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]` " +
+	"`certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]` " +
 	"(--force replaces the whole config); on an automation host whose config has no user: " +
-	"`keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n>` (docs/runbooks/machine-identities.md)")
+	"`certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n>` (docs/runbooks/machine-identities.md)")
 
 // ErrInstallationMismatch means the server's root-verified trust bundle is
 // not the installation the saved config pins (03-14c, F06): another
@@ -169,7 +169,7 @@ var ErrInstallationMismatch = errors.New("the server's trust bundle is not the i
 func CheckInstallationPin(pinned, served string, version uint64) error {
 	switch {
 	case pinned != "" && !trust.IsInstallationID(pinned):
-		return fmt.Errorf("%w: the saved config's installation_id %q is not an installation ID; run keyroster init again", ErrInstallationMismatch, pinned)
+		return fmt.Errorf("%w: the saved config's installation_id %q is not an installation ID; run certlease init again", ErrInstallationMismatch, pinned)
 	case pinned == served:
 		return nil
 	case pinned == "":
@@ -270,7 +270,7 @@ func New(cfg Config) (*Client, error) {
 		return nil, err
 	}
 	if len(cfg.RootsPEM) == 0 || len(cfg.Pins) == 0 {
-		return nil, errors.New("serverclient: no pinned TLS roots; run keyroster init")
+		return nil, errors.New("serverclient: no pinned TLS roots; run certlease init")
 	}
 	pool := x509.NewCertPool()
 	for _, p := range cfg.RootsPEM {

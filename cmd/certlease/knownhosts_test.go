@@ -272,7 +272,7 @@ func mustRun(t *testing.T, in hostTrustInput, want hostTrustResult) (string, str
 	return stdout, stderr
 }
 
-const htKnownHostsHead = "# keyroster: managed file, rewritten by keyroster login and keyroster known-hosts sync. Do not edit.\n"
+const htKnownHostsHead = "# certlease: managed file, rewritten by certlease login and certlease known-hosts sync. Do not edit.\n"
 
 // htConfig is the exact certlease_ssh_config over names.
 func htConfig(names ...string) string {
@@ -464,7 +464,7 @@ func TestKnownHosts(t *testing.T) {
 			t.Fatal("the KRL file is not the verified KRL bytes")
 		}
 		wantKH := htKnownHostsHead + fmt.Sprintf("# directory version 1 (sha256 %s), trust bundle version 1, KRL version 1 (informational; never read back)\n", sha) +
-			"@cert-authority web1,web1.lab.example " + trust.FormatKey(f.hostCA.PublicKey()) + " keyroster host CA generation 1\n"
+			"@cert-authority web1,web1.lab.example " + trust.FormatKey(f.hostCA.PublicKey()) + " certlease host CA generation 1\n"
 		if got := f.file(t, hostTrustKnownHosts); got != wantKH {
 			t.Fatalf("known_hosts\n%s\nwant\n%s", got, wantKH)
 		}
@@ -539,8 +539,8 @@ func TestKnownHosts(t *testing.T) {
 		mustRun(t, f.in(t, f.dirDoc(t, 1, "", htHost(t, "web1", directory.StatusActive, "web1")), f.krlV(t, 1)), hostTrustFull)
 		lines := strings.Split(strings.TrimSuffix(f.file(t, hostTrustKnownHosts), "\n"), "\n")
 		want := []string{
-			"@cert-authority web1 " + trust.FormatKey(f.hostCA.PublicKey()) + " keyroster host CA generation 1",
-			"@cert-authority web1 " + trust.FormatKey(next.PublicKey()) + " keyroster host CA generation 2",
+			"@cert-authority web1 " + trust.FormatKey(f.hostCA.PublicKey()) + " certlease host CA generation 1",
+			"@cert-authority web1 " + trust.FormatKey(next.PublicKey()) + " certlease host CA generation 2",
 		}
 		if len(lines) != 4 || !slices.Equal(lines[2:], want) {
 			t.Fatalf("known_hosts lines %q, want the two comments and %q", lines, want)
@@ -1915,7 +1915,7 @@ func TestNarrowKnownHosts(t *testing.T) {
 	kA, kN, kU := key(), key(), key()
 	trusted := []string{kA, kN}
 	ca := func(k string, g int) string {
-		return fmt.Sprintf("@cert-authority web1,web1.lab.example %s keyroster host CA generation %d\n", k, g)
+		return fmt.Sprintf("@cert-authority web1,web1.lab.example %s certlease host CA generation %d\n", k, g)
 	}
 	tabbed := func(k string) string { return strings.Replace(k, " ", "\t", 1) }
 	head := htKnownHostsHead
@@ -1957,8 +1957,8 @@ func TestNarrowKnownHosts(t *testing.T) {
 		}
 	})
 	t.Run("tab_separated_ca_line_is_narrowed", func(t *testing.T) {
-		bad := "@cert-authority\tweb1\t" + tabbed(kU) + "\tkeyroster host CA generation 1\n"
-		good := "@cert-authority\tweb1\t" + tabbed(kA) + "\tkeyroster host CA generation 2\n"
+		bad := "@cert-authority\tweb1\t" + tabbed(kU) + "\tcertlease host CA generation 1\n"
+		good := "@cert-authority\tweb1\t" + tabbed(kA) + "\tcertlease host CA generation 2\n"
 		check(t, head+bad+good, trusted, head+good, 1)
 	})
 	t.Run("marker_case_is_not_a_bypass", func(t *testing.T) {
@@ -2036,7 +2036,7 @@ func nkSeedKey(t testing.TB, b byte) string {
 func FuzzNarrowKnownHosts(f *testing.F) {
 	trusted := []string{nkSeedKey(f, 1), nkSeedKey(f, 2)}
 	untrusted := nkSeedKey(f, 3)
-	f.Add([]byte("@cert-authority web1 " + untrusted + " keyroster host CA generation 1\n"))
+	f.Add([]byte("@cert-authority web1 " + untrusted + " certlease host CA generation 1\n"))
 	f.Add([]byte("@cert-authority\tweb1\t" + strings.Replace(untrusted, " ", "\t", 1) + "\n"))
 	f.Add([]byte("@CERT-AUTHORITY web1 " + untrusted + "\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
@@ -2085,7 +2085,7 @@ func newNHFix(t *testing.T) *nhFix {
 		t.Fatal(err)
 	}
 	f.kh = string(knownHostsFile(f.bundle.CAs[1:3], []string{"web1"}, st))
-	f.g1Line = "@cert-authority web1 " + f.g1 + " keyroster host CA generation 1\n"
+	f.g1Line = "@cert-authority web1 " + f.g1 + " certlease host CA generation 1\n"
 	if strings.Count(f.kh, f.g1Line) != 1 {
 		t.Fatalf("the planted file does not hold the g1 line once:\n%s", f.kh)
 	}
@@ -2257,7 +2257,7 @@ func TestNarrowHostTrust(t *testing.T) {
 	})
 	t.Run("stops_when_the_file_changed_meanwhile", func(t *testing.T) {
 		f := newNHFix(t)
-		fourth := "@cert-authority web1 " + trust.FormatKey(htSigner(t).PublicKey()) + " keyroster host CA generation 4\n"
+		fourth := "@cert-authority web1 " + trust.FormatKey(htSigner(t).PublicKey()) + " certlease host CA generation 4\n"
 		prev := narrowHook
 		narrowHook = func() {
 			fh, err := os.OpenFile(f.khPath(), os.O_APPEND|os.O_WRONLY, 0)
@@ -2599,7 +2599,7 @@ func hostCAsOf(b *trust.Bundle) []trust.CAEntry {
 
 // caLineFor is the managed file's line for ca over names.
 func caLineFor(ca trust.CAEntry, names []string) string {
-	return fmt.Sprintf("@cert-authority %s %s keyroster host CA generation %d\n", strings.Join(names, ","), ca.Key, ca.Generation)
+	return fmt.Sprintf("@cert-authority %s %s certlease host CA generation %d\n", strings.Join(names, ","), ca.Key, ca.Generation)
 }
 
 // plantHostTrustLogin is plantHostTrust for a loginServer (03-12d).

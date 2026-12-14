@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
 Manual CA-08 check: Windows' inbox OpenSSH_for_Windows_9.5p2 sshd accepts a
-keyroster user certificate for a listed principal and rejects a certificate
+certlease user certificate for a listed principal and rejects a certificate
 for an unlisted principal.
 
 .DESCRIPTION
@@ -15,7 +15,7 @@ installed sshd service and never reads or writes its configuration.
 Cases:
   accept  test-cert.pub carries -Principal; the login must succeed and
           whoami must name -Principal.
-  reject  reject-cert.pub carries keyroster-reject-test, which is not listed;
+  reject  reject-cert.pub carries certlease-reject-test, which is not listed;
           the login (as the same user) must fail with "Permission denied"
           and sshd must log that the certificate holds no authorized principal.
 
@@ -48,7 +48,7 @@ $OpenSSHDir = Join-Path $env:SystemRoot 'System32\OpenSSH'
 $Sshd = Join-Path $OpenSSHDir 'sshd.exe'
 $Ssh = Join-Path $OpenSSHDir 'ssh.exe'
 $Keygen = Join-Path $OpenSSHDir 'ssh-keygen.exe'
-$RejectPrincipal = 'keyroster-reject-test'
+$RejectPrincipal = 'certlease-reject-test'
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 
 function Stop-Check([int]$Code, [string]$Message) {
@@ -134,7 +134,7 @@ foreach ($exe in $Sshd, $Ssh, $Keygen) {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Stop-Check 2 "missing $exe" }
 }
 
-$tmp = Join-Path $env:TEMP ('keyroster-9.5p2-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
+$tmp = Join-Path $env:TEMP ('certlease-9.5p2-' + [guid]::NewGuid().ToString('N').Substring(0, 12))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $sshdProc = $null
 $results = [ordered]@{ accept = 'FAIL'; reject = 'FAIL' }
@@ -166,7 +166,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $CertDir 'user_ca.pub') -Destination (Join-Path $tmp 'user_ca.pub')
 
     $hostKey = Join-Path $tmp 'ssh_host_ed25519_key'
-    $kg = Invoke-Native $Keygen @('-q', '-t', 'ed25519', '-N', '', '-C', 'keyroster-9.5p2-check', '-f', $hostKey) (Join-Path $tmp 'keygen')
+    $kg = Invoke-Native $Keygen @('-q', '-t', 'ed25519', '-N', '', '-C', 'certlease-9.5p2-check', '-f', $hostKey) (Join-Path $tmp 'keygen')
     if ($kg.Code -ne 0) { Stop-Check 2 "ssh-keygen failed: $($kg.Stderr)" }
 
     [IO.File]::WriteAllText((Join-Path $tmp 'principals'), "$Principal`n", $Utf8)

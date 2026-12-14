@@ -133,7 +133,7 @@ func TestSoftwareCAEndToEnd(t *testing.T) {
 	userKey := filepath.Join(t.TempDir(), "id_ed25519")
 	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", "user", "-f", userKey)
 	out = env.issue(t, "--pubkey", userKey+".pub", "--principal", login, "--subject", "u:"+login, "--ttl", "10m")
-	t.Logf("keyroster ca issue (software custody), stderr:\n%s", out)
+	t.Logf("certlease ca issue (software custody), stderr:\n%s", out)
 	frame := strings.Repeat("!", 76)
 	banner := frame + "\n" + custodytext.SoftwareCABanner(roleNames) + "\n" + frame + "\n"
 	if !strings.Contains(out, softwareBannerPhrase) || !strings.Contains(out, banner) || !strings.Contains(out, "or controls the signer host,") {

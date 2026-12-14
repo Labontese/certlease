@@ -85,7 +85,7 @@ func TestHostStatus(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("host status: exit %d: %s", code, stderr)
 		}
-		t.Logf("keyroster host status:\n%s", out)
+		t.Logf("certlease host status:\n%s", out)
 		for _, want := range []string{
 			"bundle v1 on 3/5 hosts\n", "directory v5 on 3/5 hosts\n", "KRL v100 on 2/5 hosts\n",
 			"ok (probe:negative_refused)", "stuck: pending_state_unknown", "sudo certlease-agent apply --once --recover-to-last-good",
@@ -521,7 +521,7 @@ func TestHostForgetHostGone(t *testing.T) {
 		var called bool
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, forgetAnswer(t, web1.PendingHost), http.StatusOK)
 		code, _, stderr := run(t, "host", "forget", "web1")
-		if code == 0 || !strings.Contains(stderr, "host_removal_not_applied") || !strings.Contains(stderr, "keyroster host forget --identity SHA256:"+strings.Repeat("A", 43)+" --host-gone") {
+		if code == 0 || !strings.Contains(stderr, "host_removal_not_applied") || !strings.Contains(stderr, "certlease host forget --identity SHA256:"+strings.Repeat("A", 43)+" --host-gone") {
 			t.Fatalf("exit %d: %s", code, stderr)
 		}
 		if e.wasCalled(&called) {
@@ -579,9 +579,9 @@ func TestServedLine(t *testing.T) {
 	idOpen := enroll.IdentityFingerprint(bytes.Repeat([]byte{0x11}, 32))
 	for _, want := range []string{
 		"Host web1: removed, served until forget (agent identity SHA256:" + strings.Repeat("A", 43) + ")\n  removal confirmed at directory v4; enrolled 2026-10-28T12:00:00Z\n" +
-			"  forget it with: keyroster host forget --identity SHA256:" + strings.Repeat("A", 43) + "\n",
+			"  forget it with: certlease host forget --identity SHA256:" + strings.Repeat("A", 43) + "\n",
 		"Host web1: host_keys_changed, served until forget (agent identity " + idOpen + ")\n  removal at directory v3 not confirmed; enrolled 2026-10-28T12:00:00Z\n" +
-			"  forget it with: keyroster host forget --identity " + idOpen + "\n",
+			"  forget it with: certlease host forget --identity " + idOpen + "\n",
 	} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("host pending: exit %d, want %q in:\n%s%s", code, want, out, stderr)
@@ -643,7 +643,7 @@ func TestHostStatusDiverged(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("host status: exit %d: %s", code, stderr)
 	}
-	t.Logf("keyroster host status:\n%s", out)
+	t.Logf("certlease host status:\n%s", out)
 	if !strings.Contains(out, "bundle v2 on 1/10 hosts\n") || !strings.Contains(out, "directory v5 on 2/10 hosts\n") || !strings.Contains(out, "KRL v100 on 10/10 hosts\n") {
 		t.Fatalf("diverged hosts counted as converged:\n%s", out)
 	}
@@ -703,7 +703,7 @@ func TestHostStatusUnapplied(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("host status: exit %d: %s", code, stderr)
 	}
-	t.Logf("keyroster host status:\n%s", out)
+	t.Logf("certlease host status:\n%s", out)
 	row := map[string]string{}
 	for _, l := range strings.Split(out, "\n") {
 		if f := strings.Fields(l); len(f) > 0 && strings.HasPrefix(f[0], "web") && !strings.HasSuffix(f[0], ":") {
@@ -753,7 +753,7 @@ func TestHostStatusAge(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("host status: exit %d: %s", code, stderr)
 	}
-	t.Logf("keyroster host status:\n%s", out)
+	t.Logf("certlease host status:\n%s", out)
 	for _, want := range []string{"LAST SEEN  STATUS", "ago    40m ago", "status_stale", "web1: status_stale: its status is 40m old"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("host status lacks %q:\n%s", want, out)

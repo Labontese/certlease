@@ -164,8 +164,8 @@ func (p *PreflightError) Unwrap() []error {
 // agent's own drop-in and reloads (replaceTrial), and the preflight
 // reports it (dropin_drift).
 const (
-	dropInHeader = "# keyroster: managed by certlease-agent; do not edit\n"
-	trialHeader  = "# keyroster: preflight trial by certlease-agent; removed when the preflight ends\n"
+	dropInHeader = "# certlease: managed by certlease-agent; do not edit\n"
+	trialHeader  = "# certlease: preflight trial by certlease-agent; removed when the preflight ends\n"
 )
 
 // trialDropIn is the trial drop-in: DropIn's TrustedUserCAKeys and
@@ -303,7 +303,7 @@ func platformFindings(l Layout, r *PreflightReport) {
 			Fix: "move the host to RHEL 9 or later (or Alma or Rocky 9 or later); see host-setup.md \"Not supported\"", File: filepath.Join(l.Root, "etc", "redhat-release")})
 	}
 	if b, err := readSmall(filepath.Join(l.Root, "proc", "sys", "crypto", "fips_enabled"), 64); err == nil && strings.TrimSpace(string(b)) == "1" {
-		r.add(Finding{Code: CodeFIPS, Message: "the kernel runs in FIPS mode, whose OpenSSH rejects the Ed25519 CA keys keyroster signs with.",
+		r.add(Finding{Code: CodeFIPS, Message: "the kernel runs in FIPS mode, whose OpenSSH rejects the Ed25519 CA keys certlease signs with.",
 			Fix: "run the host without FIPS mode; see host-setup.md \"Not supported\"", File: filepath.Join(l.Root, "proc", "sys", "crypto", "fips_enabled")})
 	}
 }
@@ -519,7 +519,7 @@ func Preflight(ctx context.Context, cfg Config, l Layout) (*PreflightReport, err
 		switch {
 		case existing == nil:
 			r.add(Finding{Code: CodeDropInDrift, File: l.DropIn(),
-				Message: l.DropIn() + " is missing although the agent's generations are installed (" + l.Current() + "): sshd trusts no keyroster certificate until it is back. The preflight writes no trial drop-in here: it would make sshd trust current's CA keys without its KRL",
+				Message: l.DropIn() + " is missing although the agent's generations are installed (" + l.Current() + "): sshd trusts no certlease certificate until it is back. The preflight writes no trial drop-in here: it would make sshd trust current's CA keys without its KRL",
 				Fix:     "the next certlease-agent apply writes it again; certlease-agent check reports it until then"})
 		case bytes.Equal(existing, trialDropIn(l)):
 			r.add(Finding{Code: CodeDropInDrift, File: l.DropIn(),
@@ -829,7 +829,7 @@ func policyFindings(p *trust.Policy, r *PreflightReport) {
 	}
 	if p.PoP == nil || !p.PoP.Hosts {
 		r.add(Finding{Code: CodeHostPoPNotEnabled, Message: fmt.Sprintf("the verified policy version %d does not set pop.hosts; host agents require it", p.Version),
-			Fix: "sign a successor policy with pop.hosts in a root ceremony (keyroster root successor-policy --pop-hosts, then keyroster root sign --prev); pop.hosts can never be turned off again"})
+			Fix: "sign a successor policy with pop.hosts in a root ceremony (certlease root successor-policy --pop-hosts, then certlease root sign --prev); pop.hosts can never be turned off again"})
 	}
 }
 

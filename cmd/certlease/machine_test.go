@@ -118,8 +118,8 @@ func TestMachineCommands(t *testing.T) {
 		for _, want := range []string{
 			"role deploy: max_ttl_seconds 72000 is above the user CA cap 43200",
 			"Removing machine ci2 leaves role deploy granted to no user, group or machine",
-			"keyroster machine add NEW --key FILE --role deploy), then remove ci2",
-			"keyroster role update deploy --max-ttl D), then remove ci2",
+			"certlease machine add NEW --key FILE --role deploy), then remove ci2",
+			"certlease role update deploy --max-ttl D), then remove ci2",
 		} {
 			if code == 0 || !strings.Contains(stderr, want) {
 				t.Fatalf("machine remove ci2: exit %d, stderr %q; want %q", code, stderr, want)
@@ -150,13 +150,13 @@ func TestMachineCommands(t *testing.T) {
 			fix       []string
 		}{
 			{"extension_only", "1h", []string{"permit-port-forwarding"},
-				[]string{`role deploy: extension "permit-port-forwarding" is not allowed by the user CA profile`, "keyroster role update deploy --no-extensions), then remove ci"},
+				[]string{`role deploy: extension "permit-port-forwarding" is not allowed by the user CA profile`, "certlease role update deploy --no-extensions), then remove ci"},
 				[]string{"role", "update", "deploy", "--no-extensions", "--yes"}},
 			{"extension_kept_by_user_profile", "1h", []string{"permit-port-forwarding", "permit-pty"},
-				[]string{"keyroster role update deploy --extension permit-pty), then remove ci"},
+				[]string{"certlease role update deploy --extension permit-pty), then remove ci"},
 				[]string{"role", "update", "deploy", "--extension", "permit-pty", "--yes"}},
 			{"ttl_and_extension", "20h", []string{"permit-port-forwarding"},
-				[]string{"role deploy: max_ttl_seconds 72000 is above the user CA cap 43200", "keyroster role update deploy --max-ttl D --no-extensions), then remove ci"},
+				[]string{"role deploy: max_ttl_seconds 72000 is above the user CA cap 43200", "certlease role update deploy --max-ttl D --no-extensions), then remove ci"},
 				[]string{"role", "update", "deploy", "--max-ttl", "12h", "--no-extensions", "--yes"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -224,19 +224,19 @@ func TestMachineCommands(t *testing.T) {
 	// nothing, so an installed or proposed one names revoke machine.
 	t.Run("machine_remove_prints_revoke_hint", func(t *testing.T) {
 		installed := "The certificates machine ci already holds stay valid until they expire (at most its max TTL, 2h0m0s). " +
-			"If its key may be compromised, end them with keyroster revoke machine ci (it sweeps a name that is no longer in the directory too, " +
-			"and then exits 3 because there is nothing to disable) and block the key with keyroster revoke key FILE.\n"
+			"If its key may be compromised, end them with certlease revoke machine ci (it sweeps a name that is no longer in the directory too, " +
+			"and then exits 3 because there is nothing to disable) and block the key with certlease revoke key FILE.\n"
 		// A proposed removal leaves ci in the installed directory (pre-merge
 		// review 1, 03-11b): the hint says what ci still does there.
 		proposedActive := "This removal is only a proposal: until it is installed, machine ci stays in the installed directory, active, " +
 			"and keeps obtaining certificates (each valid for at most its max TTL, 2h0m0s). " +
-			"If its key may be compromised, keyroster revoke machine ci run before the install disables it in a competing directory version, " +
+			"If its key may be compromised, certlease revoke machine ci run before the install disables it in a competing directory version, " +
 			"and this removal proposal must then be made again on that version. The rotate recipe's order avoids that " +
-			"(docs/runbooks/machine-identities.md): keyroster revoke machine ci --keys first and, once its disable is installed, keyroster machine remove ci.\n"
+			"(docs/runbooks/machine-identities.md): certlease revoke machine ci --keys first and, once its disable is installed, certlease machine remove ci.\n"
 		proposedDisabled := "This removal is only a proposal: until it is installed, machine ci stays in the installed directory, disabled, " +
 			"so it obtains no new certificate. The certificates it already holds stay valid until they expire (at most its max TTL, 2h0m0s). " +
-			"If its key may be compromised, end them with keyroster revoke machine ci (the entry is disabled already, so it changes no directory version) " +
-			"and block the key with keyroster revoke key FILE.\n"
+			"If its key may be compromised, end them with certlease revoke machine ci (the entry is disabled already, so it changes no directory version) " +
+			"and block the key with certlease revoke key FILE.\n"
 		for _, tc := range []struct {
 			name     string
 			status   string

@@ -195,7 +195,7 @@ func runHostRemove(ctx context.Context, args []string, stdout, stderr io.Writer)
 func runHostList(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host list", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
 		return errUsage
 	}
@@ -251,7 +251,7 @@ var errNothingToRender = &cliError{text: "no directory is installed on the serve
 func runHostPrincipals(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host principals", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	hostName := fset.String("host", "", "render for this host of the directory (its one host group) instead of naming a GROUP")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil {
@@ -359,7 +359,7 @@ func runHostCAKey(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	// generation and state of each go to stderr, never to stdout, which is
 	// the file.
 	if len(cas) != 1 || cas[0].State != "active" {
-		_, _ = fmt.Fprintf(stderr, "keyroster host ca-key: the trust bundle trusts %d user CA keys; a host that certlease-agent does not manage needs every line of the output.\n", len(cas))
+		_, _ = fmt.Fprintf(stderr, "certlease host ca-key: the trust bundle trusts %d user CA keys; a host that certlease-agent does not manage needs every line of the output.\n", len(cas))
 	}
 	var out strings.Builder
 	for _, ca := range cas {
@@ -370,7 +370,7 @@ func runHostCAKey(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		if len(cas) != 1 || ca.State != "active" {
 			_, _ = fmt.Fprintf(stderr, "  generation %d %s %s\n", ca.Generation, ssh.FingerprintSHA256(pub), caStateText(ca, now))
 		}
-		_, _ = fmt.Fprintf(&out, "%s keyroster user CA (bundle v%d)\n", trust.FormatKey(pub), b.Version)
+		_, _ = fmt.Fprintf(&out, "%s certlease user CA (bundle v%d)\n", trust.FormatKey(pub), b.Version)
 	}
 	_, err = io.WriteString(stdout, out.String())
 	return err
@@ -381,7 +381,7 @@ func runHostCAKey(ctx context.Context, args []string, stdout, stderr io.Writer) 
 // policy the CLI verified against its own pins, before any request that
 // changes state; the server refuses the same independently.
 var errHostPoPNotEnabled = errors.New("host_pop_not_enabled: the root-signed policy in force does not set pop.hosts, which host agents need " +
-	"(their revocation self-test relies on host proof of possession); run a root ceremony with keyroster root successor-policy --pop-hosts " +
+	"(their revocation self-test relies on host proof of possession); run a root ceremony with certlease root successor-policy --pop-hosts " +
 	"(docs/runbooks/root-ceremony.md), which can never be turned off again, then enroll the host")
 
 // requireHostPoP verifies the served trust bundle and policy against the
@@ -413,18 +413,18 @@ func hostAdminRefusal(err error) error {
 	case he.APIErrorIs(serverclient.AdminErrTTL):
 		return errors.New("the server refused the join token's lifetime: at most 1h")
 	case he.APIErrorIs(serverclient.AdminErrHostInDirectory):
-		return errors.New("the directory still has a host entry with this agent's host keys; remove the host first (keyroster host remove), " +
+		return errors.New("the directory still has a host entry with this agent's host keys; remove the host first (certlease host remove), " +
 			"wait until the host has applied that version, then forget it (docs/runbooks/host-setup.md \"Removing a host\"). Nothing was forgotten")
 	case he.APIErrorIs(serverclient.AdminErrHostNotEnrolled):
-		return errors.New("no agent with this identity is enrolled (it was forgotten, or its identity rotated); check keyroster host pending. Nothing was forgotten")
+		return errors.New("no agent with this identity is enrolled (it was forgotten, or its identity rotated); check certlease host pending. Nothing was forgotten")
 	case he.APIErrorIs(serverclient.AdminErrHostSwapPending):
 		return errSwapPending("")
 	case he.APIErrorIs(serverclient.AdminErrForgetLoggedNotDeleted):
 		return fmt.Errorf("forget_logged_not_deleted: audit entry %d records an authorization the server did not carry out: the agent changed after "+
-			"certlease-signer logged the forget, so the server deleted nothing and keeps serving it (keyroster host pending still lists it). "+
-			"Run keyroster host pending and forget it again, which logs a second entry", he.Leaf())
+			"certlease-signer logged the forget, so the server deleted nothing and keeps serving it (certlease host pending still lists it). "+
+			"Run certlease host pending and forget it again, which logs a second entry", he.Leaf())
 	case he.APIErrorIs(serverclient.AdminErrForgetStateChanged):
-		return errors.New("forget_state_changed: the agent changed since keyroster host pending was read (its approval, removal version or " +
+		return errors.New("forget_state_changed: the agent changed since certlease host pending was read (its approval, removal version or " +
 			"recorded removal confirmation), so the server forgot nothing; run the command again")
 	}
 	return nil
@@ -438,8 +438,8 @@ func errRemovalNotApplied(id string) error {
 		id = "SHA256:..."
 	}
 	return fmt.Errorf("host_removal_not_applied: the host has not yet confirmed, in its heartbeat, that it applied a directory version that removed it "+
-		"(keyroster host pending shows the confirmation once the server recorded it); forgetting it now would stop the signed state, revocations included, "+
-		"before the removal reached it. Wait for its next heartbeat; for a host that is gone for good, run keyroster host forget --identity %s --host-gone. Nothing was forgotten", id)
+		"(certlease host pending shows the confirmation once the server recorded it); forgetting it now would stop the signed state, revocations included, "+
+		"before the removal reached it. Wait for its next heartbeat; for a host that is gone for good, run certlease host forget --identity %s --host-gone. Nothing was forgotten", id)
 }
 
 // errSwapPending is host forget's refusal of a confirmed agent whose host
@@ -450,8 +450,8 @@ func errSwapPending(id string) error {
 		id = "SHA256:..."
 	}
 	return fmt.Errorf("host_swap_pending: the host reports a swap it has not finished, so its removal confirmation does not yet speak for what it "+
-		"enforces; wait for its next heartbeat (keyroster host pending drops \"swap pending\" once it committed) and run the command again. For a host "+
-		"that is gone for good, run keyroster host forget --identity %s --host-gone. Nothing was forgotten", id)
+		"enforces; wait for its next heartbeat (certlease host pending drops \"swap pending\" once it committed) and run the command again. For a host "+
+		"that is gone for good, run certlease host forget --identity %s --host-gone. Nothing was forgotten", id)
 }
 
 // runHostJoinToken is keyroster host join-token NAME [--ttl D] --out FILE
@@ -467,7 +467,7 @@ func runHostJoinToken(ctx context.Context, args []string, stdout, stderr io.Writ
 	fset.SetOutput(stderr)
 	ttl := fset.Duration("ttl", 30*time.Minute, "how long the token stays valid (whole seconds, at most 1h)")
 	out := fset.String("out", "", "the file to write the join string to, mode 0600 (required; must not exist)")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -652,7 +652,7 @@ func confirmationLine(v *servedHostView) string {
 
 // forgetCommand is the host forget command that names the agent with
 // identity fingerprint id.
-func forgetCommand(id string) string { return "keyroster host forget --identity " + id }
+func forgetCommand(id string) string { return "certlease host forget --identity " + id }
 
 // pendingHostView is a pending host as the CLI shows it: every value
 // re-derived and checked from the server's answer.
@@ -724,7 +724,7 @@ func describePendingHost(b *strings.Builder, v *pendingHostView) {
 func runHostPending(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host pending", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
 		return errUsage
 	}
@@ -750,10 +750,10 @@ func runHostPending(ctx context.Context, args []string, stdout, stderr io.Writer
 		describePendingHost(&b, v)
 	}
 	if len(hosts) > 0 {
-		b.WriteString("Compare each fingerprint with `certlease-agent identity` on the host, then run keyroster host approve NAME --group G --principal P.\n")
+		b.WriteString("Compare each fingerprint with `certlease-agent identity` on the host, then run certlease host approve NAME --group G --principal P.\n")
 	}
 	if len(served) > 0 {
-		b.WriteString("Approved once and no longer in the directory as active; not waiting for approval (keyroster host forget ends the service):\n")
+		b.WriteString("Approved once and no longer in the directory as active; not waiting for approval (certlease host forget ends the service):\n")
 		for _, v := range served {
 			fmt.Fprintf(&b, "Host %s: %s (agent identity %s)\n", v.Name, servedLine(v.State), v.Identity)
 			fmt.Fprintf(&b, "  %s; enrolled %s\n", confirmationLine(&v), v.EnrolledAt)
@@ -840,16 +840,16 @@ func runHostApprove(ctx context.Context, args []string, stdout, stderr io.Writer
 		for _, v := range served {
 			if v.Name == name {
 				return fmt.Errorf("host %s was approved before and is now %s; it never waits for approval again, so it is not approved by name. "+
-					"To give it access again, add its entry back with keyroster host add; to start over, forget that agent by its identity (%s) "+
+					"To give it access again, add its entry back with certlease host add; to start over, forget that agent by its identity (%s) "+
 					"and enroll it with a new join token (docs/runbooks/host-setup.md \"Removing a host\"). Nothing was signed",
 					name, servedLine(v.State), forgetCommand(v.Identity))
 			}
 		}
-		return fmt.Errorf("no enrolled host named %s is waiting for approval (keyroster host pending lists them); nothing was signed", name)
+		return fmt.Errorf("no enrolled host named %s is waiting for approval (certlease host pending lists them); nothing was signed", name)
 	case 1:
 	default:
 		return fmt.Errorf("%d enrolled agents wait under the name %s (two join tokens for one name were used); approving by this name is refused: "+
-			"compare them with keyroster host pending and certlease-agent identity on each host. Nothing was signed", len(match), name)
+			"compare them with certlease host pending and certlease-agent identity on each host. Nothing was signed", len(match), name)
 	}
 	var b strings.Builder
 	describePendingHost(&b, match[0])
@@ -1003,8 +1003,8 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 	fset.SetOutput(stderr)
 	var adminKeys stringList
 	fset.Var(&adminKeys, "admin-key", "SHA256 fingerprint of an admin key in ssh-agent that signs the forget (repeatable: an agent approved once needs the policy's admin quorum, "+
-		"each key from one ssh-agent; the first also signs the request to the server; default: admin_key from keyroster init)")
-	identity := fset.String("identity", "", "the agent identity to forget, SHA256:... as keyroster host pending prints it (needed when more than one agent has the name)")
+		"each key from one ssh-agent; the first also signs the request to the server; default: admin_key from certlease init)")
+	identity := fset.String("identity", "", "the agent identity to forget, SHA256:... as certlease host pending prints it (needed when more than one agent has the name)")
 	hostGone := fset.Bool("host-gone", false, "forget an agent approved once although its host never confirmed applying its removal (a host that is gone for good); printed and logged")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil || len(pos) > 1 || (len(pos) == 0 && *identity == "") {
@@ -1018,7 +1018,7 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 		}
 	}
 	if *identity != "" && (trust.CheckPins([]string{*identity}, 1) != nil || identityHex(*identity) == "") {
-		return fmt.Errorf("--identity %q: want an agent identity fingerprint, SHA256:<base64> as keyroster host pending prints it; nothing was forgotten", *identity)
+		return fmt.Errorf("--identity %q: want an agent identity fingerprint, SHA256:<base64> as certlease host pending prints it; nothing was forgotten", *identity)
 	}
 	first := ""
 	if len(adminKeys) > 0 {
@@ -1139,11 +1139,11 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return adminError(err, s, pol)
 	}
 	if len(ans.Forgotten) != 1 {
-		return errors.New("the server's forget answer does not name exactly the requested agent; the server may have forgotten other agents: check keyroster host pending")
+		return errors.New("the server's forget answer does not name exactly the requested agent; the server may have forgotten other agents: check certlease host pending")
 	}
 	v, err := checkPendingHost(ans.Forgotten[0])
 	if err != nil || ans.Forgotten[0].IdentitySPKISHA256 != c.SPKIHex || v.Name != c.Name {
-		return errors.New("the server's forget answer does not check out: it names another agent than the requested one; check keyroster host pending")
+		return errors.New("the server's forget answer does not check out: it names another agent than the requested one; check certlease host pending")
 	}
 	b.Reset()
 	fmt.Fprintf(&b, "Forgot the agent enrolled as %s (enrolled %s)\n", v.Name, v.EnrolledAt)
@@ -1151,7 +1151,7 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 	for i, k := range v.Keys {
 		fmt.Fprintf(&b, "  host key: %s %s\n", v.Fingerprint[i], strings.Fields(k)[0])
 	}
-	fmt.Fprintf(&b, "Forget logged as audit entry %d by certlease-signer (host_forget; keyroster audit verify checks it).\n", ans.Leaf)
+	fmt.Fprintf(&b, "Forget logged as audit entry %d by certlease-signer (host_forget; certlease audit verify checks it).\n", ans.Leaf)
 	b.WriteString("Its identity gets unknown_agent from now on and receives no more signed state; its host keys can enroll again with a new join token.\n")
 	switch {
 	case gone && c.Confirmed != nil:
@@ -1215,7 +1215,7 @@ func pickForgetTarget(cands []forgetCandidate, name, id string) (*forgetCandidat
 	case len(match) == 1 && match[0].Listed:
 		return match[0], nil
 	case len(match) == 1 && match[0].State == serverclient.HostStateActive:
-		return nil, fmt.Errorf("the directory approves agent %s now (%s): remove that entry first (keyroster host remove %s), wait until the host "+
+		return nil, fmt.Errorf("the directory approves agent %s now (%s): remove that entry first (certlease host remove %s), wait until the host "+
 			"confirmed that version, then forget it (docs/runbooks/host-setup.md \"Removing a host\"). Nothing was forgotten",
 			match[0].Identity, match[0].entryClause(), match[0].EntryName)
 	case len(match) == 1:
@@ -1232,11 +1232,11 @@ func pickForgetTarget(cands []forgetCandidate, name, id string) (*forgetCandidat
 		}
 		return nil, errors.New(b.String())
 	case id != "":
-		return nil, fmt.Errorf("no pending or served agent has the identity %s%s (keyroster host pending lists them; an agent the directory approves now is "+
-			"forgotten only after keyroster host remove). Nothing was forgotten", id, nameClause(name))
+		return nil, fmt.Errorf("no pending or served agent has the identity %s%s (certlease host pending lists them; an agent the directory approves now is "+
+			"forgotten only after certlease host remove). Nothing was forgotten", id, nameClause(name))
 	}
-	return nil, fmt.Errorf("no pending or served agent is enrolled under the name %s (keyroster host pending lists them; a host the directory approves now is "+
-		"forgotten only after keyroster host remove). Nothing was forgotten", name)
+	return nil, fmt.Errorf("no pending or served agent is enrolled under the name %s (certlease host pending lists them; a host the directory approves now is "+
+		"forgotten only after certlease host remove). Nothing was forgotten", name)
 }
 
 // errForgetNameAmbiguous is host forget's refusal of a name more than one

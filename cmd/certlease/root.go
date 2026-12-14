@@ -49,7 +49,7 @@ const (
 
 func runRoot(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: keyroster root init|genesis-policy|successor-policy|sign [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: certlease root init|genesis-policy|successor-policy|sign [flags]")
 		return errUsage
 	}
 	switch args[0] {
@@ -62,7 +62,7 @@ func runRoot(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	case "sign":
 		return runRootSign(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "keyroster root: unknown subcommand %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease root: unknown subcommand %q\n", args[0])
 		return errUsage
 	}
 }
@@ -227,14 +227,14 @@ const rpOneWayWarning = "WARNING: rp_id is a one-way setting. Every passkey enro
 const popOneWayNote = "note: pop.hosts cannot be removed once set (pop_hosts_removed)\n"
 
 // successorPolicyUsage is the flag set's usage header.
-const successorPolicyUsage = `usage: keyroster root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines]
+const successorPolicyUsage = `usage: certlease root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines]
 
 Writes the successor of the policy in force (policy.json of the bundle in
 force): version + 1, prev = SHA-256 of that policy, every other field
 unchanged, and the WebAuthn relying party set or changed, or proof of
 possession enabled for host agents (--pop-hosts) or machine renewals
 (--pop-machines). The output is unsigned: sign it into a successor bundle
-with "keyroster root sign --prev", check it with "keyroster trust verify
+with "certlease root sign --prev", check it with "certlease trust verify
 --prev", then install it.
 
 Only the WebAuthn RP and the PoP switches can be changed here. A PoP flag

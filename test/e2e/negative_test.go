@@ -261,7 +261,7 @@ func runCertlease(t *testing.T, args ...string) (int, string) {
 		if errors.As(err, &ee) {
 			return ee.ExitCode(), string(out)
 		}
-		t.Fatalf("keyroster %v: %v\n%s", args, err, out)
+		t.Fatalf("certlease %v: %v\n%s", args, err, out)
 	}
 	return 0, string(out)
 }
@@ -302,7 +302,7 @@ func TestSignerRefuses(t *testing.T) {
 			args := append([]string{"--pubkey", tc.pubkey, "--subject", "u:e2e", "--ttl", "10m", "--out", out}, tc.args...)
 			code, output := ca.runIssue(t, args...)
 			if code != tc.wantCode || !strings.Contains(output, tc.want) {
-				t.Fatalf("keyroster ca issue exited %d, want %d with %q:\n%s", code, tc.wantCode, tc.want, output)
+				t.Fatalf("certlease ca issue exited %d, want %d with %q:\n%s", code, tc.wantCode, tc.want, output)
 			}
 			for _, p := range []string{out, defaultOut} {
 				if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {

@@ -405,7 +405,7 @@ func TestSshdRereadsTrustFiles(t *testing.T) {
 		}
 		defer func() { _ = conn.Close() }()
 		start := time.Now()
-		if _, err := conn.Write([]byte("SSH-2.0-keyroster-grace-test\r\n")); err != nil {
+		if _, err := conn.Write([]byte("SSH-2.0-certlease-grace-test\r\n")); err != nil {
 			t.Fatal(err)
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(15 * time.Second))

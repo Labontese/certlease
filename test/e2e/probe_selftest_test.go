@@ -196,7 +196,7 @@ func setSSHDCause(t *testing.T, h *agentHost, name string, on bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	begin, end := "# keyroster-e2e cause "+name+" begin", "# keyroster-e2e cause "+name+" end"
+	begin, end := "# certlease-e2e cause "+name+" begin", "# certlease-e2e cause "+name+" end"
 	var lines []string
 	in := false
 	for _, l := range strings.Split(strings.TrimSuffix(string(b), "\n"), "\n") {
@@ -217,7 +217,7 @@ func setSSHDCause(t *testing.T, h *agentHost, name string, on bool) {
 			// cause block that holds one, so that it never lands inside
 			// another cause's block (and goes when that one is removed).
 			at := slices.IndexFunc(lines, func(l string) bool {
-				return strings.HasPrefix(strings.ToLower(strings.TrimSpace(l)), "match ") || strings.HasPrefix(l, "# keyroster-e2e cause ")
+				return strings.HasPrefix(strings.ToLower(strings.TrimSpace(l)), "match ") || strings.HasPrefix(l, "# certlease-e2e cause ")
 			})
 			if at < 0 {
 				at = len(lines)

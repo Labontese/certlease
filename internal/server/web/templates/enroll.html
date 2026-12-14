@@ -1,5 +1,5 @@
 {{define "content"}}<h1>Welcome, {{.User}}</h1>
-<p>An admin has invited you to keyroster at <strong>{{.RPID}}</strong>.</p>
+<p>An admin has invited you to certlease at <strong>{{.RPID}}</strong>.</p>
 <dl class="kr-facts">
 <dt>User name</dt><dd>{{.User}}</dd>
 <dt>Server</dt><dd>{{.RPID}}</dd>
@@ -7,7 +7,7 @@
 </dl>
 <section id="kr-enroll" data-begin="{{.BeginURL}}" data-finish="{{.FinishURL}}">
 <h2>Register your passkey</h2>
-<p>Register one passkey for this account. Your browser asks you to unlock it (a PIN, fingerprint or face), because keyroster requires user verification.</p>
+<p>Register one passkey for this account. Your browser asks you to unlock it (a PIN, fingerprint or face), because certlease requires user verification.</p>
 <p><button type="button" id="kr-register">Register passkey</button></p>
 <p id="kr-error" class="kr-error" role="alert"></p>
 <div id="kr-result" class="kr-result" hidden>
@@ -17,7 +17,7 @@
 <p>Tell your admin this fingerprint. Your account works only after your admin approves it.</p>
 </div>
 </section>
-<p>Your admin will give you a keyroster init command; run it before keyroster login.</p>
+<p>Your admin will give you a certlease init command; run it before certlease login.</p>
 <p>Keep this link private: it works only for you, only until it expires or registers a passkey, and stops working when your admin sends a new one.</p>
 <script src="/static/app.js" defer></script>
 {{end}}

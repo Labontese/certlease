@@ -145,7 +145,7 @@ func TestProbeAccountRunbook(t *testing.T) {
 		htrbWant(t, "the reservation", sec, "`certlease-probe:`", "`probe.`", "one negative probe serial")
 	})
 	t.Run("audit_line", func(t *testing.T) {
-		htrbWant(t, "the audit line", sec, "keyroster audit verify", "probe certificates: N, negative probes no published KRL lists yet: M", "pending_negative_probes")
+		htrbWant(t, "the audit line", sec, "certlease audit verify", "probe certificates: N, negative probes no published KRL lists yet: M", "pending_negative_probes")
 	})
 	t.Run("p4_wait", func(t *testing.T) {
 		htrbWant(t, "the wait after a state loss", sec, "up to about two hours", "P4")

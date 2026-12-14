@@ -259,9 +259,9 @@ var machineRenewRefusals = map[string]string{
 	serverclient.MachineErrPoPNotEnabled: "the policy in force does not allow machine renewal (machine_pop_not_enabled, pop.machines is off); nothing was issued",
 	"request_time_skew":                  "this host's clock differs from the signer's by more than 5 minutes (request_time_skew); fix the clock and run again; nothing was issued",
 	"machine_issue_installation_mismatch": "the server's signer belongs to another installation than the trust bundle your root pins verify (machine_issue_installation_mismatch); " +
-		"check the server URL and the root pins that keyroster init saved; nothing was issued",
+		"check the server URL and the root pins that certlease init saved; nothing was issued",
 	"machine_issue_no_installation_id": "the signer's trust bundle has no installation ID, or the request lost its own (machine_issue_no_installation_id); " +
-		"check the server URL and the root pins that keyroster init saved; nothing was issued",
+		"check the server URL and the root pins that certlease init saved; nothing was issued",
 	"directory_not_installed":           "the signer holds no usable directory (directory_not_installed); ask an admin to install one; nothing was issued",
 	"directory_not_authorized":          "the signer holds no usable directory (directory_not_authorized); ask an admin to install one; nothing was issued",
 	"machine_name_reserved":             "machine names starting with probe. are reserved (machine_name_reserved); nothing was issued",

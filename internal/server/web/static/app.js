@@ -1,12 +1,12 @@
 // certlease-server's one script: the passkey registration ceremony of the
 // invite page (02-08), the passkey sign-in ceremony of the login page
-// (02-10) and the approval ceremony of a keyroster login (02-12). Plain
+// (02-10) and the approval ceremony of a certlease login (02-12). Plain
 // ES2017, no modules, no third-party code. Each reads its URLs from the
 // data- attributes of its section (#kr-enroll, #kr-login, #kr-approve):
 // registration runs navigator.credentials.create and shows the
 // fingerprint the server computed, sign-in runs navigator.credentials.get
 // and goes to the account page, approval runs navigator.credentials.get
-// over the login request's digest and hands the result to keyroster login
+// over the login request's digest and hands the result to certlease login
 // through the redirect the server answered. Every text it shows is set
 // with textContent, never as markup.
 (function () {
@@ -218,7 +218,7 @@
     });
   }
 
-  // startApprove wires the approval page of a keyroster login
+  // startApprove wires the approval page of a certlease login
   // (#kr-approve). The server rendered the key fingerprint into the page
   // before this script runs, and navigator.credentials.get is called only
   // from the Approve button's click handler: nothing on load, in the

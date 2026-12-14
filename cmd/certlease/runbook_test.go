@@ -103,7 +103,7 @@ func hostSetupSection(t *testing.T, prefix string) string {
 func TestHostSetupHandManagedCAKeyRule(t *testing.T) {
 	flat := htrbFlat(hostSetupSection(t, "1."))
 	for _, want := range []string{
-		"must always equal the output of `keyroster host ca-key`",
+		"must always equal the output of `certlease host ca-key`",
 		"after an abort",
 		"when a draining key ends",
 		"not in the live count",
@@ -240,7 +240,7 @@ func successorSigningSections() []*signingSection {
 			start: "4. **Sign with a current root", end: "5. **Verify against the paper",
 			want: []string{"checks of step 3", "policy block"}},
 		{id: "change_the_policy_paragraph", file: "root-ceremony.md", section: "Change the policy",
-			start: "`keyroster root successor-policy` changes only", end: "> **`rp_id` is a one-way setting.**",
+			start: "`certlease root successor-policy` changes only", end: "> **`rp_id` is a one-way setting.**",
 			want: []string{"`admin_quorum`, `admins`, `ca_profiles` or `timelock_seconds`", "a cleared `pop.machines`", "with no WARNING"}},
 		{id: "change_the_policy_you_need", file: "root-ceremony.md", section: "Change the policy",
 			start: "You need everything from", end: "0. **Prepare.**",
@@ -768,7 +768,7 @@ func TestCARotationRunbookAbortPrev(t *testing.T) {
 		t.Fatal(err)
 	}
 	flat := strings.Join(strings.Fields(strings.ReplaceAll(win, "\\\n", " ")), " ")
-	for _, want := range []string{"keyroster root sign --prev /media/transfer/succ --prev-sha256 ", "--policy /media/transfer/succ/policy.json"} {
+	for _, want := range []string{"certlease root sign --prev /media/transfer/succ --prev-sha256 ", "--policy /media/transfer/succ/policy.json"} {
 		if !strings.Contains(flat, want) {
 			t.Errorf("the abort section lacks %q", want)
 		}
@@ -955,7 +955,7 @@ func TestRunbookAuditVerifyPins(t *testing.T) {
 	signerInstall := 0
 	for _, f := range files {
 		for i, l := range strings.Split(string(readTestFile(t, f)), "\n") {
-			if !strings.Contains(l, "keyroster audit verify --pin SHA256:") {
+			if !strings.Contains(l, "certlease audit verify --pin SHA256:") {
 				continue
 			}
 			if filepath.Base(f) == "signer-install.md" {
@@ -1131,7 +1131,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 	t.Run("required_phrases", func(t *testing.T) {
 		flat := normalizeSpace(strings.ReplaceAll(data, "\\\n", " "))
 		for _, want := range []string{
-			"Before ceremony 2", "upgrade gate", "switch_floor", "live on", "keyroster host forget", "--previous",
+			"Before ceremony 2", "upgrade gate", "switch_floor", "live on", "certlease host forget", "--previous",
 			"drain_window_too_short", "burned", "fresh output directory", "retire-key", "certlease-agent check",
 			"trust_expired", "bundle_behind", "clients have refreshed", "every copy of a refused bundle", "UNVERIFIED", "residual",
 		} {
@@ -1185,7 +1185,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 		}{
 			{"ca-rotation.md \"The host CA\"", caRotationWindow(t, data, "The host CA"), []string{
 				"clients have refreshed",
-				"The gate concerns every account whose ssh reads keyroster's managed trust files",
+				"The gate concerns every account whose ssh reads certlease's managed trust files",
 				"into the `~/.ssh` of the account they run as",
 				"before its first Host or Match line",
 				"Such an account gains a host CA line only when it refreshes",
@@ -1200,21 +1200,21 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"Before ceremony 2's install, every account whose ssh reads the managed files has refreshed",
 				"a user who always passes `--no-known-hosts` included",
 				"An account has refreshed when its managed `~/.ssh/certlease_known_hosts` holds the new host CA's line",
-				"the `@cert-authority` line that ends `keyroster host CA generation <g>`",
+				"the `@cert-authority` line that ends `certlease host CA generation <g>`",
 				"An account that runs ssh from several computers has refreshed when the file on each of them holds the line",
-				"A user refreshes with a `keyroster login` without `--no-known-hosts`",
+				"A user refreshes with a `certlease login` without `--no-known-hosts`",
 				"The file shows whether it wrote the line",
 				"the login succeeds whatever its host trust outcome",
 				"run as the account ssh runs as and on the computer it runs from",
 				"one that ran with `--no-known-hosts` adds no host CA line: it only narrows the file",
 				"(a bundle installed in between still lists it when its ceremony printed no `CA host` line",
-				"A user who always passes `--no-known-hosts` runs one `keyroster login` without it",
+				"A user who always passes `--no-known-hosts` runs one `certlease login` without it",
 				"which exits 0 when it refreshed",
 				"the file, not the exit, shows the new line",
 				"Whichever way, the line is the check",
 				"so a refresh that wrote only the old line is repeated until the file holds the new one",
 				"It needs an admin key from the root-signed policy, loaded in ssh-agent",
-				"is refreshed only by an admin who runs `keyroster known-hosts sync` as that account after ceremony 1's install and before ceremony 2's install",
+				"is refreshed only by an admin who runs `certlease known-hosts sync` as that account after ceremony 1's install and before ceremony 2's install",
 				"who then checks that account's file for the line",
 				"it is a client that never refreshes",
 				"That sync signs with the admin key through the ssh-agent the account reaches",
@@ -1226,8 +1226,8 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"No tool counts the clients that have refreshed",
 				"the gate is the operator's",
 				"which a bundle that changes only the host role leaves as it is",
-				"`bundle v<N> on <X>/<M> hosts` of `keyroster host status`",
-				"a host removed from the directory stays in M until `keyroster host forget`",
+				"`bundle v<N> on <X>/<M> hosts` of `certlease host status`",
+				"a host removed from the directory stays in M until `certlease host forget`",
 				"refuses the certificate the signer issues it after the switch (`answer_unpinned_ca`",
 				"an answer by a host CA outside the agent's trusted set; UNVERIFIED end to end",
 				"`TestDecide/backoff_schedule`",
@@ -1254,21 +1254,21 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"is refused with `Host key verification failed` after the renewal",
 				"The test does not wait the gate's time",
 				// keyroster machine renew refreshes an automation account's host CA lines (03-12g).
-				"a refresh writes one `@cert-authority` line for each host CA the trust bundle trusts at the client's clock, `keyroster machine renew` adds the line of an active or next host CA that the file lacks",
-				"An automation account that has the managed files refreshes itself with `keyroster machine renew`, run as the account ssh runs as, with `$HOME` its home",
+				"a refresh writes one `@cert-authority` line for each host CA the trust bundle trusts at the client's clock, `certlease machine renew` adds the line of an active or next host CA that the file lacks",
+				"An automation account that has the managed files refreshes itself with `certlease machine renew`, run as the account ssh runs as, with `$HOME` its home",
 				"Every run, whether it renews the certificate or finds it not due, adds to the account's `certlease_known_hosts` the line of each active or next host CA of the trust bundle that the file lacks",
 				"over the host names that the file's lines for the host CAs the bundle trusts already name, in the form a refresh writes",
 				"It adds no host name, writes no revocation and never creates the file",
-				"an admin's `keyroster known-hosts sync` as that account is its first refresh, and it brings new host names and revocations",
+				"an admin's `certlease known-hosts sync` as that account is its first refresh, and it brings new host names and revocations",
 				"When the certificate is written or not due but host trust could not be refreshed, it exits 4",
 				"so the time between two of its runs bounds how soon that happens: check the file before ceremony 2's install",
-				"nor a `keyroster machine renew` that runs (a host that ssh connects onward from, or an automation account that runs it with `--no-known-hosts`)",
+				"nor a `certlease machine renew` that runs (a host that ssh connects onward from, or an automation account that runs it with `--no-known-hosts`)",
 				"The same holds for the first sync of an automation account",
-				"never gains the new host CA's line, from a refresh or from `keyroster machine renew`, cannot be rotated safely",
+				"never gains the new host CA's line, from a refresh or from `certlease machine renew`, cannot be rotated safely",
 				"one host at a host cap of 90 s and three clients on loopback",
-				"A third client's file starts as the second's: `keyroster machine renew`, run after ceremony 1's install and not due, adds to it exactly the new host CA's line for the host's name",
+				"A third client's file starts as the second's: `certlease machine renew`, run after ceremony 1's install and not due, adds to it exactly the new host CA's line for the host's name",
 				"(with `--no-known-hosts` it changes nothing), and with that file the client reaches the host right after the switch and after the renewal",
-				"UNVERIFIED: the host drain's end on a real host and client (unit-tested only), a real fleet, a client on Windows, clients older than OpenSSH 8.5, real clients that never refresh, a `keyroster machine renew` that a real cron job or timer runs, and a sync run for another account",
+				"UNVERIFIED: the host drain's end on a real host and client (unit-tested only), a real fleet, a client on Windows, clients older than OpenSSH 8.5, real clients that never refresh, a `certlease machine renew` that a real cron job or timer runs, and a sync run for another account",
 				"The test renews from an account that also holds an administrator's configuration, not from an automation account of its own",
 				// How the automation account runs it and when it has refreshed (03-12g,
 				// pre-merge review).
@@ -1287,23 +1287,23 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"`TestHostCARotation` (the same job: what the host CA's gate prevents",
 				"UNVERIFIED: the drain on real hosts of a fleet, the machine CA, the host drain's end on a real host and client (unit-tested only)",
 				// The third client, which keyroster machine renew refreshed (03-12g).
-				"a client that refreshed and one that did not across the host's renewal, and one that `keyroster machine renew` refreshed",
+				"a client that refreshed and one that did not across the host's renewal, and one that `certlease machine renew` refreshed",
 			}, []string{"the host CA end to end"}},
 			{"ca-rotation.md \"Before ceremony 2\"", caRotationWindow(t, data, "Before ceremony 2"), []string{
 				"at least the user profile's max TTL after ceremony 1's install",
 				"a user who always passes `--no-known-hosts` included",
-				"gets the line from an admin who runs `keyroster known-hosts sync` as that account",
+				"gets the line from an admin who runs `certlease known-hosts sync` as that account",
 				"`bundle v<N> on <M>/<M> hosts` for the server's current bundle N",
 				"ceremony 1's or a later one that still lists the new host CA",
 				"no earlier than the gate of \"The host CA\" allows",
 				"of every account whose ssh reads the managed files holds the new host CA's line",
-				"`keyroster ca issue --ca host` lives as long as its `--ttl`, up to the host profile's `max_ttl_seconds`, which the floor of \"Ceremony 2\" covers",
+				"`certlease ca issue --ca host` lives as long as its `--ttl`, up to the host profile's `max_ttl_seconds`, which the floor of \"Ceremony 2\" covers",
 				"lies past a role's floor only when a certificate was issued under an earlier policy whose cap for its role was larger",
 				// An automation account gets the line from keyroster machine renew run
 				// without --no-known-hosts (03-12g, pre-merge review).
-				"an automation account that runs `keyroster machine renew` without `--no-known-hosts` gets the line from it",
+				"an automation account that runs `certlease machine renew` without `--no-known-hosts` gets the line from it",
 				// Who gets the line from an admin (03-12g, pre-merge review).
-				"an account that has neither a login of its own nor a `keyroster machine renew` that runs gets the line from an admin",
+				"an account that has neither a login of its own nor a `certlease machine renew` that runs gets the line from an admin",
 			}, []string{"has no cap on its validity", "can make the switch of the host role wait"}},
 			{"ca-rotation.md \"What changes for nobody\"", caRotationWindow(t, data, "What changes for nobody"), []string{
 				"a client must have refreshed first",
@@ -1318,7 +1318,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"prints one line on stderr when it adds a line and nothing when nothing changed",
 				"and `--no-known-hosts` turns off the adding and the version record, not the removal",
 				"It never adds a host name, never creates the file and never writes `certlease_revoked_hosts.krl` or `certlease_ssh_config`",
-				"the file's first version, new host names and revocations reach the account only when an admin runs `keyroster known-hosts sync` as that account",
+				"the file's first version, new host names and revocations reach the account only when an admin runs `certlease known-hosts sync` as that account",
 				"Run in CI: `TestMachineHostTrust`, `TestAddHostCALines` and, end to end, `TestHostCARotation`",
 				"UNVERIFIED: a run by a real cron job or timer, an account whose renewal runs as another OS account than its ssh or with another `$HOME` than its home in the account database, Windows, and a sync that an admin runs for another account",
 				"4 when the certificate was written or is not due but the host CA lines could not be refreshed",
@@ -1327,13 +1327,13 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"one whose home holds it gets 4 on every run while the server serves an older trust bundle than the account verified before, while its managed file is damaged or its state is missing, damaged or of another installation, or while `$HOME` is unset, empty or not the account's home (such a run changes no host CA line)",
 				"The end-to-end run renews from an account that also holds an administrator's configuration; the command-level tests also renew from a configuration without a user",
 				"checks the answer against the root-verified trust bundle before it writes the certificate: it is a user certificate",
-				"An account whose file holds no line of a host CA the trust bundle trusts, as after a drain it missed, gets no line, and 0 unless the refresh fails for another reason: only an admin's `keyroster known-hosts sync` as that account gives it one again",
+				"An account whose file holds no line of a host CA the trust bundle trusts, as after a drain it missed, gets no line, and 0 unless the refresh fails for another reason: only an admin's `certlease known-hosts sync` as that account gives it one again",
 				// The account the renewal runs as, what exit 0 and 4 print, what exit 4
 				// calls for, and what the step also does (03-12g, pre-merge review).
 				"for the OS account it runs as: run it as the account whose ssh reads the file",
 				"0 when the certificate was written or is not due and the host CA lines were refreshed or needed no change",
 				"the reason is the `Warning: host trust not refreshed in` line on stderr; the certificate is kept",
-				"item 7 for an older trust bundle, item 8 for a damaged file or a state that is missing, damaged or of another installation (start over, then an admin's `keyroster known-hosts sync` as that account), and item 9 for `$HOME`",
+				"item 7 for an older trust bundle, item 8 for a damaged file or a state that is missing, damaged or of another installation (start over, then an admin's `certlease known-hosts sync` as that account), and item 9 for `$HOME`",
 				// The pointer sentence's lead-in (03-12g, pre-merge review).
 				"What to do is in [enroll-user.md](enroll-user.md), \"Trusting hosts without TOFU\": item 7",
 				"so that a server cannot later serve an older bundle unnoticed",
@@ -1347,7 +1347,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 			}, []string{
 				"before a host-CA rotation",
 				// The wordings before keyroster machine renew refreshed host CA lines (03-12g).
-				"`keyroster machine renew` does not refresh the host trust files",
+				"`certlease machine renew` does not refresh the host trust files",
 				"It writes only the certificate",
 				"is refreshed only by an admin who runs",
 				"0 when the certificate was written or is not due, 1",
@@ -1379,7 +1379,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 	t.Run("audit_verify_pins_both_roots", func(t *testing.T) {
 		n := 0
 		for _, cmd := range blockCommands(data) {
-			if !strings.HasPrefix(commandPrefix.ReplaceAllString(cmd, ""), "keyroster audit verify") {
+			if !strings.HasPrefix(commandPrefix.ReplaceAllString(cmd, ""), "certlease audit verify") {
 				continue
 			}
 			n++
@@ -1388,7 +1388,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 			}
 		}
 		if n < 2 {
-			t.Errorf("ca-rotation.md has %d keyroster audit verify commands, want at least 2 (after ceremony 1's install and after the switch)", n)
+			t.Errorf("ca-rotation.md has %d certlease audit verify commands, want at least 2 (after ceremony 1's install and after the switch)", n)
 		}
 	})
 	// Review item A: every export of the runbook is copied onto the transfer
@@ -1421,7 +1421,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				if lines[i+2] != "runuser -u certlease-signer -- rm -f "+out {
 					t.Errorf("the copy of %s is not followed by its removal as the signer's user: %s", out, lines[i+2])
 				}
-				if !strings.HasPrefix(lines[i+3], "keyroster audit verify ") || !strings.HasSuffix(lines[i+3], " "+m[2]) {
+				if !strings.HasPrefix(lines[i+3], "certlease audit verify ") || !strings.HasSuffix(lines[i+3], " "+m[2]) {
 					t.Errorf("the audit verify after the export does not read the copy %s on the medium: %s", m[2], lines[i+3])
 				}
 			}
@@ -2747,7 +2747,7 @@ func TestLogKeyRotationRunbook(t *testing.T) {
 		{"run_in_ci", ci, "`TestLogKeyRotation` (the same job) rotates the log key on a running signer"},
 		{"run_in_ci_recover", ci, "`TestRevokeRecoverLogRotation` prepares a recovery across the change and refuses a fork across it."},
 		// signer-install.md, the prepare section and the refusals.
-		{"prepare_points_at_procedure", prep, "The root ceremony reads its prepare file with `keyroster root sign --log-rotate`, and the install of that successor makes the new key the log key"},
+		{"prepare_points_at_procedure", prep, "The root ceremony reads its prepare file with `certlease root sign --log-rotate`, and the install of that successor makes the new key the log key"},
 		{"si_bundle_key_unavailable", si, "`bundle_key_unavailable`: at the install, the log key in force does not open in the backend, so the seal cannot be signed"},
 		{"si_bundle_key_unavailable_escalate", si, "For the log key in force there is no way out in this version: the signer can neither seal a change nor serve."},
 		{"si_bundle_key_unavailable_previous", si, "Inside `install_previous_invalid`, the same name means that the earlier log key an export from before an earlier change needs does not open"},

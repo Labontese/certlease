@@ -29,7 +29,7 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -39,10 +39,10 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 			// NAME --keys of an entry with one key, five (a sweep, GET and
 			// POST directory, the key's revocation, a second sweep): 5 s.
 			time.Sleep(5 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -59,7 +59,7 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1"}
 	if code, stdout, stderr := runCLIIn(t, host, "", "", certleaseBin, initArgs...); code != 0 {
-		t.Fatalf("keyroster init without --user exited %d:\n%s\n%s", code, stdout, stderr)
+		t.Fatalf("certlease init without --user exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 	renew := func(args ...string) (int, string, string) {
 		t.Helper()
@@ -253,7 +253,7 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 		export := env.Signer.exportLog(t)
 		code, out := auditVerify(t, env.Signer, export)
 		if code != 0 || !strings.Contains(out, "\nmachine certificates: 2\n") {
-			t.Fatalf("keyroster audit verify exited %d, want 0 with machine certificates: 2:\n%s", code, out)
+			t.Fatalf("certlease audit verify exited %d, want 0 with machine certificates: 2:\n%s", code, out)
 		}
 		n := 0
 		for _, l := range exportLines(t, export) {

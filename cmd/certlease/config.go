@@ -42,7 +42,7 @@ type Config struct {
 var userConfigDir = os.UserConfigDir
 
 // errConfigExists refuses to overwrite a saved config without --force.
-var errConfigExists = errors.New("a keyroster config already exists; re-run with --force to replace it")
+var errConfigExists = errors.New("a certlease config already exists; re-run with --force to replace it")
 
 // configPath returns <user config dir>/certlease/config.json.
 func configPath() (string, error) {
@@ -75,7 +75,7 @@ func loadConfig() (*Config, error) {
 	data, err := os.ReadFile(p) //nolint:gosec // G304: the user's own config file
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("no keyroster config at %s; run keyroster init first", p)
+			return nil, fmt.Errorf("no certlease config at %s; run certlease init first", p)
 		}
 		return nil, err
 	}

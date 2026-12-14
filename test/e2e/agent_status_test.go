@@ -207,7 +207,7 @@ func TestAgentStatusEndToEnd(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -216,10 +216,10 @@ func TestAgentStatusEndToEnd(t *testing.T) {
 			// The largest command run through this helper is host approve,
 			// three (GET pending hosts, GET and POST directory): 3 s.
 			time.Sleep(3 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -237,7 +237,7 @@ func TestAgentStatusEndToEnd(t *testing.T) {
 	if want := "KRL v" + strconv.FormatUint(a.Current.KRL, 10) + " on 1/1 hosts\n"; !strings.Contains(text, want) {
 		t.Fatalf("host status lacks %q:\n%s", want, text)
 	}
-	t.Logf("keyroster host status after the first apply:\n%s", text)
+	t.Logf("certlease host status after the first apply:\n%s", text)
 
 	// 2. A revocation, then one poll: the new KRL version on 1/1.
 	c1 := issueAgentCert(t, env.Signer, "c1", "role:ops")
@@ -251,7 +251,7 @@ func TestAgentStatusEndToEnd(t *testing.T) {
 	if want := "KRL v" + strconv.FormatUint(a.Current.KRL, 10) + " on 1/1 hosts\n"; !strings.Contains(text, want) {
 		t.Fatalf("host status lacks %q:\n%s", want, text)
 	}
-	t.Logf("keyroster host status after the revocation:\n%s", text)
+	t.Logf("certlease host status after the revocation:\n%s", text)
 
 	// 3. A KRL whose manifest is 24 h old (D-10): with the fetcher stopped
 	// (it would remove a spool file above the server's version), a KRL
@@ -294,7 +294,7 @@ func TestAgentStatusEndToEnd(t *testing.T) {
 	if !strings.Contains(text, "krl_stale") {
 		t.Fatalf("host status does not show krl_stale:\n%s", text)
 	}
-	t.Logf("keyroster host status with the stale KRL:\n%s", text)
+	t.Logf("certlease host status with the stale KRL:\n%s", text)
 
 	// 4. Silence (D-10): with the fetcher stopped, the host is silent only
 	// once its last request is more than 180 s old on the server's clock.
@@ -324,5 +324,5 @@ func TestAgentStatusEndToEnd(t *testing.T) {
 		t.Fatalf("silent boundary: last not silent at %s, first silent at %s; want silent only above 180 s", lastQuiet, firstSilent)
 	}
 	t.Logf("not silent %s after the last request, silent at %s (D-10 bound 180 s; the exact 180/181 s edge is TestHeartbeat/silent_boundary_180_not_181)", lastQuiet.Round(time.Second), firstSilent.Round(time.Second))
-	t.Logf("keyroster host status while silent:\n%s", kr("host", "status"))
+	t.Logf("certlease host status while silent:\n%s", kr("host", "status"))
 }

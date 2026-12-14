@@ -252,7 +252,7 @@ func certleaseWithPassphrase(t *testing.T, agentSock string, args ...string) (in
 		if errors.As(err, &ee) {
 			return ee.ExitCode(), string(out)
 		}
-		t.Fatalf("keyroster %v: %v\n%s", args, err, out)
+		t.Fatalf("certlease %v: %v\n%s", args, err, out)
 	}
 	return 0, string(out)
 }

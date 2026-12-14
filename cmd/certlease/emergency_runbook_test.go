@@ -62,7 +62,7 @@ func TestEmergencyRunbook(t *testing.T) {
 			"UNVERIFIED on the agent, tpm and piv backends",
 			"may itself be refused krl_too_large",
 			"A replacement helps only once the attacker no longer reaches the signer host",
-			"run keyroster machine renew without --if-due on each automation host",
+			"run certlease machine renew without --if-due on each automation host",
 			"for the host CA it reaches clients, whose RevokedHostKeys file holds the KRL, and not sshd on the hosts",
 			"REVOKED (exit 1) means the KRL revokes the key by key: stop, and prepare another key",
 			"a host key gets at most one extra certificate per change of the host CA key",
@@ -79,7 +79,7 @@ func TestEmergencyRunbook(t *testing.T) {
 			// P60, in place of P40: the carried host certificate after an
 			// emergency.
 			"a host key whose latest certificate a revocation recovery carried gets its certificate of the new key at once as well, since the emergency retires every other host CA key and a host agent refuses a certificate of a retired key, UNVERIFIED on a real host",
-			"one admin revokes by key every key this successor retired that you do not trust, one keyroster revoke key each: the compromised key, and a next key that was not made the replacement",
+			"one admin revokes by key every key this successor retired that you do not trust, one certlease revoke key each: the compromised key, and a next key that was not made the replacement",
 			"Each of them takes its own explicit-key slot of the KRL for good",
 			"the entry stays draining until its trusted until (UNVERIFIED against sshd: the signer's and audit's unit tests only)",
 			"Only the revocation of a retired user CA key runs in a test (TestEmergencyCARotation, in the e2e-keyrotation job); a draining key and the machine and host cases are UNVERIFIED",

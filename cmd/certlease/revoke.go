@@ -75,7 +75,7 @@ type revokeFlags struct {
 func addRevokeFlags(fset *flag.FlagSet) revokeFlags {
 	return revokeFlags{
 		reason:   fset.String("reason", "", "a short reason, printable ASCII, recorded in the audit log (at most 256 bytes)"),
-		adminKey: fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)"),
+		adminKey: fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)"),
 	}
 }
 
@@ -390,7 +390,7 @@ func runRevokeKey(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		_, _ = fmt.Fprintf(stdout, "This is the %s CA key of generation %d, %s in trust bundle v%d: every certificate it signed is refused, valid ones too, wherever this KRL is applied; the key takes one of the KRL's %d explicit-key slots for good.\n",
 			ca.Role, ca.Generation, ca.State, r.bundle.Version, krl.MaxRevokedKeys)
 	}
-	_, _ = fmt.Fprintln(stdout, "sshd refuses the key once its host's keyroster agent applies this KRL. "+
+	_, _ = fmt.Fprintln(stdout, "sshd refuses the key once its host's certlease agent applies this KRL. "+
 		"As a host key, it is refused only by SSH clients whose RevokedHostKeys file holds this KRL.")
 	return nil
 }
@@ -538,19 +538,19 @@ func runRevokeUser(ctx context.Context, args []string, stdout, stderr io.Writer)
 			_, _ = fmt.Fprintf(stdout, "That is the server's word: the admins signed directory version %d, the one the server serves, "+
 				"but the server may serve an older version than the signer holds. ", served)
 		}
-		_, _ = io.WriteString(stdout, "The signer's audit log is the proof (keyroster audit verify on an export from the signer host).\n")
+		_, _ = io.WriteString(stdout, "The signer's audit log is the proof (certlease audit verify on an export from the signer host).\n")
 	}
 	if firstErr != nil {
 		switch {
 		case nothingNew:
-			return fmt.Errorf("nothing is reported revoked: %w. Run keyroster revoke user %s again", firstErr, name)
+			return fmt.Errorf("nothing is reported revoked: %w. Run certlease revoke user %s again", firstErr, name)
 		case dirErr != nil:
 			return fmt.Errorf("nothing is reported revoked: %w. The directory step failed too, so %s is NOT disabled (%w). "+
-				"Run keyroster user disable %s, then keyroster revoke user %s", firstErr, name, dirErr, name, name)
+				"Run certlease user disable %s, then certlease revoke user %s", firstErr, name, dirErr, name, name)
 		case outcome == editProposed:
-			return fmt.Errorf("nothing is reported revoked: %w. The disable is only a proposal; once it is installed, run keyroster revoke user %s again", firstErr, name)
+			return fmt.Errorf("nothing is reported revoked: %w. The disable is only a proposal; once it is installed, run certlease revoke user %s again", firstErr, name)
 		}
-		return fmt.Errorf("nothing is reported revoked: %w. %s is disabled now, so nothing new is issued; run keyroster revoke user %s again", firstErr, name, name)
+		return fmt.Errorf("nothing is reported revoked: %w. %s is disabled now, so nothing new is issued; run certlease revoke user %s again", firstErr, name, name)
 	}
 	// state is what the second sweep's output says of NAME.
 	state, label := "disabled", "Second revocation (after the disable)"
@@ -561,11 +561,11 @@ func runRevokeUser(ctx context.Context, args []string, stdout, stderr io.Writer)
 		state, label = dirErr.Error()+" (the server's word)", "Second revocation (after reading the directory)"
 	case dirErr != nil:
 		return &exitError{code: 3, err: fmt.Errorf("revoked as reported above, but the user is NOT disabled: %w. "+
-			"%s can still obtain certificates; run keyroster revoke user %s again (it revokes every live certificate again, those issued since included, "+
-			"then disables and sweeps; keyroster user disable alone would leave the certificates issued in between)", dirErr, name, name)}
+			"%s can still obtain certificates; run certlease revoke user %s again (it revokes every live certificate again, those issued since included, "+
+			"then disables and sweeps; certlease user disable alone would leave the certificates issued in between)", dirErr, name, name)}
 	case outcome == editProposed:
 		return &exitError{code: 4, err: fmt.Errorf("revoked, disable pending: %s can still obtain certificates until the proposal is installed; "+
-			"run keyroster revoke user %s again after the proposal is installed", name, name)}
+			"run certlease revoke user %s again after the proposal is installed", name, name)}
 	}
 
 	// 3. The second sweep, after the install the server reported or the
@@ -576,7 +576,7 @@ func runRevokeUser(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 	if _, err := r.sweepSubject(ctx, second, wire.CARoleUser, name, label, stdout, stderr); err != nil {
 		return &exitError{code: 3, err: fmt.Errorf("%s is %s, but the second revocation failed: %w; "+
-			"certificates issued since the first revocation may still be live; run keyroster revoke user %s again", name, state, err, name)}
+			"certificates issued since the first revocation may still be live; run certlease revoke user %s again", name, state, err, name)}
 	}
 	_, _ = fmt.Fprintf(stdout, "%s is %s, and the KRL lists every certificate of %s the server reported. %s\n",
 		name, state, name, revokeEnforcement(wire.CARoleUser))
@@ -595,7 +595,7 @@ var (
 // every loss revoke (03-09b, owner decision): a signer recovery keeps lost
 // host certificates unless --revoke-lost names them, and those are in
 // neither the issuance table nor audit's subject index.
-const recoveryKeptNotice = "Certificates that a signer recovery kept are not covered by this revoke: revoke each with keyroster revoke key FILE " +
+const recoveryKeptNotice = "Certificates that a signer recovery kept are not covered by this revoke: revoke each with certlease revoke key FILE " +
 	"(revoke.md, section 3; the recovery summary prints the key, section 7). --keys covers a key still in the entry."
 
 // revokeKind is what revoke host and revoke machine differ in (03-11b,
@@ -641,23 +641,23 @@ var hostRevokeKind = revokeKind{
 	refuseNoTerminal: "refusing to start: disabling the host signs a directory version, and stdin is not a terminal; re-run with --yes. Nothing was revoked",
 	noKeys:           "No host key was revoked as an explicit key (use --keys for a compromised host key; explicit keys never leave the KRL).",
 	keysUnreadable: func(name string) string {
-		return "--keys: the verified directory could not be read, so no host key of " + name + " is known; revoke a key file with keyroster revoke key FILE"
+		return "--keys: the verified directory could not be read, so no host key of " + name + " is known; revoke a key file with certlease revoke key FILE"
 	},
 	keysNoEntry: func(name string) string {
-		return "--keys: " + name + " has no entry, so no host keys are known; revoke a key file with keyroster revoke key FILE"
+		return "--keys: " + name + " has no entry, so no host keys are known; revoke a key file with certlease revoke key FILE"
 	},
 	unknown: func(name string) string {
 		return fmt.Sprintf("Its live certificates are revoked as reported above. If %s was removed, its agent may still be enrolled and still receives state: "+
-			"end that with keyroster host forget.\n", name)
+			"end that with certlease host forget.\n", name)
 	},
 	hold: func(name string) string {
 		return fmt.Sprintf("Revoked, disable pending. The certificates of %s are revoked, and the signer refuses %s's host keys new certificates (cert_revoked) "+
 			"until a directory version newer than the one it holds is installed. ANY newer version releases that hold: install this proposal "+
 			"(which disables %s) as the next version; if another version is installed first, %s can obtain certificates again while still active. "+
-			"Once it is installed, run keyroster revoke host %s again: its second sweep revokes anything issued in between. "+
+			"Once it is installed, run certlease revoke host %s again: its second sweep revokes anything issued in between. "+
 			"A host key with no certificate yet is not held", name, name, name, name, name)
 	},
-	successTail: "The host's agent keeps receiving state, and this KRL, until keyroster host forget.\n",
+	successTail: "The host's agent keeps receiving state, and this KRL, until certlease host forget.\n",
 }
 
 // machineRevokeKind is revoke machine (03-11b, D-09, D-12): every live
@@ -688,7 +688,7 @@ var machineRevokeKind = revokeKind{
 	// The CLI cannot see former names: the admin API serves only the
 	// installed directory (T-03-72, a stated residual; b-C9).
 	formerNames: func(name string) string {
-		return fmt.Sprintf("Certificates that %s's key obtained under a former machine name are not covered: run keyroster revoke machine OLDNAME for each former name, "+
+		return fmt.Sprintf("Certificates that %s's key obtained under a former machine name are not covered: run certlease revoke machine OLDNAME for each former name, "+
 			"or use --keys while the key is in %s's entry.", name, name)
 	},
 	yesHelp:          "sign the directory version that disables the machine without asking (needed when stdin is not a terminal)",
@@ -697,21 +697,21 @@ var machineRevokeKind = revokeKind{
 	refuseNoTerminal: "refusing to start: disabling the machine signs a directory version, and stdin is not a terminal; re-run with --yes. Nothing was revoked",
 	noKeys:           "No machine key was revoked as an explicit key (use --keys for a compromised machine key; explicit keys never leave the KRL).",
 	keysUnreadable: func(name string) string {
-		return "--keys: the verified directory could not be read, so no machine key of " + name + " is known; revoke a key file with keyroster revoke key FILE"
+		return "--keys: the verified directory could not be read, so no machine key of " + name + " is known; revoke a key file with certlease revoke key FILE"
 	},
 	keysNoEntry: func(name string) string {
-		return "--keys: " + name + " has no entry, so no machine key is known; revoke a key file with keyroster revoke key FILE"
+		return "--keys: " + name + " has no entry, so no machine key is known; revoke a key file with certlease revoke key FILE"
 	},
 	unknown: func(string) string {
 		return "Its live certificates are revoked as reported above. A machine that is not in the directory obtains no new certificate under this name; " +
-			"if its key is now listed under another name, run keyroster revoke machine OTHERNAME.\n"
+			"if its key is now listed under another name, run certlease revoke machine OTHERNAME.\n"
 	},
 	hold: func(name string) string {
 		return fmt.Sprintf("Revoked, disable pending. The certificates of %s are revoked, and the signer refuses %s new certificates (cert_revoked) "+
 			"until a directory version newer than the one it holds is installed: by its name, whether or not a certificate was live, and on its key's latest certificate. "+
 			"ANY newer version releases both holds: install this proposal (which disables %s) as the next version; "+
 			"if another version is installed first, %s can obtain certificates again while still active. "+
-			"Once it is installed, run keyroster revoke machine %s again: its second sweep revokes anything issued in between. "+
+			"Once it is installed, run certlease revoke machine %s again: its second sweep revokes anything issued in between. "+
 			"--keys blocks the key for good (machine_key_revoked). "+
 			"After a signer restore, run this command again once the last lost directory version is back (docs/runbooks/revoke.md, section 4c)",
 			name, name, name, name, name)
@@ -857,14 +857,14 @@ func runRevokeEntry(ctx context.Context, k revokeKind, args []string, stdout, st
 	if firstErr != nil {
 		switch {
 		case already || unknown:
-			return fmt.Errorf("nothing is reported revoked: %w. Run keyroster %s %s again", firstErr, cmd, name)
+			return fmt.Errorf("nothing is reported revoked: %w. Run certlease %s %s again", firstErr, cmd, name)
 		case dirErr != nil:
-			return fmt.Errorf("nothing is reported revoked: %w. The directory step failed too, so %s is NOT disabled (%w). Run keyroster %s %s again",
+			return fmt.Errorf("nothing is reported revoked: %w. The directory step failed too, so %s is NOT disabled (%w). Run certlease %s %s again",
 				firstErr, name, dirErr, cmd, name)
 		case outcome == editProposed:
-			return fmt.Errorf("nothing is reported revoked: %w. The disable is only a proposal; once it is installed, run keyroster %s %s again", firstErr, cmd, name)
+			return fmt.Errorf("nothing is reported revoked: %w. The disable is only a proposal; once it is installed, run certlease %s %s again", firstErr, cmd, name)
 		}
-		return fmt.Errorf("nothing is reported revoked: %w. %s is disabled now, so its keys obtain no new certificate; run keyroster %s %s again", firstErr, name, cmd, name)
+		return fmt.Errorf("nothing is reported revoked: %w. %s is disabled now, so its keys obtain no new certificate; run certlease %s %s again", firstErr, name, cmd, name)
 	}
 	var partial []string
 	if unknown {
@@ -888,7 +888,7 @@ func runRevokeEntry(ctx context.Context, k revokeKind, args []string, stdout, st
 		partial = append(partial, k.keysNoEntry(name))
 	}
 	if dirErr != nil && !already && !unknown {
-		partial = append(partial, fmt.Sprintf("%s is NOT disabled: %v. %s can still obtain certificates; run keyroster %s %s again", name, dirErr, name, cmd, name))
+		partial = append(partial, fmt.Sprintf("%s is NOT disabled: %v. %s can still obtain certificates; run certlease %s %s again", name, dirErr, name, cmd, name))
 	}
 
 	// 4. The second sweep, after the install the server reported or the
@@ -904,7 +904,7 @@ func runRevokeEntry(ctx context.Context, k revokeKind, args []string, stdout, st
 		}
 		if err != nil {
 			partial = append(partial, fmt.Sprintf("the second revocation failed: %v; certificates issued since the first revocation may still be live; "+
-				"run keyroster %s %s again", err, cmd, name))
+				"run certlease %s %s again", err, cmd, name))
 		}
 	}
 
@@ -1031,7 +1031,7 @@ func (r *revocation) sweepSubject(ctx context.Context, req *wire.RevokeRequest, 
 	fmt.Fprintf(&b, "%s of %s: the server reports %d certificate(s) revoked: KRL v%d published (log entries %d, %d).\n",
 		label, name, ans.SerialCount, ans.KRLVersion, ans.RevokeLeaf, ans.PublishLeaf)
 	if ans.SerialCount == 0 {
-		fmt.Fprintf(&b, "No live certificates of %s in this signer's records; revoke a certificate issued elsewhere with keyroster revoke key.\n", name)
+		fmt.Fprintf(&b, "No live certificates of %s in this signer's records; revoke a certificate issued elsewhere with certlease revoke key.\n", name)
 	} else {
 		serials := make([]string, len(ans.Serials))
 		for i, s := range ans.Serials {
@@ -1041,11 +1041,11 @@ func (r *revocation) sweepSubject(ctx context.Context, req *wire.RevokeRequest, 
 	}
 	if uint64(len(ans.Serials)) < uint64(ans.SerialCount) {
 		fmt.Fprintf(&b, "The answer lists %d of the %d serials; the rest are not listed in the answer, so the KRL check below does not cover them. "+
-			"keyroster audit verify on a log exported on the signer host checks them all.\n", len(ans.Serials), ans.SerialCount)
+			"certlease audit verify on a log exported on the signer host checks them all.\n", len(ans.Serials), ans.SerialCount)
 	}
 	_, _ = io.WriteString(stdout, b.String())
 	printConfirmed(stdout, c, fmt.Sprintf("each of the %d serial(s) the server's answer reports, under a %s CA key of your trust bundle. "+
-		"The answer is unsigned, so a certificate it does not report is not checked here; keyroster audit verify on an exported log checks every revocation",
+		"The answer is unsigned, so a certificate it does not report is not checked here; certlease audit verify on an exported log checks every revocation",
 		len(ans.Serials), role))
 	return c, nil
 }
@@ -1056,10 +1056,10 @@ func (r *revocation) sweepSubject(ctx context.Context, req *wire.RevokeRequest, 
 // is checked by SSH clients, through ssh_config's RevokedHostKeys.
 func revokeEnforcement(role wire.CARole) string {
 	if role == wire.CARoleHost {
-		return "A host certificate is checked by SSH clients, not by sshd: clients refuse it once keyroster login or " +
-			"keyroster known-hosts sync has written this KRL to ~/.ssh/certlease_revoked_hosts.krl."
+		return "A host certificate is checked by SSH clients, not by sshd: clients refuse it once certlease login or " +
+			"certlease known-hosts sync has written this KRL to ~/.ssh/certlease_revoked_hosts.krl."
 	}
-	return "Hosts enforce it once their keyroster agent applies this KRL."
+	return "Hosts enforce it once their certlease agent applies this KRL."
 }
 
 // confirmRevokeAnswer checks the server's answer to a revocation against
@@ -1119,11 +1119,11 @@ func confirmRevokeAnswer(ctx context.Context, c *serverclient.Client, b *trust.B
 // for every other refusal).
 var revokeRefusals = map[string]string{
 	"unknown_serial": "the signer has issued no certificate with this serial; nothing was revoked. " +
-		"Revoke the certificate by its key ID (keyroster revoke key-id) or, for a certificate this signer did not issue, by its key (keyroster revoke key FILE)",
+		"Revoke the certificate by its key ID (certlease revoke key-id) or, for a certificate this signer did not issue, by its key (certlease revoke key FILE)",
 	"ca_role_mismatch":  "the certificate with this serial was not issued by that CA; pass the right --ca; nothing was revoked",
 	"duplicate_request": "the signer has already accepted a request with this ID; run the command again; nothing new was revoked",
 	"key_id_not_issued": "the signer has issued no certificate with this key ID under that CA; nothing was revoked. " +
-		"Check the key ID and --ca; a certificate this signer did not issue is revoked by its key (keyroster revoke key FILE)",
+		"Check the key ID and --ca; a certificate this signer did not issue is revoked by its key (certlease revoke key FILE)",
 	"explicit_key_cap_reached": "the KRL holds as many explicit keys as it may (explicit_key_cap_reached: 1000 keys or 1 MiB, and they never leave it); nothing was revoked. " +
 		"Revoke the key's certificates by serial or key ID instead and remove the key from authorized_keys by hand; see docs/runbooks/revoke.md",
 	"key_is_ca_of_this_installation": "the key is an active or next CA key, or the ops, log or root key, of this installation's trust bundle, or a CA key prepared on the signer that the bundle does not name retired or draining; such a key is never revoked as a key, and nothing was revoked. " +
@@ -1134,7 +1134,7 @@ var revokeRefusals = map[string]string{
 	"revoke_installation_missing": "the signer received the request without an installation ID (revoke_installation_missing), but this CLI always names one, " +
 		"so the request did not reach the signer unchanged; nothing was revoked",
 	"revoke_installation_mismatch": "the signer belongs to another installation than the trust bundle your root pins verify (revoke_installation_mismatch); nothing was revoked. " +
-		"Check the server URL and root pins that keyroster init saved",
+		"Check the server URL and root pins that certlease init saved",
 }
 
 // revokeRefusal states a refused revocation in the CLI's own words for the

@@ -168,7 +168,7 @@ func (w *world) lastDirectory() *directory.Directory {
 // caLine is the Phase 2 runbook's keyroster_user_ca.pub: the active user
 // CA key with keyroster host ca-key's comment.
 func (w *world) caLine() string {
-	return fmt.Sprintf("%s keyroster user CA (bundle v%d)\n", trust.FormatKey(w.user.PublicKey()), w.bundle.Version)
+	return fmt.Sprintf("%s certlease user CA (bundle v%d)\n", trust.FormatKey(w.user.PublicKey()), w.bundle.Version)
 }
 
 // userCert is a signer holding a fresh key and a user certificate for it

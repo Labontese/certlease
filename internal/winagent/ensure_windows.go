@@ -38,7 +38,7 @@ func Ensure(ctx context.Context, exe string) (net.Conn, error) {
 			HideWindow:    true,
 		}
 		if err := cmd.Start(); err != nil {
-			return fmt.Errorf("start keyroster agent: %w", err)
+			return fmt.Errorf("start certlease agent: %w", err)
 		}
 		// The agent outlives this process and exits by its own rule.
 		_ = cmd.Process.Release()
@@ -72,7 +72,7 @@ func ensure(ctx context.Context, path string, start func() error, verify func(ne
 		if attempt == 1 && agentClosing(transportErr) {
 			continue
 		}
-		return nil, fmt.Errorf("keyroster agent on %s did not answer: %w", path, err)
+		return nil, fmt.Errorf("certlease agent on %s did not answer: %w", path, err)
 	}
 }
 
@@ -93,7 +93,7 @@ func dialOrStart(ctx context.Context, path string, start func() error) (net.Conn
 			return conn, err
 		}
 		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("keyroster agent did not create %s within %s", path, startWait)
+			return nil, fmt.Errorf("certlease agent did not create %s within %s", path, startWait)
 		}
 		select {
 		case <-ctx.Done():

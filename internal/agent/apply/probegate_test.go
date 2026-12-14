@@ -281,7 +281,7 @@ func TestProbeClassify(t *testing.T) {
 		}
 		return g
 	}
-	dir := func(lines ...string) string { return "# keyroster: directory version 1\n" + strings.Join(lines, "") }
+	dir := func(lines ...string) string { return "# certlease: directory version 1\n" + strings.Join(lines, "") }
 	deploy := PrincipalsDir + "/deploy"
 	agent, none := link{kind: linkAgent, n: 1}, link{kind: linkNone}
 	cur := gen("web1", deploy, dir("role:a\n", "role:b\n"))

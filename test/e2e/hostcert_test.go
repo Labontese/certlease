@@ -32,7 +32,7 @@ func hostCertKR(t *testing.T, env *serverEnv) func(args ...string) string {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	return func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -41,10 +41,10 @@ func hostCertKR(t *testing.T, env *serverEnv) func(args ...string) string {
 			// The largest command run through this helper is host approve,
 			// three (GET pending hosts, GET and POST directory): 3 s.
 			time.Sleep(3 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -296,7 +296,7 @@ func TestHostCertIssueAndServe(t *testing.T) {
 				return
 			}
 			if time.Now().After(deadline) {
-				t.Fatalf("keyroster host status lists host_certs %v, want both certificates served", hc)
+				t.Fatalf("certlease host status lists host_certs %v, want both certificates served", hc)
 			}
 		}
 	})
@@ -435,14 +435,14 @@ func TestHostCertRenewAndRestart(t *testing.T) {
 	export := env.Signer.exportLog(t)
 	code, out := auditVerify(t, env.Signer, export)
 	if code != 0 {
-		t.Fatalf("keyroster audit verify exited %d:\n%s", code, out)
+		t.Fatalf("certlease audit verify exited %d:\n%s", code, out)
 	}
 	m := regexp.MustCompile(`(?m)^host certificates: (\d+)$`).FindStringSubmatch(out)
 	if m == nil {
-		t.Fatalf("keyroster audit verify printed no host certificates line:\n%s", out)
+		t.Fatalf("certlease audit verify printed no host certificates line:\n%s", out)
 	}
 	if n, _ := strconv.Atoi(m[1]); n < 3 {
-		t.Fatalf("keyroster audit verify counts %d host certificates, want at least 3:\n%s", n, out)
+		t.Fatalf("certlease audit verify counts %d host certificates, want at least 3:\n%s", n, out)
 	}
-	t.Logf("keyroster audit verify: %s", strings.TrimSpace(out))
+	t.Logf("certlease audit verify: %s", strings.TrimSpace(out))
 }

@@ -28,14 +28,14 @@ func init() {
 
 func runAudit(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: keyroster audit verify --pin SHA256:... [--pin ...] --threshold N [--installation-id ID | --any-installation] [--previous FILE] [--json] EXPORT.jsonl")
+		_, _ = fmt.Fprintln(stderr, "usage: certlease audit verify --pin SHA256:... [--pin ...] --threshold N [--installation-id ID | --any-installation] [--previous FILE] [--json] EXPORT.jsonl")
 		return errUsage
 	}
 	switch args[0] {
 	case "verify":
 		return runAuditVerify(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "keyroster audit: unknown subcommand %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease audit: unknown subcommand %q\n", args[0])
 		return errUsage
 	}
 }

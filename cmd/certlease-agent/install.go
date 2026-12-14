@@ -38,7 +38,7 @@ func init() {
 const installUsage = `usage: certlease-agent install --join-file FILE [--root DIR] [--state-dir DIR]
        [--fetch-user NAME] [--bin-dir DIR]
 
-Reads the join string an admin made with keyroster host join-token (a 0600
+Reads the join string an admin made with certlease host join-token (a 0600
 file, never an argument) and lays out the agent's files, each with its
 owner and mode, created relative to its parent opened without following
 links (F2):
@@ -213,7 +213,7 @@ func runInstall(_ context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	_, err = fmt.Fprintf(stdout, "Installed the agent for host %s of installation %s (agent server %s, join token expires %s), with its %s services.\n"+
 		"Next: %s (docs/runbooks/host-setup.md \"Running the agent\"),\n"+
-		"then ask an admin to run keyroster host pending and compare with certlease-agent identity here.\n",
+		"then ask an admin to run certlease host pending and compare with certlease-agent identity here.\n",
 		j.ExpectedName, j.InstallationID, j.Server, j.ExpiresAt, manager, start)
 	return err
 }

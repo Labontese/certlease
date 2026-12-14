@@ -1041,7 +1041,7 @@ func TestEnrollAttestationFormats(t *testing.T) {
 			return fixedAttestation("compound", []any{map[string]any{"fmt": "none", "attStmt": map[string]any{}}})
 		}, nil},
 		{"unknown_format", webauthn.AlgES256, func(*webauthntest.Authenticator) servertest.AttestationFunc {
-			return fixedAttestation("x-keyroster-test", map[string]any{})
+			return fixedAttestation("x-certlease-test", map[string]any{})
 		}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

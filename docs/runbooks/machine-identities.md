@@ -7,11 +7,11 @@ public key, the roles whose principals its certificates carry, and its own
 max TTL. Like every directory entry it exists only in a version the admin
 quorum signed.
 
-> **What is tested and what is not.** CI runs `keyroster machine add` and
+> **What is tested and what is not.** CI runs `certlease machine add` and
 > `remove` through the CLI pipeline against a test server
 > (`TestMachineCommands`) and against a real signer in the end-to-end suite
-> (`TestDirectoryHostsEndToEnd`, 03-04). It runs `keyroster machine renew`
-> and `keyroster revoke machine` against a stub server (`TestMachineRenew`,
+> (`TestDirectoryHostsEndToEnd`, 03-04). It runs `certlease machine renew`
+> and `certlease revoke machine` against a stub server (`TestMachineRenew`,
 > `TestMachineKeyInput`, `TestMachineRenewIfDue`, `TestRevokeMachine`) and,
 > on OpenSSH 9.5p1 and 10.5p1 in the e2e-probe job, against real binaries
 > and a real sshd (`TestMachineIdentityEndToEnd`, with an sk-dummy key
@@ -21,10 +21,10 @@ quorum signed.
 ## Add a machine
 
 On the admin workstation, with the automation's public key file (never its
-private key; keyroster refuses a file that holds one):
+private key; certlease refuses a file that holds one):
 
 ```
-keyroster machine add ci --key id_ci.pub --role deploy --max-ttl 24h
+certlease machine add ci --key id_ci.pub --role deploy --max-ttl 24h
 ```
 
 - `--key`: one Ed25519, ECDSA or security-key (`sk-`) public key, used by
@@ -40,8 +40,8 @@ max_ttl_seconds=...`: compare the fingerprint with
 directory version, it carries the installation ID of the root-verified
 trust bundle (see [host-setup.md](host-setup.md#binding-an-existing-directory-to-the-installation)).
 
-`keyroster machine list` shows the machines of the installed directory, and
-`keyroster machine remove ci` removes one (see [below](#remove-a-machine-or-rotate-its-key)
+`certlease machine list` shows the machines of the installed directory, and
+`certlease machine remove ci` removes one (see [below](#remove-a-machine-or-rotate-its-key)
 for a machine-only role above the user cap).
 
 ## The TTL rule
@@ -62,26 +62,26 @@ admins' backs:
 
 A machine's own `--max-ttl` must be at most the machine CA cap. So to give
 an automation a role longer than the user cap, create the role within the
-user cap (`keyroster role add deploy --max-ttl 1h`), add the machine that
-names it, then raise the role (`keyroster role update deploy --max-ttl 20h`).
+user cap (`certlease role add deploy --max-ttl 1h`), add the machine that
+names it, then raise the role (`certlease role update deploy --max-ttl 20h`).
 Granting that role to a user or a group afterwards is refused while it is
 above the user cap.
 
 ## Renew a machine certificate
 
 On the automation host, as the automation's own OS user, run
-`keyroster init` once without `--user` (the server URL, its TLS pin and the
+`certlease init` once without `--user` (the server URL, its TLS pin and the
 root pins; the config lives in that user's config directory). No admin key
 and no passkey are needed.
 
 Since 03-14c, init also saves the installation ID of the trust bundle it
-verified, and `keyroster machine renew` refuses a bundle of another
+verified, and `certlease machine renew` refuses a bundle of another
 installation. A config made before 03-14c on an installation whose
 bundle names an ID pins none, so every renewal exits 1 with `your saved
 config pins no installation ID` until it is re-initialised: on an
 automation host whose config has no user, compare the printed ID with
 the ceremony transcript's Installation ID line and run
-`keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n>`,
+`certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n>`,
 with no `--user` (a `--user` there would make the machine's config a
 user's). (Run in CI: TestInstallationPinned (`machine_renew_refused`).
 UNVERIFIED on a real automation host.)
@@ -89,8 +89,8 @@ UNVERIFIED on a real automation host.)
 Then renew:
 
 ```
-keyroster machine renew ci --key /path/to/id_ci --out /path/to/id_ci-cert.pub
-keyroster machine renew ci --agent-key SHA256:... --out /path/to/id_ci-cert.pub
+certlease machine renew ci --key /path/to/id_ci --out /path/to/id_ci-cert.pub
+certlease machine renew ci --agent-key SHA256:... --out /path/to/id_ci-cert.pub
 ```
 
 The CLI signs the request on the automation host, so the private key is
@@ -110,7 +110,7 @@ attempt does not count; an answer that is lost on the way and retried costs
 one. Log in with the key and the certificate:
 `ssh -i /path/to/id_ci -o CertificateFile=/path/to/id_ci-cert.pub user@host`.
 
-`keyroster machine renew` keeps an automation account's host CA lines
+`certlease machine renew` keeps an automation account's host CA lines
 current, for the OS account it runs as: run it as the account whose
 ssh reads the file. When the account's `~/.ssh/certlease_known_hosts`
 exists,
@@ -128,7 +128,7 @@ the removal. It never adds a host name, never
 creates the file and never writes `certlease_revoked_hosts.krl` or
 `certlease_ssh_config`: the file's first version, new host names and
 revocations reach the account only when an admin runs
-`keyroster known-hosts sync` as that account. In a host-CA rotation
+`certlease known-hosts sync` as that account. In a host-CA rotation
 the account has refreshed once a run after ceremony 1's install and
 before ceremony 2's install has left the new host CA's line in that
 account's `certlease_known_hosts` ([ca-rotation.md](ca-rotation.md),
@@ -163,11 +163,11 @@ home, changes nothing and gets 0, and on Windows the home is
 is in [enroll-user.md](enroll-user.md), "Trusting hosts
 without TOFU": item 7 for an older trust bundle, item 8 for a damaged
 file or a state that is missing, damaged or of another installation
-(start over, then an admin's `keyroster known-hosts sync` as that
+(start over, then an admin's `certlease known-hosts sync` as that
 account), and item 9 for `$HOME`. An account whose file holds no line
 of a host CA the trust bundle trusts, as after a drain it missed, gets
 no line, and 0 unless the refresh fails for another reason: only an
-admin's `keyroster known-hosts sync` as that account gives it
+admin's `certlease known-hosts sync` as that account gives it
 one again. A timer cannot tell `machine_disabled` from a server that
 is down by the exit code alone: read the text it prints.
 
@@ -202,7 +202,7 @@ thirds of its lifetime, earlier by a fixed amount per certificate of at
 most an hour and at most a tenth of the lifetime):
 
 ```
-0 * * * * keyroster machine renew ci --key /path/to/id_ci --out /path/to/id_ci-cert.pub --if-due
+0 * * * * certlease machine renew ci --key /path/to/id_ci --out /path/to/id_ci-cert.pub --if-due
 ```
 
 If a leaked certificate was revoked by serial and a newer directory version
@@ -211,35 +211,35 @@ without `--if-due`, or delete the certificate file.
 
 ### What a machine certificate does not restrict
 
-keyroster sets no source-address restriction on machine certificates yet: a
+certlease sets no source-address restriction on machine certificates yet: a
 certificate and its key work from any address until the certificate
 expires or is revoked. Keep the key on the automation host only and keep
-its max TTL short. This is revisited before keyroster is used across a
+its max TTL short. This is revisited before certlease is used across a
 fleet.
 
 ## Revoke a machine
 
-`keyroster revoke machine ci` ends a machine's access: see
-[revoke.md, section 4c](revoke.md#4c-revoking-a-machine-keyroster-revoke-machine).
+`certlease revoke machine ci` ends a machine's access: see
+[revoke.md, section 4c](revoke.md#4c-revoking-a-machine-certlease-revoke-machine).
 Afterwards the signer refuses `ci` new certificates with `machine_disabled`,
 with `cert_revoked` while the disable is still a pending proposal, and with
 `machine_key_revoked` once `--keys` revoked its key.
 
 ## Remove a machine or rotate its key
 
-`keyroster machine remove` revokes nothing: the certificates the machine
+`certlease machine remove` revokes nothing: the certificates the machine
 already holds stay valid until they expire, and the command says so and
-names `keyroster revoke machine`. When the removal is only a proposal (an
+names `certlease revoke machine`. When the removal is only a proposal (an
 admin quorum above 1, or `--out`), the machine stays in the installed
 directory until the proposal is installed, and an active one keeps
-obtaining certificates; the command says so too. A `keyroster revoke
+obtaining certificates; the command says so too. A `certlease revoke
 machine` run before that install disables the machine in a competing
 directory version, and the removal must then be proposed again, so revoke
 first and remove after the disable is installed.
 
 Removing the last machine that names a machine-only role leaves the role
 granted to nobody, so it falls back to the user CA profile. While the role
-does not fit that profile, `keyroster machine remove` is refused, signing
+does not fit that profile, `certlease machine remove` is refused, signing
 nothing. That is the case when its max TTL is above the user cap, or when it
 allows an extension that the machine CA profile allows and the user CA
 profile does not. The message names the role and both ways out:
@@ -249,8 +249,8 @@ profile does not. The message names the role and both ways out:
   a new name with the same roles first, then remove the old entry:
 
   ```
-  keyroster machine add ci2 --key id_ci_new.pub --role deploy --max-ttl 20h
-  keyroster machine remove ci
+  certlease machine add ci2 --key id_ci_new.pub --role deploy --max-ttl 20h
+  certlease machine remove ci
   ```
 
   When the old key may be compromised, end its certificates and block it
@@ -258,18 +258,18 @@ profile does not. The message names the role and both ways out:
   (OQ-4 of 03-11):
 
   ```
-  keyroster machine add ci2 --key id_ci_new.pub --role deploy --max-ttl 20h
-  keyroster revoke machine ci --keys
-  keyroster machine remove ci
+  certlease machine add ci2 --key id_ci_new.pub --role deploy --max-ttl 20h
+  certlease revoke machine ci --keys
+  certlease machine remove ci
   ```
 
-  To reuse the name with a new key, run `keyroster revoke machine ci`
+  To reuse the name with a new key, run `certlease revoke machine ci`
   before you remove and re-add it: a subject revoke logged after the
   re-add holds the new key until the next directory version.
 
 - **Remove the machine for good.** Bring the role within the user CA
   profile first, then remove the machine. The message prints the one
-  `keyroster role update` command that does it, with every change the
+  `certlease role update` command that does it, with every change the
   role needs:
   - `--max-ttl D` when the max TTL is above the user cap (D at most that
     cap; 12h below stands for the user CA cap of your root-signed policy);
@@ -281,8 +281,8 @@ profile does not. The message names the role and both ways out:
   which only the machine profile allows here:
 
   ```
-  keyroster role update deploy --max-ttl 12h --no-extensions
-  keyroster machine remove ci
+  certlease role update deploy --max-ttl 12h --no-extensions
+  certlease machine remove ci
   ```
 
 Both sequences and the refusal run in CI. They are covered by
@@ -295,12 +295,12 @@ Every step is UNVERIFIED on the homelab until 03-16.
 
 Machine certificates are renewed on proof of possession of the machine key,
 which the signer allows only when the root-signed policy has `pop.machines`
-true (03-11). When it is off, `keyroster machine renew` refuses before it
+true (03-11). When it is off, `certlease machine renew` refuses before it
 sends anything, and certlease-server answers `machine_pop_not_enabled`
 without calling the signer (03-11b). It is set in a root ceremony with
-`keyroster root successor-policy --prev policy.json --out policy-next.json
+`certlease root successor-policy --prev policy.json --out policy-next.json
 --pop-machines` (run in CI, `TestRootSuccessorPolicyPoP`, 03-04; UNVERIFIED
-on the homelab until 03-15), then `keyroster root sign --prev` with the new
+on the homelab until 03-15), then `certlease root sign --prev` with the new
 policy. Before you confirm, check the summary's `pop hosts=... machines=true`
 line, and that the policy block marks only `pop` as `CHANGED`, every other
 field `carried over` ([root-ceremony.md](root-ceremony.md), "Change the

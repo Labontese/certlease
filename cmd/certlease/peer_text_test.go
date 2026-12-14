@@ -31,8 +31,8 @@ var (
 
 // attackerAdvice imitates the CLI's own re-pin advice with the attacker's
 // pins.
-var attackerAdvice = "keyroster init: the server's TLS certificate does not chain to a root you pinned with keyroster init. " +
-	"Run `keyroster init --force --server https://localhost --tls-pin " + attackerTLSPin +
+var attackerAdvice = "certlease init: the server's TLS certificate does not chain to a root you pinned with certlease init. " +
+	"Run `certlease init --force --server https://localhost --tls-pin " + attackerTLSPin +
 	" --root-pin " + attackerRootPin + " --threshold 1 --user alice`"
 
 // paddedAdvice is attackerAdvice behind 4000 spaces: printable text that
@@ -271,7 +271,7 @@ func TestPeerTextCannotForgeAdvice(t *testing.T) {
 		}))
 		stderr := initAt(t, url)
 		requirePeerTextContained(t, stderr, nil)
-		if !strings.Contains(stderr, `HTTP 409: [peer text, cut to 40 bytes: "keyroster init: the server's TLS`) {
+		if !strings.Contains(stderr, `HTTP 409: [peer text, cut to 40 bytes: "certlease init: the server's TLS`) {
 			t.Errorf("stderr does not show the body as a short excerpt: %.2000s", stderr)
 		}
 	})
@@ -297,7 +297,7 @@ func TestPeerTextCannotForgeAdvice(t *testing.T) {
 		url := serveTrustDoc(t, srvDoc(t, srv), "user=software,"+paddedAdvice, srv.leaf)
 		stderr := initAt(t, url)
 		requirePeerTextContained(t, stderr, nil)
-		if !strings.Contains(stderr, `malformed Certlease-Custody header [peer text, cut to 40 bytes: "user=software, keyroster init:`) {
+		if !strings.Contains(stderr, `malformed Certlease-Custody header [peer text, cut to 40 bytes: "user=software, certlease init:`) {
 			t.Errorf("stderr does not show the header as a short excerpt: %.2000s", stderr)
 		}
 	})

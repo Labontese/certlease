@@ -10,7 +10,7 @@
 # user, only the capability to bind port 443, and a read-only view of the
 # system apart from its sockets.
 [Unit]
-Description=keyroster server (web UI and API in front of the signer)
+Description=certlease server (web UI and API in front of the signer)
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/server-install.md
 # The server asks the signer for its Status at start (and retries for 30 s).
 After=certlease-signer.service

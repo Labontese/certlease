@@ -87,7 +87,7 @@ fail() {
 }
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-work=$(mktemp -d /tmp/keyroster-smoke.XXXXXX)
+work=$(mktemp -d /tmp/certlease-smoke.XXXXXX)
 chmod 0711 "$work"
 agent_pids=()
 cleanup() {

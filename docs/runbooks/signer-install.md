@@ -29,7 +29,7 @@ in the TPM. It ends with `certlease-signer doctor` reporting no FAIL.
   add a **TPM State** (v2.0) to the VM before first boot, so that the guest
   has `/dev/tpmrm0`.
 - Root on that VM.
-- The two binaries `certlease-signer` and `keyroster` for linux/amd64.
+- The two binaries `certlease-signer` and `certlease` for linux/amd64.
 - This repository at the same reviewed commit (for `deploy/`).
 - For the root ceremony: the offline ceremony machine and transfer USB from
   [root-ceremony.md](root-ceremony.md).
@@ -63,7 +63,7 @@ in `go.mod`'s `toolchain` line, and compare the hashes. Set `GOTOOLCHAIN`
 from that line as below: a local Go of an older version would otherwise
 build the binaries too, with a standard library whose fixed
 vulnerabilities they reach. Go builds are designed to be reproducible with
-these flags, so the hashes should match. **UNVERIFIED:** no keyroster test
+these flags, so the hashes should match. **UNVERIFIED:** no certlease test
 or CI job builds the same commit on two machines and compares the hashes.
 A CI job that does, on two independent runners, would verify it (Phase 6,
 REPO-05). Investigate any difference before installing:
@@ -71,17 +71,17 @@ REPO-05). Investigate any difference before installing:
 ```
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-signer ./cmd/certlease-signer
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/certlease
-go version certlease-signer keyroster      # both must print the toolchain line's version
-sha256sum certlease-signer keyroster
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease ./cmd/certlease
+go version certlease-signer certlease      # both must print the toolchain line's version
+sha256sum certlease-signer certlease
 ```
 
 Record both SHA-256 values. Copy the binaries to the VM, check the hashes
 there again, and install them:
 
 ```
-sha256sum certlease-signer keyroster      # must equal the recorded values
-install -m 0755 -o root -g root certlease-signer keyroster /usr/local/bin/
+sha256sum certlease-signer certlease      # must equal the recorded values
+install -m 0755 -o root -g root certlease-signer certlease /usr/local/bin/
 certlease-signer version
 ```
 
@@ -98,7 +98,7 @@ before the upgrade and restored after it is migrated there
 downgrade after the migration, because an older binary refuses schema 6:
 take a `signer.db` backup first. An installed bundle whose active CA entry
 carries a generation number other than 1 makes `serve` refuse after the
-upgrade, because the signer now reads that field; `keyroster root sign`
+upgrade, because the signer now reads that field; `certlease root sign`
 always writes 1, so only a hand-made bundle can be affected, and the fix
 is a successor with generation 1. (Run in CI:
 TestMigrations/upgrade_from_v5,
@@ -247,13 +247,13 @@ Alice logs in again (for the new group), loads her admin key into her own
 ssh-agent and issues, for example:
 
 ```
-keyroster ca issue --installation-id <installation id> --admin-key SHA256:<alice admin key> \
+certlease ca issue --installation-id <installation id> --admin-key SHA256:<alice admin key> \
   --pubkey ~/.ssh/id_ed25519.pub --principal alice --subject u:alice --ttl 1h
 ```
 
 `<installation id>` is the 32 hex digits on the installation id line of
 the ceremony transcript (its Installation ID line since 03-14c), of
-`keyroster init` or of `keyroster trust verify`. Never take it from the
+`certlease init` or of `certlease trust verify`. Never take it from the
 signer: the request names the installation Alice means to approve
 (03-14d).
 
@@ -265,14 +265,14 @@ installation where the signer's trust bundle has none
 that nothing was issued. A signer whose trust bundle names no
 installation (a bundle from before D-04) accepts the request without the
 flag. If ca issue says the signer's bundle names no installation ID,
-leave out the flag only after `keyroster trust verify` shows
+leave out the flag only after `certlease trust verify` shows
 `installation id: none` for the installation you mean to approve.
 
-**Upgrade order:** upgrade certlease-signer and keyroster together before
+**Upgrade order:** upgrade certlease-signer and certlease together before
 admins pass `--installation-id` (section 2 installs both from one build).
 An older certlease-signer refuses a request with the flag as
 `malformed_request`, and ca issue then says so (reasoned from the parser
-and TestSignerFraming's trailing_byte case). A keyroster CLI older than
+and TestSignerFraming's trailing_byte case). A certlease CLI older than
 the signer cannot send the flag: where the signer's bundle names an
 installation ID it is refused `issue_installation_missing` without a hint,
 so upgrade it. After the upgrade, every ca issue on an installation that
@@ -380,10 +380,10 @@ rewritten consistently, with keys and roots of the rewriter's choosing,
 passes doctor. `serve` refuses it only while the rewriter cannot also put
 their keys into the backend (it opens every key by its recorded
 fingerprint; with the agent backend, whoever can use the agent socket can
-add keys). The check that holds is `keyroster audit verify --pin` with
+add keys). The check that holds is `certlease audit verify --pin` with
 your pins. Compare the root fingerprints doctor prints with your pins.
 
-`keyroster audit verify` also names the installation (03-14c, F05).
+`certlease audit verify` also names the installation (03-14c, F05).
 `--installation-id <installation id>`, the ID on the ceremony
 transcript's Installation ID line, binds the result to one installation:
 audit verify refuses a log whose trust bundle in force names another
@@ -447,7 +447,7 @@ names the old key, and the ceremony and the rest of the rotation are in
 with the same flags and checks: the new key must have the custody of log
 generation 1, and the output line reads `role log generation <N> ...`.
 The root ceremony reads its prepare file with
-`keyroster root sign --log-rotate`, and the install of that successor
+`certlease root sign --log-rotate`, and the install of that successor
 makes the new key the log key: the procedure is "Rotating the log key" in
 docs/runbooks/ca-rotation.md, and its refusals are in "Install a log-key
 change" below. A prepared log generation that no installed bundle names
@@ -562,7 +562,7 @@ The signer loads the trust bundle and its policy once, when it starts.
 Install a successor bundle (from a later ceremony) only with the service
 stopped. The successor comes from
 [root-ceremony.md, "Rotate the roots"](root-ceremony.md#rotate-the-roots-successor-bundle),
-and is checked there with `keyroster trust verify --prev` against the new
+and is checked there with `certlease trust verify --prev` against the new
 roots' paper fingerprints before it is copied to the signer:
 
 ```
@@ -684,7 +684,7 @@ never use them again):
   7-day drain allowance and 300 s more. Check the ceremony machine's
   clock and the allowance, and repeat the second ceremony.
 
-`keyroster audit verify` derives both bounds again from the export's
+`certlease audit verify` derives both bounds again from the export's
 entries, with the install entry's time as the clock.
 
 The scan reads each log entry once. Measured with the repository's
@@ -796,7 +796,7 @@ TestDoctorSwitch. UNVERIFIED on a real signer host.)
 
 ### Install a log-key change
 
-A successor signed with `keyroster root sign --log-rotate` changes the log
+A successor signed with `certlease root sign --log-rotate` changes the log
 key (docs/runbooks/ca-rotation.md, "Rotating the log key"). Its install
 needs `--previous` as a switch does, with the same copy of the newest
 saved export and the same three `install_previous_` refusals. One
@@ -886,7 +886,7 @@ cut back together with its issuance rows and high-water mark, or cut back
 by trailing entries that issue nothing (refusals, and trust bundle and
 directory installs). Only an earlier export kept outside the signer shows
 it: keep each export, and verify the next one with
-`keyroster audit verify --previous <earlier export>`.
+`certlease audit verify --previous <earlier export>`.
 
 ### A restore brings back the older trust bundle, policy and directory
 
@@ -1004,7 +1004,7 @@ The block's rules:
 
 - Root reads the server's file only as certlease-server, and copies it only
   when that account sees a regular file (after following links) of at most
-  5 620 744 bytes, the most `keyroster revoke recover` reads from a `--krl`
+  5 620 744 bytes, the most `certlease revoke recover` reads from a `--krl`
   file. A link still reaches any regular file that account can read. Root
   writes only its own directory, `/root/recovery`.
 - Only a listing of the state directory that succeeded and does not name
@@ -1135,7 +1135,7 @@ user disabled in a lost
 version can log in again, and a role removed in a lost version grants
 again. Keep certlease-server unreachable to users for that time, for
 example with a firewall rule that admits only the admin workstation; set
-it before you release the hold. The admin's `keyroster directory install` goes through the
+it before you release the hold. The admin's `certlease directory install` goes through the
 server, so stopping it is not an option. The rule also stops machines
 from renewing their certificates, because the renew route is on the same
 port. Keep it until the pending disables at the end of step 3 have been
@@ -1326,7 +1326,7 @@ structurally (see the warning above).
 2. Verify the restored export on its own first:
 
    ```
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      /tmp/restored.jsonl
    ```
 
@@ -1345,7 +1345,7 @@ structurally (see the warning above).
    comparison would show nothing lost.
 
    ```
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      --previous /root/latest-saved.jsonl /tmp/restored.jsonl
    ```
 
@@ -1379,9 +1379,9 @@ structurally (see the warning above).
    log is a prefix of it, before you read anything from the saved export:
 
    ```
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      /root/latest-saved.jsonl
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      --previous /tmp/restored.jsonl /root/latest-saved.jsonl
    ```
 
@@ -1489,7 +1489,7 @@ structurally (see the warning above).
       homelab signer.)
 
    2. **Copy the inputs to the admin.** An admin account (section 8, for
-      example `alice`, with her own ssh-agent and `keyroster` config) signs
+      example `alice`, with her own ssh-agent and `certlease` config) signs
       the recovery. It must be an admin of the **restored** policy: a
       policy restored older can lack admins added since. Root must not
       create, change or write a path the admin can write (step 3 below
@@ -1525,11 +1525,11 @@ structurally (see the warning above).
       name is free and use that one.
 
    3. **The admin signs the recovery.** In their own session, with their
-      ssh-agent and `keyroster` config, and with the directory the copy
+      ssh-agent and `certlease` config, and with the directory the copy
       printed:
 
       ```
-      keyroster revoke recover --restored /home/<admin>/recovery-in/restored.jsonl \
+      certlease revoke recover --restored /home/<admin>/recovery-in/restored.jsonl \
         --saved /home/<admin>/recovery-in/latest-saved.jsonl \
         --krl /home/<admin>/recovery-in/server-krl.json \
         --out /home/<admin>/recovery-in/recovery.bin
@@ -1568,7 +1568,7 @@ structurally (see the warning above).
         and machine certificates. Each of these lines prints the
         certificate's public key. Revoke one now by adding `--revoke-lost
         SERIAL` (repeatable) and running the command again, or later with
-        `keyroster revoke key` and that public key (see
+        `certlease revoke key` and that public key (see
         [revoke.md](revoke.md#7-the-audit-log-after-a-revocation)).
         Name with `--revoke-lost SERIAL` every lost certificate of a
         machine or host whose disable is still pending (a proposal not yet
@@ -1592,11 +1592,11 @@ structurally (see the warning above).
       and run the same command again with `--installation-id <ID>`, the
       ID on the ceremony transcript's Installation ID line. If that ID is
       not the one the refusal names, escalate; do not release the hold.
-      `keyroster init` cannot pin it now, because it needs the server and
+      `certlease init` cannot pin it now, because it needs the server and
       its signer, which the hold stops. `--installation-id` checks this
       run only and is never written to your config, so once the hold is
       released and the server answers, pin the installation:
-      `keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`.
+      `certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`.
       It refuses an export dated ahead of the clock
       (`recovery_clock_ahead`: keep the hold; if the signer's journal
       shows a clock episode, wait until this machine's clock passes the
@@ -1660,9 +1660,9 @@ structurally (see the warning above).
       ```
 
       ```
-      keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+      certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
         /tmp/recovered.jsonl
-      keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+      certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
         --previous /tmp/restored.jsonl /tmp/recovered.jsonl
       ```
 
@@ -1745,12 +1745,12 @@ structurally (see the warning above).
    entry.)
 
    **The refusals and outcomes of step 2b, and what to do.** Both commands
-   exit 1 on a refusal and write nothing. `keyroster revoke recover`
-   prints `keyroster revoke: refused (<name>): <reason>`, and
+   exit 1 on a refusal and write nothing. `certlease revoke recover`
+   prints `certlease revoke: refused (<name>): <reason>`, and
    `recover-revocations` prints `refused: <name>: <reason>`. Keep the hold
    for every one of them:
 
-   - `nothing to recover` (from `keyroster revoke recover`, exit 0, no
+   - `nothing to recover` (from `certlease revoke recover`, exit 0, no
      file written): neither export's trust bundle has an installation ID
      and no `--krl` was given, so no KRL was ever published, and there is
      no recovery to apply. Release the hold only when the capture block
@@ -1807,7 +1807,7 @@ structurally (see the warning above).
      `duplicate_request`, `recovery_certificate_not_lost`,
      `recovery_certificate_expired`, `recovery_user_certificate_kept` or
      `recovery_probe_certificate_kept`:
-     the file is not the request this runbook's `keyroster revoke recover`
+     the file is not the request this runbook's `certlease revoke recover`
      wrote for this restore. Move the refused request aside (below), make
      it again from part 3 on with a current binary, and escalate if the
      refusal repeats.
@@ -1837,7 +1837,7 @@ structurally (see the warning above).
 
    - the recovery's two `audit verify` runs passed and the release check
      printed `release check passed:`;
-   - `keyroster revoke recover` printed `nothing to recover` after the
+   - `certlease revoke recover` printed `nothing to recover` after the
      capture block printed `no server KRL copy`.
 
    No restored signer starts before that, so none publishes a KRL that
@@ -1909,7 +1909,7 @@ structurally (see the warning above).
      `ca_line_rejected`. The directory version the host actually holds is
      then named in `last_apply`'s error text, or is `directory.version` in
      `/var/lib/certlease-agent/outbox/status.json` (the DIRECTORY column of
-     `keyroster host status`). Use that version, not 0, to decide whether
+     `certlease host status`). Use that version, not 0, to decide whether
      the host saw a lost directory. A host that holds a lost directory
      version, and is offered the re-made version with that number as its
      newest, reports `directory_fork`. Run in CI
@@ -1927,7 +1927,7 @@ structurally (see the warning above).
      bundle version, while `bundle.version` in
      `/var/lib/certlease-agent/outbox/status.json`, the accepted one, is
      not), clear the record and the lost bundle together, as root on the
-     host. `keyroster host status` flagging the host `diverged` is a second
+     host. `certlease host status` flagging the host `diverged` is a second
      signal, not the trigger: it shows while the server's current bundle
      is below the recorded one, or at its number with other bytes. A
      status whose record carries no SHA-256 (the field is optional) is
@@ -1935,7 +1935,7 @@ structurally (see the warning above).
      reaches the recorded number. The steps:
      1. Read the host's accepted bundle version: `bundle.version` in
         `/var/lib/certlease-agent/outbox/status.json` (the BUNDLE column
-        of `keyroster host status`). `accepted.json` is no guide here: it
+        of `certlease host status`). `accepted.json` is no guide here: it
         names the recorded version.
      2. List `/var/lib/certlease-agent/spool/` (`sudo ls`) and remove
         (`sudo rm`) every `bundle-N.json`, `bundle-N.json.sigs` and
@@ -1985,7 +1985,7 @@ structurally (see the warning above).
      accepted, for its pinned installation, with no chain to anything it
      held before. So check, after the next poll, that `last_apply` in
      `/var/lib/certlease-agent/status.json` names the directory version
-     that `keyroster directory show` reports on your workstation, and that
+     that `certlease directory show` reports on your workstation, and that
      its `errors` are empty; a different version means the server served
      another admin-signed version than the one you installed: escalate.
      Until the new directory arrives the host keeps the principals it had,
@@ -2024,7 +2024,7 @@ structurally (see the warning above).
      end, and a key file or a PIV slot key that no generation row names is
      kept, not destroyed.
    - **A lost `directory_install`:** write it back as a proposal from the
-     saved export, which step 2 verified, and install it with `keyroster
+     saved export, which step 2 verified, and install it with `certlease
      directory install`, one version at a time, in log order:
 
      1. Write the proposal of the lost version `V` (`directory.json` and
@@ -2060,7 +2060,7 @@ structurally (see the warning above).
         directories of past installs.
      2. Copy the proposal to the admin who installs it. `/root` is mode
         0700, so an admin account (section 8, for example `alice`, with
-        her own ssh-agent and `keyroster` config) cannot read
+        her own ssh-agent and `certlease` config) cannot read
         `/root/replay`. Root must not create, change or write any path
         the admin can write: the admin can plant a symbolic link in their
         own home (for example `~/replay` pointing at
@@ -2089,7 +2089,7 @@ structurally (see the warning above).
         included; root does not remove it. The admin removes it, or you
         ask them which name is free and use that one.
 
-        If the admin runs `keyroster` on a workstation instead, copy the
+        If the admin runs `certlease` on a workstation instead, copy the
         two files there, into a directory only that admin can read, and
         use that path below.
      3. With the restored signer running, wait at least 5 s after it
@@ -2099,14 +2099,14 @@ structurally (see the warning above).
         the directory the copy printed:
 
         ```
-        keyroster directory install /home/<admin>/replay-v2
+        certlease directory install /home/<admin>/replay-v2
         ```
 
         It must print `The server reports directory version 2 installed`.
         `The server already serves proposal ... nothing to do` means the
         server still reported the pre-restore version: wait and run it
         again. Check on the signer host that the signer holds the version
-        (`keyroster audit verify` of a new export counts the directory
+        (`certlease audit verify` of a new export counts the directory
         installs).
 
    **What makes the replay safe, and what it does not cover.** `audit
@@ -2136,7 +2136,7 @@ structurally (see the warning above).
    the passkey's pending entry was deleted at the original install, and
    every later lost version chains to it, so none of them installs either.
    Replay up to that version. Then re-invite that user
-   (`keyroster user add NAME --reinvite`, see
+   (`certlease user add NAME --reinvite`, see
    [enroll-user.md](enroll-user.md)), approve the new passkey, and make the
    later lost changes again by hand, disablements first. (UNVERIFIED: this
    case and its re-invite path have not been run.) Those are different
@@ -2155,8 +2155,8 @@ structurally (see the warning above).
       above. If the restore lost none, start right after the release in
       step 2b.
    2. Take the first name. For a machine whose disable is still pending,
-      run `keyroster revoke machine NAME --out DIR` with a new DIR; for
-      such a host, `keyroster revoke host NAME --out DIR` (the sweeps and
+      run `certlease revoke machine NAME --out DIR` with a new DIR; for
+      such a host, `certlease revoke host NAME --out DIR` (the sweeps and
       their exit codes are in revoke.md, section 4c for a machine and
       section 4b for a host).
    3. The run writes a second disable proposal next to the first: co-sign
@@ -2167,8 +2167,8 @@ structurally (see the warning above).
       several names before installing: they all build on the same version,
       so once the first is installed every other is refused, and that
       install releases the other names' holds.
-   4. When every name is done, confirm each: run `keyroster revoke machine
-      NAME` (for a host, `keyroster revoke host NAME`) once more, without
+   4. When every name is done, confirm each: run `certlease revoke machine
+      NAME` (for a host, `certlease revoke host NAME`) once more, without
       `--out`. It must exit 0 and print the line that starts `Directory
       version V lists NAME as disabled (the server's word), and the KRL
       lists every certificate of NAME`. Any other result, for example exit
@@ -2193,7 +2193,7 @@ structurally (see the warning above).
    carried is not held again, so for a compromised host key use `--keys`
    or install the disable at once (D-R2, accepted). If a lost disable
    cannot be replayed (the passkey-chain case above), redo it with
-   `keyroster revoke machine NAME` or `keyroster revoke host NAME` after
+   `certlease revoke machine NAME` or `certlease revoke host NAME` after
    the last replayed version, not with a bare directory edit, so the sweep
    runs at the right version.
 
@@ -2206,9 +2206,9 @@ structurally (see the warning above).
    export of the restored log from step 1; both must pass:
 
    ```
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      /tmp/after-replay.jsonl
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      --previous /tmp/restored.jsonl /tmp/after-replay.jsonl
    ```
 
@@ -2230,7 +2230,7 @@ structurally (see the warning above).
 > verbatim, a copy of the proposal to another directory of mode 0700
 > with files of mode 0600 (as the test's own user, so not the runbook's
 > `runuser` copy block, which the `systemd-sandbox` check below runs),
-> the wait, `keyroster directory install` of
+> the wait, `certlease directory install` of
 > that copy with the signer then reporting the lost
 > version with the same bytes, the new export verifying on its own pins
 > and with `--previous` set to the restored export, and `audit verify
@@ -2263,10 +2263,10 @@ structurally (see the warning above).
 > - user certificates A, B and C (three subjects), and a control
 >   certificate E that is never revoked, are issued before the backup;
 > - after the backup, a user certificate D and host certificates H and H2
->   are issued, A is revoked by key ID, C with `keyroster revoke user`, H2
->   with `keyroster revoke serial --ca host` and a plain key K with
->   `keyroster revoke key`;
-> - the saved export is taken, and then B is revoked with `keyroster
+>   are issued, A is revoked by key ID, C with `certlease revoke user`, H2
+>   with `certlease revoke serial --ca host` and a plain key K with
+>   `certlease revoke key`;
+> - the saved export is taken, and then B is revoked with `certlease
 >   revoke serial`, so only the server's `krl-served.json` holds that
 >   revocation;
 > - the server and the signer are stopped, the server's copy is kept, and
@@ -2276,7 +2276,7 @@ structurally (see the warning above).
 > certificate, so only the imported KRLs keep them revoked; the rule that
 > revokes every lost user certificate covers neither. Then the restored
 > export (taken while the signer is stopped) and step 2's three verifies;
-> `keyroster revoke recover` with the kept copy as `--krl`, whose summary
+> `certlease revoke recover` with the kept copy as `--krl`, whose summary
 > lists the copy among the imports, revokes the lost user certificate D
 > and keeps H and H2 with their public keys; and `certlease-signer
 > recover-revocations` before the restored signer ever starts. It is
@@ -2292,7 +2292,7 @@ structurally (see the warning above).
 > server copy whose version the recovery did not import. With both
 > started again, the served KRL makes `ssh-keygen -Q` refuse A, B, C, D,
 > H2 and K and accept E and H, and sshd refuses A, B, C and D and accepts
-> E. `keyroster revoke key` with the public key the summary printed then
+> E. `certlease revoke key` with the public key the summary printed then
 > revokes H. A restarted signer serves the same KRL version, which still
 > refuses all of them, and the final export verifies. The test runs the
 > commands as its own user, not the runbook's `runuser` blocks, which the
@@ -2302,7 +2302,7 @@ structurally (see the warning above).
 > **Run in CI e2e (TestRestoreRecoveryAfterRecovery, PR #70 review)**: a
 > restore whose backup already holds a recovery, and whose server copy is
 > the saved export's last KRL because the saved export was taken after
-> the last revocation. `keyroster revoke recover` lists the copy as `same
+> the last revocation. `certlease revoke recover` lists the copy as `same
 > as saved export, log entry <n>, imported once` and imports one KRL; the
 > recovery appends its two entries to the restored log, which then holds
 > two recoveries; and the release check passes by the saved export's
@@ -2370,7 +2370,7 @@ old key. Follow the restore procedure above, in this order:
 
 1. Hold the signer and certlease-server and write the marker, as above,
    and export the restored log (`/tmp/restored.jsonl`, step 1).
-2. Make the recovery with `keyroster revoke recover` (step 2b).
+2. Make the recovery with `certlease revoke recover` (step 2b).
 3. Apply it with `recover-revocations` (step 2b, part 5). It releases the
    marker. A warning line after its `recovered:` line names each carried
    certificate of a draining key that stays valid past that key's
@@ -2387,7 +2387,7 @@ old key. Follow the restore procedure above, in this order:
    that shows it:
 
    ```
-   keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
+   certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \
      --previous /tmp/restored.jsonl <the newest saved export>
    ```
 

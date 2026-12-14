@@ -125,7 +125,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 	savedPath := fset.String("saved", "", "the latest export saved before the restore (required)")
 	outPath := fset.String("out", "", "write the signed recovery request to this new file (required)")
 	yes := fset.Bool("yes", false, "sign without asking (needed when stdin is not a terminal)")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	installationID := fset.String("installation-id", "", "the installation ID to check the restored export against when your saved config pins none: "+
 		"32 lowercase hex digits, from the ceremony transcript's Installation ID line; never written to the config (03-14c, Q-R1)")
 	var krlPaths, revokeLost stringList
@@ -160,7 +160,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 		return err
 	}
 	if err := trust.CheckPins(cfg.TrustPins, cfg.TrustThreshold); err != nil {
-		return fmt.Errorf("the saved config's trust pins: %w; run keyroster init again", err)
+		return fmt.Errorf("the saved config's trust pins: %w; run certlease init again", err)
 	}
 
 	// 1. Every input, before anything is decided.
@@ -195,7 +195,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 	opts := audit.Options{Pins: cfg.TrustPins, Threshold: cfg.TrustThreshold, Now: uint64(max(auditClock().UnixMicro(), 0))} //nolint:gosec // G115: >= 0
 	clockAhead := func(which string, err error) error {
 		return recoverRefusal("recovery_clock_ahead", "the %s export: %v. Keep the hold. If the signer's journal shows a clock episode, "+
-			"wait until this clock passes the time named and run keyroster revoke recover again; otherwise escalate", which, err)
+			"wait until this clock passes the time named and run certlease revoke recover again; otherwise escalate", which, err)
 	}
 	zero := uint64(0)
 	restored, err := audit.Verify(bytes.NewReader(restoredData), audit.Options{Pins: opts.Pins, Threshold: opts.Threshold, Now: opts.Now, CertificatesFrom: &zero})
@@ -273,7 +273,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 		case errors.Is(err, serverclient.ErrInstallationNotPinned):
 			return recoverRefusal("recovery_installation_not_pinned",
 				"the restored export's trust bundle v%d names installation %s, and your saved config pins no installation ID. "+
-					"Keep the hold and run keyroster revoke recover again with --installation-id <the ID on the ceremony transcript's Installation ID line>. "+
+					"Keep the hold and run certlease revoke recover again with --installation-id <the ID on the ceremony transcript's Installation ID line>. "+
 					"If that ID is not %s, escalate; do not release the hold", restored.Bundle.Version, installation, installation)
 		case fromFlag && installation == "":
 			return recoverRefusal("recovery_installation_other",
@@ -516,7 +516,7 @@ func printRecoverySummary(w io.Writer, restored, saved *audit.Report, inputs []r
 			b.WriteString("revoke\n")
 			continue
 		}
-		fmt.Fprintf(&b, "keep; public key %s; revoke later with: keyroster revoke key <file with this public key>\n",
+		fmt.Fprintf(&b, "keep; public key %s; revoke later with: certlease revoke key <file with this public key>\n",
 			strings.TrimSpace(string(ssh.MarshalAuthorizedKey(lc.c.Key))))
 	}
 	probes := 0

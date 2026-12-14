@@ -41,7 +41,7 @@ func newTestCA(t *testing.T, dnsName string) *testCA {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "keyroster e2e test root"},
+		Subject:               pkix.Name{CommonName: "certlease e2e test root"},
 		NotBefore:             now.Add(-time.Hour),
 		NotAfter:              now.Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,

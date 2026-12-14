@@ -144,11 +144,11 @@ func TestRoleRefusals(t *testing.T) {
 			e := roleEnv(t, c.extra)
 			code, stdout, stderr := run(t, append(c.args, "--yes")...)
 			if code == 0 {
-				t.Fatalf("keyroster %q: exit 0, want a refusal; stdout:\n%s", c.args, stdout)
+				t.Fatalf("certlease %q: exit 0, want a refusal; stdout:\n%s", c.args, stdout)
 			}
 			for _, w := range c.want {
 				if !strings.Contains(stderr, w) {
-					t.Fatalf("keyroster %q: exit %d, stderr %q does not contain %q", c.args, code, stderr, w)
+					t.Fatalf("certlease %q: exit %d, stderr %q does not contain %q", c.args, code, stderr, w)
 				}
 			}
 			requireNotSigned(t, e, 0)
@@ -284,15 +284,15 @@ func TestRoleEdits(t *testing.T) {
 	})
 
 	t.Run("host_group_usage_states_scope", func(t *testing.T) {
-		const sentence = "Host groups only decide what keyroster host principals renders (the AuthorizedPrincipalsFile content); they do not restrict certificate issuance, and certificates are not host-scoped."
+		const sentence = "Host groups only decide what certlease host principals renders (the AuthorizedPrincipalsFile content); they do not restrict certificate issuance, and certificates are not host-scoped."
 		for _, args := range [][]string{{"host-group"}, {"host-group", "bogus"}} {
 			var stdout, stderr bytes.Buffer
 			code := dispatch(context.Background(), args, &stdout, &stderr)
 			if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), sentence) {
-				t.Fatalf("keyroster %q: exit %d, stdout %q, stderr:\n%s", args, code, stdout.String(), stderr.String())
+				t.Fatalf("certlease %q: exit %d, stdout %q, stderr:\n%s", args, code, stdout.String(), stderr.String())
 			}
-			if len(args) == 2 && !strings.Contains(stderr.String(), `keyroster host-group: unknown subcommand "bogus"`) {
-				t.Fatalf("keyroster host-group bogus: stderr does not name the subcommand:\n%s", stderr.String())
+			if len(args) == 2 && !strings.Contains(stderr.String(), `certlease host-group: unknown subcommand "bogus"`) {
+				t.Fatalf("certlease host-group bogus: stderr does not name the subcommand:\n%s", stderr.String())
 			}
 		}
 	})
@@ -328,7 +328,7 @@ func TestHostPrincipals(t *testing.T) {
 		e := roleEnv(t, nil)
 		code, out, errOut := run(t, "host", "principals", "web", "deploy")
 		doc, _ := e.installed()
-		want := "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n# host group web, account deploy, directory version 1 sha256 " + trust.SHA256Hex(doc) + "\n"
+		want := "# certlease: generated AuthorizedPrincipalsFile; do not edit\n# host group web, account deploy, directory version 1 sha256 " + trust.SHA256Hex(doc) + "\n"
 		if code != 0 || out != want {
 			t.Fatalf("host principals web deploy: exit %d, stderr %q, stdout %q; want %q", code, errOut, out, want)
 		}
@@ -360,7 +360,7 @@ func TestHostPrincipals(t *testing.T) {
 			t.Fatalf("host principals with software custody: exit %d, stdout %q, stderr:\n%s\nwant exactly the file on stdout and the banner once on stderr", code, out, errOut)
 		}
 		code, out, errOut = run(t, "host", "ca-key")
-		if code != 0 || strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, " keyroster user CA (bundle v1)\n") || strings.Count(errOut, banner) != 1 {
+		if code != 0 || strings.Count(out, "\n") != 1 || !strings.HasSuffix(out, " certlease user CA (bundle v1)\n") || strings.Count(errOut, banner) != 1 {
 			t.Fatalf("host ca-key with software custody: exit %d, stdout %q, stderr:\n%s\nwant one key line on stdout and the banner once on stderr", code, out, errOut)
 		}
 	})
@@ -396,7 +396,7 @@ func TestHostCAKey(t *testing.T) {
 		want := ""
 		for _, ca := range b.CAs {
 			if ca.Role == trust.RoleUser && ca.State == "active" {
-				want = ca.Key + " keyroster user CA (bundle v1)\n"
+				want = ca.Key + " certlease user CA (bundle v1)\n"
 			}
 		}
 		code, out, errOut := run(t, "host", "ca-key")
@@ -426,7 +426,7 @@ func TestHostCAKey(t *testing.T) {
 		}
 		return users
 	}
-	line := func(ca trust.CAEntry) string { return ca.Key + " keyroster user CA (bundle v3)\n" }
+	line := func(ca trust.CAEntry) string { return ca.Key + " certlease user CA (bundle v3)\n" }
 	caKey := func(t *testing.T) (string, string) {
 		t.Helper()
 		code, out, errOut := run(t, "host", "ca-key")
@@ -470,13 +470,13 @@ func TestHostCAKey(t *testing.T) {
 			}
 			return ssh.FingerprintSHA256(pub)
 		}
-		want := "keyroster host ca-key: the trust bundle trusts 2 user CA keys; a host that certlease-agent does not manage needs every line of the output.\n" +
+		want := "certlease host ca-key: the trust bundle trusts 2 user CA keys; a host that certlease-agent does not manage needs every line of the output.\n" +
 			"  generation 1 " + fp(users[0]) + " active\n" +
 			"  generation 2 " + fp(users[1]) + " next\n"
 		if !strings.Contains(errOut, want) {
 			t.Fatalf("stderr:\n%s\nwant the note:\n%s", errOut, want)
 		}
-		if strings.Contains(out, "keyroster host ca-key:") || strings.Contains(out, "generation") {
+		if strings.Contains(out, "certlease host ca-key:") || strings.Contains(out, "generation") {
 			t.Fatalf("the note reached stdout: %q", out)
 		}
 	})
@@ -647,13 +647,13 @@ func TestHostCAKeyNarrows(t *testing.T) {
 		names := []string{"web1", "web1.lab.example"}
 		sshDir := plantHostTrust(t, e, 2, hostCAs, names)
 		before := hostTrustSnapshot(t, sshDir)
-		drainedLine := fmt.Sprintf("@cert-authority %s %s keyroster host CA generation %d\n", strings.Join(names, ","), hostCAs[0].Key, hostCAs[0].Generation)
+		drainedLine := fmt.Sprintf("@cert-authority %s %s certlease host CA generation %d\n", strings.Join(names, ","), hostCAs[0].Key, hostCAs[0].Generation)
 		if strings.Count(before[hostTrustKnownHosts], drainedLine) != 1 {
 			t.Fatalf("the planted known_hosts does not hold the drained line once:\n%s", before[hostTrustKnownHosts])
 		}
 
 		code, out, errOut := run(t, "host", "ca-key")
-		if want := userCA + " keyroster user CA (bundle v3)\n"; code != 0 || out != want {
+		if want := userCA + " certlease user CA (bundle v3)\n"; code != 0 || out != want {
 			t.Fatalf("host ca-key: exit %d, stdout %q, stderr:\n%s\nwant exit 0 and stdout %q", code, out, errOut, want)
 		}
 		wantNote := fmt.Sprintf("Host trust narrowed: removed 1 CA line(s) of host CAs the trust bundle no longer trusts from %s.\n", filepath.Join(sshDir, hostTrustKnownHosts))

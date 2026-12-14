@@ -234,7 +234,7 @@ func TestRepinInstructionsKeepIdentity(t *testing.T) {
 		inFile := 0
 		for _, para := range strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n\n") {
 			repin := strings.Contains(para, "--force") &&
-				(strings.Contains(para, "keyroster init") || strings.Contains(para, "init") && strings.Contains(para, "--root-pin"))
+				(strings.Contains(para, "certlease init") || strings.Contains(para, "init") && strings.Contains(para, "--root-pin"))
 			if !repin {
 				continue
 			}
@@ -463,7 +463,7 @@ func TestInit(t *testing.T) {
 		if strings.Contains(string(readTestFile(t, cfgPath)), "installation_id") {
 			t.Fatalf("an ID-less bundle saved an installation_id:\n%s", readTestFile(t, cfgPath))
 		}
-		if !strings.Contains(stdout, "\ninstallation id: none (the trust bundle names none yet; run keyroster init again once it does)\nsaved ") {
+		if !strings.Contains(stdout, "\ninstallation id: none (the trust bundle names none yet; run certlease init again once it does)\nsaved ") {
 			t.Fatalf("init stdout lacks the none line before the save:\n%s", stdout)
 		}
 	})

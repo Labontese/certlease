@@ -24,7 +24,7 @@ import (
 var connectLoginAgent = func(ctx context.Context) (net.Conn, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return nil, fmt.Errorf("cannot locate the keyroster executable to start keyroster agent: %w", err)
+		return nil, fmt.Errorf("cannot locate the certlease executable to start certlease agent: %w", err)
 	}
 	return winagent.Ensure(ctx, exe)
 }
@@ -37,7 +37,7 @@ func loginAgentHint() string {
 	if err != nil {
 		return ""
 	}
-	return fmt.Sprintf("\nTo use it, add this block to ~/.ssh/config, with your keyroster hosts in place of <your keyroster hosts>:\n"+
-		"  Host <your keyroster hosts>\n      IdentityAgent %s\n"+
+	return fmt.Sprintf("\nTo use it, add this block to ~/.ssh/config, with your certlease hosts in place of <your certlease hosts>:\n"+
+		"  Host <your certlease hosts>\n      IdentityAgent %s\n"+
 		"Keep it host-scoped: the inbox ssh.exe does not check who serves this pipe.\n", winagent.OpenSSHSpelling(pipe))
 }

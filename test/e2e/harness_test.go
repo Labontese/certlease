@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 }
 
 func runMain(m *testing.M) int {
-	dir, err := os.MkdirTemp("", "keyroster-e2e-bin")
+	dir, err := os.MkdirTemp("", "certlease-e2e-bin")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "e2e:", err)
 		return 1
@@ -55,7 +55,7 @@ func runMain(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "e2e:", err)
 		return 1
 	}
-	certleaseBin = filepath.Join(dir, "keyroster")
+	certleaseBin = filepath.Join(dir, "certlease")
 	signerBin = filepath.Join(dir, "certlease-signer")
 	serverBin = filepath.Join(dir, "certlease-server")
 	for bin, pkg := range map[string]string{certleaseBin: "./cmd/certlease", signerBin: "./cmd/certlease-signer", serverBin: "./cmd/certlease-server"} {
@@ -77,7 +77,7 @@ func moduleRoot() (string, error) {
 	}
 	gomod := strings.TrimSpace(string(out))
 	if gomod == "" || gomod == os.DevNull {
-		return "", fmt.Errorf("not inside the keyroster module")
+		return "", fmt.Errorf("not inside the certlease module")
 	}
 	return filepath.Dir(gomod), nil
 }

@@ -95,7 +95,7 @@ func (s *Signer) readDirectory(ctx context.Context) (directoryState, error) {
 	if d.InstallationID == "" && s.installationID != "" {
 		// The owner's lenient D-04 answer (03-01): an ID-less directory
 		// keeps authorizing logins on the signer; agents never accept it.
-		s.log.Warn("installed directory names no installation, but the trust bundle in force does: logins stay authorized (lenient transition); bind it with keyroster directory rebind",
+		s.log.Warn("installed directory names no installation, but the trust bundle in force does: logins stay authorized (lenient transition); bind it with certlease directory rebind",
 			"directory_version", stored.Version, "installation_id", s.installationID)
 	}
 	if _, err := directory.VerifySignatures(stored.Doc, stored.Sigs, s.policy); err != nil {

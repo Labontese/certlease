@@ -110,8 +110,8 @@ for f in directory.json directory.json.sigs; do
 done
 echo "copied the proposal of directory version $V to $H/replay-v$V for $1"
 EOF`
-	restoreAdminInstall = "keyroster directory install /home/<admin>/replay-v2"
-	restoreRootInstall  = "keyroster directory install /root/replay"
+	restoreAdminInstall = "certlease directory install /home/<admin>/replay-v2"
+	restoreRootInstall  = "certlease directory install /root/replay"
 )
 
 var restoreAdminPathWrite = regexp.MustCompile(`(?m)^[ \t]*(?:install|chown|chmod|cp|mv|mkdir|ln|tee|touch)\b[^\n]*(?:<admin>|/home/)`)
@@ -128,7 +128,7 @@ var restoreAdminPathWrite = regexp.MustCompile(`(?m)^[ \t]*(?:install|chown|chmo
 var restoreSignerPathWrite = regexp.MustCompile(`(?m)^[ \t]*(?:install|chown|chmod|cp|mv|mkdir|ln|tee|touch)\b[^\n]*"\$S/[^\n]*`)
 
 // restoreVerify is the first line of the runbook's audit verify commands.
-const restoreVerify = `keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \`
+const restoreVerify = `certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> \`
 
 // The order and the condition of step 2's verification of the saved
 // export (03-02 pre-merge review, round 3): it runs whenever step 2's
@@ -381,7 +381,7 @@ EOF`
 	// the rule that --krl is left out only after restoreCaptureNone, and
 	// restoreReleaseRule the rule that a nothing to recover after
 	// restoreCaptureKept keeps the hold (PR #66 plan check).
-	restoreAdminRecover = `keyroster revoke recover --restored /home/<admin>/recovery-in/restored.jsonl \
+	restoreAdminRecover = `certlease revoke recover --restored /home/<admin>/recovery-in/restored.jsonl \
 --saved /home/<admin>/recovery-in/latest-saved.jsonl \
 --krl /home/<admin>/recovery-in/server-krl.json \
 --out /home/<admin>/recovery-in/recovery.bin`
@@ -468,7 +468,7 @@ EOF`
 	// restoreReleaseCases its two cases (PR #70 review, F9).
 	restoreReleaseAfter2b = "**Release the hold** only after step 2b, in one of two cases:"
 	restoreReleaseCase1   = "- the recovery's two `audit verify` runs passed and the release check printed `release check passed:`;"
-	restoreReleaseCase2   = "- `keyroster revoke recover` printed `nothing to recover` after the capture block printed `no server KRL copy`."
+	restoreReleaseCase2   = "- `certlease revoke recover` printed `nothing to recover` after the capture block printed `no server KRL copy`."
 	// restoreRemoteRelease is the release of a certlease-server held on
 	// another host (PR #70 review, F7), labelled UNVERIFIED.
 	restoreRemoteRelease = "run the release block naming only `certlease-server`, and start `certlease-server.service` there. (UNVERIFIED: no test releases a server held on another host.)"
@@ -846,7 +846,7 @@ func TestRestoreRunbookChecks(t *testing.T) {
 		t.Error("signer-install.md: the cross-check's claim, its residual, the withholding case and the escalation are out of order")
 	}
 	crossGate := pos("step 2b's gate on the cross-check", restoreCrossCheckGate)
-	adminRecover := pos("admin's keyroster revoke recover", restoreAdminRecover)
+	adminRecover := pos("admin's certlease revoke recover", restoreAdminRecover)
 	if !(captureKept < crossNote && crossNote < crossHead && crossHead < crossCommand && crossCommand < crossLine && crossLine < crossBlock &&
 		crossBlock < crossRule && crossRule < files && crossGate < adminRecover && crossRule < crossGate) {
 		t.Errorf("signer-install.md's cross-check is out of order: capture line %d, pointer %d, head %d, command %d, line %d, block %d, rule %d, file restore %d, step 2b's gate %d, admin's recover %d",
@@ -875,7 +875,7 @@ func TestRestoreRunbookChecks(t *testing.T) {
 		{"clock check's commands", clockCommands},
 		{"clock check's rule", posAfter("clock check's rule", restoreClockRule, clockCommands)},
 		{"copy of the recovery inputs", pos("copy of the recovery inputs to the admin", restoreCopyInScript)},
-		{"admin's keyroster revoke recover", pos("admin's keyroster revoke recover", restoreAdminRecover)},
+		{"admin's certlease revoke recover", pos("admin's certlease revoke recover", restoreAdminRecover)},
 		{"rule for --krl", krlRule},
 		{"form of the server copy's import line", pos("form of the server copy's import line", restoreImportRule)},
 		{"read-back of the request", pos("read-back of the recovery request", restoreReadBackScript)},
@@ -951,7 +951,7 @@ func TestRestoreReplaysLostDirectory(t *testing.T) {
 	stop := env.StopSigner
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	_, fp := enroll(t, env, admin, "admin1", webauthn.AlgEdDSA)
-	if code, out, errOut := env.keyroster(t, admin, "", "user", "approve", "admin1", "--fingerprint", fp, "--yes"); code != 0 ||
+	if code, out, errOut := env.certlease(t, admin, "", "user", "approve", "admin1", "--fingerprint", fp, "--yes"); code != 0 ||
 		!strings.Contains(out, "The server reports directory version 1 installed") {
 		t.Fatalf("user approve admin1: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -968,10 +968,10 @@ func TestRestoreReplaysLostDirectory(t *testing.T) {
 
 	// 2. v2 after the backup, through a proposal, as an admin would.
 	work := t.TempDir()
-	if code, out, errOut := env.keyroster(t, admin, work, "role", "add", "ops", "--max-ttl", "1h", "--out", "V2", "--yes"); code != 0 {
+	if code, out, errOut := env.certlease(t, admin, work, "role", "add", "ops", "--max-ttl", "1h", "--out", "V2", "--yes"); code != 0 {
 		t.Fatalf("role add ops --out V2: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	if code, out, errOut := env.keyroster(t, admin, work, "directory", "install", "V2"); code != 0 ||
+	if code, out, errOut := env.certlease(t, admin, work, "directory", "install", "V2"); code != 0 ||
 		!strings.Contains(out, "The server reports directory version 2 installed") {
 		t.Fatalf("directory install V2: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -1045,7 +1045,7 @@ func TestRestoreReplaysLostDirectory(t *testing.T) {
 	// to 5 s (statusTTL); wait it out, so the CLI's base check reads the
 	// restored v1 and not the v2 the server saw before the restore.
 	time.Sleep(6 * time.Second)
-	code, out, errOut := env.keyroster(t, admin, "", "directory", "install", adminCopy)
+	code, out, errOut := env.certlease(t, admin, "", "directory", "install", adminCopy)
 	if code != 0 || !strings.Contains(out, "The server reports directory version 2 installed") {
 		t.Fatalf("directory install of the replayed v2: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}

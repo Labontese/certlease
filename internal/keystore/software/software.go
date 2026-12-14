@@ -82,7 +82,7 @@ const (
 	maxKeyFile      = 16 << 10
 	maxKeyPlaintext = 16 << 10
 	// keyComment is the comment stored inside each encrypted key.
-	keyComment = "keyroster software CA key"
+	keyComment = "certlease software CA key"
 )
 
 // scryptWorkFactor is the scrypt work factor (log2 N) Provision encrypts
@@ -596,7 +596,7 @@ func decryptKey(enc, pass []byte) (ed25519.PrivateKey, error) {
 	}
 	r, err := age.Decrypt(armor.NewReader(bytes.NewReader(enc)), identity)
 	if err != nil {
-		return nil, fmt.Errorf("decrypt (wrong passphrase, or not a keyroster software key file): %w", err)
+		return nil, fmt.Errorf("decrypt (wrong passphrase, or not a certlease software key file): %w", err)
 	}
 	plain, err := io.ReadAll(io.LimitReader(r, maxKeyPlaintext+1))
 	defer clear(plain)

@@ -205,7 +205,7 @@ func TestProbeCertsAgainstSSHD(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -214,10 +214,10 @@ func TestProbeCertsAgainstSSHD(t *testing.T) {
 			// The largest command run through this helper is a directory
 			// change, two (GET and POST directory): 2 s.
 			time.Sleep(2 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), code, out, errOut)
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s", strings.Join(args, " "), code, out, errOut)
 		}
 		return out
 	}

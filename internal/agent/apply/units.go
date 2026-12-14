@@ -73,7 +73,7 @@ func ApplierSystemdUnit(c UnitConfig) (string, error) {
 # loopback (its self-test); /etc/ssh stays read-only to it, so taking over a
 # Phase 2 host is a hand-run "sudo certlease-agent apply --once".
 [Unit]
-Description=keyroster agent applier (applies signed state to sshd)
+Description=certlease agent applier (applies signed state to sshd)
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/host-setup.md
 After=network.target ssh.service sshd.service
 
@@ -143,7 +143,7 @@ func FetcherSystemdUnit(c UnitConfig) (string, error) {
 # server fetch.json names), writes only its own directory and the spool,
 # and runs no program.
 [Unit]
-Description=keyroster agent fetcher (pulls signed state over pinned mTLS)
+Description=certlease agent fetcher (pulls signed state over pinned mTLS)
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/host-setup.md
 Wants=network-online.target
 After=network-online.target
@@ -210,7 +210,7 @@ func ApplierOpenRCScript(c UnitConfig) (string, error) {
 # certlease-agent: the agent's root applier (03-08). Written by certlease-agent
 # install; see docs/runbooks/host-setup.md "Running the agent". UNVERIFIED
 # until 03-16.
-description="keyroster agent applier"
+description="certlease agent applier"
 command="` + filepath.Join(c.BinDir, "certlease-agent") + `"
 command_args="run --state-dir ` + c.StateDir + `"
 command_background=true
@@ -237,7 +237,7 @@ func FetcherOpenRCScript(c UnitConfig) (string, error) {
 # certlease-agent-fetch: the agent's unprivileged fetcher (03-08). Written by
 # certlease-agent install; see docs/runbooks/host-setup.md "Running the agent".
 # UNVERIFIED until 03-16.
-description="keyroster agent fetcher"
+description="certlease agent fetcher"
 command="` + filepath.Join(c.BinDir, "certlease-agent-fetch") + `"
 command_args="--config ` + fetchConfig + ` --dir ` + fetchDir + ` --spool ` + c.spool() + ` --outbox ` + c.outbox() + `"
 command_user="` + FetchUser + `"

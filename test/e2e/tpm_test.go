@@ -183,9 +183,9 @@ func tpmAuditVerify(t *testing.T, env *signerEnv, entries, issued int) {
 	code, out := certleaseWithAgent(t, "", append(args, export)...)
 	wantPrefix := "OK: " + strconv.Itoa(entries) + " entries,"
 	if code != 0 || !strings.HasPrefix(out, wantPrefix) || !strings.Contains(out, "issued "+strconv.Itoa(issued)) {
-		t.Fatalf("keyroster audit verify exited %d, want %q and issued %d:\n%s", code, wantPrefix, issued, out)
+		t.Fatalf("certlease audit verify exited %d, want %q and issued %d:\n%s", code, wantPrefix, issued, out)
 	}
-	t.Logf("keyroster audit verify:\n%s", out)
+	t.Logf("certlease audit verify:\n%s", out)
 
 	f, err := os.Open(export) //nolint:gosec // test fixture
 	if err != nil {

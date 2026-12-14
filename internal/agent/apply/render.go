@@ -29,7 +29,7 @@ const (
 // intermediateHeader heads every principals file of an intermediate
 // generation: every principal line below it comes from both rendered
 // files (RenderPrincipalsFile output), Intermediate only drops lines.
-const intermediateHeader = "# keyroster: intermediate generation; do not edit\n"
+const intermediateHeader = "# certlease: intermediate generation; do not edit\n"
 
 // Generation is one set of trust files: by path relative to the
 // generation directory (user_ca_keys, revoked.krl, principals/<account>),

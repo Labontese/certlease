@@ -10,7 +10,7 @@ name: PIV
 # review.
 #
 # The job also proves the exclusion (T-01-53): default builds (CGO_ENABLED=0,
-# no tags) of keyroster and certlease-signer link neither piv-go nor cgo.
+# no tags) of certlease and certlease-signer link neither piv-go nor cgo.
 
 on:
   push:
@@ -130,4 +130,4 @@ jobs:
               exit 1
             fi
           done
-          echo "default keyroster and certlease-signer: CGO_ENABLED=0, no piv-go"
+          echo "default certlease and certlease-signer: CGO_ENABLED=0, no piv-go"

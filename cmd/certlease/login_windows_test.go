@@ -46,7 +46,7 @@ func startLoginTestAgent(t *testing.T) func(t *testing.T) []*agent.Key {
 	if _, err := rand.Read(b[:]); err != nil {
 		t.Fatal(err)
 	}
-	pipe := `\\.\pipe\keyroster-test-` + hex.EncodeToString(b[:])
+	pipe := `\\.\pipe\certlease-test-` + hex.EncodeToString(b[:])
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {

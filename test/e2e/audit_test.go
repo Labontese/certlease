@@ -74,7 +74,7 @@ func TestAuditVerifiesIssuance(t *testing.T) {
 	export := env.exportLog(t)
 	code, out := auditVerify(t, env, export)
 	if code != 0 {
-		t.Fatalf("keyroster audit verify exited %d:\n%s", code, out)
+		t.Fatalf("certlease audit verify exited %d:\n%s", code, out)
 	}
 	if !strings.HasPrefix(out, "OK: "+strconv.Itoa(bootstrapLeaves+3)+" entries,") || !strings.Contains(out, "issued 3") ||
 		!strings.Contains(out, "not checked: that each issuance was authorized") {

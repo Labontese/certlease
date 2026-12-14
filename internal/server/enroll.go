@@ -33,7 +33,7 @@ const (
 const registrationTTL = 5 * time.Minute
 
 // rpDisplayName is the relying party name the authenticator shows.
-const rpDisplayName = "keyroster"
+const rpDisplayName = "certlease"
 
 // maxCredentialIDLen is the longest credential ID kept (W3C WebAuthn: 1023
 // bytes, the directory's limit too).

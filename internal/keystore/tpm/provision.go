@@ -179,7 +179,7 @@ func (b *backend) ProvisionGeneration(role keystore.Role, generation uint32, _ [
 // cannot drift apart (03-12f). It writes nothing.
 func (b *backend) newKey(auth []byte, what string) (ssh.PublicKey, []byte, error) {
 	tpmMu.Lock()
-	k, err := createKey(b.tpm, auth, "keyroster "+what+" key")
+	k, err := createKey(b.tpm, auth, "certlease "+what+" key")
 	tpmMu.Unlock()
 	if err != nil {
 		return nil, nil, fmt.Errorf("keystore tpm: create the %s key: %w", what, err)

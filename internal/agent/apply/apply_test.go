@@ -180,7 +180,7 @@ func (h *testHost) gen(e *engine, krlBytes []byte, principals ...string) *Genera
 		g.Files[k] = v
 	}
 	var b strings.Builder
-	b.WriteString("# keyroster: test\n")
+	b.WriteString("# certlease: test\n")
 	for _, p := range principals {
 		b.WriteString(p + "\n")
 	}
@@ -1727,7 +1727,7 @@ func TestApply(t *testing.T) {
 			t.Fatalf("a pure revocation: %+v", r)
 		}
 		// An absent principals file equals a header-only one.
-		header := []byte("# keyroster: generated AuthorizedPrincipalsFile; do not edit\n# host group lab, account x\n")
+		header := []byte("# certlease: generated AuthorizedPrincipalsFile; do not edit\n# host group lab, account x\n")
 		from := &Generation{Files: map[string][]byte{KRLFile: nil, CAFile: []byte("")}}
 		to := &Generation{Files: map[string][]byte{KRLFile: nil, CAFile: []byte(""), PrincipalsDir + "/x": header}}
 		if _, collapsed := Intermediate(from, to); !collapsed {

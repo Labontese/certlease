@@ -131,14 +131,14 @@ func TestRevokeRefusalText(t *testing.T) {
 		want               []string
 	}{
 		{"unknown_serial", "400", `{"error":"unknown_serial"}`, nil, []string{"the signer has issued no certificate with this serial; nothing was revoked",
-			"keyroster revoke key-id", "keyroster revoke key FILE"}},
+			"certlease revoke key-id", "certlease revoke key FILE"}},
 		{"ca_role_mismatch", "403", `{"error":"ca_role_mismatch"}`, nil, []string{"was not issued by that CA; pass the right --ca; nothing was revoked"}},
 		{"duplicate_request", "403", `{"error":"duplicate_request"}`, nil, []string{"the signer has already accepted a request with this ID"}},
 		{"other_signer_refusal", "403", `{"error":"request_time_skew"}`, nil, []string{"the signer refused the revocation; nothing was revoked"}},
 		{"signer_unavailable", "503", `{"error":"signer unavailable"}`, nil, []string{"The signer's log names the reason"}},
 		// 03-03's refusal details (03-03b): each in the CLI's own words.
 		{"key_id_not_issued", "400", `{"error":"key_id_not_issued"}`, keyID, []string{"the signer has issued no certificate with this key ID under that CA; nothing was revoked",
-			"keyroster revoke key FILE"}},
+			"certlease revoke key FILE"}},
 		{"explicit_key_cap_reached", "403", `{"error":"explicit_key_cap_reached"}`, key, []string{"explicit_key_cap_reached", "nothing was revoked",
 			"docs/runbooks/revoke.md"}},
 		{"key_is_ca_of_this_installation", "403", `{"error":"key_is_ca_of_this_installation"}`, key, []string{"an active or next CA key",
@@ -286,9 +286,9 @@ func TestRevokeSerialConfirm(t *testing.T) {
 		e := newDirEnv(t, 1, 1)
 		e.serveRevoke(ok, e.krlDoc(t, 3, 9, e.bundle.InstallationID, e.ops))
 		for ca, want := range map[string]string{
-			"user":    "Hosts enforce it once their keyroster agent applies this KRL.\n",
-			"machine": "Hosts enforce it once their keyroster agent applies this KRL.\n",
-			"host": "A host certificate is checked by SSH clients, not by sshd: clients refuse it once keyroster login or keyroster known-hosts sync " +
+			"user":    "Hosts enforce it once their certlease agent applies this KRL.\n",
+			"machine": "Hosts enforce it once their certlease agent applies this KRL.\n",
+			"host": "A host certificate is checked by SSH clients, not by sshd: clients refuse it once certlease login or certlease known-hosts sync " +
 				"has written this KRL to ~/.ssh/certlease_revoked_hosts.krl.\n",
 		} {
 			code, stdout, stderr := run(t, "revoke", "serial", "1729", "--ca", ca)
@@ -513,8 +513,8 @@ func TestRevokeUser(t *testing.T) {
 		for _, want := range []string{
 			"First revocation of alice: the server reports 2 certificate(s) revoked: KRL v3 published (log entries 8, 9).\nSerials: 5 6\n",
 			"Checked: KRL v4 lists each of the 2 serial(s) the server's answer reports, under a user CA key of your trust bundle. " +
-				"The answer is unsigned, so a certificate it does not report is not checked here; keyroster audit verify on an exported log checks every revocation.\n",
-			"alice is disabled, and the KRL lists every certificate of alice the server reported. Hosts enforce it once their keyroster agent applies this KRL.\n",
+				"The answer is unsigned, so a certificate it does not report is not checked here; certlease audit verify on an exported log checks every revocation.\n",
+			"alice is disabled, and the KRL lists every certificate of alice the server reported. Hosts enforce it once their certlease agent applies this KRL.\n",
 		} {
 			if !strings.Contains(stdout, want) {
 				t.Fatalf("stdout lacks %q:\n%s", want, stdout)
@@ -536,7 +536,7 @@ func TestRevokeUser(t *testing.T) {
 		e.mu.Unlock()
 		code, stdout, stderr := run(t, "revoke", "user", "alice", "--yes")
 		if code != 3 || !strings.Contains(stdout, "Serials: 5 6\n") || !strings.Contains(stderr, "NOT disabled") ||
-			!strings.Contains(stderr, "run keyroster revoke user alice again") || !strings.Contains(stderr, "keyroster user disable alone would leave") {
+			!strings.Contains(stderr, "run certlease revoke user alice again") || !strings.Contains(stderr, "certlease user disable alone would leave") {
 			t.Fatalf("exit %d, stdout %q, stderr %q; want exit 3 with the serials, NOT disabled and the re-run", code, stdout, stderr)
 		}
 		if got := e.postCalls(); !slices.Equal(got, []string{"revoke", "directory"}) {
@@ -595,7 +595,7 @@ func TestRevokeUser(t *testing.T) {
 		e.serveRevokes(e.userKRLDoc(t, 4, 12, []uint64{5, 6}, nil), revokeOK(first), revokeOK(answer(4, 11, 5, 6, 7)))
 		code, stdout, stderr := run(t, "revoke", "user", "alice", "--yes")
 		if code != 3 || !strings.Contains(stderr, "alice is not in the installed directory (the server's word), but the second revocation failed") ||
-			!strings.Contains(stderr, "does not list serial 7") || !strings.Contains(stderr, "run keyroster revoke user alice again") ||
+			!strings.Contains(stderr, "does not list serial 7") || !strings.Contains(stderr, "run certlease revoke user alice again") ||
 			strings.Contains(stdout, "the KRL lists every certificate") {
 			t.Fatalf("exit %d, stdout %q, stderr %q; want exit 3 naming serial 7 and the re-run", code, stdout, stderr)
 		}
@@ -609,7 +609,7 @@ func TestRevokeUser(t *testing.T) {
 		e.serveRevokes(e.userKRLDoc(t, 4, 12, nil, nil), revokeOK(answer(3, 8)), revokeOK(answer(4, 11)))
 		code, stdout, stderr := run(t, "revoke", "user", "alice", "--yes")
 		if code != 0 || !strings.Contains(stdout, "the server reports 0 certificate(s) revoked") || strings.Contains(stdout, "Serials:") ||
-			!strings.Contains(stdout, "live certificates of alice in this signer's records; revoke a certificate issued elsewhere with keyroster revoke key.") {
+			!strings.Contains(stdout, "live certificates of alice in this signer's records; revoke a certificate issued elsewhere with certlease revoke key.") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 	})
@@ -623,7 +623,7 @@ func TestRevokeUser(t *testing.T) {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 		for _, want := range []string{"revoked, disable pending", "alice can still obtain certificates until the proposal is installed",
-			"run keyroster revoke user alice again after the proposal is installed"} {
+			"run certlease revoke user alice again after the proposal is installed"} {
 			if !strings.Contains(stderr, want) {
 				t.Fatalf("stderr %q lacks %q", stderr, want)
 			}
@@ -638,7 +638,7 @@ func TestRevokeUser(t *testing.T) {
 		e.serveRevokes(e.userKRLDoc(t, 4, 12, []uint64{5, 6}, nil), revokeOK(first), revokeRefusedAs(http.StatusForbidden, "request_time_skew"))
 		code, stdout, stderr := run(t, "revoke", "user", "alice", "--yes")
 		if code != 3 || !strings.Contains(stderr, "alice is disabled, but the second revocation failed") ||
-			!strings.Contains(stderr, "run keyroster revoke user alice again") || strings.Contains(stdout, "alice is disabled, and the KRL lists") {
+			!strings.Contains(stderr, "run certlease revoke user alice again") || strings.Contains(stdout, "alice is disabled, and the KRL lists") {
 			t.Fatalf("exit %d, stdout %q, stderr %q; want exit 3 naming the re-run", code, stdout, stderr)
 		}
 		if got := e.postCalls(); !slices.Equal(got, []string{"revoke", "directory", "revoke"}) {
@@ -650,7 +650,7 @@ func TestRevokeUser(t *testing.T) {
 		e.installAlice(t, directory.StatusActive)
 		e.serveRevokes(e.userKRLDoc(t, 4, 12, []uint64{5, 6}, nil), revokeRefusedAs(http.StatusForbidden, "request_time_skew"))
 		code, stdout, stderr := run(t, "revoke", "user", "alice", "--yes")
-		if code != 1 || !strings.Contains(stderr, "nothing is reported revoked") || !strings.Contains(stderr, "run keyroster revoke user alice again") ||
+		if code != 1 || !strings.Contains(stderr, "nothing is reported revoked") || !strings.Contains(stderr, "run certlease revoke user alice again") ||
 			strings.Contains(stdout, "Serials:") || !strings.Contains(stdout, "~ user alice active -> disabled") {
 			t.Fatalf("exit %d, stdout %q, stderr %q; want exit 1, the disable sent and nothing reported revoked", code, stdout, stderr)
 		}
@@ -673,7 +673,7 @@ func TestRevokeUser(t *testing.T) {
 		code, stdout, stderr := run(t, "revoke", "user", "alice", "--yes")
 		if code != 0 || !strings.Contains(stdout, "the server reports 5000 certificate(s) revoked") ||
 			!strings.Contains(stdout, "The answer lists 4096 of the 5000 serials; the rest are not listed in the answer, so the KRL check below does not cover them. "+
-				"keyroster audit verify on a log exported on the signer host checks them all.") {
+				"certlease audit verify on a log exported on the signer host checks them all.") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 	})
@@ -966,7 +966,7 @@ func TestRevokeHost(t *testing.T) {
 	}
 	first, second := answer(3, 8, 5, 6), answer(9, 20, 5, 6, 7)
 	notice := recoveryKeptNotice + "\n"
-	successLine := "The host's agent keeps receiving state, and this KRL, until keyroster host forget.\n"
+	successLine := "The host's agent keeps receiving state, and this KRL, until certlease host forget.\n"
 	hostStatus := func(t *testing.T, e *dirEnv) string {
 		t.Helper()
 		doc, _ := e.installed()
@@ -1134,7 +1134,7 @@ func TestRevokeHost(t *testing.T) {
 			code, stdout, stderr := run(t, "revoke", "host", "web9", "--yes")
 			if code != 3 || !strings.Contains(stdout, "web9 is not in directory version 1, the admin-signed version the server serves: there is no entry to disable. "+
 				"That is the server's word: the CLI checks the admins' signatures, not that the signer holds that version, and there is no host trust state of this installation, so no version floor was checked.\n") ||
-				!strings.Contains(stdout, "Its live certificates are revoked as reported above. If web9 was removed, its agent may still be enrolled and still receives state: end that with keyroster host forget.") {
+				!strings.Contains(stdout, "Its live certificates are revoked as reported above. If web9 was removed, its agent may still be enrolled and still receives state: end that with certlease host forget.") {
 				t.Fatalf("%d serials: exit %d, stderr %q, stdout:\n%s", ans.SerialCount, code, stderr, stdout)
 			}
 			if got := e.postCalls(); !slices.Equal(got, []string{"revoke"}) {
@@ -1146,7 +1146,7 @@ func TestRevokeHost(t *testing.T) {
 		e, _ := hostRevokeEnv(t, 1, 1, directory.StatusActive, 1)
 		reqs := e.recordRevokes(t, e.hostKRLDoc(t, 3, 9, []uint64{5, 6}), revokeOK(first))
 		code, _, stderr := run(t, "revoke", "host", "web9", "--yes", "--keys")
-		if code != 3 || !strings.Contains(stderr, "web9 has no entry, so no host keys are known; revoke a key file with keyroster revoke key FILE") {
+		if code != 3 || !strings.Contains(stderr, "web9 has no entry, so no host keys are known; revoke a key file with certlease revoke key FILE") {
 			t.Fatalf("exit %d, stderr %q", code, stderr)
 		}
 		if n := len(keyRequests(reqs())); n != 0 {
@@ -1160,7 +1160,7 @@ func TestRevokeHost(t *testing.T) {
 		if code != 4 {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
-		for _, want := range []string{"Revoked, disable pending.", "cert_revoked", "ANY newer version releases that hold", "Once it is installed, run keyroster revoke host web1 again",
+		for _, want := range []string{"Revoked, disable pending.", "cert_revoked", "ANY newer version releases that hold", "Once it is installed, run certlease revoke host web1 again",
 			"A host key with no certificate yet is not held"} {
 			if !strings.Contains(stderr, want) {
 				t.Fatalf("stderr lacks %q:\n%s", want, stderr)
@@ -1175,7 +1175,7 @@ func TestRevokeHost(t *testing.T) {
 		e.serveRevokes(e.hostKRLDoc(t, 3, 9, []uint64{5, 6}), revokeOK(first))
 		e.installFails()
 		code, stdout, stderr := run(t, "revoke", "host", "web1", "--yes")
-		if code != 3 || !strings.Contains(stderr, "web1 is NOT disabled") || !strings.Contains(stderr, "run keyroster revoke host web1 again") {
+		if code != 3 || !strings.Contains(stderr, "web1 is NOT disabled") || !strings.Contains(stderr, "run certlease revoke host web1 again") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 		if got := e.postCalls(); !slices.Equal(got, []string{"revoke", "directory"}) {
@@ -1194,7 +1194,7 @@ func TestRevokeHost(t *testing.T) {
 		e, _ := hostRevokeEnv(t, 1, 1, directory.StatusActive, 1)
 		reqs := e.recordRevokes(t, e.hostKRLDoc(t, 3, 9, nil), revokeRefusedAs(http.StatusForbidden, "request_time_skew"))
 		code, stdout, stderr := run(t, "revoke", "host", "web1", "--yes", "--keys")
-		if code != 1 || !strings.Contains(stderr, "nothing is reported revoked") || !strings.Contains(stderr, "run keyroster revoke host web1 again") {
+		if code != 1 || !strings.Contains(stderr, "nothing is reported revoked") || !strings.Contains(stderr, "run certlease revoke host web1 again") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 		if got := e.postCalls(); !slices.Equal(got, []string{"revoke", "directory"}) {
@@ -1301,7 +1301,7 @@ func TestRevokeHost(t *testing.T) {
 		var called bool
 		e.recordCall(http.MethodGet, serverclient.AdminDirectoryPath, &called, `{"error":"boom"}`, http.StatusInternalServerError)
 		code, _, stderr := run(t, "revoke", "host", "web1", "--yes", "--keys")
-		if code != 3 || len(keyRequests(reqs())) != 0 || !strings.Contains(stderr, "revoke a key file with keyroster revoke key FILE") {
+		if code != 3 || len(keyRequests(reqs())) != 0 || !strings.Contains(stderr, "revoke a key file with certlease revoke key FILE") {
 			t.Fatalf("exit %d, stderr %q", code, stderr)
 		}
 	})
@@ -1413,7 +1413,7 @@ func TestRevokeMachine(t *testing.T) {
 	}
 	first, second := answer(3, 8, 5, 6), answer(9, 20, 5, 6, 7)
 	notice := recoveryKeptNotice + "\n"
-	renameLine := "Certificates that ci's key obtained under a former machine name are not covered: run keyroster revoke machine OLDNAME for each former name, " +
+	renameLine := "Certificates that ci's key obtained under a former machine name are not covered: run certlease revoke machine OLDNAME for each former name, " +
 		"or use --keys while the key is in ci's entry.\n"
 	machineStatus := func(t *testing.T, e *dirEnv) string {
 		t.Helper()
@@ -1466,7 +1466,7 @@ func TestRevokeMachine(t *testing.T) {
 		if code != 0 || !strings.Contains(stdout, "ci is disabled, and the KRL lists") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
-		for _, no := range []string{"agent keeps receiving state", "keyroster host forget", "host key"} {
+		for _, no := range []string{"agent keeps receiving state", "certlease host forget", "host key"} {
 			if strings.Contains(stdout+stderr, no) {
 				t.Fatalf("output names %q:\n%s%s", no, stdout, stderr)
 			}
@@ -1516,7 +1516,7 @@ func TestRevokeMachine(t *testing.T) {
 		code, stdout, stderr := run(t, "revoke", "machine", "ci9", "--yes")
 		if code != 3 || !strings.Contains(stdout, "ci9 is not in directory version 1, the admin-signed version the server serves: there is no entry to disable.") ||
 			!strings.Contains(stdout, "Its live certificates are revoked as reported above. A machine that is not in the directory obtains no new certificate under this name; "+
-				"if its key is now listed under another name, run keyroster revoke machine OTHERNAME.\n") ||
+				"if its key is now listed under another name, run certlease revoke machine OTHERNAME.\n") ||
 			!strings.Contains(stderr, "ci9 is not in the directory, so nothing was disabled") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
@@ -1553,7 +1553,7 @@ func TestRevokeMachine(t *testing.T) {
 			"by its name, whether or not a certificate was live, and on its key's latest certificate",
 			"ANY newer version releases both holds: install this proposal (which disables ci) as the next version",
 			"if another version is installed first, ci can obtain certificates again while still active",
-			"Once it is installed, run keyroster revoke machine ci again: its second sweep revokes anything issued in between",
+			"Once it is installed, run certlease revoke machine ci again: its second sweep revokes anything issued in between",
 			"--keys blocks the key for good (machine_key_revoked)",
 			"After a signer restore, run this command again once the last lost directory version is back (docs/runbooks/revoke.md, section 4c)",
 		} {

@@ -94,7 +94,7 @@ func htrbNewSections(t *testing.T) map[string]string {
 	enroll, revoke, hostSetup := htrbDoc(t, "enroll-user.md"), htrbDoc(t, "revoke.md"), htrbDoc(t, "host-setup.md")
 	return map[string]string{
 		"enroll-user.md Trusting hosts without TOFU": htrbSection(enroll, "## Trusting hosts without TOFU"),
-		"revoke.md 4b":                                htrbSection(revoke, "## 4b. Revoking a host: `keyroster revoke host`"),
+		"revoke.md 4b":                                htrbSection(revoke, "## 4b. Revoking a host: `certlease revoke host`"),
 		"host-setup.md Ports to Manual recovery":      htrbBetween(hostSetup, "**Ports.**", "## Manual recovery"),
 		"host-setup.md Removing a host, the removal":  htrbBetween(hostSetup, "A host that holds host certificates: the removal revokes them first", "An enrolled agent that the directory approved once"),
 		"host-setup.md approval binding (QB-4) block": htrbBetween(hostSetup, "The `agent identity:` line", "(Owner decision QB-4, 03-09b.)"),
@@ -110,7 +110,7 @@ func TestHostTrustRunbooks(t *testing.T) {
 		sec := htrbSection(doc, "## Trusting hosts without TOFU")
 		htrbWant(t, "item 1, the files", sec, "certlease_known_hosts", "certlease_revoked_hosts.krl", "certlease_ssh_config", "host-trust.json",
 			"before the first Host or Match line", "Include ~/.ssh/certlease_ssh_config", "never falls back to `~/.ssh/known_hosts`")
-		htrbWant(t, "item 2, refreshing", sec, "keyroster known-hosts sync", "--no-known-hosts", "Host trust refreshed (directory vN, KRL vK, M names).",
+		htrbWant(t, "item 2, refreshing", sec, "certlease known-hosts sync", "--no-known-hosts", "Host trust refreshed (directory vN, KRL vK, M names).",
 			"Host trust partly refreshed: revocations only", "Host trust not refreshed:", "exits 0 when refreshed or unchanged, 3 when partly refreshed, and 1 when nothing was written")
 		htrbWant(t, "item 3, T-03-100", sec, "T-03-100", "whole admin-signed directory", "no secrets", "one installation serves one organisation")
 		htrbWant(t, "item 4, the lag", sec, "T-03-240", "next login or sync", "never prompted")
@@ -118,7 +118,7 @@ func TestHostTrustRunbooks(t *testing.T) {
 		// (03-12g), read in item 4's own window: the whole-section check let the
 		// sentence sit in another item (pre-merge review).
 		htrbWant(t, "item 4, the lag, in item 4", htrbBetween(sec, "**4. The refresh lag", "**4a. "),
-			"An automation account's `keyroster machine renew` changes no host name", "the line it adds for a new host CA included, until an admin's next sync as that account")
+			"An automation account's `certlease machine renew` changes no host name", "the line it adds for a new host CA included, until an admin's next sync as that account")
 		htrbWant(t, "item 5, the costs", sec, "unreachable until its host has a host certificate", "Names removed before the client's first verified refresh", "--keys")
 		htrbWant(t, "item 6, ports", sec, "D7", "Port <n>", "HostKeyAlias <that same name>", "after the Include", "QB-6", "NEVERMATCH")
 		htrbWant(t, "item 7, freshness and rollback", sec, "24 hours", "signer restore", "older trust bundle", "stored ops key", "older_bundle_freezes_ca_lines_krl_still_written")
@@ -140,23 +140,23 @@ func TestHostTrustRunbooks(t *testing.T) {
 			t.Fatal("item 4a, host-CA rotation: no `**5. The costs.**` follows it in the section")
 		}
 		htrbWant(t, "item 4a, host-CA rotation", htrbBetween(sec, "**4a. ", "**5. The costs.**"),
-			"T-03-417", "only through a refresh", "a `keyroster login` without `--no-known-hosts` or an admin's `keyroster known-hosts sync` writes its `@cert-authority` line",
+			"T-03-417", "only through a refresh", "a `certlease login` without `--no-known-hosts` or an admin's `certlease known-hosts sync` writes its `@cert-authority` line",
 			"an account has refreshed once its managed `certlease_known_hosts` holds the new host CA's line", "narrowing never adds one", "Each host whose certificate certlease-agent renews",
 			"at most about 20 days after the switch", "moves only when an admin issues it a new certificate", "refuses each host from that host's move on", "cannot be rotated safely",
-			"unless an admin runs `keyroster known-hosts sync` as that account",
+			"unless an admin runs `certlease known-hosts sync` as that account",
 			"after ceremony 1's install and before ceremony 2's install", "and the file then holds the new host CA's line", "so a refresh that wrote only the old line is repeated", "`TestHostCARotation`",
 			// keyroster machine renew adds the line for the names the file already trusts (03-12g).
-			"an automation account's `keyroster machine renew` adds it for the host names the account's file already trusts (an admin's sync as that account writes the file first)",
-			"no admin key and no `keyroster machine renew` that runs, such as automation that only runs `ssh`) cannot be rotated safely",
-			"one host and three clients on loopback, one of them refreshed by `keyroster machine renew`", "The test renews from an account that also holds an administrator's configuration",
-			"UNVERIFIED on a real client and on Windows, and so are a sync that an admin runs for another account, a `keyroster machine renew` that a real cron job or timer runs, and a host certificate issued by hand across a host-CA switch")
+			"an automation account's `certlease machine renew` adds it for the host names the account's file already trusts (an admin's sync as that account writes the file first)",
+			"no admin key and no `certlease machine renew` that runs, such as automation that only runs `ssh`) cannot be rotated safely",
+			"one host and three clients on loopback, one of them refreshed by `certlease machine renew`", "The test renews from an account that also holds an administrator's configuration",
+			"UNVERIFIED on a real client and on Windows, and so are a sync that an admin runs for another account, a `certlease machine renew` that a real cron job or timer runs, and a host certificate issued by hand across a host-CA switch")
 	})
 	t.Run("revoke_revoking_a_host", func(t *testing.T) {
 		doc := htrbDoc(t, "revoke.md")
-		sec := htrbSection(doc, "## 4b. Revoking a host: `keyroster revoke host`")
-		htrbWant(t, "revoke.md 4b", sec, "keyroster revoke host NAME [--keys] [--yes]", "first sweep", "second sweep", "--keys", "never leaves the KRL",
-			"3 beats 4", "1 beats both", "ANY newer version releases that hold", "cert_revoked", "keyroster revoke host OLDNAME", "serial or key ID",
-			"keyroster host forget", "Certificates that a signer recovery kept are not covered by this revoke", "keyroster known-hosts sync")
+		sec := htrbSection(doc, "## 4b. Revoking a host: `certlease revoke host`")
+		htrbWant(t, "revoke.md 4b", sec, "certlease revoke host NAME [--keys] [--yes]", "first sweep", "second sweep", "--keys", "never leaves the KRL",
+			"3 beats 4", "1 beats both", "ANY newer version releases that hold", "cert_revoked", "certlease revoke host OLDNAME", "serial or key ID",
+			"certlease host forget", "Certificates that a signer recovery kept are not covered by this revoke", "certlease known-hosts sync")
 		htrbWant(t, "revoke.md section 7", htrbSection(doc, "## 7. The audit log after a revocation"), "Certificates that a signer recovery kept are not covered by this revoke")
 		htrbWant(t, "revoke.md refusals", htrbSection(doc, "## 5. Refusals"), "this signer does not revoke this kind of subject", "upgrade the signer")
 	})
@@ -179,10 +179,10 @@ func TestHostTrustRunbooks(t *testing.T) {
 		doc := htrbDoc(t, "host-setup.md")
 		htrbWant(t, "host-setup.md step 4", htrbBetween(doc, "**4. Approve the host", "**Refusals.**"), "is informational", "nothing binds the approval to it",
 			"`--host-key`, the exact set", "host forget --identity", "QB-4")
-		htrbWant(t, "host-setup.md Host certificates", htrbBetween(doc, "**Ports.**", "## Manual recovery"), "enroll-user.md", "run `keyroster revoke host <name>`")
+		htrbWant(t, "host-setup.md Host certificates", htrbBetween(doc, "**Ports.**", "## Manual recovery"), "enroll-user.md", "run `certlease revoke host <name>`")
 		htrbWant(t, "host-setup.md Removing a host", htrbSection(doc, "## Removing a host"), "the removal revokes them first",
 			"Installing version N first revokes every live host certificate of", "`--yes` or the prompt is consent",
-			"`keyroster revoke host NAME` also works after the removal", "within the last 30 days", "keyroster revoke host OLDNAME",
+			"`certlease revoke host NAME` also works after the removal", "within the last 30 days", "certlease revoke host OLDNAME",
 			"revoked by serial", "a signer recovery kept", "needs quorum", "swept once more after the install",
 			"TestEditRevokesLossesBeforeInstall", "TestDirectoryInstallLosses")
 	})

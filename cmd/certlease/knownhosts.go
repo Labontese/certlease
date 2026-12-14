@@ -47,7 +47,7 @@ func init() {
 	register(command{
 		Name: "known-hosts",
 		Summary: "sync: refresh the CLI-managed host trust files in ~/.ssh (certlease_known_hosts, certlease_revoked_hosts.krl, " +
-			"certlease_ssh_config) from the admin-signed directory and the KRL; keyroster login refreshes them too",
+			"certlease_ssh_config) from the admin-signed directory and the KRL; certlease login refreshes them too",
 		Run: runKnownHosts,
 	})
 }
@@ -74,7 +74,7 @@ const (
 )
 
 // hostTrustHeader is the first line of the two managed text files.
-const hostTrustHeader = "# keyroster: managed file, rewritten by keyroster login and keyroster known-hosts sync. Do not edit.\n"
+const hostTrustHeader = "# certlease: managed file, rewritten by certlease login and certlease known-hosts sync. Do not edit.\n"
 
 // hostTrustBlockOptions are the trust options of the managed Host block,
 // in file order. KnownHostsCommand none keeps a KnownHostsCommand from
@@ -868,7 +868,7 @@ func knownHostsFile(cas []trust.CAEntry, active []string, st *hostTrustState) []
 // it, and keyroster machine renew adds its lines with it, so the two cannot
 // disagree on the form.
 func hostCALine(names string, ca trust.CAEntry) string {
-	return fmt.Sprintf("@cert-authority %s %s keyroster host CA generation %d\n", names, ca.Key, ca.Generation)
+	return fmt.Sprintf("@cert-authority %s %s certlease host CA generation %d\n", names, ca.Key, ca.Generation)
 }
 
 // sshConfigFile returns certlease_ssh_config: the header, the Include
@@ -1061,7 +1061,7 @@ func runKnownHosts(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 	fset := flag.NewFlagSet("known-hosts sync", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	pos, err := parseInterspersed(fset, args[1:])
 	if err != nil {
 		return errUsage

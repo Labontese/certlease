@@ -181,15 +181,15 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 	// 1. The revocation after the saved export, through certlease-server.
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
-		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
+		t.Fatalf("certlease init exited %d:\n%s%s", code, out, errOut)
 	}
 	code, out, errOut := runCLIIn(t, admin, sg.AdminAgent, "", certleaseBin, "revoke", "serial", serial, "--reason", "e2e recovery tracer")
 	if code != 0 {
-		t.Fatalf("keyroster revoke serial exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+		t.Fatalf("certlease revoke serial exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
 	match := regexp.MustCompile(`The server reports serial ` + serial + ` \(user\) revoked: KRL v([0-9]+) published`).FindStringSubmatch(out)
 	if match == nil {
-		t.Fatalf("keyroster revoke serial output:\n%s", out)
+		t.Fatalf("certlease revoke serial output:\n%s", out)
 	}
 	revoked, err := strconv.ParseUint(match[1], 10, 64)
 	if err != nil {
@@ -219,9 +219,9 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 		!strings.Contains(out, "import: "+serverCopy+": KRL v"+match[1]+",") ||
 		!strings.Contains(out, "lost certificates: none\n") ||
 		!strings.Contains(out, "wrote the signed recovery request to "+reqFile) {
-		t.Fatalf("keyroster revoke recover exited %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+		t.Fatalf("certlease revoke recover exited %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	t.Logf("keyroster revoke recover:\n%s", out)
+	t.Logf("certlease revoke recover:\n%s", out)
 
 	// 4. certlease-signer recover-revocations, the signer stopped. Its
 	// publish must be above every imported version, and versions are
@@ -266,7 +266,7 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 	// 6. The final log verifies and extends the restored one.
 	final := sg.exportLog(t)
 	if code, out := auditVerifyPins(t, sg.RootFingerprints, final, "--previous", restored); code != 0 {
-		t.Fatalf("keyroster audit verify --previous <restored export> <final export>: exit %d:\n%s", code, out)
+		t.Fatalf("certlease audit verify --previous <restored export> <final export>: exit %d:\n%s", code, out)
 	}
 }
 
@@ -405,13 +405,13 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	stopServer := startStoppableServer(t, env, state)
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
-		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
+		t.Fatalf("certlease init exited %d:\n%s%s", code, out, errOut)
 	}
 	kr := func(args ...string) string {
 		t.Helper()
 		code, out, errOut := revokeCLIRetry(t, env, admin, args...)
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -437,18 +437,18 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", "k", "-f", k.key)
 	aKeyID := parseCertInfo(t, sshKeygen(t, "-L", "-f", a.cert)).keyID
 	if out := kr("revoke", "key-id", aKeyID, "--ca", "user", "--reason", "e2e restore drill: A"); !strings.Contains(out, fmt.Sprintf("lists key ID %q under a user CA key of your trust bundle", aKeyID)) {
-		t.Fatalf("keyroster revoke key-id output:\n%s", out)
+		t.Fatalf("certlease revoke key-id output:\n%s", out)
 	}
 	if out := kr("revoke", "user", "carol", "--yes", "--reason", "e2e restore drill: C"); !strings.Contains(out, "First revocation of carol: the server reports 1 certificate(s) revoked") ||
 		!strings.Contains(out, "Serials: "+c.serial+"\n") {
-		t.Fatalf("keyroster revoke user carol does not report C's serial %s:\n%s", c.serial, out)
+		t.Fatalf("certlease revoke user carol does not report C's serial %s:\n%s", c.serial, out)
 	}
 	if out := kr("revoke", "serial", h2.serial, "--ca", "host", "--reason", "e2e restore drill: H2"); !strings.Contains(out, "The server reports serial "+h2.serial+" (host) revoked: KRL v") {
-		t.Fatalf("keyroster revoke serial of the host certificate H2 output:\n%s", out)
+		t.Fatalf("certlease revoke serial of the host certificate H2 output:\n%s", out)
 	}
 	kPub := pubKey(t, readPub(t, k.key+".pub"))
 	if out := kr("revoke", "key", k.key+".pub", "--reason", "e2e restore drill: K"); !strings.Contains(out, "The server reports key "+ssh.FingerprintSHA256(kPub)+" revoked") {
-		t.Fatalf("keyroster revoke key output:\n%s", out)
+		t.Fatalf("certlease revoke key output:\n%s", out)
 	}
 
 	// 4. The saved export.
@@ -458,7 +458,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	out := kr("revoke", "serial", b.serial, "--reason", "e2e restore drill: B")
 	match := regexp.MustCompile(`The server reports serial ` + b.serial + ` \(user\) revoked: KRL v([0-9]+) published`).FindStringSubmatch(out)
 	if match == nil {
-		t.Fatalf("keyroster revoke serial output:\n%s", out)
+		t.Fatalf("certlease revoke serial output:\n%s", out)
 	}
 	lastServed, err := strconv.ParseUint(match[1], 10, 64)
 	if err != nil {
@@ -512,7 +512,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	// --revoke-lost names, so H2 stays revoked only through the import.
 	reqFile := filepath.Join(recovery, "recovery.bin")
 	out = kr("revoke", "recover", "--restored", restored, "--saved", saved, "--krl", serverCopy, "--out", reqFile, "--yes")
-	t.Logf("keyroster revoke recover:\n%s", out)
+	t.Logf("certlease revoke recover:\n%s", out)
 	for _, want := range []string{
 		"installation: " + sg.InstallationID + "\n",
 		"import: saved export, log entry ",
@@ -520,24 +520,24 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 		"wrote the signed recovery request to " + reqFile,
 	} {
 		if !strings.Contains(out, want) {
-			t.Fatalf("keyroster revoke recover summary lacks %q:\n%s", want, out)
+			t.Fatalf("certlease revoke recover summary lacks %q:\n%s", want, out)
 		}
 	}
 	if !regexp.MustCompile(`(?m)^lost certificate: serial ` + d.serial + `, user, subject dave, key SHA256:\S+, valid before [0-9]+ \(live\): revoke$`).MatchString(out) {
-		t.Fatalf("keyroster revoke recover does not revoke the lost user certificate D (serial %s):\n%s", d.serial, out)
+		t.Fatalf("certlease revoke recover does not revoke the lost user certificate D (serial %s):\n%s", d.serial, out)
 	}
 	keepLine := func(lc drillCert, subject string) []string {
 		t.Helper()
-		m := regexp.MustCompile(`(?m)^lost certificate: serial ` + lc.serial + `, host, subject ` + subject + `, key SHA256:\S+, valid before [0-9]+ \(live\): keep; public key (ssh-ed25519 \S+); revoke later with: keyroster revoke key <file with this public key>$`).FindStringSubmatch(out)
+		m := regexp.MustCompile(`(?m)^lost certificate: serial ` + lc.serial + `, host, subject ` + subject + `, key SHA256:\S+, valid before [0-9]+ \(live\): keep; public key (ssh-ed25519 \S+); revoke later with: certlease revoke key <file with this public key>$`).FindStringSubmatch(out)
 		if m == nil {
-			t.Fatalf("keyroster revoke recover does not keep the lost host certificate %s (serial %s) with its public key:\n%s", lc.name, lc.serial, out)
+			t.Fatalf("certlease revoke recover does not keep the lost host certificate %s (serial %s) with its public key:\n%s", lc.name, lc.serial, out)
 		}
 		return m
 	}
 	keep := keepLine(h, "h:web1")
 	keepLine(h2, "h:web2")
 	if n := strings.Count(out, "lost certificate: "); n != 3 || strings.Contains(out, "lost certificates expired") || strings.Contains(out, "lost certificate: serial "+c.serial+",") {
-		t.Fatalf("keyroster revoke recover lists %d lost certificates, want D, H and H2 (not C) and none expired:\n%s", n, out)
+		t.Fatalf("certlease revoke recover lists %d lost certificates, want D, H and H2 (not C) and none expired:\n%s", n, out)
 	}
 	// Versions are time-derived in whole seconds; the recovery's must be
 	// above every imported one (recovery_version_not_above_import says to
@@ -723,7 +723,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	out = kr("revoke", "key", hPubFile, "--reason", "e2e restore drill: H, kept by the recovery")
 	hm := regexp.MustCompile(`The server reports key SHA256:\S+ revoked: KRL v([0-9]+) published`).FindStringSubmatch(out)
 	if hm == nil {
-		t.Fatalf("keyroster revoke key of H's public key:\n%s", out)
+		t.Fatalf("certlease revoke key of H's public key:\n%s", out)
 	}
 	afterH, err := strconv.ParseUint(hm[1], 10, 64)
 	if err != nil || afterH <= recovered {
@@ -757,7 +757,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	// The final export verifies on its own and extends the restored log.
 	final := sg.exportLog(t)
 	if code, out := auditVerifyPins(t, sg.RootFingerprints, final, "--previous", restored); code != 0 {
-		t.Fatalf("keyroster audit verify --previous <restored export> <final export>: exit %d:\n%s", code, out)
+		t.Fatalf("certlease audit verify --previous <restored export> <final export>: exit %d:\n%s", code, out)
 	}
 	// It holds more than the recovery's two entries after the restored
 	// log (the revocation of H and its publish), so the release check
@@ -817,13 +817,13 @@ func TestRestoreRecoveryAfterRecovery(t *testing.T) {
 	stopServer := startStoppableServer(t, env, state)
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
-		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
+		t.Fatalf("certlease init exited %d:\n%s%s", code, out, errOut)
 	}
 	kr := func(args ...string) string {
 		t.Helper()
 		code, out, errOut := revokeCLIRetry(t, env, admin, args...)
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -832,7 +832,7 @@ func TestRestoreRecoveryAfterRecovery(t *testing.T) {
 		out := kr("revoke", "serial", c.serial, "--reason", "e2e restore after a recovery: "+c.name)
 		m := regexp.MustCompile(`The server reports serial ` + c.serial + ` \(user\) revoked: KRL v([0-9]+) published`).FindStringSubmatch(out)
 		if m == nil {
-			t.Fatalf("keyroster revoke serial %s output:\n%s", c.serial, out)
+			t.Fatalf("certlease revoke serial %s output:\n%s", c.serial, out)
 		}
 		v, err := strconv.ParseUint(m[1], 10, 64)
 		if err != nil {
@@ -911,12 +911,12 @@ func TestRestoreRecoveryAfterRecovery(t *testing.T) {
 	}
 	req2 := filepath.Join(work, "recovery-2.bin")
 	out := kr("revoke", "recover", "--restored", restored2, "--saved", saved, "--krl", copy2, "--out", req2, "--yes")
-	t.Logf("keyroster revoke recover:\n%s", out)
+	t.Logf("certlease revoke recover:\n%s", out)
 	vBs := strconv.FormatUint(vB, 10)
 	savedImport := regexp.MustCompile(`(?m)^import: (saved export, log entry [0-9]+): KRL v` + vBs + `, issued at `).FindStringSubmatch(out)
 	if savedImport == nil || !strings.Contains(out, "lost certificates: none\n") ||
 		!regexp.MustCompile(`(?m)^import: `+regexp.QuoteMeta(copy2)+`: KRL v`+vBs+`, issued at \S+: same as `+regexp.QuoteMeta(savedImport[1])+`, imported once$`).MatchString(out) {
-		t.Fatalf("keyroster revoke recover does not list the server copy as the saved export's last KRL v%d:\n%s", vB, out)
+		t.Fatalf("certlease revoke recover does not list the server copy as the saved export's last KRL v%d:\n%s", vB, out)
 	}
 	if got := importVersions(t, req2); got != vBs {
 		t.Fatalf("the request imports KRL versions %s, want only v%d", got, vB)

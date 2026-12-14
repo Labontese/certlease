@@ -1,6 +1,6 @@
 # Runbook: offline root ceremony
 
-This runbook creates keyroster's trust root and signs the genesis trust
+This runbook creates certlease's trust root and signs the genesis trust
 bundle and policy. One admin can run it alone. Every host and signer trusts
 the CA keys only because the root keys signed them, so the root keys never
 touch a networked machine.
@@ -20,8 +20,8 @@ There are two variants:
 > with a 1-of-2 threshold instead (D-10). This is the same M-of-N model as
 > the hardware path (independent keys plus a threshold), so moving to
 > YubiKeys later means a new ceremony and a re-signed bundle, not a format
-> change. The deviation is visible everywhere: `keyroster root init` and
-> `keyroster root sign` print a `SOFTWARE ROOT:` banner, the `.pub` file,
+> change. The deviation is visible everywhere: `certlease root init` and
+> `certlease root sign` print a `SOFTWARE ROOT:` banner, the `.pub` file,
 > `roots.pub`, the bundle and every ceremony summary label the key
 > `custody=software`, and `certlease-signer doctor` prints `WARN software_root` for a
 > software-held root (D-11).
@@ -35,15 +35,15 @@ There are two variants:
   variant). Label them.
 - A **transfer USB** for public documents only: `ca-pubkeys.json`,
   `policy.json`, `roots.pub`, the bundle, the policy and their signatures.
-- A **second machine** with Go to cross-check the `keyroster` binary.
+- A **second machine** with Go to cross-check the `certlease` binary.
 - Paper and pen for fingerprints, and the transcript template
   ([ceremony-transcript-template.md](ceremony-transcript-template.md)).
 - Two passphrases of at least 20 characters (for example six or more
-  diceware words), one per root. `keyroster root init` refuses shorter
+  diceware words), one per root. `certlease root init` refuses shorter
   ones.
 
 Never type a passphrase on the command line or put it in an environment
-variable. keyroster reads it only from the terminal (with echo off) or from
+variable. certlease reads it only from the terminal (with echo off) or from
 an inherited file descriptor (`--passphrase-fd`, meant for automation and
 tests).
 
@@ -54,19 +54,19 @@ tests).
 
    ```
    git rev-parse HEAD
-   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/certlease
-   sha256sum keyroster
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease ./cmd/certlease
+   sha256sum certlease
    ```
 
 2. On the **second machine**, check out the same commit, run the same build
    with the same Go toolchain version and compare the SHA-256. If the hashes
    differ, stop and find out why. Record the hash in the transcript.
    **UNVERIFIED:** that the two hashes are identical. Go builds with these
-   flags are designed to be reproducible, but no keyroster test or CI job
+   flags are designed to be reproducible, but no certlease test or CI job
    builds the same commit on two machines and compares the hashes. A CI job
    that does, on two independent runners, would verify it (Phase 6,
    REPO-05).
-3. Copy `keyroster` to the transfer USB.
+3. Copy `certlease` to the transfer USB.
 4. Boot the ceremony machine from the live USB. Unplug the network cable.
    Disable wireless before doing anything else:
 
@@ -81,12 +81,12 @@ tests).
    every other interface must be `DOWN`. `ip -br addr` must show only
    `127.0.0.1/8` and `::1/128`. If any other interface is up, stop: find
    the cause, or use a different machine.
-5. Mount the transfer USB, copy `keyroster` to `/tmp` (RAM on a live
+5. Mount the transfer USB, copy `certlease` to `/tmp` (RAM on a live
    system), and check its hash against the transcript:
 
    ```
-   cp /media/transfer/keyroster /tmp/keyroster && chmod +x /tmp/keyroster
-   sha256sum /tmp/keyroster
+   cp /media/transfer/certlease /tmp/certlease && chmod +x /tmp/certlease
+   sha256sum /tmp/certlease
    ```
 
    `/media/transfer`, `/media/usbA` and `/media/usbB` in this runbook stand
@@ -122,7 +122,7 @@ On the signer host, which has a network but no root key:
    an admin.
 
    ```
-   keyroster root genesis-policy --admin alice=alice.pub --out /media/transfer/policy.json
+   certlease root genesis-policy --admin alice=alice.pub --out /media/transfer/policy.json
    ```
 
 3. Record the SHA-256 of `ca-pubkeys.json` and `policy.json` in the
@@ -133,7 +133,7 @@ On the signer host, which has a network but no root key:
 On the ceremony machine, with only USB A and the transfer USB inserted:
 
 ```
-/tmp/keyroster root init --out /media/usbA/root-a.age
+/tmp/certlease root init --out /media/usbA/root-a.age
 ```
 
 `root init` asks for passphrase A twice, refuses passphrases shorter than 20
@@ -151,7 +151,7 @@ Unmount and remove USB A. Insert USB B and repeat with a **different**
 passphrase:
 
 ```
-/tmp/keyroster root init --out /media/usbB/root-b.age
+/tmp/certlease root init --out /media/usbB/root-b.age
 ```
 
 Write fingerprint B on paper. Then build `roots.pub` from the two public key
@@ -169,7 +169,7 @@ before removing USB A. The `.pub` files are public.)
 Insert USB A. Sign the bundle and the policy with threshold 1:
 
 ```
-/tmp/keyroster root sign \
+/tmp/certlease root sign \
   --ca-pubkeys /media/transfer/ca-pubkeys.json \
   --policy /media/transfer/policy.json \
   --roots /media/transfer/roots.pub \
@@ -213,7 +213,7 @@ document this root has not signed yet. Do not edit `.sigs` files by hand.
 Record the installation id line that root sign prints in the
 transcript's Installation ID line (03-14c): `installation id: <id>`,
 with `(new in this version)` for a genesis or for a bundle that names an
-ID for the first time. Every later `keyroster init`, `keyroster audit
+ID for the first time. Every later `certlease init`, `certlease audit
 verify --installation-id` and recovery compares against that record.
 (Run in CI: TestCeremonyGolden; UNVERIFIED in a real ceremony.)
 
@@ -227,7 +227,7 @@ emergency depends on them.
 ## 5. Verify offline and copy the results
 
 ```
-/tmp/keyroster trust verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 \
+/tmp/certlease trust verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 \
   --bundle /media/transfer/ceremony/bundle.json --policy /media/transfer/ceremony/policy.json
 ```
 
@@ -278,7 +278,7 @@ install as its first audit entry. Record the install time in the transcript.
   from each other (for example in two sealed envelopes or two password
   managers). Never write a passphrase on a stick.
 - Shut down the ceremony machine. The live system has no persistence, so
-  the decrypted keys and `/tmp/keyroster` are gone. **Never connect the
+  the decrypted keys and `/tmp/certlease` are gone. **Never connect the
   ceremony machine to a network** during the ceremony, and do not reuse its
   live session afterwards.
 - Keep the filled-in transcript with your own records, away from the
@@ -351,15 +351,15 @@ apply the same rule (`trust.VerifySuccessor`):
    and **each fingerprint on paper**:
 
    ```
-   /tmp/keyroster root init --out /media/usbC/root-c.age
-   /tmp/keyroster root init --out /media/usbD/root-d.age
+   /tmp/certlease root init --out /media/usbC/root-c.age
+   /tmp/certlease root init --out /media/usbD/root-d.age
    cat /media/usbC/root-c.age.pub /media/usbD/root-d.age.pub > /media/transfer/new-roots.pub
    ```
 
 3. **Build the successor and sign it with a new root:**
 
    ```
-   /tmp/keyroster root sign --prev /media/transfer/prev \
+   /tmp/certlease root sign --prev /media/transfer/prev \
      --prev-sha256 <SHA-256 of the bundle in force, from the transcript> \
      --roots /media/transfer/new-roots.pub --threshold 1 \
      --policy /media/transfer/prev/policy.json \
@@ -403,7 +403,7 @@ apply the same rule (`trust.VerifySuccessor`):
    Record the installation id line that root sign prints in the
    transcript's Installation ID line (03-14c): `installation id: <id>`,
    with `(new in this version)` for a genesis or for a bundle that names
-   an ID for the first time. Every later `keyroster init`, `keyroster
+   an ID for the first time. Every later `certlease init`, `certlease
    audit verify --installation-id` and recovery compares against that
    record. (Run in CI: TestCeremonyGolden; UNVERIFIED in a real
    ceremony.)
@@ -430,7 +430,7 @@ apply the same rule (`trust.VerifySuccessor`):
 5. **Verify against the paper:**
 
    ```
-   /tmp/keyroster trust verify --prev /media/transfer/prev \
+   /tmp/certlease trust verify --prev /media/transfer/prev \
      --prev-sha256 <SHA-256 of the bundle in force, from the transcript> \
      --pin SHA256:<new root C from paper> --pin SHA256:<new root D from paper> --threshold 1 \
      --bundle /media/transfer/rotation/bundle.json --policy /media/transfer/rotation/policy.json
@@ -466,7 +466,7 @@ apply the same rule (`trust.VerifySuccessor`):
    (`--policy prev/policy.json`) at their next poll. They verify it with
    the policy signatures delivered with that bundle, so new roots or a
    raised threshold need no new policy version. Check that
-   `keyroster host status` shows the new bundle version on every host.
+   `certlease host status` shows the new bundle version on every host.
    Until every host shows it, a retired root still anchors the hosts that
    have not taken it. Run in CI (`TestRootRotationUnchangedPolicy`,
    03-08f); UNVERIFIED on the homelab, where Phase 3 runs no root rotation
@@ -476,7 +476,7 @@ apply the same rule (`trust.VerifySuccessor`):
 
    ```
    certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/log.jsonl
-   keyroster audit verify --pin SHA256:<new root C from paper> --pin SHA256:<new root D from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
+   certlease audit verify --pin SHA256:<new root C from paper> --pin SHA256:<new root D from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
    ```
 
    It must print `anchored: the pinned roots are the root set of trust
@@ -501,11 +501,11 @@ apply the same rule (`trust.VerifySuccessor`):
    the old root keys and their passphrases. The signer then accepts a
    further successor only with the new roots' signatures. The old roots'
    public fingerprints stay usable as audit pins.
-9. **Re-pin every client.** Every admin and every user whose `keyroster`
+9. **Re-pin every client.** Every admin and every user whose `certlease`
    config pins the old roots re-runs init with the new root fingerprints:
 
    ```
-   keyroster init --force --server <URL> --tls-pin <current TLS pin> \
+   certlease init --force --server <URL> --tls-pin <current TLS pin> \
      --root-pin SHA256:<new root C from paper> --root-pin SHA256:<new root D from paper> --threshold <n> \
      --user <your name> [--admin-key SHA256:<your admin key>]
    ```
@@ -525,7 +525,7 @@ apply the same rule (`trust.VerifySuccessor`):
    The error and init's refusal of a wrong `--root-pin` are unit-tested
    (`rotated_roots_error_names_reinit`, `refuses_wrong_root_pin`).
    Re-pinning real clients after a real rotation is **UNVERIFIED** until
-   the next rotation that has `keyroster` clients.
+   the next rotation that has `certlease` clients.
 
 Steps 1 to 8 use only commands that `TestRootRotationLiveSigner` (e2e, real
 binaries, real sshd) and the unit tests run: `root init`, `root sign --prev`
@@ -540,7 +540,7 @@ type them at the prompts.
 > Plan 01-20 ran step 6 (stop, `install-bundle` without `--pin`, start) on
 > the homelab vTPM signer. This was a rehearsal rotation from the 01-14 TEST
 > roots onto two new TEST roots, C and D. In that rehearsal, steps 1 to 5
-> ran in WSL on a networked workstation, each `keyroster` command under
+> ran in WSL on a networked workstation, each `certlease` command under
 > `unshare -r -n`. Directories stood in for the USB sticks, and the
 > fingerprints printed by `root init` stood in for paper. The live USB, the
 > separate physical sticks, the paper fingerprints and an offline machine
@@ -568,7 +568,7 @@ version N+1 whose `prev` is the SHA-256 of the policy in force. The
 signer, `trust verify --prev` and `audit verify` apply the same rule as
 for a rotation (`trust.VerifySuccessor`).
 
-`keyroster root successor-policy` changes only the **WebAuthn relying
+`certlease root successor-policy` changes only the **WebAuthn relying
 party** (`rp_id` and its origins), which passkey logins need, and the
 **PoP switches** (`--pop-hosts`, `--pop-machines`), and carries every
 other field over. `root sign --prev` signs any policy that chains to the
@@ -589,7 +589,7 @@ quorum-gated policy change comes in Phase 4 (AUTHZ-03).
 > **`rp_id` is a one-way setting.** Every passkey enrolled under it works
 > only for that exact hostname. Renaming the host or changing `rp_id`
 > later makes every enrolled passkey unusable, and every user must enrol
-> again. Choose the hostname users will reach keyroster under for good,
+> again. Choose the hostname users will reach certlease under for good,
 > not an IP address or a tailnet domain (both are refused).
 
 You need everything from [What you need](#what-you-need), plus:
@@ -619,7 +619,7 @@ You need everything from [What you need](#what-you-need), plus:
 2. **Write the successor policy:**
 
    ```
-   /tmp/keyroster root successor-policy --prev /media/transfer/prev/policy.json \
+   /tmp/certlease root successor-policy --prev /media/transfer/prev/policy.json \
      --webauthn-rp-id certlease.example.org --out /media/transfer/policy-next.json
    ```
 
@@ -641,7 +641,7 @@ You need everything from [What you need](#what-you-need), plus:
    the **same** roots file and threshold and the new policy:
 
    ```
-   /tmp/keyroster root sign --prev /media/transfer/prev \
+   /tmp/certlease root sign --prev /media/transfer/prev \
      --prev-sha256 <SHA-256 of the bundle in force, from the transcript> \
      --roots /media/transfer/roots.pub --threshold 1 \
      --policy /media/transfer/policy-next.json \
@@ -719,14 +719,14 @@ You need everything from [What you need](#what-you-need), plus:
    Record the installation id line that root sign prints in the
    transcript's Installation ID line (03-14c): `installation id: <id>`,
    with `(new in this version)` for a genesis or for a bundle that names
-   an ID for the first time. Every later `keyroster init`, `keyroster
+   an ID for the first time. Every later `certlease init`, `certlease
    audit verify --installation-id` and recovery compares against that
    record. (Run in CI: TestCeremonyGolden; UNVERIFIED in a real
    ceremony.)
 4. **Verify against the paper:**
 
    ```
-   /tmp/keyroster trust verify --prev /media/transfer/prev \
+   /tmp/certlease trust verify --prev /media/transfer/prev \
      --prev-sha256 <SHA-256 of the bundle in force, from the transcript> \
      --pin SHA256:<root A from paper> --pin SHA256:<root B from paper> --threshold 1 \
      --bundle /media/transfer/policy-change/bundle.json \
@@ -748,7 +748,7 @@ You need everything from [What you need](#what-you-need), plus:
    its certificate against the RP ID it started with, so until the
    restart every page, API call and `/healthz` answers 503 and it logs
    `restart certlease-server to serve the new RP ID`.
-6. **Audit.** Export the log and run `keyroster audit verify` pinned to the
+6. **Audit.** Export the log and run `certlease audit verify` pinned to the
    roots in force (from paper), with the commands of
    [Rotate the roots](#rotate-the-roots-successor-bundle) step 7. The
    expected output differs from that step's:
@@ -824,7 +824,7 @@ the change.
 > **Run on the homelab in 02-13, as a rehearsal.** Steps 1 to 5 ran
 > against the homelab vTPM signer, giving trust bundle v3 and policy v2.
 >
-> - Steps 2 to 4 ran in WSL on a networked workstation. Each `keyroster`
+> - Steps 2 to 4 ran in WSL on a networked workstation. Each `certlease`
 >   command ran under `unshare -r -n`, with TEST root C (`--key`,
 >   `--passphrase-fd`) and directories instead of USB sticks.
 > - `--prev-sha256` was given the hash recorded when v2 was installed.
@@ -845,7 +845,7 @@ the change.
 > - Step 6 ran after the first enrollment, before any login. On the signer
 >   host, `export-log` ran with the `runuser` wrapper of
 >   [signer-install.md](signer-install.md) and wrote to standard output
->   instead of `--out`. `keyroster audit verify` ran on the admin's Windows
+>   instead of `--out`. `certlease audit verify` ran on the admin's Windows
 >   computer, on a copy of that export, pinned to TEST roots C and D (from
 >   `root init` output, not paper) at threshold 1. The `OK:` line named
 >   `trust bundle v3, policy v2` and counted `login certificates 0,
@@ -897,7 +897,7 @@ ssh-ed25519 AAAA... custody=piv
 and sign with each root through the agent instead of `--key`:
 
 ```
-/tmp/keyroster root sign ... --threshold <M> --agent-key SHA256:<fingerprint>
+/tmp/certlease root sign ... --threshold <M> --agent-key SHA256:<fingerprint>
 ```
 
 Touch the token when it blinks. `custody=fido` is accepted only for `sk-*`

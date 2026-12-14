@@ -27,12 +27,12 @@ func checkForgetEntry(t *testing.T, sg *signerEnv, forgot string) map[string]any
 	m := regexp.MustCompile(`Forgetting agent (SHA256:[A-Za-z0-9+/]{43}), enrolled as`).FindStringSubmatch(forgot)
 	n := regexp.MustCompile(`logged as audit entry (\d+)`).FindStringSubmatch(forgot)
 	if m == nil || n == nil {
-		t.Fatalf("keyroster host forget printed no identity or audit entry:\n%s", forgot)
+		t.Fatalf("certlease host forget printed no identity or audit entry:\n%s", forgot)
 	}
 	export := sg.exportLog(t)
 	code, out := auditVerify(t, sg, export, "--json")
 	if code != 0 {
-		t.Fatalf("keyroster audit verify after the forget exited %d:\n%s", code, out)
+		t.Fatalf("certlease audit verify after the forget exited %d:\n%s", code, out)
 	}
 	var res struct {
 		Kinds map[string]uint64 `json:"kinds"`
@@ -40,7 +40,7 @@ func checkForgetEntry(t *testing.T, sg *signerEnv, forgot string) map[string]any
 	if err := json.Unmarshal([]byte(out), &res); err != nil || res.Kinds["host_forget"] != 1 {
 		t.Fatalf("audit verify --json after the forget: kinds %v (%v), want exactly one host_forget entry\n%s", res.Kinds, err, out)
 	}
-	t.Logf("keyroster audit verify after the forget: %s", strings.TrimSpace(out))
+	t.Logf("certlease audit verify after the forget: %s", strings.TrimSpace(out))
 	data, err := os.ReadFile(export) //nolint:gosec // G304: the test's own export
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -245,10 +245,10 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 			// four (GET directory, a sweep of the host's certificates, POST
 			// directory, a second sweep): 4 s.
 			time.Sleep(4 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -271,7 +271,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	if strings.Contains(out, strings.TrimSpace(string(raw))) {
 		t.Fatal("host join-token printed the join string")
 	}
-	t.Logf("keyroster host join-token: %s", strings.TrimSpace(out))
+	t.Logf("certlease host join-token: %s", strings.TrimSpace(out))
 
 	// 3. certlease-agent install, with the test user standing in for
 	// certlease-agent.
@@ -287,11 +287,11 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	var pending string
 	for deadline := time.Now().Add(30 * time.Second); !strings.Contains(pending, "Pending host web1"); time.Sleep(500 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("keyroster host pending never listed web1:\n%s\nfetch log:\n%s\nrun log:\n%s\nserver log:\n%s", pending, eh.fetch.String(), eh.run.String(), env.Stderr.String())
+			t.Fatalf("certlease host pending never listed web1:\n%s\nfetch log:\n%s\nrun log:\n%s\nserver log:\n%s", pending, eh.fetch.String(), eh.run.String(), env.Stderr.String())
 		}
 		pending = kr("host", "pending")
 	}
-	t.Logf("keyroster host pending:\n%s", pending)
+	t.Logf("certlease host pending:\n%s", pending)
 	if !regexp.MustCompile(`agent identity: SHA256:[A-Za-z0-9+/]{43}\n`).MatchString(pending) || !strings.Contains(pending, "host key: "+fingerprint(t, h.sshd.hostKey)) {
 		t.Fatalf("host pending does not show the identity and the host key %s:\n%s", fingerprint(t, h.sshd.hostKey), pending)
 	}
@@ -325,7 +325,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	if !strings.Contains(approve, "+ host web1 host_group=lab status=active principals=[web1]") {
 		t.Fatalf("host approve web1:\n%s", approve)
 	}
-	t.Logf("keyroster host approve:\n%s", approve)
+	t.Logf("certlease host approve:\n%s", approve)
 
 	// 6. The applier applies within 10 s; a certificate logs in.
 	waitFor(t, "the first apply", eh.runDone, eh.run, func() bool {
@@ -360,7 +360,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	// later (the server's KRL cache, one fetcher poll, one applier round).
 	revokedAt := time.Now()
 	rout := kr("revoke", "serial", c.serial, "--reason", "e2e agent enroll")
-	t.Logf("keyroster revoke serial:\n%s", rout)
+	t.Logf("certlease revoke serial:\n%s", rout)
 	deadline := time.Now().Add(20 * time.Second)
 	for {
 		if r := h.lastApply(t); r != nil && r.KRLVersion > r1.KRLVersion && r.SelfTest == "pass" {
@@ -372,7 +372,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	took := time.Since(revokedAt)
-	t.Logf("the revocation's KRL applied %s after keyroster revoke serial (KRL cache %s, fetcher poll 1 s, applier round 1 s)", took.Round(time.Millisecond), 5*time.Second)
+	t.Logf("the revocation's KRL applied %s after certlease revoke serial (KRL cache %s, fetcher poll 1 s, applier round 1 s)", took.Round(time.Millisecond), 5*time.Second)
 	h.wantRefused(t, "c1 after its revocation", c, login, "127.0.0.2", logRevoked)
 	h.wantAccepted(t, "c2 after c1's revocation", other, login)
 	if got := h.sshd.pid(t); got != pid {
@@ -415,7 +415,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	}
 	before9 := h.lastApply(t)
 	rm := kr("host", "remove", "web1", "--yes")
-	t.Logf("keyroster host remove web1:\n%s", rm)
+	t.Logf("certlease host remove web1:\n%s", rm)
 	waitForApply("the removal", func(r *agentLastApply) bool {
 		return r.DirectoryVersion > before9.DirectoryVersion && r.HostStatus == "host_removed" && r.SelfTest == "pass"
 	})
@@ -440,7 +440,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	// host swap in the new KRL, and a forget waits until a heartbeat shows
 	// that swap committed.
 	for deadline := time.Now().Add(2*time.Second + 30*time.Second); ; time.Sleep(3 * time.Second) {
-		code, out, errOut := env.keyroster(t, admin, "", "host", "forget", "web1")
+		code, out, errOut := env.certlease(t, admin, "", "host", "forget", "web1")
 		if code == 0 {
 			forgot = out
 			break
@@ -448,14 +448,14 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 		retry := strings.Contains(errOut, "host_removal_not_applied") || strings.Contains(errOut, "host_swap_pending") ||
 			strings.Contains(errOut, "the server is rate-limiting requests from this address")
 		if !retry || time.Now().After(deadline) {
-			t.Fatalf("keyroster host forget web1: exit %d:\n%s\n%s\nfetch log:\n%s\nserver log:\n%s", code, out, errOut, eh.fetch.String(), env.Stderr.String())
+			t.Fatalf("certlease host forget web1: exit %d:\n%s\n%s\nfetch log:\n%s\nserver log:\n%s", code, out, errOut, eh.fetch.String(), env.Stderr.String())
 		}
 	}
 	if !strings.Contains(forgot, "Forgot the agent enrolled as web1") || !strings.Contains(forgot, "removal confirmed at directory v") ||
 		!strings.Contains(forgot, "logged as audit entry") {
-		t.Fatalf("keyroster host forget web1:\n%s", forgot)
+		t.Fatalf("certlease host forget web1:\n%s", forgot)
 	}
-	t.Logf("keyroster host forget web1:\n%s", forgot)
+	t.Logf("certlease host forget web1:\n%s", forgot)
 	// The confirmation the server recorded from the real agent's
 	// heartbeat: the SHA-256 the agent reported is the server's directory
 	// document without signatures (plan check item 8).

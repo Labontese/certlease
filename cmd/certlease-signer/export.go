@@ -18,7 +18,7 @@ import (
 func init() {
 	register(command{
 		Name:    "export-log",
-		Summary: "export the audit log as JSONL for keyroster audit verify",
+		Summary: "export the audit log as JSONL for certlease audit verify",
 		Run:     runExportLog,
 	})
 }

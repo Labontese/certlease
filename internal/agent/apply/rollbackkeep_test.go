@@ -77,7 +77,7 @@ func pureGen(t testing.TB, n uint64, header string, v uint64, ca []string, princ
 	return g
 }
 
-const renderHeader = "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n"
+const renderHeader = "# certlease: generated AuthorizedPrincipalsFile; do not edit\n"
 
 // deployLines is the non-comment lines of g's principals file for deploy,
 // in file order.
