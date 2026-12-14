@@ -293,7 +293,7 @@ type servedKRL struct {
 
 // loadServedKRL reads the durable copy at path at start: nil when there is
 // none yet, an error when it does not parse (strict KRLDocument JSON, then
-// krl.ParseManifest of its manifest), which stops keyroster-server. The
+// krl.ParseManifest of its manifest), which stops certlease-server. The
 // copy it returns is not verified yet: its version becomes the floor only
 // once servedFloor has verified it (PR #69 review, F3), and it is not
 // durable: every start rewrites it once before it is served.
@@ -499,7 +499,7 @@ func keepKRLFile(path string, data []byte) (renamed bool, err error) {
 
 // syncDir syncs the directory dir, so that a rename in it is durable.
 // Windows cannot sync a directory handle, so it does nothing there:
-// keyroster-server runs only on Linux, and this package's tests also run
+// certlease-server runs only on Linux, and this package's tests also run
 // on Windows. It is a variable so that a test can make it fail.
 var syncDir = func(dir string) error {
 	if runtime.GOOS == "windows" {

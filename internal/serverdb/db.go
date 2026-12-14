@@ -1,4 +1,4 @@
-// Package serverdb is keyroster-server's state database: pending accounts
+// Package serverdb is certlease-server's state database: pending accounts
 // with their invites, the nonces of admin API requests already used, and
 // web sign-in challenges and sessions. It is one SQLite file that only the
 // server writes.

@@ -21,7 +21,7 @@ import (
 
 // statusFooter ends every keyroster host status table: convergence is the
 // server's report of what each host said (T-03-51).
-const statusFooter = "Reported by keyroster-server; run `certlease-agent check` on a host to verify it there.\n"
+const statusFooter = "Reported by certlease-server; run `certlease-agent check` on a host to verify it there.\n"
 
 // notYetPolled is how the CLI shows an agent the directory approves that
 // has not polled since (03-08b owner decision D-R2).

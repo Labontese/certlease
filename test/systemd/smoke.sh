@@ -39,7 +39,7 @@
 #   - signer-install.md's step 3 copy of the replay proposal to an admin
 #     refuses a link the admin planted, changes nothing it points at, and
 #     otherwise writes the files as the admin;
-#   - signer-install.md's capture of keyroster-server's KRL copy, under the
+#   - signer-install.md's capture of certlease-server's KRL copy, under the
 #     hold, stops without the server's state directory, prints "no server
 #     KRL copy" without the file, refuses an existing /root/recovery, stops
 #     on a state directory it cannot list and on a krl-served.json that is
@@ -138,8 +138,8 @@ install -m 0755 -o root -g root "$bin/keyroster" "$bin/certlease-signer" /usr/lo
 certlease-signer version
 
 step "Install sysusers and units"
-install -D -m 0644 "$repo/deploy/sysusers.d/keyroster.conf" /etc/sysusers.d/keyroster.conf
-systemd-sysusers /etc/sysusers.d/keyroster.conf
+install -D -m 0644 "$repo/deploy/sysusers.d/certlease.conf" /etc/sysusers.d/certlease.conf
+systemd-sysusers /etc/sysusers.d/certlease.conf
 getent passwd certlease-signer
 getent group certlease-admin
 install -m 0644 "$repo/deploy/systemd/certlease-signer.service" "$repo/deploy/systemd/certlease-signer-agent.service" /etc/systemd/system/
@@ -347,9 +347,9 @@ systemd-analyze security --no-pager --threshold="$THRESHOLD" certlease-signer.se
 
 step "Restore hold, file restore and release (docs/runbooks/signer-install.md, verbatim)"
 # The three blocks below are the runbook's, as TestRestoreRunbookChecks
-# (test/e2e/restore_test.go) requires. keyroster-server's unit is installed
+# (test/e2e/restore_test.go) requires. certlease-server's unit is installed
 # only to be held: no server runs here.
-install -m 0644 "$repo/deploy/systemd/keyroster-server.service" /etc/systemd/system/
+install -m 0644 "$repo/deploy/systemd/certlease-server.service" /etc/systemd/system/
 systemctl daemon-reload
 # The signer to be restored crash-looped (a damaged database, say) until its
 # start limit stopped it. A temporary drop-in makes it fail at once and
@@ -368,7 +368,7 @@ systemctl show -p ActiveState,Result,NRestarts certlease-signer.service
 [ "$(systemctl show -p ActiveState --value certlease-signer.service)" = failed ] || fail "the crash-looping signer did not stop at its start limit"
 rm "$crash"
 systemctl daemon-reload
-bash -eu -s keyroster-server certlease-signer <<'EOF'
+bash -eu -s certlease-server certlease-signer <<'EOF'
 test "$#" -gt 0
 for u in "$@"; do
   install -d -m 0755 "/etc/systemd/system/$u.service.d"
@@ -390,7 +390,7 @@ done
 echo "held: $*"
 EOF
 # The refusal is the assertion, not another failure.
-for u in keyroster-server certlease-signer; do
+for u in certlease-server certlease-signer; do
 	if systemctl start "$u.service" 2>"$work/hold-$u.log"; then
 		fail "$u.service started under the hold"
 	fi
@@ -399,24 +399,24 @@ for u in keyroster-server certlease-signer; do
 done
 systemctl is-active --quiet certlease-signer.service && fail "certlease-signer.service is active under the hold"
 
-step "Restore: keep keyroster-server's KRL copy, right after the hold (docs/runbooks/signer-install.md, verbatim)"
-# The capture block reads the server's file as keyroster-server and prints
+step "Restore: keep certlease-server's KRL copy, right after the hold (docs/runbooks/signer-install.md, verbatim)"
+# The capture block reads the server's file as certlease-server and prints
 # exactly one of its two lines; without the server's state directory it
 # claims neither.
 capture() {
 	bash -eu <<'EOF'
-runuser -u keyroster-server -- test -d /var/lib/keyroster-server -a -x /var/lib/keyroster-server
+runuser -u certlease-server -- test -d /var/lib/certlease-server -a -x /var/lib/certlease-server
 test ! -e /root/recovery
 install -d -m 0700 /root/recovery
-listed=$(runuser -u keyroster-server -- find -H /var/lib/keyroster-server -maxdepth 1 -name krl-served.json -print)
+listed=$(runuser -u certlease-server -- find -H /var/lib/certlease-server -maxdepth 1 -name krl-served.json -print)
 if [ -n "$listed" ]; then
-  runuser -u keyroster-server -- test -f /var/lib/keyroster-server/krl-served.json
-  runuser -u keyroster-server -- head -c 5620745 /var/lib/keyroster-server/krl-served.json > /root/recovery/server-krl.json
+  runuser -u certlease-server -- test -f /var/lib/certlease-server/krl-served.json
+  runuser -u certlease-server -- head -c 5620745 /var/lib/certlease-server/krl-served.json > /root/recovery/server-krl.json
   test -s /root/recovery/server-krl.json
   test "$(stat -c %s /root/recovery/server-krl.json)" -le 5620744
   echo "kept: /root/recovery/server-krl.json"
 else
-  echo "no server KRL copy: /var/lib/keyroster-server/krl-served.json does not exist"
+  echo "no server KRL copy: /var/lib/certlease-server/krl-served.json does not exist"
 fi
 EOF
 }
@@ -439,23 +439,23 @@ capture_stops() {
 	fi
 	rm -rf /root/recovery
 }
-srv_state=/var/lib/keyroster-server
+srv_state=/var/lib/certlease-server
 [ ! -e "$srv_state" ] || fail "$srv_state exists on this host"
 [ ! -e /root/recovery ] || fail "/root/recovery exists on this host"
 if capture >"$work/capture-nodir.log" 2>&1; then
 	cat "$work/capture-nodir.log"
-	fail "the capture block passed without keyroster-server's state directory"
+	fail "the capture block passed without certlease-server's state directory"
 fi
 cat "$work/capture-nodir.log"
 if grep -q 'kept:\|no server KRL copy' "$work/capture-nodir.log"; then
-	fail "the capture block claimed an outcome without keyroster-server's state directory"
+	fail "the capture block claimed an outcome without certlease-server's state directory"
 fi
-[ ! -e /root/recovery ] || fail "the capture block created /root/recovery without keyroster-server's state directory"
+[ ! -e /root/recovery ] || fail "the capture block created /root/recovery without certlease-server's state directory"
 # The state directory with the owner and mode the unit's StateDirectory=
-# keyroster-server and StateDirectoryMode=0700 give it; no copy yet.
-install -d -o keyroster-server -g keyroster-server -m 0700 "$srv_state"
+# certlease-server and StateDirectoryMode=0700 give it; no copy yet.
+install -d -o certlease-server -g certlease-server -m 0700 "$srv_state"
 capture | tee "$work/capture-none.log"
-grep -qx 'no server KRL copy: /var/lib/keyroster-server/krl-served.json does not exist' "$work/capture-none.log" || fail "the capture block did not report the missing copy"
+grep -qx 'no server KRL copy: /var/lib/certlease-server/krl-served.json does not exist' "$work/capture-none.log" || fail "the capture block did not report the missing copy"
 [ "$(stat -c '%a %U' /root/recovery)" = "700 root" ] || fail "/root/recovery is $(stat -c '%a %U' /root/recovery)"
 [ -z "$(ls -A /root/recovery)" ] || fail "the capture block left a copy of a file that does not exist: $(ls -A /root/recovery)"
 if capture >"$work/capture-again.log" 2>&1; then
@@ -474,18 +474,18 @@ chmod 0700 "$srv_state"
 # nowhere, a link to /dev/zero, a FIFO, a file of mode 000 and a file one
 # byte too large.
 srv_file=$srv_state/krl-served.json
-as_user keyroster-server ln -s "$srv_state/nowhere" "$srv_file"
+as_user certlease-server ln -s "$srv_state/nowhere" "$srv_file"
 capture_stops dangling-link
-as_user keyroster-server ln -sf /dev/zero "$srv_file"
+as_user certlease-server ln -sf /dev/zero "$srv_file"
 capture_stops dev-zero-link
 rm "$srv_file"
-as_user keyroster-server mkfifo -m 0600 "$srv_file"
+as_user certlease-server mkfifo -m 0600 "$srv_file"
 capture_stops fifo
 rm "$srv_file"
-as_user keyroster-server sh -c ': >"$1" && chmod 000 "$1"' sh "$srv_file"
+as_user certlease-server sh -c ': >"$1" && chmod 000 "$1"' sh "$srv_file"
 capture_stops mode-000
 rm "$srv_file"
-as_user keyroster-server sh -c 'umask 077 && head -c 5620745 /dev/zero >"$1"' sh "$srv_file"
+as_user certlease-server sh -c 'umask 077 && head -c 5620745 /dev/zero >"$1"' sh "$srv_file"
 capture_stops too-large
 rm "$srv_file"
 krl_fixture=$work/krl-served.fixture
@@ -495,11 +495,11 @@ printf '{"krl":"Zml4dHVyZQ==","manifest":"Zml4dHVyZQ==","sig":"Zml4dHVyZQ=="}\n'
 # is kept, and a listing of an unreadable directory behind it fails (PR #70
 # review round 2). find without -H lists nothing behind a linked start
 # point and exits 0, which claimed "no server KRL copy" for both.
-srv_real=/var/lib/keyroster-server-data
+srv_real=/var/lib/certlease-server-data
 [ ! -e "$srv_real" ] || fail "$srv_real exists on this host"
 mv "$srv_state" "$srv_real"
 ln -s "$srv_real" "$srv_state"
-runuser -u keyroster-server -- sh -c 'umask 077 && cat >"$1"' sh "$srv_file" <"$krl_fixture"
+runuser -u certlease-server -- sh -c 'umask 077 && cat >"$1"' sh "$srv_file" <"$krl_fixture"
 capture | tee "$work/capture-linked.log"
 grep -qx 'kept: /root/recovery/server-krl.json' "$work/capture-linked.log" || fail "the capture block did not keep the copy behind a linked state directory"
 cmp "$krl_fixture" /root/recovery/server-krl.json || fail "the copy kept behind a linked state directory differs from the server's file"
@@ -512,8 +512,8 @@ mv "$srv_real" "$srv_state"
 if [ -L "$srv_state" ] || [ ! -d "$srv_state" ]; then
 	fail "$srv_state is not a directory again"
 fi
-# A copy written as keyroster-server (a fixture: no server runs here).
-runuser -u keyroster-server -- sh -c 'umask 077 && cat >"$1"' sh "$srv_file" <"$krl_fixture"
+# A copy written as certlease-server (a fixture: no server runs here).
+runuser -u certlease-server -- sh -c 'umask 077 && cat >"$1"' sh "$srv_file" <"$krl_fixture"
 capture | tee "$work/capture-kept.log"
 grep -qx 'kept: /root/recovery/server-krl.json' "$work/capture-kept.log" || fail "the capture block did not keep the server's copy"
 cmp "$krl_fixture" /root/recovery/server-krl.json || fail "the kept copy differs from the server's file"
@@ -792,7 +792,7 @@ n=$(($(wc -l <"$RESTORED") - 1))
 imported=$(sed -n "$((n + 1))p" "$RECOVERED" | grep -o '"import_krl_versions":\[[0-9,]*\]' | tr -dc '0-9,') || stop "entry $n names no imported KRL versions"
 if [ -e "$KEPT" ]; then
   [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
-  grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as keyroster-server writes it"
+  grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as certlease-server writes it"
   v=$(cut -d'"' -f8 "$KEPT" | base64 -d | grep -o '"krl_version":[0-9]*' | cut -d: -f2) || stop "$KEPT has no KRL version"
   case "$v" in '' | *[!0-9]*) stop "$KEPT has no single KRL version" ;; esac
   printf '%s\n' "$imported" | tr , '\n' | grep -x "$v" >/dev/null || stop "the recovery did not import the kept server copy, KRL v$v (it imported KRL versions [$imported])"
@@ -878,7 +878,7 @@ cat "$work/release-marker.log"
 grep -q 'restore-recovery-pending removed: ' "$work/release-marker.log" || fail "--no-recovery-needed did not report the removal"
 [ ! -e "$STATE/restore-recovery-pending" ] || fail "--no-recovery-needed left the restore marker"
 echo "restore marker lifecycle: ok"
-bash -eu -s keyroster-server certlease-signer <<'EOF'
+bash -eu -s certlease-server certlease-signer <<'EOF'
 test "$#" -gt 0
 for u in "$@"; do
   rm "/etc/systemd/system/$u.service.d/restore-hold.conf"

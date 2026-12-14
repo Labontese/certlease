@@ -1,4 +1,4 @@
-// keyroster-server's one script: the passkey registration ceremony of the
+// certlease-server's one script: the passkey registration ceremony of the
 // invite page (02-08), the passkey sign-in ceremony of the login page
 // (02-10) and the approval ceremony of a keyroster login (02-12). Plain
 // ES2017, no modules, no third-party code. Each reads its URLs from the

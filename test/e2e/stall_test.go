@@ -133,7 +133,7 @@ func refusedInLog(log string) string {
 	return ""
 }
 
-// TestDeliveryDuringHeldSignature (03-08i): a real keyroster-server in front
+// TestDeliveryDuringHeldSignature (03-08i): a real certlease-server in front
 // of the real signer keeps answering GET /api/v1/krl and an approved
 // agent's state with 200 while one CA signature holds the signer's lock
 // past statusTTL and krlTTL (5 s each), because the signer answers Status

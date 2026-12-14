@@ -138,7 +138,7 @@ func useTerminal(t *testing.T, tty bool, input string) {
 	t.Cleanup(func() { stdinIsTerminal, ceremonyInput = prevTTY, prevIn })
 }
 
-// dirEnv is a fake keyroster-server for the directory commands: a TLS
+// dirEnv is a fake certlease-server for the directory commands: a TLS
 // server under a test root that serves a root-signed trust document whose
 // policy has n admins at quorum q, verifies admin requests against them,
 // serves the installed directory and pending passkeys, and installs a

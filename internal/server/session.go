@@ -17,7 +17,7 @@ import (
 // holder read their own account page and nothing else: no signer request,
 // admin route or registration route reads it.
 const (
-	sessionCookieName = "__Host-keyroster-session"
+	sessionCookieName = "__Host-certlease-session"
 	// sessionIdle ends a session unused for longer; sessionAbsolute ends
 	// one this long after sign-in, used or not.
 	sessionIdle     = time.Hour

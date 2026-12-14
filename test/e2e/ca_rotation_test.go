@@ -529,7 +529,7 @@ func caRotDrainRE(role string) *regexp.Regexp {
 	return regexp.MustCompile(`(?m)^drain ` + regexp.QuoteMeta(role) + ` generation 1 until (\S+); the last certificate the log records for it is valid until (\S+)$`)
 }
 
-// caRotRevoke revokes serial through keyroster-server and waits until the
+// caRotRevoke revokes serial through certlease-server and waits until the
 // host's heartbeat reports the KRL that carries it.
 func caRotRevoke(t *testing.T, eh *enrolledHost, kr func(args ...string) string, serial string) {
 	t.Helper()
@@ -635,7 +635,7 @@ func caRotAgentHolds(t *testing.T, sock, fp string) {
 
 // TestCARotationNoFailedLogin (03-12e2, D-14, KEY-08) runs a whole user CA
 // rotation with the real binaries against an sshd that certlease-agent
-// drives through keyroster-server, while a certificate login runs every
+// drives through certlease-server, while a certificate login runs every
 // second: prepare, ceremony 1, the install, the widening wait and the live
 // count; ceremony 2 (`root sign --ca-switch user --drain-allowance 60s`)
 // while the signer serves, the install with --previous, serve refusing

@@ -90,7 +90,7 @@ func TestHostStatus(t *testing.T) {
 			"bundle v1 on 3/5 hosts\n", "directory v5 on 3/5 hosts\n", "KRL v100 on 2/5 hosts\n",
 			"ok (probe:negative_refused)", "stuck: pending_state_unknown", "sudo certlease-agent apply --once --recover-to-last-good",
 			"pending: intermediate", "removed, served until forget", "krl_stale", "clock_skew (-301 s)", "silent", "seq_regressed", "web1: seq_regressed: its heartbeats carry a seq below the stored one", "never applied", "v99*",
-			"Reported by keyroster-server; run `certlease-agent check` on a host to verify it there.\n",
+			"Reported by certlease-server; run `certlease-agent check` on a host to verify it there.\n",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("host status lacks %q:\n%s", want, out)

@@ -141,7 +141,7 @@ func (s socketSigner) MachineIssue(ctx context.Context, req *wire.MachineIssueRe
 }
 
 const (
-	// maxSignerCalls is the most signer calls keyroster-server has in
+	// maxSignerCalls is the most signer calls certlease-server has in
 	// flight through its budget (budgetSigner). F11 (03-08g). It is
 	// wire.MaxServerSignerCalls, 4 below the signer's per-account share
 	// (F16 (03-08h)): with the one GetKRL outside the budget the server's
@@ -481,7 +481,7 @@ func (s *Server) refresh(ctx context.Context, r *refresh, now time.Time) {
 		// The TLS certificate was checked against the start-up RP ID,
 		// and the certificate holder keeps checking against it.
 		err = fmt.Errorf("the signer's policy names RP ID %s, but this server started with %s", v.rp.RPID, s.rpID)
-		s.log.Error("signer status refused; restart keyroster-server to serve the new RP ID", "err", err)
+		s.log.Error("signer status refused; restart certlease-server to serve the new RP ID", "err", err)
 	}
 	s.mu.Lock()
 	if err == nil {

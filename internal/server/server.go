@@ -1,4 +1,4 @@
-// Package server is keyroster-server: the untrusted web front that
+// Package server is certlease-server: the untrusted web front that
 // proposes but never decides. It serves server-rendered pages and a small
 // JSON API over HTTPS, and takes every fact about the signer (relying
 // party, policy, custody, directory) from the signer's own Status, never

@@ -71,7 +71,7 @@ func TestOverloadDoesNotStallAccept(t *testing.T) {
 }
 
 // TestConnSlots (F16 (03-08h)): the accept loop's accounting gives each
-// uid at most maxConnsPerPeer of the maxConns slots, and keyroster-server's
+// uid at most maxConnsPerPeer of the maxConns slots, and certlease-server's
 // ceiling stays 3 below the share.
 func TestConnSlots(t *testing.T) {
 	const a, b, c = 1000, 1001, 1002
@@ -257,7 +257,7 @@ func slotsOf(e *logEnv, uid uint32) int {
 
 // shareLoad has statusCallers goroutines, and one GetKRL caller when krl is
 // set, each make calls one after another for 2 s through the client
-// keyroster-server uses (signerclient.Client with AwaitClose), and
+// certlease-server uses (signerclient.Client with AwaitClose), and
 // requires every call to succeed and no connection to be counted as
 // overloaded (F16 (03-08h)).
 func shareLoad(t *testing.T, statusCallers int, krl bool) {
@@ -306,7 +306,7 @@ func shareLoad(t *testing.T, statusCallers int, krl bool) {
 // (uid) holds more than its share of the signer's connections, another
 // account's full share leaves the test's own answered, the refused uid
 // reaches the operator log at a bounded rate, a connection's slot is
-// released before the connection closes, and keyroster-server's own load,
+// released before the connection closes, and certlease-server's own load,
 // at its budget and at the share, is never refused.
 func TestPeerShare(t *testing.T) {
 	own := uint32(os.Getuid()) //nolint:gosec // G115: a uid fits uint32

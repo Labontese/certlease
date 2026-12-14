@@ -33,7 +33,7 @@ const maxConns = 32
 // maxConnsPerPeer is the share of one account (uid) of the maxConns
 // connection slots, F16 (03-08h): it bounds how much of the pool one
 // account takes, so another account always finds the other half free.
-// keyroster-server keeps its own calls 3 below it: wire.MaxServerSignerCalls
+// certlease-server keeps its own calls 3 below it: wire.MaxServerSignerCalls
 // plus its one GetKRL, each returning only after the signer has freed its
 // slot. Two accounts at their share together can still hold every slot
 // (Q-G2: no reserved slot).
@@ -151,7 +151,7 @@ func Listen(path string, gid int) (*net.UnixListener, error) {
 // of the loop's own acceptLimiter. Every other connection, an allowed peer
 // or not, goes to handle in its own goroutine, which releases the slot and
 // then closes the connection, on every path out of handle: a caller that
-// waits for the close (keyroster-server) may dial its next call the moment
+// waits for the close (certlease-server) may dial its next call the moment
 // it sees it, and finds the slot already free.
 func (s *Signer) Serve(ctx context.Context, l *net.UnixListener) error {
 	if s.recovery {

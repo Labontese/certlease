@@ -111,15 +111,15 @@ UNVERIFIED on the homelab signer.)
 From the repository checkout:
 
 ```
-install -D -m 0644 deploy/sysusers.d/keyroster.conf /etc/sysusers.d/keyroster.conf
-systemd-sysusers /etc/sysusers.d/keyroster.conf
+install -D -m 0644 deploy/sysusers.d/certlease.conf /etc/sysusers.d/certlease.conf
+systemd-sysusers /etc/sysusers.d/certlease.conf
 install -m 0644 deploy/systemd/certlease-signer.service /etc/systemd/system/
 install -D -m 0644 deploy/systemd/certlease-signer.service.d/tpm.conf \
   /etc/systemd/system/certlease-signer.service.d/tpm.conf
 systemctl daemon-reload
 ```
 
-- `sysusers.d/keyroster.conf` creates the system user `certlease-signer` (no login
+- `sysusers.d/certlease.conf` creates the system user `certlease-signer` (no login
   shell) and the group `certlease-admin`.
 - `certlease-signer.service` runs the signer as `certlease-signer` with no
   network namespace access (`PrivateNetwork=yes`, `AF_UNIX` sockets only,
@@ -284,7 +284,7 @@ UNVERIFIED for an upgrade with a real older signer or CLI.
 
 **Connection limits.** The signer handles at most 32 connections at once,
 and at most 16 from one account (uid). No slot is reserved.
-keyroster-server keeps its own calls to 12, plus one read of the published
+certlease-server keeps its own calls to 12, plus one read of the published
 KRL, and each of its calls returns only after the signer has freed that
 connection. So outside a slow signature (below), the server alone never
 fills its share.
@@ -296,7 +296,7 @@ fills its share.
   minute. Every such connection is counted as overloaded in the next
   `refusal_summary` entry.
 - Two admin accounts together can still fill every slot.
-- Shares are counted per uid. In the shipped layout keyroster-server runs
+- Shares are counted per uid. In the shipped layout certlease-server runs
   as its own user (deploy/sysusers.d). A deployment that runs it and an
   admin under one uid gives them a single share of 16 between them.
 
@@ -306,8 +306,8 @@ revocations, directory installs and directory reads, forgets, and the
 logging of every refused request. The signer's status is not among them
 (03-08i): it answers from a snapshot of the installed directory and the
 trust state it loaded, and checks the latest bundle version through a
-separate read-only database handle, so keyroster-server keeps a recent
-status. keyroster-server gives up on a call that waits at its own timeout,
+separate read-only database handle, so certlease-server keeps a recent
+status. certlease-server gives up on a call that waits at its own timeout,
 but the connection keeps its slot until the signature is done. When more
 than 3 of them pile up, the signer can close the server's next calls
 unanswered, its KRL and catch-up reads included, although it could
@@ -910,7 +910,7 @@ it: keep each export, and verify the next one with
 
 Before starting the signer after a restore:
 
-**Hold the signer and keyroster-server first.** A restored signer that
+**Hold the signer and certlease-server first.** A restored signer that
 logs anything before step 1 exports its log (a request that reaches it,
 or the refusal summary it writes when it stops after refusing one) forks
 the log, and step 2 then ends the procedure. So hold both units with a
@@ -919,7 +919,7 @@ the restored `signer.db`, before it is copied in (for a VM snapshot, the
 current signer VM: see below). As root:
 
 ```
-bash -eu -s keyroster-server certlease-signer <<'EOF'
+bash -eu -s certlease-server certlease-signer <<'EOF'
 test "$#" -gt 0
 for u in "$@"; do
   install -d -m 0755 "/etc/systemd/system/$u.service.d"
@@ -942,9 +942,9 @@ echo "held: $*"
 EOF
 ```
 
-Leave out `keyroster-server` where it is not installed. The drop-in
+Leave out `certlease-server` where it is not installed. The drop-in
 asserts a path that never exists, so every start of the unit fails
-loudly, a start that keyroster-server's `Wants=` asks for included: each
+loudly, a start that certlease-server's `Wants=` asks for included: each
 `systemctl start` above prints `Assertion failed on job for ...`, which
 is the hold working. (A `Condition` would skip the start silently;
 `systemctl mask` does not work, because the units are files in
@@ -956,28 +956,28 @@ the stop; the `systemctl stop` that follows stops it, and every start
 after that fails. Only the last line's `held:` means the hold is in
 force. Keep it until the release after step 2b.
 
-**Keep keyroster-server's KRL copy, right after `held:`.** keyroster-server
-keeps the last KRL it served in `/var/lib/keyroster-server/krl-served.json`
+**Keep certlease-server's KRL copy, right after `held:`.** certlease-server
+keeps the last KRL it served in `/var/lib/certlease-server/krl-served.json`
 (see [server-install.md](server-install.md)). The hold stopped the server, so
 the file holds the last KRL any host could have fetched from it, including
 revocations made after your latest saved export. Step 2b imports it. Keep a
 copy before anything else changes. As root, on the host where
-keyroster-server runs:
+certlease-server runs:
 
 ```
 bash -eu <<'EOF'
-runuser -u keyroster-server -- test -d /var/lib/keyroster-server -a -x /var/lib/keyroster-server
+runuser -u certlease-server -- test -d /var/lib/certlease-server -a -x /var/lib/certlease-server
 test ! -e /root/recovery
 install -d -m 0700 /root/recovery
-listed=$(runuser -u keyroster-server -- find -H /var/lib/keyroster-server -maxdepth 1 -name krl-served.json -print)
+listed=$(runuser -u certlease-server -- find -H /var/lib/certlease-server -maxdepth 1 -name krl-served.json -print)
 if [ -n "$listed" ]; then
-  runuser -u keyroster-server -- test -f /var/lib/keyroster-server/krl-served.json
-  runuser -u keyroster-server -- head -c 5620745 /var/lib/keyroster-server/krl-served.json > /root/recovery/server-krl.json
+  runuser -u certlease-server -- test -f /var/lib/certlease-server/krl-served.json
+  runuser -u certlease-server -- head -c 5620745 /var/lib/certlease-server/krl-served.json > /root/recovery/server-krl.json
   test -s /root/recovery/server-krl.json
   test "$(stat -c %s /root/recovery/server-krl.json)" -le 5620744
   echo "kept: /root/recovery/server-krl.json"
 else
-  echo "no server KRL copy: /var/lib/keyroster-server/krl-served.json does not exist"
+  echo "no server KRL copy: /var/lib/certlease-server/krl-served.json does not exist"
 fi
 EOF
 ```
@@ -987,11 +987,11 @@ of step 2b applies. Write it into the operations log.
 
 - `kept: /root/recovery/server-krl.json`: the copy is kept, and step 2b
   passes it as `--krl`.
-- `no server KRL copy: ...`: keyroster-server has served no KRL since it
+- `no server KRL copy: ...`: certlease-server has served no KRL since it
   keeps copies (03-06b). Only after this line does step 2b leave `--krl`
   out.
 
-**The copy is only as trustworthy as the keyroster-server account.**
+**The copy is only as trustworthy as the certlease-server account.**
 Whoever controls that account can put an older genuine KRL into
 `krl-served.json` before the capture (a direct write bypasses the server's
 never-lower rule), or remove the file. Such a copy passes every check of
@@ -1002,7 +1002,7 @@ enforce (T-03-277). Run it before step 2b.
 
 The block's rules:
 
-- Root reads the server's file only as keyroster-server, and copies it only
+- Root reads the server's file only as certlease-server, and copies it only
   when that account sees a regular file (after following links) of at most
   5 620 744 bytes, the most `keyroster revoke recover` reads from a `--krl`
   file. A link still reaches any regular file that account can read. Root
@@ -1015,7 +1015,7 @@ The block's rules:
 - The block stops when it ends without one of the two lines, and then it
   claims neither:
   - the server account cannot reach or list its state directory
-    (keyroster-server is not installed on this host, or the directory is
+    (certlease-server is not installed on this host, or the directory is
     missing or unreadable);
   - `/root/recovery` exists from an earlier run (move it into the
     operations record first, then run the block again; never remove it);
@@ -1027,15 +1027,15 @@ The block's rules:
   the server account turns into a FIFO between the block's check and its
   copy makes the block wait instead: stop it with Ctrl-C, move
   `/root/recovery` into the operations record, and escalate.
-- Where keyroster-server runs on another host, hold it there with the hold
-  block (naming only `keyroster-server`), because the hold block holds only
+- Where certlease-server runs on another host, hold it there with the hold
+  block (naming only `certlease-server`), because the hold block holds only
   the units on the host where it runs. Then run this block there, and copy
   `/root/recovery/server-krl.json` to `/root/recovery/` on the signer host,
   into a directory of mode 0700 that only root can read. (UNVERIFIED: no
   test copies the file from another host.)
-- Where no keyroster-server runs anywhere, the block stops at its first
+- Where no certlease-server runs anywhere, the block stops at its first
   line. Keep the hold and escalate: this runbook covers only a signer
-  behind keyroster-server.
+  behind certlease-server.
 
 Run in CI (`systemd-sandbox`, `test/systemd/smoke.sh`, 03-06c), with the
 block verbatim:
@@ -1052,14 +1052,14 @@ block verbatim:
   that directory holds a fixture file, with a copy equal to the fixture
   byte for byte; and, when that directory is unreadable to the server
   account, it stops and prints neither line;
-- with a fixture file written as keyroster-server: `kept:`, with a copy
+- with a fixture file written as certlease-server: `kept:`, with a copy
   equal to the fixture byte for byte.
 
 UNVERIFIED on a real host, and a listing that fails on a disk error (CI
 runs only an unreadable directory).
 
 **Cross-check the copy against the hosts (T-03-277).** Hosts get a KRL
-only through keyroster-server, which writes `krl-served.json` before it
+only through certlease-server, which writes `krl-served.json` before it
 serves a KRL (03-06b). So a host that enforces a newer KRL than the copy
 proves that the copy was rolled back or removed. That is all a passing
 cross-check proves: the copy is at least as new as the KRL every host you
@@ -1090,7 +1090,7 @@ host where it is: no new KRL reaches a host until the release.
    v=0
    if [ -e "$KEPT" ]; then
      [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
-     grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as keyroster-server writes it"
+     grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as certlease-server writes it"
      v=$(cut -d'"' -f8 "$KEPT" | base64 -d | grep -o '"krl_version":[0-9]*' | cut -d: -f2) || stop "$KEPT has no KRL version"
    fi
    for n in "$v" "$@"; do
@@ -1111,9 +1111,9 @@ removed, or the server's state directory was lost with it, and either way
 revocations after your latest saved export may be lost.
 
 The cross-check cannot help where no host is enrolled, or where every host
-you reach is under the same control as the keyroster-server account (it
+you reach is under the same control as the certlease-server account (it
 could then set what `certlease-agent krl-version` prints). Nor can it catch
-a keyroster-server account that withheld KRLs from the hosts before it
+a certlease-server account that withheld KRLs from the hosts before it
 rolled back its copy (PR #71 review F6): it served the hosts an older KRL,
 or none, while the signer published newer ones, so every host enforces at
 most that older version, and a copy rolled back to it passes. A passing
@@ -1133,7 +1133,7 @@ until the pending disables at the end of step 3 have been revoked again,
 it serves the restored, older directory, then the replayed versions: a
 user disabled in a lost
 version can log in again, and a role removed in a lost version grants
-again. Keep keyroster-server unreachable to users for that time, for
+again. Keep certlease-server unreachable to users for that time, for
 example with a firewall rule that admits only the admin workstation; set
 it before you release the hold. The admin's `keyroster directory install` goes through the
 server, so stopping it is not an option. The rule also stops machines
@@ -1245,7 +1245,7 @@ UNVERIFIED: the migration of a real schema-5 backup on a signer host.)
 
 **From a disk-only VM snapshot (Proxmox): never boot the snapshot.** A
 signer VM booted from a rolled-back disk starts the signer and
-keyroster-server before you can hold them. So do not roll back the
+certlease-server before you can hold them. So do not roll back the
 signer VM (that would also discard the current VM's disk, its saved
 exports included), and never boot its snapshot or a copy of it. Take
 the three files out of the snapshot's disk instead, and restore them on
@@ -1284,9 +1284,9 @@ but run neither `ca-init` nor `install-bundle` (step 6): the restored
 `signer.db` brings the key records, the trust bundle and the policy of
 the same genesis. Create the lock file as the signer's user
 (`runuser -u certlease-signer -- touch /var/lib/certlease-signer/signer.lock`),
-then hold, run the capture block on the host where keyroster-server runs,
+then hold, run the capture block on the host where certlease-server runs,
 take the three files out of the snapshot's disk as above, run the file
-restore and continue with step 1. If keyroster-server ran on the old VM
+restore and continue with step 1. If certlease-server ran on the old VM
 and its state directory is lost with it, the capture block cannot keep
 its copy, and step 2b then imports only the saved export: revocations
 made after the latest saved export stay lost (T-03-207's remaining
@@ -1434,11 +1434,11 @@ structurally (see the warning above).
    the number of lost revoke entries. The count reads only the `"kind":`
    key, which `audit verify` binds once per line to the entry's own kind.
    It cannot see a revocation made after the latest saved export (T-03-207),
-   which only keyroster-server's copy holds.
+   which only certlease-server's copy holds.
 
    So take a saved export after every revocation (see
    [revoke.md](revoke.md#7-the-audit-log-after-a-revocation)). The recovery
-   also imports keyroster-server's copy, kept by the capture block, which
+   also imports certlease-server's copy, kept by the capture block, which
    covers the revocations after the latest saved export while that
    server's state directory survives the restore. When the server's state
    directory is lost with the restore, only the saved export is imported,
@@ -1684,7 +1684,7 @@ structurally (see the warning above).
       imported=$(sed -n "$((n + 1))p" "$RECOVERED" | grep -o '"import_krl_versions":\[[0-9,]*\]' | tr -dc '0-9,') || stop "entry $n names no imported KRL versions"
       if [ -e "$KEPT" ]; then
         [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
-        grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as keyroster-server writes it"
+        grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as certlease-server writes it"
         v=$(cut -d'"' -f8 "$KEPT" | base64 -d | grep -o '"krl_version":[0-9]*' | cut -d: -f2) || stop "$KEPT has no KRL version"
         case "$v" in '' | *[!0-9]*) stop "$KEPT has no single KRL version" ;; esac
         printf '%s\n' "$imported" | tr , '\n' | grep -x "$v" >/dev/null || stop "the recovery did not import the kept server copy, KRL v$v (it imported KRL versions [$imported])"
@@ -1706,7 +1706,7 @@ structurally (see the warning above).
       restored log that already holds a recovery from an earlier restore
       included) and, after `kept:`, when the recovery imported the kept
       copy's KRL version, also where that version came in through the
-      saved export. It reads the kept copy only in the form keyroster-server
+      saved export. It reads the kept copy only in the form certlease-server
       writes it: one line holding the document's three fields. If either
       verify fails or the release check stops, keep the hold and escalate.
 
@@ -1845,7 +1845,7 @@ structurally (see the warning above).
    the firewall rule keeps users away, and then, as root:
 
    ```
-   bash -eu -s keyroster-server certlease-signer <<'EOF'
+   bash -eu -s certlease-server certlease-signer <<'EOF'
    test "$#" -gt 0
    for u in "$@"; do
      rm "/etc/systemd/system/$u.service.d/restore-hold.conf"
@@ -1856,14 +1856,14 @@ structurally (see the warning above).
    done
    echo "released: $*"
    EOF
-   systemctl start certlease-signer.service keyroster-server.service
+   systemctl start certlease-signer.service certlease-server.service
    ```
 
-   Name the same units as for the hold. Where keyroster-server runs on
+   Name the same units as for the hold. Where certlease-server runs on
    another host, the release on the signer host names only
    `certlease-signer` and starts only `certlease-signer.service`. Then, as
    root on the server's host, run the release block naming only
-   `keyroster-server`, and start `keyroster-server.service` there.
+   `certlease-server`, and start `certlease-server.service` there.
    (UNVERIFIED: no test releases a server held on another host.) The
    release resets a unit that had failed before the hold, for example a
    signer that crash-looped on a damaged database until systemd's start
@@ -2093,7 +2093,7 @@ structurally (see the warning above).
         two files there, into a directory only that admin can read, and
         use that path below.
      3. With the restored signer running, wait at least 5 s after it
-        started, or restart keyroster-server: the server keeps the signer's
+        started, or restart certlease-server: the server keeps the signer's
         status for up to 5 s, and until then it can still report the
         version it served before the restore. Then, as that admin, with
         the directory the copy printed:
@@ -2132,7 +2132,7 @@ structurally (see the warning above).
    write them.
 
    **A lost version that binds a passkey cannot be replayed.**
-   keyroster-server refuses it with 409 `credential_not_pending`, because
+   certlease-server refuses it with 409 `credential_not_pending`, because
    the passkey's pending entry was deleted at the original install, and
    every later lost version chains to it, so none of them installs either.
    Replay up to that version. Then re-invite that user
@@ -2238,7 +2238,7 @@ structurally (see the warning above).
 >
 > **Run in CI (`systemd-sandbox`, `test/systemd/smoke.sh`, 03-02)** with
 > the repository's units on an Ubuntu 24.04 runner: the hold block above
-> verbatim for keyroster-server and certlease-signer, each start then
+> verbatim for certlease-server and certlease-signer, each start then
 > refused with `Assertion failed on job for ...`; the file restore block
 > verbatim, from a copy of the signer's database taken under the hold,
 > refusing first while another process holds `signer.lock`, with stale
@@ -2248,7 +2248,7 @@ structurally (see the warning above).
 > the release block verbatim, with the signer crash-looped into its
 > start limit before the hold (a temporary drop-in), so that it starts
 > again only because the release resets it; and the signer starting again with
-> `doctor` passing. No keyroster-server runs in that check: its unit is
+> `doctor` passing. No certlease-server runs in that check: its unit is
 > held and its start refused, never started. It also runs step 3's copy
 > block verbatim for an admin account: it refuses with the account's
 > `~/replay-v2` planted as a link to a directory of root's, which keeps
@@ -2257,7 +2257,7 @@ structurally (see the warning above).
 > 0700, with root's bytes.
 >
 > **Run in CI e2e (TestRestoreRecoversLostRevocations, 03-06c)** on a
-> test signer behind a test keyroster-server, with the harness's agent
+> test signer behind a test certlease-server, with the harness's agent
 > backend. The setup:
 >
 > - user certificates A, B and C (three subjects), and a control
@@ -2340,7 +2340,7 @@ structurally (see the warning above).
 > the read-only mount and the transfer of the three files to the current
 > signer VM) and the fresh signer VM when the current one cannot be
 > used, the hold and the file restore on a
-> real signer host (a running keyroster-server, or the TPM drop-in beside
+> real signer host (a running certlease-server, or the TPM drop-in beside
 > the hold), the file restore's refusal of a signer that is `activating`
 > (run once by hand against a throwaway unit in auto-restart, not in
 > CI), a backup whose `-wal` holds committed frames (CI's backup `-wal`
@@ -2368,7 +2368,7 @@ retire-key removed it, but an agent or PKCS#11 provider reload can bring
 it back. The recovery opens no CA private key, so it works without the
 old key. Follow the restore procedure above, in this order:
 
-1. Hold the signer and keyroster-server and write the marker, as above,
+1. Hold the signer and certlease-server and write the marker, as above,
    and export the restored log (`/tmp/restored.jsonl`, step 1).
 2. Make the recovery with `keyroster revoke recover` (step 2b).
 3. Apply it with `recover-revocations` (step 2b, part 5). It releases the

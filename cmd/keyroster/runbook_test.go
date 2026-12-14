@@ -30,7 +30,7 @@ func TestRunbookGoToolchain(t *testing.T) {
 	// Each runbook names, in its go version line, the binary it builds.
 	for _, rb := range []struct{ name, binary string }{
 		{"signer-install.md", "certlease-signer"},
-		{"server-install.md", "keyroster-server"},
+		{"server-install.md", "certlease-server"},
 	} {
 		name := rb.name
 		data, err := os.ReadFile(filepath.Join("..", "..", "docs", "runbooks", name)) //nolint:gosec // G304: a constant runbook name under docs/runbooks
@@ -2225,7 +2225,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 		intro := window(t, data, &signingSection{id: "setup", file: "pkcs11.md", section: "Setup", start: "## Setup", end: "### 1. Prepare the token"})
 		holds(t, "the introduction to pkcs11.md's Setup", intro, []string{
 			"The OS user that runs `certlease-signer` is `certlease-signer`, the user of the shipped units",
-			"which `deploy/sysusers.d/keyroster.conf` creates",
+			"which `deploy/sysusers.d/certlease.conf` creates",
 			"install the binary and that user",
 			"written for an administrator's shell, with `sudo` in front",
 		})
@@ -2241,7 +2241,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 				}
 			}
 		}
-		sysusers := string(readTestFile(t, filepath.FromSlash("../../deploy/sysusers.d/keyroster.conf")))
+		sysusers := string(readTestFile(t, filepath.FromSlash("../../deploy/sysusers.d/certlease.conf")))
 		hasUser := false
 		for _, l := range strings.Split(strings.ReplaceAll(sysusers, "\r\n", "\n"), "\n") {
 			if strings.HasPrefix(l, "u certlease-signer ") {
@@ -2249,7 +2249,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			}
 		}
 		if !hasUser {
-			t.Error("deploy/sysusers.d/keyroster.conf has no line `u certlease-signer `, so pkcs11.md's sentence that it creates the user of the shipped units is no longer true")
+			t.Error("deploy/sysusers.d/certlease.conf has no line `u certlease-signer `, so pkcs11.md's sentence that it creates the user of the shipped units is no longer true")
 		}
 		step3 := window(t, data, &signingSection{id: "step_3", file: "pkcs11.md", section: "Setup",
 			start: "### 3. Run a dedicated agent for the signer", end: "### 4. Load the token"})

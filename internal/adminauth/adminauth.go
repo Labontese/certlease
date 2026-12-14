@@ -1,4 +1,4 @@
-// Package adminauth authenticates keyroster-server's admin API (D-02).
+// Package adminauth authenticates certlease-server's admin API (D-02).
 // Every request to /api/v1/admin/ carries a detached SSHSIG made with an
 // admin key from the root-signed policy, under the namespace
 // certlease/admin-api/v1, over Message, seven lines each ending in \n:

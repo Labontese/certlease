@@ -38,7 +38,7 @@ import (
 // It checks that the number of signatures matches the signed
 // approved_once; it cannot tell a false approved_once, because the log
 // records no approvals (T-03-293). What a confirmation says about the host
-// is keyroster-server's rule (03-08b), recorded as attested by the admins
+// is certlease-server's rule (03-08b), recorded as attested by the admins
 // who signed.
 func verifyForget(index uint64, body *tlog.HostForgetBody, leafMicros uint64, a *anchor, ds *directoryInForce, rs *revocations) error {
 	req, err := wire.ParseForgetSigningBytes(body.Request)

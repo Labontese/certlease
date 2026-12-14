@@ -58,7 +58,7 @@ otherwise P-256.
 In the steps below, `MODULE` stands for the absolute, symlink-resolved path
 of the vendor module. The OS user that runs `certlease-signer` is
 `certlease-signer`, the user of the shipped units, which
-`deploy/sysusers.d/keyroster.conf` creates. Sections 2 and 3 of
+`deploy/sysusers.d/certlease.conf` creates. Sections 2 and 3 of
 [signer-install.md](../runbooks/signer-install.md) install the binary and
 that user. The commands of steps 2, 4 and 5 are written for an
 administrator's shell, with `sudo` in front.

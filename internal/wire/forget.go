@@ -15,7 +15,7 @@ import (
 // ForgetRequestDomain separates the signing bytes of a ForgetRequest from
 // every other signed format (03-08c): a request to forget one enrolled
 // agent, which the admins sign and certlease-signer decides and logs as a
-// host_forget entry before keyroster-server deletes the agent.
+// host_forget entry before certlease-server deletes the agent.
 const ForgetRequestDomain = "certlease/host-forget-request/v1"
 
 // ForgetSSHSIGNamespace is the SSHSIG namespace of the admin-sshsig/v1
@@ -58,7 +58,7 @@ func HostKeyDigest(pub ssh.PublicKey) [32]byte { return sha256.Sum256(pub.Marsha
 //
 // Evidence (admin-sshsig/v1 over SigningBytes under ForgetSSHSIGNamespace)
 // and ServerApprovedOnce are not part of the signing bytes:
-// ServerApprovedOnce is keyroster-server's own statement of whether its
+// ServerApprovedOnce is certlease-server's own statement of whether its
 // row was approved once, which it sets before it relays the request, and
 // which the signer compares with the signed ApprovedOnce.
 type ForgetRequest struct {

@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command keyroster-server is keyroster's web front: the untrusted server
+// Command certlease-server is keyroster's web front: the untrusted server
 // that proposes but never decides. It serves HTTPS from an operator's
 // certificate files and takes its identity (the WebAuthn relying party)
 // and every custody fact from certlease-signer's Status.
@@ -17,7 +17,7 @@ import (
 // errUsage reports a command-line usage error (exit status 2).
 var errUsage = errors.New("usage error")
 
-const usage = "usage: keyroster-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-listen ADDR] [--signer-socket PATH] [--state-dir DIR]\n"
+const usage = "usage: certlease-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-listen ADDR] [--signer-socket PATH] [--state-dir DIR]\n"
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stderr))
@@ -35,7 +35,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) int {
 			_, _ = io.WriteString(stderr, usage)
 			return 2
 		}
-		_, _ = fmt.Fprintf(stderr, "keyroster-server serve: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "certlease-server serve: %v\n", err)
 		return 1
 	}
 	return 0

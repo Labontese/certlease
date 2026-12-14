@@ -101,7 +101,7 @@ func TestParse(t *testing.T) {
 	})
 	t.Run("expiry_boundary", func(t *testing.T) {
 		// expires_at is RFC 3339 UTC with whole seconds, compared in whole
-		// seconds; keyroster-server enforces it at the second (at
+		// seconds; certlease-server enforces it at the second (at
 		// expires_at refused, one second before accepted, on its injected
 		// clock: internal/server TestAgentEnroll/expiry_boundary).
 		at, err := ParseExpiry("2026-10-28T12:30:00Z")

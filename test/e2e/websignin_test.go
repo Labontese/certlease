@@ -26,8 +26,8 @@ import (
 	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
-// sessionCookieName is the web session cookie keyroster-server sets.
-const sessionCookieName = "__Host-keyroster-session"
+// sessionCookieName is the web session cookie certlease-server sets.
+const sessionCookieName = "__Host-certlease-session"
 
 // webClient is a browser stand-in for env: one HTTP client that trusts
 // only the test root, dials 127.0.0.1, keeps cookies in a jar and never

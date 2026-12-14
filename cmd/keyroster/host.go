@@ -409,7 +409,7 @@ func hostAdminRefusal(err error) error {
 	case he.APIErrorIs(serverclient.AgentErrHostPoPNotEnable):
 		return errHostPoPNotEnabled
 	case he.APIErrorIs(serverclient.AdminErrNoAgentListener):
-		return errors.New("the server has no agent listener: start keyroster-server with --agent-listen (docs/runbooks/server-install.md); no join token was minted")
+		return errors.New("the server has no agent listener: start certlease-server with --agent-listen (docs/runbooks/server-install.md); no join token was minted")
 	case he.APIErrorIs(serverclient.AdminErrTTL):
 		return errors.New("the server refused the join token's lifetime: at most 1h")
 	case he.APIErrorIs(serverclient.AdminErrHostInDirectory):

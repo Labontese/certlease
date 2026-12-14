@@ -1,4 +1,4 @@
-// Package servertest is soft WebAuthn registration for keyroster-server's
+// Package servertest is soft WebAuthn registration for certlease-server's
 // unit and e2e tests: it turns a begin response and a webauthntest
 // authenticator into the finish body a browser would post, with an
 // attestation object of format "none". It is a non-test package so the

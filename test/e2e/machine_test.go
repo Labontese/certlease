@@ -20,7 +20,7 @@ import (
 // TestMachineIdentityEndToEnd proves machine identities against real
 // binaries and a real sshd (03-11b, D-15): an automation host that ran
 // keyroster init without --user renews its machine certificate through
-// keyroster-server's anonymous route by proof of possession of its own
+// certlease-server's anonymous route by proof of possession of its own
 // key, and logs in with it. It runs serial, in the e2e-probe job under the
 // tag e2emachine, uses no helper of the tag e2eprobe and never sets
 // genesisMachineMaxTTL (PD9). Its steps are ordered by design.

@@ -254,7 +254,7 @@ func writeHostKnownHosts(t *testing.T, content string) string {
 
 // TestHostCertIssueAndServe is 03-09's tracer: an enrolled host with an
 // Ed25519 and an ECDSA P-256 host key obtains a kr3 host certificate for
-// each by proof of possession (applier, fetcher, keyroster-server,
+// each by proof of possession (applier, fetcher, certlease-server,
 // certlease-signer), installs them through the one drop-in, and real sshd
 // serves one per algorithm. A client whose only known_hosts line is
 // @cert-authority web1 <host CA> connects with no prompt under

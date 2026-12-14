@@ -1,10 +1,10 @@
-# Runbook: install keyroster-server
+# Runbook: install certlease-server
 
 This runbook takes an admin from a host that already runs `certlease-signer`
-to a running, sandboxed `keyroster-server` in front of it, and then sets up
+to a running, sandboxed `certlease-server` in front of it, and then sets up
 the first admin's `keyroster` client with `keyroster init`.
 
-`keyroster-server` is the untrusted web front: it proposes, and the signer
+`certlease-server` is the untrusted web front: it proposes, and the signer
 decides. It has no configuration for its own identity. The WebAuthn relying
 party (RP ID and origins) and every custody fact come from the signer's
 Status, that is, from the root-signed policy and the signer's own key
@@ -15,7 +15,7 @@ expired.
 > **What CI covers and what it does not.** The e2e suite
 > (`TestServerInitEndToEnd`, `TestServerRefusesStart` and
 > `TestServerSIGHUPDuringStartup` in `test/e2e/server_test.go`) runs the real
-> `keyroster-server` binary against a real signer. It uses a test CA and the
+> `certlease-server` binary against a real signer. It uses a test CA and the
 > name `certlease.localhost`, and runs `keyroster init` against it. Those
 > tests cover the start-up refusals, the headers, the banner, the JSON log
 > lines and a SIGHUP reload. **No CI job runs the systemd units below.**
@@ -35,15 +35,15 @@ expired.
 >
 > What was checked:
 >
-> - `id keyroster-server` listed `certlease-admin`;
+> - `id certlease-server` listed `certlease-admin`;
 > - the certificate unit ended `Result=success` before the server's first
->   start, with `key.pem` `root keyroster-server` mode `-rw-r-----`;
+>   start, with `key.pem` `root certlease-server` mode `-rw-r-----`;
 > - the timer was active;
 > - the server logged `tls certificate loaded` (trigger `start`) and
 >   `serving` with `policy_version` 2 and `bundle_version` 3;
 > - `/healthz` answered `{"status":"ok"}` over the tailnet from a Windows
 >   client with the system trust store;
-> - `systemd-analyze security keyroster-server.service` printed 2.1 OK on
+> - `systemd-analyze security certlease-server.service` printed 2.1 OK on
 >   the host.
 >
 > Only these units, on this one host, have run. Other distributions, and
@@ -56,7 +56,7 @@ expired.
   policy made without `--webauthn-rp-id` has none. Add it with a successor
   policy as described in
   [root-ceremony.md, "Change the policy: successor policy"](root-ceremony.md#change-the-policy-successor-policy-for-example-add-the-webauthn-rp).
-- The `keyroster-server` binary for linux/amd64, built from the same
+- The `certlease-server` binary for linux/amd64, built from the same
   reviewed commit as the signer, and this repository at that commit (for
   `deploy/`).
 - A TLS certificate and key for the RP ID (next sections).
@@ -87,7 +87,7 @@ expired.
 
 ## TLS certificate
 
-`keyroster-server` serves HTTPS (TLS 1.3 only) from an operator-provided
+`certlease-server` serves HTTPS (TLS 1.3 only) from an operator-provided
 certificate file (leaf first, then the intermediates) and key file. It does
 no ACME itself. Use one of:
 
@@ -115,11 +115,11 @@ validity remain, it logs `tls certificate expires soon` once a day.
 - Each renewal creates a **new key**. That is why `keyroster init` pins the
   CA's **root**, not the leaf (RESEARCH Q1).
 - The files on disk change only when `tailscale cert` runs.
-  `deploy/systemd/keyroster-tailscale-cert.timer` runs it daily through
-  `keyroster-tailscale-cert.service`. That oneshot unit:
-  1. writes `/etc/keyroster/tls/fullchain.pem` and `key.pem`;
-  2. gives the key to group `keyroster-server` with mode 0640;
-  3. runs `systemctl try-reload-or-restart keyroster-server.service`.
+  `deploy/systemd/certlease-tailscale-cert.timer` runs it daily through
+  `certlease-tailscale-cert.service`. That oneshot unit:
+  1. writes `/etc/certlease/tls/fullchain.pem` and `key.pem`;
+  2. gives the key to group `certlease-server` with mode 0640;
+  3. runs `systemctl try-reload-or-restart certlease-server.service`.
 
 ## 1. Install the binary
 
@@ -131,22 +131,22 @@ reaches:
 
 ```
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
-CGO_ENABLED=0 go build -trimpath -o keyroster-server ./cmd/keyroster-server
-go version keyroster-server      # must print the toolchain line's version
+CGO_ENABLED=0 go build -trimpath -o certlease-server ./cmd/certlease-server
+go version certlease-server      # must print the toolchain line's version
 ```
 
 Copy it to the server host and install it:
 
 ```
-install -o root -g root -m 0755 keyroster-server /usr/local/bin/keyroster-server
+install -o root -g root -m 0755 certlease-server /usr/local/bin/certlease-server
 ```
 
 ## 2. System user
 
 ```
-install -o root -g root -m 0644 deploy/sysusers.d/keyroster.conf /etc/sysusers.d/keyroster.conf
+install -o root -g root -m 0644 deploy/sysusers.d/certlease.conf /etc/sysusers.d/certlease.conf
 systemd-sysusers
-id keyroster-server
+id certlease-server
 ```
 
 `id` must list group `certlease-admin`. That membership lets the server
@@ -157,23 +157,23 @@ passkey evidence for everything it signs.
 ## 3. TLS directory
 
 ```
-install -d -o root -g keyroster-server -m 0750 /etc/keyroster/tls
+install -d -o root -g certlease-server -m 0750 /etc/certlease/tls
 ```
 
-The directory is `root:keyroster-server 0750` and the key file
-`root:keyroster-server 0640`. The server reads them and cannot change them;
+The directory is `root:certlease-server 0750` and the key file
+`root:certlease-server 0640`. The server reads them and cannot change them;
 its unit mounts the directory read-only.
 
 **Without Tailscale**, copy your certificate chain and key into place:
 
 ```
-install -o root -g keyroster-server -m 0644 fullchain.pem /etc/keyroster/tls/fullchain.pem
-install -o root -g keyroster-server -m 0640 key.pem /etc/keyroster/tls/key.pem
+install -o root -g certlease-server -m 0644 fullchain.pem /etc/certlease/tls/fullchain.pem
+install -o root -g certlease-server -m 0640 key.pem /etc/certlease/tls/key.pem
 ```
 
 Then continue with step 4. When you replace the files later, while the
 server runs, use the same two `install` lines and then run
-`systemctl reload keyroster-server` so it loads them at once instead of
+`systemctl reload certlease-server` so it loads them at once instead of
 at the next 60 s check.
 
 **With Tailscale**, do the following before the server is ever started.
@@ -181,50 +181,50 @@ Order matters: **certificate unit, timer, server**. The server needs the
 certificate to start. The certificate unit's last line does nothing while
 the server is not running.
 
-1. Create the env file. `/etc/keyroster/tailscale-cert.env` is
+1. Create the env file. `/etc/certlease/tailscale-cert.env` is
    **`root:root 0644`**. The name in it is public. Only root may write the
    file, because the unit that reads it runs as root.
 
    ```
-   install -d -o root -g root -m 0755 /etc/keyroster
-   printf 'CERTLEASE_TLS_NAME=%s\n' '<server>.<tailnet>.ts.net' > /etc/keyroster/tailscale-cert.env
-   chown root:root /etc/keyroster/tailscale-cert.env
-   chmod 0644 /etc/keyroster/tailscale-cert.env
+   install -d -o root -g root -m 0755 /etc/certlease
+   printf 'CERTLEASE_TLS_NAME=%s\n' '<server>.<tailnet>.ts.net' > /etc/certlease/tailscale-cert.env
+   chown root:root /etc/certlease/tailscale-cert.env
+   chmod 0644 /etc/certlease/tailscale-cert.env
    ```
 
 2. Install the units:
 
    ```
-   install -o root -g root -m 0644 deploy/systemd/keyroster-tailscale-cert.service deploy/systemd/keyroster-tailscale-cert.timer /etc/systemd/system/
+   install -o root -g root -m 0644 deploy/systemd/certlease-tailscale-cert.service deploy/systemd/certlease-tailscale-cert.timer /etc/systemd/system/
    systemctl daemon-reload
    ```
 
 3. Start the certificate unit once, then enable the timer:
 
    ```
-   systemctl start keyroster-tailscale-cert.service
-   systemctl status keyroster-tailscale-cert.service
-   ls -l /etc/keyroster/tls
-   systemctl enable --now keyroster-tailscale-cert.timer
-   systemctl list-timers keyroster-tailscale-cert.timer
+   systemctl start certlease-tailscale-cert.service
+   systemctl status certlease-tailscale-cert.service
+   ls -l /etc/certlease/tls
+   systemctl enable --now certlease-tailscale-cert.timer
+   systemctl list-timers certlease-tailscale-cert.timer
    ```
 
    The unit must end with `status=0/SUCCESS`, and `key.pem` must be
-   `root keyroster-server` with mode `-rw-r-----`.
+   `root certlease-server` with mode `-rw-r-----`.
 
 ## 4. Install and start the server unit
 
 ```
-install -o root -g root -m 0644 deploy/systemd/keyroster-server.service /etc/systemd/system/keyroster-server.service
+install -o root -g root -m 0644 deploy/systemd/certlease-server.service /etc/systemd/system/certlease-server.service
 systemctl daemon-reload
-systemctl enable --now keyroster-server.service
-journalctl -u keyroster-server
+systemctl enable --now certlease-server.service
+journalctl -u certlease-server
 ```
 
-The unit runs the server as `keyroster-server` with only
+The unit runs the server as `certlease-server` with only
 `CAP_NET_BIND_SERVICE`. Everything else is read-only (`ProtectSystem=strict`,
-`ReadOnlyPaths=/etc/keyroster/tls`), except its state directory
-`/var/lib/keyroster-server` (`StateDirectory=`, mode 0700, `--state-dir`). That
+`ReadOnlyPaths=/etc/certlease/tls`), except its state directory
+`/var/lib/certlease-server` (`StateDirectory=`, mode 0700, `--state-dir`). That
 directory holds `server.db`: pending accounts, invites (as SHA-256 only) and
 used admin nonces. Nothing in it is authority; only the admin-signed directory
 the signer installs binds a passkey to a user.
@@ -273,13 +273,13 @@ retrying for up to 30 s. It then exits non-zero if:
 - the certificate is not valid now: `the certificate is valid from ... to
   ..., not now`;
 - `krl-served.json` exists but does not parse: `server:
-  /var/lib/keyroster-server/krl-served.json does not parse: ... keep it, do not
+  /var/lib/certlease-server/krl-served.json does not parse: ... keep it, do not
   delete it, and see docs/runbooks/server-install.md`. Do not delete the file,
   because it is the restore source for lost revocations. Put back the copy from
   the backup of the state directory. That remedy is UNVERIFIED; the refusal
   itself is run in CI (internal/server tests, 03-06b).
 
-If the unit is not running, read `journalctl -u keyroster-server` for one
+If the unit is not running, read `journalctl -u certlease-server` for one
 of these lines.
 
 ### The agent listener (host agents, 03-07)
@@ -291,18 +291,18 @@ serves no agent, and `keyroster host join-token` is refused
 port 8443, keeping the unit's other arguments as they are:
 
 ```
-systemctl edit keyroster-server.service
+systemctl edit certlease-server.service
 ```
 
 ```
 [Service]
 ExecStart=
-ExecStart=/usr/local/bin/keyroster-server serve --listen :443 --agent-listen :8443 --tls-cert /etc/keyroster/tls/fullchain.pem --tls-key /etc/keyroster/tls/key.pem --signer-socket /run/certlease-signer/signer.sock --state-dir /var/lib/keyroster-server
+ExecStart=/usr/local/bin/certlease-server serve --listen :443 --agent-listen :8443 --tls-cert /etc/certlease/tls/fullchain.pem --tls-key /etc/certlease/tls/key.pem --signer-socket /run/certlease-signer/signer.sock --state-dir /var/lib/certlease-server
 ```
 
 ```
-systemctl restart keyroster-server.service
-journalctl -u keyroster-server -n 5
+systemctl restart certlease-server.service
+journalctl -u certlease-server -n 5
 ```
 
 The `serving` line then names `agent_listen`. The agent listener:
@@ -395,15 +395,15 @@ records. Lines to look for:
   after the files changed, and `sighup` for a reload on SIGHUP (also when
   the files did not change). The fingerprint is the lowercase hex SHA-256
   of the leaf. It equals the output of
-  `openssl x509 -noout -fingerprint -sha256 -in /etc/keyroster/tls/fullchain.pem`
+  `openssl x509 -noout -fingerprint -sha256 -in /etc/certlease/tls/fullchain.pem`
   with the colons removed and in lower case;
 - `tls certificate reload refused`, with the reason, when new files were
   not swapped in;
 - `tls certificate expires soon`, with `not_after`;
-- `signer status refused; restart keyroster-server to serve the new RP ID`,
+- `signer status refused; restart certlease-server to serve the new RP ID`,
   after a successor policy changed `rp_id` while the server ran. The server
   answers 503 until you install a certificate for the new hostname and run
-  `systemctl restart keyroster-server`;
+  `systemctl restart certlease-server`;
 - `signer status unavailable`. While the server cannot reach its signer,
   it answers every page and API call with 503 and shows no RP, policy,
   custody or directory data.
@@ -411,8 +411,8 @@ records. Lines to look for:
 ### What a Tailscale renewal looks like
 
 - **The unit against a running server.** Run
-  `systemctl start keyroster-tailscale-cert.service` while the server runs.
-  `journalctl -u keyroster-server` then shows `tls certificate loaded` with
+  `systemctl start certlease-tailscale-cert.service` while the server runs.
+  `journalctl -u certlease-server` then shows `tls certificate loaded` with
   the trigger `sighup`, the leaf's fingerprint and its not_after.
   **Run on the homelab in 02-13**, together with the first run before
   the server starts (step 3):
@@ -425,7 +425,7 @@ records. Lines to look for:
     `Private key unchanged`, so no new key was loaded.
 - **A stopped or failed server.** The unit does not start a server that is
   stopped or failed. Start it with
-  `systemctl start keyroster-server.service`.
+  `systemctl start certlease-server.service`.
 - **A renewal started by the timer**, in which `tailscale cert` writes a
   new certificate and key, is **UNVERIFIED: 02-13 starts the unit by hand
   and checks only that the timer is active.** A renewal comes at about
@@ -537,7 +537,7 @@ the same error, because the client never sees the missing intermediate.
 On the server host, run:
 
 ```
-grep -c 'BEGIN CERTIFICATE' /etc/keyroster/tls/fullchain.pem
+grep -c 'BEGIN CERTIFICATE' /etc/certlease/tls/fullchain.pem
 ```
 
 It must print 2 or more when the CA issues through an intermediate. If it

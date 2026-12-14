@@ -965,7 +965,7 @@ func TestServerStatus(t *testing.T) {
 	t.Run("rp_id_change_fails_closed", func(t *testing.T) {
 		// The certificate holder checks every reload against the RP ID
 		// the server started with, so a policy that names another RP ID
-		// is refused until keyroster-server restarts.
+		// is refused until certlease-server restarts.
 		fake := newFakeSigner(testStatus(t, "agent", 0))
 		s, clock, logs := newTestServer(t, fake)
 		if rec := do(s, http.MethodGet, "/", nil); rec.Code != http.StatusOK {
@@ -984,7 +984,7 @@ func TestServerStatus(t *testing.T) {
 		clock.set(t0.Add(time.Minute))
 		requireUnavailable(t, "GET / after an rp_id change", do(s, http.MethodGet, "/", nil), true)
 		requireUnavailable(t, "GET /healthz after an rp_id change", do(s, http.MethodGet, "/healthz", nil), false)
-		if !strings.Contains(logs.String(), "restart keyroster-server") || !strings.Contains(logs.String(), "other.example") {
+		if !strings.Contains(logs.String(), "restart certlease-server") || !strings.Contains(logs.String(), "other.example") {
 			t.Fatalf("no log line naming the new RP ID and the restart:\n%s", logs)
 		}
 	})

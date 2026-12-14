@@ -392,7 +392,7 @@ func TestMachineRenew(t *testing.T) {
 			{"ca_not_configured", "the installation cannot issue this certificate (ca_not_configured); ask an admin; nothing was issued"},
 			{"duplicate_request", "the signer already accepted a request with this ID (duplicate_request); run the command again"},
 			{"machine_renew_too_often", "12 certificates were issued for this key in the last hour (machine_renew_too_often); refused attempts do not count; wait and run again"},
-			{"signer_too_old", "the signer predates machine certificates (signer_too_old); upgrade certlease-signer, then keyroster-server; nothing was issued"},
+			{"signer_too_old", "the signer predates machine certificates (signer_too_old); upgrade certlease-signer, then certlease-server; nothing was issued"},
 			{"rate_limited", "the server rate limited this renewal; run it again after 7 seconds"},
 			{"unavailable_503", "the server cannot reach its signer (HTTP 503); the outcome is unknown: if the certificate was issued, a retry costs one of the 12 per hour for this key"},
 		} {

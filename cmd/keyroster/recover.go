@@ -77,7 +77,7 @@ type lostCert struct {
 // the hold. Every input is read before anything is decided:
 //
 //  1. the restored and the saved export, and every --krl document (a
-//     KRL document keyroster-server kept, krl-served.json), each decoded
+//     KRL document certlease-server kept, krl-served.json), each decoded
 //     strictly (recovery_import_invalid otherwise);
 //  2. both exports verified on the saved config's trust pins and threshold
 //     (audit.Verify), and with this clock as Options.Now (03-14c, F10):
@@ -129,7 +129,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 	installationID := fset.String("installation-id", "", "the installation ID to check the restored export against when your saved config pins none: "+
 		"32 lowercase hex digits, from the ceremony transcript's Installation ID line; never written to the config (03-14c, Q-R1)")
 	var krlPaths, revokeLost stringList
-	fset.Var(&krlPaths, "krl", "a KRL document keyroster-server kept (krl-served.json) to import (repeatable)")
+	fset.Var(&krlPaths, "krl", "a KRL document certlease-server kept (krl-served.json) to import (repeatable)")
 	fset.Var(&revokeLost, "revoke-lost", "the serial of a lost host or machine certificate to revoke as well (repeatable)")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil {

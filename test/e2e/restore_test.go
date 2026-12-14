@@ -158,14 +158,14 @@ const (
 )
 
 // The restore hold (owner decision 2026-10-25, PR #59 review round 4): a
-// drop-in that makes every start of certlease-signer and keyroster-server
+// drop-in that makes every start of certlease-signer and certlease-server
 // fail, written before the restored signer.db is copied in and before
 // step 1, and removed at the end of step 2, before step 3 starts the
 // signer. The hold, file restore and release blocks are the runbook's and
 // test/systemd/smoke.sh's (the systemd-sandbox CI job runs them on the
 // repository's units); TestRestoreRunbookChecks requires each in both.
 const (
-	restoreHoldUnits = "bash -eu -s keyroster-server certlease-signer <<'EOF'\n"
+	restoreHoldUnits = "bash -eu -s certlease-server certlease-signer <<'EOF'\n"
 	restoreHoldBlock = restoreHoldUnits +
 		`test "$#" -gt 0
 for u in "$@"; do
@@ -258,8 +258,8 @@ EOF`
 // TestRestoreRecoversLostRevocations carries out the same steps with the
 // test's own user and paths.
 const (
-	// restoreCaptureBlock keeps keyroster-server's krl-served.json, read
-	// as keyroster-server. It prints exactly one of restoreCaptureKept and
+	// restoreCaptureBlock keeps certlease-server's krl-served.json, read
+	// as certlease-server. It prints exactly one of restoreCaptureKept and
 	// restoreCaptureNone, and the second only once the server account
 	// reached its state directory (PR #66 plan check).
 	//
@@ -277,26 +277,26 @@ const (
 	// -H follows only that start point, so a krl-served.json that is a
 	// link is still listed, and test -f decides about it.
 	restoreCaptureBlock = "bash -eu <<'EOF'\n" +
-		`runuser -u keyroster-server -- test -d /var/lib/keyroster-server -a -x /var/lib/keyroster-server
+		`runuser -u certlease-server -- test -d /var/lib/certlease-server -a -x /var/lib/certlease-server
 test ! -e /root/recovery
 install -d -m 0700 /root/recovery
-listed=$(runuser -u keyroster-server -- find -H /var/lib/keyroster-server -maxdepth 1 -name krl-served.json -print)
+listed=$(runuser -u certlease-server -- find -H /var/lib/certlease-server -maxdepth 1 -name krl-served.json -print)
 if [ -n "$listed" ]; then
-  runuser -u keyroster-server -- test -f /var/lib/keyroster-server/krl-served.json
-  runuser -u keyroster-server -- head -c 5620745 /var/lib/keyroster-server/krl-served.json > /root/recovery/server-krl.json
+  runuser -u certlease-server -- test -f /var/lib/certlease-server/krl-served.json
+  runuser -u certlease-server -- head -c 5620745 /var/lib/certlease-server/krl-served.json > /root/recovery/server-krl.json
   test -s /root/recovery/server-krl.json
   test "$(stat -c %s /root/recovery/server-krl.json)" -le 5620744
   echo "kept: /root/recovery/server-krl.json"
 else
-  echo "no server KRL copy: /var/lib/keyroster-server/krl-served.json does not exist"
+  echo "no server KRL copy: /var/lib/certlease-server/krl-served.json does not exist"
 fi
 EOF`
 	restoreCaptureKept = "kept: /root/recovery/server-krl.json"
-	restoreCaptureNone = "no server KRL copy: /var/lib/keyroster-server/krl-served.json does not exist"
+	restoreCaptureNone = "no server KRL copy: /var/lib/certlease-server/krl-served.json does not exist"
 	// restoreServerCopyTrust is D-R2's residual next to the capture block:
 	// the copy is only as trustworthy as the server account, and the
 	// cross-check against the hosts (03-07, T-03-277) runs before step 2b.
-	restoreServerCopyTrust = "**The copy is only as trustworthy as the keyroster-server account.**"
+	restoreServerCopyTrust = "**The copy is only as trustworthy as the certlease-server account.**"
 	restoreServerCopyCheck = "The cross-check below compares the copy with the KRL the enrolled hosts enforce (T-03-277). Run it before step 2b."
 	// restoreCrossCheckHead heads the cross-check (03-07, T-03-277, owner
 	// decision D-R2): restoreCrossCheckCommand prints each host's KRL
@@ -310,12 +310,12 @@ EOF`
 	restoreCrossCheckRule     = "Only the last line's `cross-check passed:` lets step 2b run;"
 	restoreCrossCheckGate     = "and only after the cross-check of the server copy against the hosts printed `cross-check passed:` (T-03-277)."
 	restoreCrossCheckNoCopy   = "After the capture block printed `no server KRL copy`, the copy counts as version 0, so any host that enforces a KRL stops the block"
-	restoreCrossCheckResidual = "The cross-check cannot help where no host is enrolled, or where every host you reach is under the same control as the keyroster-server account"
+	restoreCrossCheckResidual = "The cross-check cannot help where no host is enrolled, or where every host you reach is under the same control as the certlease-server account"
 	// restoreCrossCheckWithheld and restoreCrossCheckEscalate are the
 	// residual's withholding case and its unconditional escalation (PR #71
 	// review F6): a server that froze KRL delivery before it rolled back
 	// its copy passes the check.
-	restoreCrossCheckWithheld = "Nor can it catch a keyroster-server account that withheld KRLs from the hosts before it rolled back its copy"
+	restoreCrossCheckWithheld = "Nor can it catch a certlease-server account that withheld KRLs from the hosts before it rolled back its copy"
 	restoreCrossCheckEscalate = "A passing cross-check therefore never clears a suspected compromise of the server host: escalate every restore after a suspected compromise of the server host, whatever the cross-check prints."
 	restoreCrossCheckProves   = "That is all a passing cross-check proves: the copy is at least as new as the KRL every host you checked enforces."
 	// restoreCrossCheckScript is the block after its heredoc line and its
@@ -327,7 +327,7 @@ stop() { echo "cross-check: $*" >&2; exit 1; }
 v=0
 if [ -e "$KEPT" ]; then
   [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
-  grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as keyroster-server writes it"
+  grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as certlease-server writes it"
   v=$(cut -d'"' -f8 "$KEPT" | base64 -d | grep -o '"krl_version":[0-9]*' | cut -d: -f2) || stop "$KEPT has no KRL version"
 fi
 for n in "$v" "$@"; do
@@ -432,7 +432,7 @@ n=$(($(wc -l <"$RESTORED") - 1))
 imported=$(sed -n "$((n + 1))p" "$RECOVERED" | grep -o '"import_krl_versions":\[[0-9,]*\]' | tr -dc '0-9,') || stop "entry $n names no imported KRL versions"
 if [ -e "$KEPT" ]; then
   [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
-  grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as keyroster-server writes it"
+  grep -Eqx '\{"krl":"[A-Za-z0-9+/=]+","manifest":"[A-Za-z0-9+/=]+","sig":"[A-Za-z0-9+/=]+"\}' "$KEPT" || stop "$KEPT is not a KRL document as certlease-server writes it"
   v=$(cut -d'"' -f8 "$KEPT" | base64 -d | grep -o '"krl_version":[0-9]*' | cut -d: -f2) || stop "$KEPT has no KRL version"
   case "$v" in '' | *[!0-9]*) stop "$KEPT has no single KRL version" ;; esac
   printf '%s\n' "$imported" | tr , '\n' | grep -x "$v" >/dev/null || stop "the recovery did not import the kept server copy, KRL v$v (it imported KRL versions [$imported])"
@@ -469,9 +469,9 @@ EOF`
 	restoreReleaseAfter2b = "**Release the hold** only after step 2b, in one of two cases:"
 	restoreReleaseCase1   = "- the recovery's two `audit verify` runs passed and the release check printed `release check passed:`;"
 	restoreReleaseCase2   = "- `keyroster revoke recover` printed `nothing to recover` after the capture block printed `no server KRL copy`."
-	// restoreRemoteRelease is the release of a keyroster-server held on
+	// restoreRemoteRelease is the release of a certlease-server held on
 	// another host (PR #70 review, F7), labelled UNVERIFIED.
-	restoreRemoteRelease = "run the release block naming only `keyroster-server`, and start `keyroster-server.service` there. (UNVERIFIED: no test releases a server held on another host.)"
+	restoreRemoteRelease = "run the release block naming only `certlease-server`, and start `certlease-server.service` there. (UNVERIFIED: no test releases a server held on another host.)"
 )
 
 // restoreRecoveryChecks are step 2b's export of the recovered log and its
@@ -526,7 +526,7 @@ func runCrossCheck(t *testing.T, kept string, hosts ...string) (int, string) {
 	return 0, string(out)
 }
 
-// keptCopy writes a KRL document of version v as keyroster-server writes
+// keptCopy writes a KRL document of version v as certlease-server writes
 // krl-served.json (one line, the three fields) and returns its path.
 func keptCopy(t *testing.T, v uint64) string {
 	t.Helper()
@@ -712,7 +712,7 @@ func TestRestoreRunbookChecks(t *testing.T) {
 		{"file restore", restoreFilesScript, "", ""},
 		{"release of the restore hold", restoreReleaseBlock, "", ""},
 		{"copy of the replay proposal to the admin", restoreAdminCopyScript, "", ""},
-		{"capture of keyroster-server's KRL copy", restoreCaptureBlock, "", ""},
+		{"capture of certlease-server's KRL copy", restoreCaptureBlock, "", ""},
 		{"copy of the recovery inputs to the admin", restoreCopyInScript, restoreAdminOpener, restoreSmokeAdminOpener},
 		{"read-back of the recovery request", restoreReadBackScript, restoreAdminOpener, restoreSmokeAdminOpener},
 		{"recovery line", restoreRecoverLine, "", ""},
@@ -818,7 +818,7 @@ func TestRestoreRunbookChecks(t *testing.T) {
 		}
 	}
 	pos("operating rule for saved exports", restoreSavedExportRule)
-	capture := pos("capture of keyroster-server's KRL copy", restoreCaptureBlock)
+	capture := pos("capture of certlease-server's KRL copy", restoreCaptureBlock)
 	if capture <= hold || capture >= files {
 		t.Errorf("signer-install.md does not keep the server's KRL copy right after the hold and before the file restore: hold at %d, capture at %d, file restore at %d",
 			hold, capture, files)
@@ -1041,7 +1041,7 @@ func TestRestoreReplaysLostDirectory(t *testing.T) {
 		}
 	}
 
-	// 5. The replay. keyroster-server caches the signer's status for up
+	// 5. The replay. certlease-server caches the signer's status for up
 	// to 5 s (statusTTL); wait it out, so the CLI's base check reads the
 	// restored v1 and not the v2 the server saw before the restore.
 	time.Sleep(6 * time.Second)

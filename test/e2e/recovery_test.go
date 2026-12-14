@@ -30,34 +30,34 @@ import (
 	"github.com/Labontese/certlease/internal/wire"
 )
 
-// startStoppableServer starts keyroster-server in front of env's signer
+// startStoppableServer starts certlease-server in front of env's signer
 // with --state-dir state (so the test can read krl-served.json), waits
 // until /healthz answers 200, sets env's process fields and returns a
 // function that stops it with SIGTERM and waits for it to exit.
 func startStoppableServer(t *testing.T, env *serverEnv, state string) (stop func()) {
 	t.Helper()
-	cmd, log, done := startDaemon(t, "keyroster-server", envWithout("SSH_AUTH_SOCK"), serverBin, "serve",
+	cmd, log, done := startDaemon(t, "certlease-server", envWithout("SSH_AUTH_SOCK"), serverBin, "serve",
 		"--listen", "127.0.0.1:"+strconv.Itoa(env.Port), "--tls-cert", env.CA.CertPath, "--tls-key", env.CA.KeyPath,
 		"--signer-socket", env.Signer.Socket, "--state-dir", state)
 	env.Cmd, env.Stderr, env.Done = cmd, log, done
-	waitFor(t, "keyroster-server /healthz", done, log, func() bool {
+	waitFor(t, "certlease-server /healthz", done, log, func() bool {
 		r, err := env.get("/healthz")
 		return err == nil && r.code == http.StatusOK
 	})
 	return func() {
 		t.Helper()
 		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-			t.Fatalf("stop keyroster-server: %v", err)
+			t.Fatalf("stop certlease-server: %v", err)
 		}
 		select {
 		case <-done:
 		case <-time.After(15 * time.Second):
-			t.Fatalf("keyroster-server did not exit after SIGTERM:\n%s", log.String())
+			t.Fatalf("certlease-server did not exit after SIGTERM:\n%s", log.String())
 		}
 	}
 }
 
-// servedCopyVersion reads keyroster-server's krl-served.json in state
+// servedCopyVersion reads certlease-server's krl-served.json in state
 // strictly and returns its manifest's KRL version.
 func servedCopyVersion(t *testing.T, state string) uint64 {
 	t.Helper()
@@ -134,7 +134,7 @@ func TestKeygenVerdict(t *testing.T) {
 // TestRestoreRecoveryTracer (03-06b Task 2) runs the recovery through the
 // real binaries:
 //
-//  1. keyroster-server serves the KRL after a keyroster revoke serial made
+//  1. certlease-server serves the KRL after a keyroster revoke serial made
 //     after the saved export, and krl-served.json then holds that version;
 //  2. with the server stopped, the signer is restored to a copy of
 //     signer.db taken before the revocation, and the restored log is
@@ -178,7 +178,7 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 	saved := sg.exportLog(t)
 	stopSigner = serveStoppable(t, sg)
 
-	// 1. The revocation after the saved export, through keyroster-server.
+	// 1. The revocation after the saved export, through certlease-server.
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", keyrosterBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
 		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
@@ -365,7 +365,7 @@ func exportKinds(t *testing.T, export string) []string {
 //     revoked by key ID, C with keyroster revoke user (subject carol), H2
 //     by serial under the host CA and the plain key K by key;
 //  4. the saved export is taken;
-//  5. B is revoked by serial through keyroster-server, which serves and
+//  5. B is revoked by serial through certlease-server, which serves and
 //     keeps it, so only krl-served.json holds that revocation;
 //  6. the hold: the server and the signer are stopped, the server's copy
 //     is kept as the capture block keeps it, and the backup is restored.
@@ -733,7 +733,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	requireKeygen(t, "the KRL after revoke key on H", hKRL, h.cert, true)
 
 	// The signer restarts: it serves the same KRL version, which still
-	// refuses all of them. keyroster-server serves its copy for up to
+	// refuses all of them. certlease-server serves its copy for up to
 	// serverclient.KRLMaxStale; wait it out so the read reaches the
 	// restarted signer.
 	stopSigner()
@@ -792,11 +792,11 @@ func importVersions(t *testing.T, reqFile string) string {
 // server copy that is the saved export's last KRL:
 //
 //  1. A, B (user) and the control E are issued; the first backup; A is
-//     revoked through keyroster-server; the hold, the first restore and
+//     revoked through certlease-server; the hold, the first restore and
 //     its recovery (the restored export as --saved, the server copy as
 //     --krl), applied before the restored signer starts;
 //  2. both started again; the second backup, whose log holds that
-//     recovery; B revoked through keyroster-server; the saved export
+//     recovery; B revoked through certlease-server; the saved export
 //     taken after it, as the runbook asks, so its last KRL is the version
 //     krl-served.json holds (a signer that fails before its hourly
 //     republish leaves them equal);

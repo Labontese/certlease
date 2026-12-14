@@ -177,7 +177,7 @@ func keyRotSpool(t *testing.T, h *agentHost, st *wire.StatusResponse) {
 
 // TestEmergencyCARotation (03-13, D-14, KEY-08, REVOKE-01) replaces a
 // compromised user CA key end to end, with the real binaries, a
-// keyroster-server and two hosts whose sshd certlease-agent drives. The
+// certlease-server and two hosts whose sshd certlease-agent drives. The
 // active key is refused as a key revocation. A freshly prepared key
 // replaces it in one root ceremony (a wrong fingerprint refused first):
 // host A, which applies the successor, refuses the old CA's certificate

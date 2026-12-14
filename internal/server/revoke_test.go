@@ -257,7 +257,7 @@ func krlResp(v string) *wire.GetKRLResponse {
 }
 
 // TestKRLCache (pre-merge review, round 2): GET /api/v1/krl is
-// unauthenticated, so keyroster-server caches the signer's answer: a
+// unauthenticated, so certlease-server caches the signer's answer: a
 // burst of concurrent requests makes one signer call, a revocation through
 // this server drops the entry before it answers so the CLI's read right
 // after it gets the new version, an entry older than krlTTL is read again
@@ -493,7 +493,7 @@ func krlDoc(t *testing.T, signer ssh.Signer, installation string, v uint64, data
 }
 
 // restart replaces e.s by a new server on the same signer, clock, log and
-// copy file, as a restart of keyroster-server reads the copy again.
+// copy file, as a restart of certlease-server reads the copy again.
 func (e *copyEnv) restart(t *testing.T) {
 	t.Helper()
 	logger := slog.New(slog.NewJSONHandler(e.log, nil))
@@ -555,7 +555,7 @@ func (e *copyEnv) copyBytes(t *testing.T) []byte {
 	return data
 }
 
-// TestKRLServedCopy (03-06b): keyroster-server keeps every KRL it serves
+// TestKRLServedCopy (03-06b): certlease-server keeps every KRL it serves
 // in its state directory before it serves it, verified against the
 // signer's trust bundle, and never replaces the copy by a lower or equal
 // version; a KRL it cannot keep is never served (503, never cached).
@@ -836,7 +836,7 @@ func TestKRLServedCopy(t *testing.T) {
 		}
 	})
 	// The review's reproduction: v200 is renamed into place but its
-	// directory sync fails, and keyroster-server is restarted while the
+	// directory sync fails, and certlease-server is restarted while the
 	// sync still fails. The restart must not end the 503: the copy read
 	// back from the page cache is not durable, so the 503 lasts until a
 	// write succeeds. The floor still follows the copy read at start.

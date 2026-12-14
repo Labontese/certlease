@@ -1,7 +1,7 @@
 # certlease-signer: the signing process (KEY-01, D-08).
 #
 # Install as /etc/systemd/system/certlease-signer.service, together with
-# deploy/sysusers.d/keyroster.conf. The TPM backend also needs the drop-in
+# deploy/sysusers.d/certlease.conf. The TPM backend also needs the drop-in
 # certlease-signer.service.d/tpm.conf. See docs/runbooks/signer-install.md.
 #
 # The signer is network-less by construction (no network code beyond Unix

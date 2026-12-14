@@ -1,12 +1,12 @@
 // Package serverclient is the keyroster CLI's HTTPS client for
-// keyroster-server. It trusts only the TLS root certificates the user
+// certlease-server. It trusts only the TLS root certificates the user
 // pinned with keyroster init (never the system roots), requires every
 // connection to chain to one of those pinned roots, verifies the served
 // trust bundle against the user's root pins, and prints the evaluation-only
 // banner once per Client when the server reports software custody (D-18).
 //
 // The /api/v1/trust document and the Certlease-Custody header are defined
-// here once; keyroster-server imports them, so the server and every CLI
+// here once; certlease-server imports them, so the server and every CLI
 // build agree on the wire shape.
 package serverclient
 
@@ -40,7 +40,7 @@ import (
 )
 
 // CustodyHeader carries each online key's custody as the signer reported
-// it: "user=<c>, host=<c>, machine=<c>, ops=<c>, log=<c>". keyroster-server
+// it: "user=<c>, host=<c>, machine=<c>, ops=<c>, log=<c>". certlease-server
 // sets it on every response built from a current signer status, and never
 // on a 503 (custody unknown).
 const CustodyHeader = "Certlease-Custody"
@@ -231,7 +231,7 @@ type Config struct {
 	Certificates []tls.Certificate
 }
 
-// Client talks to one keyroster-server over pinned TLS.
+// Client talks to one certlease-server over pinned TLS.
 type Client struct {
 	base   *url.URL
 	http   *http.Client

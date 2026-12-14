@@ -49,7 +49,7 @@ const (
 )
 
 // RecoveryImport is one imported KRL version: the KRL bytes, the canonical
-// manifest and the ops key's armored SSHSIG over it, as keyroster-server
+// manifest and the ops key's armored SSHSIG over it, as certlease-server
 // served them (serverclient.KRLDocument) or as a saved export's last
 // krl_publish entry re-derives them.
 type RecoveryImport struct {

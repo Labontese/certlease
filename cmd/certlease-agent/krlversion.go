@@ -26,7 +26,7 @@ Prints one line, "installed KRL version: N": the KRL version this host
 enforces, the larger of the version in accepted/ and the KRL in the
 generation current names (0: none yet). It only reads; it takes no lock
 and changes nothing. signer-install.md's restore cross-check compares it
-with the KRL copy keyroster-server kept (T-03-277).
+with the KRL copy certlease-server kept (T-03-277).
 `
 
 // krlVersionLine is the pinned output of krl-version, before the number.

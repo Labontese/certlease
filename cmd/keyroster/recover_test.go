@@ -269,7 +269,7 @@ func (b *logBuilder) manifest(data []byte, version, issuedAt, logIndex uint64, i
 	return manifest, sig
 }
 
-// serverCopy writes a KRL document keyroster-server would keep: the KRL
+// serverCopy writes a KRL document certlease-server would keep: the KRL
 // of every logged entry plus extra, as version, for installation, signed
 // by signer (the ops key when nil). It returns the file.
 func (b *logBuilder) serverCopy(extra []krl.Entry, version uint64, installation string, signer ssh.Signer) string {

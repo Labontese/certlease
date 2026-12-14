@@ -35,7 +35,7 @@ import (
 // TestRevokeSerialEndToEnd is the Phase 3 tracer (03-01, REVOKE-01..03):
 // certificates A and B log in to real sshd whose RevokedKeys points at
 // <dir>/current/revoked.krl (a zero-byte file, which revokes nothing);
-// keyroster revoke serial A goes through keyroster-server to the signer,
+// keyroster revoke serial A goes through certlease-server to the signer,
 // which publishes the next KRL version (above the empty KRL its first
 // start published, 03-03) written by our own encoder with an ops-signed,
 // installation-bound manifest; the test fetches it through
@@ -112,7 +112,7 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 		t.Fatalf("the start-up KRL revokes A (ssh-keygen -Q exited %d):\n%s", code, out)
 	}
 
-	// 4. keyroster revoke serial A through keyroster-server.
+	// 4. keyroster revoke serial A through certlease-server.
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", keyrosterBin, append(env.initArgs(), "--admin-key", env.Signer.AdminFingerprint)...); code != 0 {
 		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
@@ -192,7 +192,7 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 	// 8. A restarted signer serves the same KRL.
 	env.StopSigner()
 	serveStoppable(t, env.Signer)
-	// keyroster-server serves its copy of the KRL for up to
+	// certlease-server serves its copy of the KRL for up to
 	// serverclient.KRLMaxStale; wait it out so this read reaches the
 	// restarted signer instead of the cache.
 	time.Sleep(serverclient.KRLMaxStale + time.Second)

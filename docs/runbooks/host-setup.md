@@ -672,7 +672,7 @@ classifier refuses for agents.
   root ceremony with `keyroster root successor-policy --pop-hosts`
   ([Registering a host in the directory](#registering-a-host-in-the-directory)),
   which can never be turned off again.
-- keyroster-server must run an agent listener (`--agent-listen`, see
+- certlease-server must run an agent listener (`--agent-listen`, see
   [server-install.md](server-install.md#the-agent-listener-host-agents-03-07)).
 - The host passes `sudo certlease-agent preflight` ([Before the agent:
   preflight](#before-the-agent-preflight)).
@@ -1627,7 +1627,7 @@ T-03-284, pending todo `signed-applier-status`).
   status whose record carries no SHA-256 (the field is optional) is judged
   by its number only: its flag and remedy note then show only while the
   server's current version is below the recorded one. Update
-  keyroster-server before the agents: a server from before 03-08j refuses
+  certlease-server before the agents: a server from before 03-08j refuses
   a heartbeat whose status carries `unapplied` (`heartbeat_field_invalid`).
   The host's stored status then stops moving, and `keyroster host status`
   shows it with the `status_stale` alert until the server is updated. Do
@@ -1667,7 +1667,7 @@ Compare the new identity with `keyroster host status --json`
 `TestIdentityRotation`, and with the real users under systemd in
 `agent-smoke.sh`.)
 
-**An unexpected identity rotation.** keyroster-server logs every rotation
+**An unexpected identity rotation.** certlease-server logs every rotation
 at warning level (`agent identity rotated`, with the host, the old and the
 new identity and the client's address) and records it on the agent's row.
 `keyroster host status` shows `identity rotated <age>` for 7 days, and
@@ -1810,7 +1810,7 @@ hold.
 The agent retries every 60 s in the last stretch of a certificate's life. A
 lagging agent bundle does not matter: the signer chooses the lifetime.
 
-**Upgrade order:** certlease-signer, then keyroster-server, then the agents.
+**Upgrade order:** certlease-signer, then certlease-server, then the agents.
 An older server refuses heartbeats with the new fields, and an older signer
 answers the new request as malformed.
 
@@ -2286,7 +2286,7 @@ enrolled host can (D-03); that is the leak this order accepts.
      cleared the confirmation (PR #75 review; `TestRemovalConfirmation`,
      `resumed_*`): run the command again, which reads `host pending`
      anew. The server answers the same when no heartbeat is stored for an
-     agent with a recorded confirmation. keyroster-server records a
+     agent with a recorded confirmation. certlease-server records a
      confirmation only from a stored heartbeat, so only an edit of its
      database outside it leads there, and running the command again gets
      the same answer until the host sends a heartbeat: the CLI drops
@@ -2386,11 +2386,11 @@ enrolled host can (D-03); that is the leak this order accepts.
    03-14c). The fields say what
    the admins signed, not that it was true: audit verify checks that the
    number of signatures fits the signed `approved_once`; it cannot tell a false one, because the log records no approvals: one
-   admin together with a compromised keyroster-server could forget an
+   admin together with a compromised certlease-server could forget an
    approved host with one signature, but that server could drop the row
    without the signer anyway (T-03-293, T-03-285). A host whose fetcher
    logs `unknown_agent` (at error level, in its journal) while the log has
-   no `host_forget` entry for its identity was dropped by keyroster-server
+   no `host_forget` entry for its identity was dropped by certlease-server
    without a forget: treat the server as compromised. This check is
    detection only, because a server can always stop serving a host. Run in
    CI: the entry and the fetcher's line in `TestAgentEnrollEndToEnd`, and
@@ -2407,7 +2407,7 @@ Run in CI e2e (`TestAgentApplyEndToEnd`, 03-05, and
 
 - **Revocations and removals** (a revoked certificate, a removed principal,
   a removed CA key) are live within one poll of the fetcher (60 s, with a
-  random 10 s either way), plus at most 5 s for keyroster-server's KRL cache
+  random 10 s either way), plus at most 5 s for certlease-server's KRL cache
   and 5 s for the applier's round. They never wait: they only narrow what
   sshd accepts, so they are swapped in at once.
 - **Additions** (a new principal, a new CA key) are live at most

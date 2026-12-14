@@ -27,7 +27,7 @@ var token = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
 // IsToken reports whether s is a short lowercase token: 1 to 64 of a-z,
 // 0-9 and '-', not starting with '-'. A StatusResponse's role and custody
-// names must be tokens, so text that the CLI and keyroster-server print or
+// names must be tokens, so text that the CLI and certlease-server print or
 // put in a header from a signer report cannot carry control characters,
 // spaces or padding.
 func IsToken(s string) bool { return token.MatchString(s) }

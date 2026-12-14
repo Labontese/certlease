@@ -61,7 +61,7 @@ type bootstrapOpts struct {
 	HostMaxTTL time.Duration
 }
 
-// genesisHostMaxTTL is HostMaxTTL for a signer behind keyroster-server:
+// genesisHostMaxTTL is HostMaxTTL for a signer behind certlease-server:
 // startServerEnv builds its own bootstrapOpts, so a test sets the cap
 // through withGenesisHostMaxTTL (03-09). The e2e tests run one at a time.
 var genesisHostMaxTTL time.Duration
@@ -75,7 +75,7 @@ func withGenesisHostMaxTTL(t *testing.T, d time.Duration) {
 }
 
 // genesisMachineMaxTTL is the genesis policy's machine certificate cap for a
-// signer behind keyroster-server (root genesis-policy --machine-max-ttl;
+// signer behind certlease-server (root genesis-policy --machine-max-ttl;
 // zero keeps the default), the pattern of genesisHostMaxTTL (03-10b). Only
 // TestProbeSelfTestEndToEnd sets it, and it is parallel only with
 // TestProbePairSpacing, which starts no server (Planner decisions D12).
@@ -90,7 +90,7 @@ func withGenesisMachineMaxTTL(t *testing.T, d time.Duration) {
 }
 
 // genesisUserMaxTTL is the genesis policy's user certificate cap for a
-// signer behind keyroster-server (root genesis-policy --user-max-ttl; zero
+// signer behind certlease-server (root genesis-policy --user-max-ttl; zero
 // keeps the default), the pattern of genesisHostMaxTTL (03-12e2): the
 // switch floor of a CA rotation uses the policy's user max_ttl_seconds, so
 // TestCARotationNoFailedLogin sets 60 s.

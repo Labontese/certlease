@@ -57,8 +57,8 @@ func runMain(m *testing.M) int {
 	}
 	keyrosterBin = filepath.Join(dir, "keyroster")
 	signerBin = filepath.Join(dir, "certlease-signer")
-	serverBin = filepath.Join(dir, "keyroster-server")
-	for bin, pkg := range map[string]string{keyrosterBin: "./cmd/keyroster", signerBin: "./cmd/certlease-signer", serverBin: "./cmd/keyroster-server"} {
+	serverBin = filepath.Join(dir, "certlease-server")
+	for bin, pkg := range map[string]string{keyrosterBin: "./cmd/keyroster", signerBin: "./cmd/certlease-signer", serverBin: "./cmd/certlease-server"} {
 		cmd := exec.Command("go", "build", "-trimpath", "-o", bin, pkg)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
