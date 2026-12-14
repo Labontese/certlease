@@ -2241,7 +2241,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 				}
 			}
 		}
-		sysusers := string(readTestFile(t, filepath.Join("..", "..", "deploy", "sysusers.d", "keyroster.conf")))
+		sysusers := string(readTestFile(t, filepath.FromSlash("../../deploy/sysusers.d/keyroster.conf")))
 		hasUser := false
 		for _, l := range strings.Split(strings.ReplaceAll(sysusers, "\r\n", "\n"), "\n") {
 			if strings.HasPrefix(l, "u certlease-signer ") {

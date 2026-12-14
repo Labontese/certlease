@@ -119,7 +119,7 @@ install -D -m 0644 deploy/systemd/certlease-signer.service.d/tpm.conf \
 systemctl daemon-reload
 ```
 
-- `keyroster.conf` creates the system user `certlease-signer` (no login
+- `sysusers.d/keyroster.conf` creates the system user `certlease-signer` (no login
   shell) and the group `certlease-admin`.
 - `certlease-signer.service` runs the signer as `certlease-signer` with no
   network namespace access (`PrivateNetwork=yes`, `AF_UNIX` sockets only,
