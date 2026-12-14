@@ -68,7 +68,7 @@ func TestInboxSSHOffersAgentCert(t *testing.T) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("keyroster agent did not create %s within 5 s; output:\n%s", path, agentOut.String())
+			t.Fatalf("certlease agent did not create %s within 5 s; output:\n%s", path, agentOut.String())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -114,17 +114,17 @@ func TestInboxSSHOffersAgentCert(t *testing.T) {
 	select {
 	case <-exited:
 		if waitErr != nil {
-			t.Fatalf("keyroster agent exited with %v; output:\n%s", waitErr, agentOut.String())
+			t.Fatalf("certlease agent exited with %v; output:\n%s", waitErr, agentOut.String())
 		}
 		t.Logf("agent exited %s after the add", time.Since(added).Round(time.Millisecond))
 	case <-time.After(time.Until(added.Add(19 * time.Second))):
-		t.Fatalf("keyroster agent still running 19 s after the add; output:\n%s", agentOut.String())
+		t.Fatalf("certlease agent still running 19 s after the add; output:\n%s", agentOut.String())
 	}
 	// The printed advice is a host-scoped IdentityAgent block only (owner
 	// decision 2026-10-17), never SSH_AUTH_SOCK. The test itself still sets
 	// SSH_AUTH_SOCK for ssh-add.exe above.
 	printed := strings.Join(strings.Fields(agentOut.String()), " ")
-	if !strings.Contains(printed, "Host <your keyroster hosts> IdentityAgent "+sockPath) {
+	if !strings.Contains(printed, "Host <your certlease hosts> IdentityAgent "+sockPath) {
 		t.Fatalf("agent output does not print the host-scoped IdentityAgent block:\n%s", agentOut.String())
 	}
 	if strings.Contains(agentOut.String(), "SSH_AUTH_SOCK") {

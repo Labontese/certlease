@@ -1,6 +1,6 @@
 # Number and format registry
 
-This file owns every number and tag that keyroster's audit log or wire
+This file owns every number and tag that certlease's audit log or wire
 protocol reads forever. A leaf kind, a message type or a domain tag, once
 merged, keeps its meaning for as long as a log or a peer can hold it, so two
 plans must never pick the same one.
@@ -120,7 +120,7 @@ test. A plan that adds a value lists it here.
 
 ## Domain-separation tags and SSHSIG namespaces
 
-Every signed format keyroster defines is bound to one tag. A tag is
+Every signed format certlease defines is bound to one tag. A tag is
 never shared by two formats, and a format change that verifiers must tell
 apart takes a new version (`/v2`), as the revoke request did. Old versions
 stay listed while audit still reads them.
@@ -221,7 +221,7 @@ for another installation (`probe_issue_no_installation_id`,
 `machine_issue_installation_mismatch`). A new signed format adds a row
 here in the PR that adds it.
 
-Since 03-14c, `keyroster audit verify --installation-id` checks the installation ID of the trust bundle in force (and refuses an installation-bound log without that flag or --any-installation), and the CLI checks every served bundle against the installation ID its config pins (serverclient.Trust).
+Since 03-14c, `certlease audit verify --installation-id` checks the installation ID of the trust bundle in force (and refuses an installation-bound log without that flag or --any-installation), and the CLI checks every served bundle against the installation ID its config pins (serverclient.Trust).
 
 Recorded exceptions (03-14d): an issue request v1 is accepted only where the signer's bundle names no installation ID. LoginIssueRequest names none (an owner-recorded residual, Q-C8, which assumes each installation has its own RP hostname). adminauth.Message is bound to an exact origin taken from the root-verified policy, which assumes each installation has its own hostname, the same assumption as Q-C8; and the agent-identity rotation message is accepted only over mTLS, from the same old identity that signs it, and that identity is bound to the installation at enrollment (both owner-approved, Q-D1 = A). TestSignedRequestsBindInstallation (internal/wire/installation_test.go) classifies every certlease/ string literal in the module's non-test code under internal/ and cmd/, and every signed request type in internal/wire; a tag without the certlease/ prefix is outside it.
 
@@ -254,7 +254,7 @@ fmtbuf)`. Anything after the first 500 bytes of the escaped line is cut
 off. (Checked against openssh-portable `log.c`, `auth.c` and `auth2-pubkey.c`
 at `master` commit f78fc73d3162, on 2026-11-05.)
 
-Key IDs keyroster issues contain only printable ASCII (the grammar in
+Key IDs certlease issues contain only printable ASCII (the grammar in
 `internal/cert/keyid.go`), so `strnvis` does not expand them.
 
 What the line costs besides the key ID, at most:

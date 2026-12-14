@@ -1,7 +1,7 @@
 # Runbook: manual host setup (Phase 2; the Phase 3 agent automates this)
 
 This runbook sets up a host running stock OpenSSH so that it accepts
-keyroster user certificates for exactly the accounts and roles the
+certlease user certificates for exactly the accounts and roles the
 admin-signed directory maps. Until the Phase 3 host agent exists, an admin
 does it by hand: render two files on the admin workstation, copy them to
 the host, and point `sshd` at them.
@@ -13,10 +13,10 @@ For the agent's side: [Supported platforms](#supported-platforms),
 and [Drift](#drift).
 
 > **What is tested and what is not.** CI's `TestRolesHostPrincipalsEndToEnd`
-> feeds a test `sshd` the `keyroster host ca-key` line as its
-> `TrustedUserCAKeys` file and the `keyroster host principals` output as
+> feeds a test `sshd` the `certlease host ca-key` line as its
+> `TrustedUserCAKeys` file and the `certlease host principals` output as
 > the account's `AuthorizedPrincipalsFile`, byte for byte. It also feeds it
-> the header-only file printed after `keyroster host-group unmap` (step 5).
+> the header-only file printed after `certlease host-group unmap` (step 5).
 > It does **not** exercise the copy into `/etc/ssh` on a real host or the
 > reload of a real `sshd`. Each step below says which parts are
 > UNVERIFIED.
@@ -26,11 +26,11 @@ and [Drift](#drift).
 Certificates carry role principals, not account names. The owner confirmed
 the convention on 2026-10-22:
 
-- a role grants `role:<name>`: `keyroster role add ops --max-ttl 1h` grants
+- a role grants `role:<name>`: `certlease role add ops --max-ttl 1h` grants
   `role:ops` unless `--principal` says otherwise;
 - a personal account is `u:<username>`: make a role with
   `--principal u:<user>` and grant it to that user only, for example
-  `keyroster role add alice-personal --max-ttl 1h --principal u:alice --user alice`.
+  `certlease role add alice-personal --max-ttl 1h --principal u:alice --user alice`.
 
 A host account accepts a certificate only when its principals file lists
 one of the certificate's principals. sshd's default (the account name as
@@ -39,21 +39,21 @@ principal) is not used.
 ## Certificates are not host-scoped
 
 A certificate is valid on every host that trusts the user CA. Host groups
-only decide what `keyroster host principals` renders: they do not restrict
+only decide what `certlease host principals` renders: they do not restrict
 certificate issuance. A host therefore accepts any certificate carrying a
 principal its file lists, whichever host the user had in mind.
 
 ## Where rendering runs
 
-Both `keyroster host` commands need the keyroster config of an admin
-workstation: `keyroster host ca-key` verifies the served trust bundle
-against the saved root pins, and `keyroster host principals` also reads the
+Both `certlease host` commands need the certlease config of an admin
+workstation: `certlease host ca-key` verifies the served trust bundle
+against the saved root pins, and `certlease host principals` also reads the
 admin-signed directory endpoint, so it needs an admin key loaded in
 ssh-agent (`--admin-key SHA256:...`, else the config's `admin_key`). Run
 both on the admin workstation and copy the output to the host. The host
-needs no keyroster binary and no keyroster config.
+needs no certlease binary and no certlease config.
 
-Before the first directory version is installed, `keyroster host principals`
+Before the first directory version is installed, `certlease host principals`
 refuses with "no directory is installed on the server; nothing to render"
 and prints nothing. There is nothing to render until an admin has signed a
 directory.
@@ -66,11 +66,11 @@ the installed version, shows the diff and asks before it signs (or
 proposal for the other admins instead (see `enroll-user.md`).
 
 ```
-keyroster role add ops --max-ttl 1h
-keyroster group add devs --member alice
-keyroster role grant ops --group devs
-keyroster host-group add web
-keyroster host-group map web deploy ops
+certlease role add ops --max-ttl 1h
+certlease group add devs --member alice
+certlease role grant ops --group devs
+certlease host-group add web
+certlease host-group map web deploy ops
 ```
 
 The last line maps the local account `deploy` of the hosts in host group
@@ -98,7 +98,7 @@ applies only to that `Match` block. A line appended to the end of
 
    Remove or comment out every other `TrustedUserCAKeys` and
    `AuthorizedPrincipalsFile` value, including one inside a `Match` block
-   that matches a keyroster account: a matching `Match` block overrides
+   that matches a certlease account: a matching `Match` block overrides
    your value.
 2. If `/etc/ssh/sshd_config` has `Include /etc/ssh/sshd_config.d/*.conf`
    above its other settings (Debian and Ubuntu, for example, ship it as
@@ -117,11 +117,11 @@ Run on a homelab host in 02-14 (CI feeds the same line to a test sshd).
 On the admin workstation:
 
 ```
-keyroster host ca-key > keyroster_user_ca.pub
+certlease host ca-key > keyroster_user_ca.pub
 ```
 
 The output holds one line for every user CA key the root-verified trust
-bundle trusts, each with the comment `keyroster user CA (bundle vN)`:
+bundle trusts, each with the comment `certlease user CA (bundle vN)`:
 normally the active key alone, and between the first ceremony of a CA
 rotation and the drop also the next key and a draining key until its end
 ([ca-rotation.md](ca-rotation.md)). A host that certlease-agent does not
@@ -131,7 +131,7 @@ key's generation, fingerprint and state (`next`, or
 key lines. The bundle version is the
 server's word: a compromised server can serve an older root-signed bundle
 whose user CA key has since been replaced. Before the first host, and
-after every CA change, check that `keyroster audit verify` on the signer
+after every CA change, check that `certlease audit verify` on the signer
 host prints `trust bundle vN` with the same N
 ([Confirm on the signer host](enroll-user.md#confirm-on-the-signer-host);
 step 5).
@@ -147,12 +147,12 @@ TrustedUserCAKeys /etc/ssh/keyroster_user_ca.pub
 
 **A host that certlease-agent does not manage.** Its
 `/etc/ssh/keyroster_user_ca.pub` must always equal the output of
-`keyroster host ca-key`: nothing removes a line from such a host for you.
+`certlease host ca-key`: nothing removes a line from such a host for you.
 Run the command again and replace the file after an abort (a retired next
 key must leave at once, before the aborted key is destroyed), after the
 switch, and when a draining key ends (the stderr line
 `draining, trusted until <t>` shows when). Such hosts are not in the live
-count of `keyroster host status`, so check each one by hand before the
+count of `certlease host status`, so check each one by hand before the
 second ceremony. The agent's adoption of a Phase 2 host accepts a
 `keyroster_user_ca.pub` of one line only: before you adopt a host whose
 file holds several lines, cut it to one line that holds a key the bundle
@@ -180,23 +180,23 @@ to a test sshd).
 On the admin workstation, for each account of the host group:
 
 ```
-keyroster host principals <group> <account> > principals-<account>
+certlease host principals <group> <account> > principals-<account>
 ```
 
 Copy `principals-<account>` to the host as `/etc/ssh/principals/<account>`,
 owned by root, mode 0644. The file looks like this:
 
 ```
-# keyroster: generated AuthorizedPrincipalsFile; do not edit
+# certlease: generated AuthorizedPrincipalsFile; do not edit
 # host group web, account deploy, directory version 7 sha256 <64 hex digits>
 role:ops
 ```
 
 sshd ignores the `#` lines. The second header line names the directory
-version and its SHA-256, as `keyroster directory show` prints it. Both
+version and its SHA-256, as `certlease directory show` prints it. Both
 read the same server, so that version is the server's word (step 5). An
 account the host group does not map gets the two header lines only: it
-accepts no keyroster certificate. An unknown host group is an error, so a
+accepts no certlease certificate. An unknown host group is an error, so a
 mistyped name never produces a file.
 
 ## 4. Check and reload sshd
@@ -244,7 +244,7 @@ CI only (`TestRolesHostPrincipalsEndToEnd`); UNVERIFIED on a real host.
 Re-render and re-install the files (step 3) after every role, group or
 host-group change that touches the host's accounts. Until Phase 3 nothing
 does it for you, and a stale file keeps the old access. Comparing the
-second header line with `keyroster directory show` catches a file you
+second header line with `certlease directory show` catches a file you
 forgot to re-render, but both read the same server: that is the
 server's word, not proof.
 
@@ -254,8 +254,8 @@ change to the sshd configuration, including an OS upgrade that adds a
 drop-in or a `Match` block, and when a re-rendered file seems to have no
 effect.
 
-**The rendered version is the server's word.** `keyroster host principals`
-and `keyroster host ca-key` check the admins' and the roots' signatures,
+**The rendered version is the server's word.** `certlease host principals`
+and `certlease host ca-key` check the admins' and the roots' signatures,
 not that what the server serves is the newest version: the CLI keeps no
 high-water mark until Phase 4 (as for `directory show`, see the residual
 risk in [enroll-user.md](enroll-user.md#residual-risk)). A compromised
@@ -267,11 +267,11 @@ change, and before
 you install a rendered file on a new host,
 [confirm on the signer host](enroll-user.md#confirm-on-the-signer-host):
 
-- `keyroster audit verify` must print `directory installs N` with the same
+- `certlease audit verify` must print `directory installs N` with the same
   N as the `directory version N` in the file's header (every directory
   version is one install);
 - it must print `trust bundle vN` with the same N as the `(bundle vN)`
-  comment of the `keyroster host ca-key` line.
+  comment of the `certlease host ca-key` line.
 
 If the signer's number is larger, re-render (step 3) and check again. If
 the file's number is larger, the signer never installed that version; if
@@ -280,9 +280,9 @@ In both cases do not install the file and treat the server as compromised.
 The two counters run in the end-to-end tests; the comparison itself is a
 manual step and UNVERIFIED.
 
-After `keyroster host-group unmap <group> <account>`, re-rendering prints a
+After `certlease host-group unmap <group> <account>`, re-rendering prints a
 header-only file. Install it as-is: never keep the old file, and never
-delete it by hand. `keyroster host-group remove` refuses while the host
+delete it by hand. `certlease host-group remove` refuses while the host
 group still maps an account, so the header-only file can always be
 rendered first.
 
@@ -292,18 +292,18 @@ principals file: a certificate already issued keeps the principals it
 carries and logs in on every host that lists one of them until its
 ValidBefore. An unmap does change the file, but only for that account and
 only on the hosts that install the re-rendered file. To end a person's
-issued certificates on every host, run `keyroster revoke user NAME`
-([revoke.md](revoke.md#4-revoke-a-user-keyroster-revoke-user)): it revokes
+issued certificates on every host, run `certlease revoke user NAME`
+([revoke.md](revoke.md#4-revoke-a-user-certlease-revoke-user)): it revokes
 every live certificate of NAME in the signer's records, disables NAME and
 revokes again. A host refuses those certificates only once its sshd's
 `RevokedKeys` file holds the new KRL, and the drop-in in this runbook sets
 no `RevokedKeys`. So a host set up with this runbook enforces no
-revocation. Until it is enrolled with the keyroster agent ([Enrolling a
+revocation. Until it is enrolled with the certlease agent ([Enrolling a
 host](#enrolling-a-host), 03-07), which sets `RevokedKeys` and applies
 every KRL, such a host refuses a revoked
 certificate only if the operator adds a `RevokedKeys` line and installs
 the KRL by hand, which is UNVERIFIED ([revoke.md](revoke.md)). Otherwise
-`keyroster revoke user` stops only new certificates there, and an issued
+`certlease revoke user` stops only new certificates there, and an issued
 one logs in until its ValidBefore.
 
 ## Registering a host in the directory
@@ -315,7 +315,7 @@ A host entry is the signed host policy of AUTHZ-02: the host's one host
 group (D-11), its host public keys and the names its host certificate will
 carry (D-16). Only an admin-signed directory version creates one; nothing
 about a host comes from the host, the server or an enrollment request. In
-this version the entry is read by `keyroster host principals --host`; the
+this version the entry is read by `certlease host principals --host`; the
 host agent (03-07) and host certificates (03-09) use the same entry later.
 
 1. On the host, print its host public key and its fingerprint, and read the
@@ -332,7 +332,7 @@ host agent (03-07) and host certificates (03-09) use the same entry later.
 2. On the admin workstation, register the host in an existing host group:
 
    ```
-   keyroster host add web1 --group web --key ssh_host_ed25519_key.pub \
+   certlease host add web1 --group web --key ssh_host_ed25519_key.pub \
      --principal web1 --principal web1.lab.example --principal web1.example-tailnet.ts.net
    ```
 
@@ -341,7 +341,7 @@ host agent (03-07) and host certificates (03-09) use the same entry later.
    from DHCP: the next lease can give it to another host. Each name must be
    in its one canonical spelling, lowercase and without a trailing dot, an
    IPv6 address compressed (`2001:db8::1`, not `2001:DB8:0:0::1`), an IPv4
-   address as four decimal octets without leading zeros. keyroster refuses
+   address as four decimal octets without leading zeros. certlease refuses
    any other spelling and prints the canonical one where there is one; it
    never rewrites a name. A name whose labels are all numbers, such as the
    hex `0x7f000001` or `127.0.0.0x1`, is refused too: a resolver reads it
@@ -355,15 +355,15 @@ host agent (03-07) and host certificates (03-09) use the same entry later.
    will write for an account:
 
    ```
-   keyroster host list
-   keyroster host principals --host web1 deploy
+   certlease host list
+   certlease host principals --host web1 deploy
    ```
 
-   `--host` renders exactly what `keyroster host principals web deploy`
+   `--host` renders exactly what `certlease host principals web deploy`
    renders for the host's one host group. An unknown or disabled host is an
    error naming it.
 
-`keyroster host remove web1` removes the entry. `keyroster host-group remove`
+`certlease host remove web1` removes the entry. `certlease host-group remove`
 refuses while a host names the host group.
 
 **Host agents need `pop.hosts` in the root-signed policy.** Run in CI
@@ -377,10 +377,10 @@ directory names, which the signer allows only when the policy in force has
 ([root-ceremony.md](root-ceremony.md)):
 
 ```
-keyroster root successor-policy --prev policy.json --out policy-next.json --pop-hosts
+certlease root successor-policy --prev policy.json --out policy-next.json --pop-hosts
 ```
 
-then `keyroster root sign --prev` with the new policy. Before you confirm,
+then `certlease root sign --prev` with the new policy. Before you confirm,
 check the summary's `pop hosts=true ...` line with its one-way note
 (`pop.hosts is one-way: ...`), and that the policy block marks only `pop`
 as `CHANGED`, every other field `carried over`
@@ -393,7 +393,7 @@ Once set, `pop.hosts`
 cannot be turned off again (owner decision 2026-10-24): `root
 successor-policy` prints `note: pop.hosts cannot be removed once set
 (pop_hosts_removed)`, and `root sign --prev`, `trust verify --prev`,
-`certlease-signer install-bundle` and `keyroster audit verify` refuse a
+`certlease-signer install-bundle` and `certlease audit verify` refuse a
 successor that clears it with `pop_hosts_removed`. A host agent that could
 not get its probe certificates could not confirm a new KRL, so revocations
 would stall.
@@ -410,7 +410,7 @@ installation is the one of the bundle in force: otherwise it refuses
 `directory_installation_missing` (the version names none),
 `directory_installation_mismatch` (it names another installation, so it was
 signed for another deployment) or `directory_installation_unknown` (it names
-one, but the bundle has none). `keyroster audit verify` applies the same
+one, but the bundle has none). `certlease audit verify` applies the same
 rule to every directory install in the log. Admins never type the ID: every
 directory command copies it from the root-verified bundle and the diff shows
 it.
@@ -419,8 +419,8 @@ A directory installed before the bundle had an installation ID names none.
 When the bundle first gains one (the 03-15 ceremony, `root sign --prev ...
 --installation-id new`), bind the installed directory once.
 
-Since 03-14c, before you run keyroster directory rebind, run
-`keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`
+Since 03-14c, before you run certlease directory rebind, run
+`certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`
 with the pins of the bundle now in force, and compare the installation id
 line it prints with the ceremony transcript's Installation ID line; until
 the config pins the new ID, rebind and every other command refuse. At
@@ -430,7 +430,7 @@ init does; TestInit covers init's save) and TestDirectoryRebind. The
 init-then-rebind sequence is UNVERIFIED end to end.) Then rebind:
 
 ```
-keyroster directory rebind
+certlease directory rebind
 ```
 
 It writes the next version with every user, group, role, host group, host
@@ -464,7 +464,7 @@ enrolls.
 
 ## Supported platforms
 
-The keyroster agent (`certlease-agent`, Phase 3) manages stock OpenSSH on
+The certlease agent (`certlease-agent`, Phase 3) manages stock OpenSSH on
 (D-17):
 
 - Debian 12 and later, Ubuntu 24.04 and later;
@@ -585,7 +585,7 @@ The agent's preflight names these hosts and refuses them (D-18):
   or later (or Alma or Rocky 9 or later).
 - **RHEL in FIPS mode** (`fips_unsupported`, from
   `/proc/sys/crypto/fips_enabled`). FIPS mode's OpenSSH rejects the Ed25519
-  CA keys keyroster signs with. Run the host without FIPS mode.
+  CA keys certlease signs with. Run the host without FIPS mode.
 
 Run in CI as unit tests (`TestPreflight`); no RHEL 8 or FIPS host ran.
 
@@ -639,7 +639,7 @@ installs.
 | `no_loopback_listener` | sshd listens on no loopback address. The agent self-tests sshd over loopback only (the owner's D-05 answer, loopback-only) | Add `ListenAddress 127.0.0.1` to `sshd_config` beside the existing `ListenAddress` lines; the agent never edits `sshd_config` |
 | `login_grace_unbounded` | `sshd -T` reports `logingracetime 0`. The agent's two-step swap waits LoginGraceTime plus 30 s before an addition takes effect, so it needs a bound | Set a bounded `LoginGraceTime` in `sshd_config`, for example the default 120 |
 | `login_grace_unknown` | `sshd -T` reports a LoginGraceTime that is not a number of seconds | As above |
-| `host_pop_not_enabled` | The verified, pinned policy has no `pop.hosts`; host agents require it (not raised before any policy was received) | A root-signed successor policy with `pop.hosts` ([Host agents need pop.hosts](#registering-a-host-in-the-directory)): `keyroster root successor-policy --pop-hosts` in a root ceremony. It can never be turned off again |
+| `host_pop_not_enabled` | The verified, pinned policy has no `pop.hosts`; host agents require it (not raised before any policy was received) | A root-signed successor policy with `pop.hosts` ([Host agents need pop.hosts](#registering-a-host-in-the-directory)): `certlease root successor-policy --pop-hosts` in a root ceremony. It can never be turned off again |
 | `rhel8_unsupported`, `fips_unsupported` | See [Not supported](#not-supported) | |
 | `account_excluded` (report only) | `AllowUsers`, `AllowGroups`, `DenyUsers` or `DenyGroups` refuse a managed account, evaluated per account with `sshd -T -C` and sshd's pattern rules. A `user@host` entry "may" exclude, depending on the client's address | Change them by hand if the account should log in with certificates; the agent never edits them |
 | `phase2_adoptable` (report only) | The host holds the Phase 2 runbook's exact layout | Follow [Moving a Phase 2 host to the agent](#moving-a-phase-2-host-to-the-agent) |
@@ -654,9 +654,9 @@ Only `certlease-agent apply` reports these two:
 ## Enrolling a host
 
 Run in CI e2e (`TestAgentEnrollEndToEnd`, 03-07): a join token minted with
-`keyroster host join-token`, `certlease-agent install`, the fetcher's
-enrollment over the agent listener, `keyroster host pending` compared with
-`certlease-agent identity`, `keyroster host approve`, the first apply, a
+`certlease host join-token`, `certlease-agent install`, the fetcher's
+enrollment over the agent listener, `certlease host pending` compared with
+`certlease-agent identity`, `certlease host approve`, the first apply, a
 certificate login, and a revocation refused a few seconds later, against a
 real sshd on OpenSSH 9.5p1 and 10.5p1. Every step on the homelab is
 UNVERIFIED until 03-16. Join-token minting and `host approve` are
@@ -669,7 +669,7 @@ classifier refuses for agents.
   token, the enrollment and the pending list are refused
   `host_pop_not_enabled`, by the server and, for `host join-token` and
   `host approve`, by the CLI itself on the policy it verified. The fix is a
-  root ceremony with `keyroster root successor-policy --pop-hosts`
+  root ceremony with `certlease root successor-policy --pop-hosts`
   ([Registering a host in the directory](#registering-a-host-in-the-directory)),
   which can never be turned off again.
 - certlease-server must run an agent listener (`--agent-listen`, see
@@ -684,7 +684,7 @@ classifier refuses for agents.
 **1. Mint a join token (admin workstation).**
 
 ```
-keyroster host join-token <name> --ttl 30m --out <name>.join
+certlease host join-token <name> --ttl 30m --out <name>.join
 ```
 
 `<name>` is the host name the directory will give the host. The token is
@@ -697,7 +697,7 @@ directory, and the command says so and warns. Write it to a directory only
 you can read, for example under your user profile, and delete it once it
 is on the host (an owner-only ACL is a pending todo). It carries the
 agent listener's URL, the TLS roots and pins and the trust-root pins and
-threshold of your `keyroster init` config, and the installation ID of the
+threshold of your `certlease init` config, and the installation ID of the
 trust bundle it verified. Since 03-14c that ID is the installation ID
 your config pins: the command refuses a served bundle of another
 installation, or one that names an ID your config does not pin, before
@@ -772,7 +772,7 @@ then wait quietly for the approval. (Run in CI under systemd in
 **4. Approve the host (admin workstation, then the host).**
 
 ```
-keyroster host pending
+certlease host pending
 ```
 
 lists each host waiting for approval with its agent identity and host key
@@ -787,7 +787,7 @@ prints the same `agent identity:` and `host key:` lines. Compare every one
 of them out of band; then:
 
 ```
-keyroster host approve <name> --group <host group> --principal <name> [--principal <fqdn> ...] \
+certlease host approve <name> --group <host group> --principal <name> [--principal <fqdn> ...] \
   --host-key SHA256:<host key 1> [--host-key SHA256:<host key 2> ...]
 ```
 
@@ -801,12 +801,12 @@ approve` prints the fingerprints and asks before it signs, and then compare
 them in that output, not in an earlier `host pending`. (Run in CI:
 `TestHostApproveHostKeys` and `TestAgentEnrollEndToEnd`.)
 
-The `agent identity:` line `keyroster host approve` prints is
+The `agent identity:` line `certlease host approve` prints is
 informational: it helps you match the pending row to the host, but
 nothing binds the approval to it. What binds the approval are the host
 keys listed in the entry you sign (`--host-key`, the exact set; the check
 is `TestHostApproveHostKeys`). A forget, unlike an approval, is bound to
-one agent: `keyroster host forget --identity <identity>` (run in CI:
+one agent: `certlease host forget --identity <identity>` (run in CI:
 `TestHostForget`). (Owner decision QB-4, 03-09b.)
 
 `host approve` shows the fingerprints again and signs a directory version
@@ -839,26 +839,26 @@ D-R3).
 | `host_pop_not_enabled` | CLI, server | The policy in force lacks `pop.hosts` | A root ceremony with `--pop-hosts` (above) |
 | `no_agent_listener` | `host join-token` | The server runs no agent listener | `--agent-listen` (server-install.md) |
 | `token_used`, `token_expired`, `token_unknown` | fetcher log | The token enrolled another agent, expired (enforced to the second), or was never minted | A new join token, then `certlease-agent install` again |
-| `host_keys_in_use` | fetcher log | A host key is already on a directory host entry, or on an agent this server enrolled before | A directory entry only (a host registered with `keyroster host add`): `keyroster host remove <name>`. The refusal left the token unused, so the fetcher's next attempt enrolls while the token is valid (after it expired, a new join token and `install`); then approve under the same name. An agent enrolled before, for example a host whose agent state was reinstalled with the same host keys: remove its entry if it has one, then forget the old agent by its identity, `keyroster host forget --identity <identity>` ([Removing a host](#removing-a-host)), then a new join token and `install` |
+| `host_keys_in_use` | fetcher log | A host key is already on a directory host entry, or on an agent this server enrolled before | A directory entry only (a host registered with `certlease host add`): `certlease host remove <name>`. The refusal left the token unused, so the fetcher's next attempt enrolls while the token is valid (after it expired, a new join token and `install`); then approve under the same name. An agent enrolled before, for example a host whose agent state was reinstalled with the same host keys: remove its entry if it has one, then forget the old agent by its identity, `certlease host forget --identity <identity>` ([Removing a host](#removing-a-host)), then a new join token and `install` |
 | `identity_in_use` | fetcher log | This fetcher identity is enrolled already | None needed: the host is enrolled |
 | `enroll_pop_invalid` | fetcher log | A host key's signature does not verify | Re-run the applier (`certlease-agent run`); escalate if it repeats |
 | `host_key_unreadable` | applier log | A host key is held by an agent (`HostKeyAgent`), encrypted, or does not match its `.pub` | Use unencrypted host key files |
 | `enroll_request_invalid`, `enroll_pop_mismatch` | applier, fetcher log | The hand-over files do not check out | Let the fetcher write a fresh request (restart it) |
 | `not_approved` | fetcher log | Enrolled, not approved yet | Step 4 |
-| `unknown_agent` | fetcher log | The server has no agent with this identity: never enrolled, or forgotten (`keyroster host forget`) | A new join token, then `certlease-agent install` again |
+| `unknown_agent` | fetcher log | The server has no agent with this identity: never enrolled, or forgotten (`certlease host forget`) | A new join token, then `certlease-agent install` again |
 | `rate limited` (429) | fetcher log | The server's limiter refused a state request; the fetcher keeps what it spooled and goes on at the next poll | None; escalate if every poll says it |
 | `state_item_over_cap` | fetcher log | A state answer held an item above what the applier reads, or more items of a kind than the server sends; nothing was written | Check the server; the next poll asks again (03-08e; run in CI: `TestFetch/oversize_policy_answer_refused_nothing_written`, `TestFetch/more_than_per_kind_refused`; UNVERIFIED on a real host) |
-| `host_in_directory`, `host_not_enrolled` | `host forget` | A directory entry still holds the agent's host keys; no agent has that identity (forgotten already, or its identity rotated) | Remove the host first and wait for its removal confirmation; check the identity with `keyroster host pending` |
-| `host_removal_not_applied` | `host forget` (CLI) | The agent was approved once and the server has no recorded removal confirmation for it: the host's heartbeat never showed a served directory that removes it (`removal confirmed at directory v<N>` is missing in `keyroster host pending`) | Wait for its next heartbeat; `keyroster host forget --identity <identity> --host-gone` for a host that is gone for good ([Removing a host](#removing-a-host)) |
-| `host_swap_pending` | `host forget` (CLI and server) | The agent's removal is confirmed, but its host's newest heartbeat shows a swap it has not finished (`swap pending` in `keyroster host pending`), so the confirmation does not yet speak for what it enforces (03-08c); nothing was forgotten | Wait for its next heartbeat and run the command again; `--host-gone` for a host that is gone for good |
-| `forget_name_ambiguous` | `host forget` (CLI) | More than one agent has the name (a re-enrolled host); nothing was sent | Run one of the `keyroster host forget --identity <identity>` commands the refusal lists ([Removing a host](#removing-a-host)) |
-| `forget_state_changed` | `host forget` | The agent changed since `keyroster host pending` was read (its approval, removal version, confirmation or enrollment time, or its identity rotated); nothing was forgotten | Run the command again |
+| `host_in_directory`, `host_not_enrolled` | `host forget` | A directory entry still holds the agent's host keys; no agent has that identity (forgotten already, or its identity rotated) | Remove the host first and wait for its removal confirmation; check the identity with `certlease host pending` |
+| `host_removal_not_applied` | `host forget` (CLI) | The agent was approved once and the server has no recorded removal confirmation for it: the host's heartbeat never showed a served directory that removes it (`removal confirmed at directory v<N>` is missing in `certlease host pending`) | Wait for its next heartbeat; `certlease host forget --identity <identity> --host-gone` for a host that is gone for good ([Removing a host](#removing-a-host)) |
+| `host_swap_pending` | `host forget` (CLI and server) | The agent's removal is confirmed, but its host's newest heartbeat shows a swap it has not finished (`swap pending` in `certlease host pending`), so the confirmation does not yet speak for what it enforces (03-08c); nothing was forgotten | Wait for its next heartbeat and run the command again; `--host-gone` for a host that is gone for good |
+| `forget_name_ambiguous` | `host forget` (CLI) | More than one agent has the name (a re-enrolled host); nothing was sent | Run one of the `certlease host forget --identity <identity>` commands the refusal lists ([Removing a host](#removing-a-host)) |
+| `forget_state_changed` | `host forget` | The agent changed since `certlease host pending` was read (its approval, removal version, confirmation or enrollment time, or its identity rotated); nothing was forgotten | Run the command again |
 | `admin_quorum_not_met` | `host forget` (CLI and signer) | Too few distinct admin signatures: one for an agent never approved, the policy's admin quorum for every other (03-08c, owner decision Q3); nothing was signed, or the signer forgot nothing | Give one `--admin-key` per admin, each key in the one ssh-agent ([Removing a host](#removing-a-host), step 3) |
 | `request_time_skew` | `host forget` (CLI and signer) | Signing took more than 240 s, or the request's time is more than 300 s from the signer's clock; nothing was forgotten | Run the command again and confirm each key promptly; check the clocks |
-| `forget_facts_mismatch` | `host forget` (signer) | The admins signed that the agent was never approved, but the server's row says it was (or the reverse); nothing was forgotten | Run `keyroster host pending` again; if it repeats, the server and the signed request disagree: escalate |
+| `forget_facts_mismatch` | `host forget` (signer) | The admins signed that the agent was never approved, but the server's row says it was (or the reverse); nothing was forgotten | Run `certlease host pending` again; if it repeats, the server and the signed request disagree: escalate |
 | `forget_host_in_directory` | `host forget` (signer) | The signer's directory still has an entry, active or disabled, with one of the agent's host keys; nothing was forgotten | Remove the host first and wait for its removal confirmation |
-| `forget_confirmation_invalid` | `host forget` (signer) | The confirmation names a directory version the signer never installed, or another document's SHA-256; nothing was forgotten | Run `keyroster host pending` again; if it repeats, escalate |
-| `forget_logged_not_deleted` | `host forget` (server) | The signer logged the forget as audit entry `<N>`, but the agent changed before the server could delete it; the agent is still served | Run `keyroster host pending` and forget it again, which logs a second entry |
+| `forget_confirmation_invalid` | `host forget` (signer) | The confirmation names a directory version the signer never installed, or another document's SHA-256; nothing was forgotten | Run `certlease host pending` again; if it repeats, escalate |
+| `forget_logged_not_deleted` | `host forget` (server) | The signer logged the forget as audit entry `<N>`, but the agent changed before the server could delete it; the agent is still served | Run `certlease host pending` and forget it again, which logs a second entry |
 | `stale_heartbeat` | server | The heartbeat's seq is not above the stored one: the usual answer between the applier's status writes. A seq below the stored one is also logged by the server as `heartbeat_seq_regressed` (at most once an hour) and flagged `seq_regressed` | None: the fetcher logs nothing for it |
 | `heartbeat_seq_future` | fetcher log, server log | The heartbeat's seq is more than an hour beyond the server's clock: the host's clock runs ahead. Nothing but its clock offset is stored, so `clock_skew` shows it (D-R2) | Fix the host's clock; the applier restarts its seq from its clock once the clock is back |
 | `heartbeat_field_invalid` | fetcher log, server log | A status field broke its rule; the answer names the field | Escalate: the agent wrote, or something changed, a status the server refuses |
@@ -882,7 +882,7 @@ homelab they are UNVERIFIED until 03-16.
 Run in CI: systemd on Ubuntu 24.04, in the `systemd-sandbox` job
 (`test/systemd/agent-smoke.sh` and `TestAgentSystemdSmoke`, 03-08): both
 units under real systemd against the runner's own `ssh.service`, the first
-apply through `systemctl`, a certificate login, the heartbeat in `keyroster
+apply through `systemctl`, a certificate login, the heartbeat in `certlease
 host status`, an identity rotation as the real `certlease-agent` user, the
 cross-user writes below, and `systemd-analyze security` for both units.
 OpenRC and the other distributions' service managers are UNVERIFIED until
@@ -945,7 +945,7 @@ until 03-16 like the rest of OpenRC).
 
 **On a Phase 2 host** ([Moving a Phase 2 host to the agent](#moving-a-phase-2-host-to-the-agent)):
 the units run as usual and the applier reports `phase2_adoption_pending`
-(`keyroster host status` shows it as the last apply's error). After
+(`certlease host status` shows it as the last apply's error). After
 approving the host and re-rendering its principals files, run once, from a
 root shell:
 
@@ -1053,7 +1053,7 @@ the bundle it accepted (during a widening wait, against the pending
 target's), with the CA keys and principals in force. `last_apply.result`
 is `refused`, and its error names the refusal (`generation_too_large`,
 `ca_line_rejected`, `directory_not_verified` or `host_not_in_directory`,
-for example); `keyroster host status` shows the error as a
+for example); `certlease host status` shows the error as a
 `last apply error` note. After `reset-directory` a verified successor bundle's
 CA keys apply as well, with last-good's principals while that bundle's
 policy authorizes every directory the accepted policy does (the same
@@ -1381,7 +1381,7 @@ admins'. Run in CI: `recorded_authorized_directory_keeps_the_record_raise`,
 **Watch the hosts** (admin workstation):
 
 ```
-keyroster host status [--json]
+certlease host status [--json]
 ```
 
 ```
@@ -1424,7 +1424,7 @@ has run. A host with 255 or more principals files cannot be
 confirmed from its status, which lists only its first 256 files
 (`files_truncated`); check it by running `certlease-agent check` as root
 on the host. M counts every row, so a removed host that is still served
-keeps M above X until `keyroster host forget`. Hosts that certlease-agent
+keeps M above X until `certlease host forget`. Hosts that certlease-agent
 does not manage are not in the count (step 1). The count is the server's
 word and each host's own report, not enforcement, and `--json` prints the
 server's answer unchanged, without a count. After the count, one line per
@@ -1457,8 +1457,8 @@ final step and its self-test. The applier writes that status each time it
 writes the pending marker, so the row shows the swap during its widening
 wait too, which can last LoginGraceTime (PR #72 review). A host removed, disabled or re-keyed in the
 directory that is still served shows that on its own row (`removed, served
-until forget`), never as waiting for approval; so does `keyroster host
-pending`. An agent that `keyroster host approve` approved but that has
+until forget`), never as waiting for approval; so does `certlease host
+pending`. An agent that `certlease host approve` approved but that has
 not polled since shows `approved, not yet polled` (`not_yet_polled` in
 `--json`; owner decision D-R2, 03-08b; run in CI:
 `TestServedHostsNeverPending/approved_not_yet_polled_in_status`,
@@ -1501,15 +1501,15 @@ the order depends on what the new agent keeps:
 
 - **Same machine, keeping its fetcher identity (`identity.key`) or its host
   keys:**
-  1. remove the entry (`keyroster host remove <name>`);
-  2. wait until `keyroster host pending` shows the old agent's `removal
+  1. remove the entry (`certlease host remove <name>`);
+  2. wait until `certlease host pending` shows the old agent's `removal
      confirmed at directory v<N>` ([Removing a host](#removing-a-host),
      step 2);
-  3. forget the old agent (`keyroster host forget --identity <identity>`,
+  3. forget the old agent (`certlease host forget --identity <identity>`,
      the command host pending prints for it);
   4. mint a new join token and run `certlease-agent install` again
      ([Enrolling a host](#enrolling-a-host));
-  5. approve it (`keyroster host approve <name> ...`).
+  5. approve it (`certlease host approve <name> ...`).
 
   UNVERIFIED until 03-16, whose forget drill runs exactly this order on
   the homelab (owner decision Q4); its server checks run in CI
@@ -1517,10 +1517,10 @@ the order depends on what the new agent keeps:
 - **A new identity and new host keys** (another machine, or a reinstalled
   fetcher on a re-keyed host):
   1. remove the entry;
-  2. wait for the old agent's removal confirmation in `keyroster host
+  2. wait for the old agent's removal confirmation in `certlease host
      pending`;
   3. enroll and approve the new agent under the name;
-  4. forget the old agent by its identity: `keyroster host forget
+  4. forget the old agent by its identity: `certlease host forget
      --identity <identity>`.
 
   The name alone is then refused as `forget_name_ambiguous`, since two
@@ -1545,7 +1545,7 @@ row is the host's own report, and the unprivileged fetcher posts it: it
 reads the root applier's `outbox/status.json` but composes the heartbeat
 itself, and nothing in the body proves that the applier wrote it. A
 compromised fetcher can therefore withhold a new KRL or directory version
-from the spool and report it applied, and `keyroster host status` then
+from the spool and report it applied, and `certlease host status` then
 shows the host as converged. The host still logs `krl_stale` at error
 level in its own journal (journald priority 3) once the KRL in force is
 24 h old, and `certlease-agent check` on the host shows what is installed
@@ -1629,11 +1629,11 @@ T-03-284, pending todo `signed-applier-status`).
   server's current version is below the recorded one. Update
   certlease-server before the agents: a server from before 03-08j refuses
   a heartbeat whose status carries `unapplied` (`heartbeat_field_invalid`).
-  The host's stored status then stops moving, and `keyroster host status`
+  The host's stored status then stops moving, and `certlease host status`
   shows it with the `status_stale` alert until the server is updated. Do
   not roll the server back below 03-08j once agents have sent
   `unapplied`: that server cannot parse the heartbeats it already stored
-  for those hosts. The keyroster CLI ignores fields it does not know, so
+  for those hosts. The certlease CLI ignores fields it does not know, so
   its version does not matter. (Run in CI: `TestHostStatusUnapplied`,
   `TestValidate`, `status_reports_unapplied`. The rollout sentences are
   UNVERIFIED: no test runs mixed server versions.)
@@ -1662,7 +1662,7 @@ server allows one rotation per agent an hour
 polls hold one lock, and the running service picks the new key up at its
 next poll. Run it as `certlease-agent`: as root it is refused
 `fetch_dir_not_owned`, because the keys must stay the service user's.
-Compare the new identity with `keyroster host status --json`
+Compare the new identity with `certlease host status --json`
 (`identity_spki_sha256`) or `certlease-agent identity`. (Run in CI:
 `TestIdentityRotation`, and with the real users under systemd in
 `agent-smoke.sh`.)
@@ -1670,7 +1670,7 @@ Compare the new identity with `keyroster host status --json`
 **An unexpected identity rotation.** certlease-server logs every rotation
 at warning level (`agent identity rotated`, with the host, the old and the
 new identity and the client's address) and records it on the agent's row.
-`keyroster host status` shows `identity rotated <age>` for 7 days, and
+`certlease host status` shows `identity rotated <age>` for 7 days, and
 `--json` carries `identity_rotated_at` and `identity_rotations` (owner
 decision D-R1, PR #72). A rotation nobody ran on the host means its
 identity key (`/var/lib/certlease-agent-fetch/identity.key`) may be
@@ -1679,9 +1679,9 @@ anywhere. The real host then gets `unknown_agent`, which its fetcher logs
 at error level (`ERROR unknown_agent`, journald priority 3), and it gets no
 revocations from then on. Treat the row as lost, and re-enroll the host:
 
-1. On the admin workstation, remove its entry (`keyroster host remove
+1. On the admin workstation, remove its entry (`certlease host remove
    <name>`), then forget the lost row by its identity, the rotated one
-   `keyroster host pending` shows: `keyroster host forget --identity
+   `certlease host pending` shows: `certlease host forget --identity
    <identity> --host-gone`. Do not wait for its heartbeat: the key's holder
    can report anything. (The forget's checks run in CI, `TestForgetHost`
    and `TestHostForgetHostGone`; this step on a real host is UNVERIFIED
@@ -1701,7 +1701,7 @@ test runs it, on CI or on a real host.)
 
 Run in CI (03-09): `TestHostCertIssueAndServe` and
 `TestHostCertRenewAndRestart` (e2e, OpenSSH 9.5p1 and 10.5p1: issued,
-served, renewed and counted by `keyroster audit verify`, through a signer
+served, renewed and counted by `certlease audit verify`, through a signer
 restart), `TestHostCertStep` (the agent's step on a fake sshd: every crash
 point, the holds, the record codes, GC), `TestHostIssue` (the signer's
 checks) and `TestHostStatusHostCerts`. Every step below is UNVERIFIED on a
@@ -1746,7 +1746,7 @@ real host until 03-16.
   is upstream behaviour, UNVERIFIED in this repository.)
 
 **How to check.** `ssh-keyscan -c -t ed25519 -p <port> <host>` (and
-`-t ecdsa`) shows the certificate sshd serves. `keyroster host status`
+`-t ecdsa`) shows the certificate sshd serves. `certlease host status`
 lists each host's certificates, whether sshd serves each one, and the last
 hold or refusal code (`host_cert: <code>`).
 
@@ -1762,7 +1762,7 @@ transport error, a 429, a 5xx, any other refusal) is retried with back-off:
 60 s while no valid certificate is installed or it is close to expiry,
 otherwise doubling up to an hour.
 
-`keyroster host status` shows one code per host as `host_cert: <code>`: a
+`certlease host status` shows one code per host as `host_cert: <code>`: a
 host-level hold or a record code from the table, `refused:<detail>` for a
 key held by a sticky refusal (for example `refused:cert_revoked`), or
 `backoff` for a key waiting out a transient outcome. The transient codes
@@ -1776,7 +1776,7 @@ host status.
 | `refused:<detail>` | A key is held by a sticky refusal; the detail is one of the list above | As the detail's row says |
 | `directory_unauthorized` | The stored directory is not signed under the policy in force | Sign the directory again under the policy |
 | `host_disabled`, `host_removed` | The entry is disabled or gone; nothing is renewed | Nothing, or enable the entry again |
-| `host_keys_rotated`, `host_keys_disagree` | sshd's host keys are not the entry's | Update the entry's keys (`keyroster host` commands) |
+| `host_keys_rotated`, `host_keys_disagree` | sshd's host keys are not the entry's | Update the entry's keys (`certlease host` commands) |
 | `no_generation`, `apply_unfinished` | The agent has not installed trust files yet, or an apply is unfinished; the step writes nothing | Let `certlease-agent run` finish an apply |
 | `foreign_host_certificate` | A `HostCertificate` line outside the agent's drop-in | Remove that line |
 | `hostcert_in_match` | The drop-in is read inside a `Match` block | Move the `Include` out of the `Match` block |
@@ -1816,7 +1816,7 @@ answers the new request as malformed.
 
 **Ports.** A host certificate names hosts, not ports. A client that reaches
 a host on another port, or by another name, needs `HostKeyAlias` set to the
-certified name. The client files `keyroster login` and `keyroster
+certified name. The client files `certlease login` and `certlease
 known-hosts sync` write cover port 22; for another port, add a block for
 the exact name after the Include, as [enroll-user.md, "Trusting hosts
 without TOFU"](enroll-user.md#trusting-hosts-without-tofu) says (D7; run in
@@ -1826,11 +1826,11 @@ CI e2e (03-09b): `TestHostTrustLongLines`).
 
 - Disabling the entry stops renewal (`host_disabled`) and leaves the
   installed certificate valid until it expires.
-- To end a host's certificates now, run `keyroster revoke host <name>`
-  ([revoke.md, section 4b](revoke.md#4b-revoking-a-host-keyroster-revoke-host)):
+- To end a host's certificates now, run `certlease revoke host <name>`
+  ([revoke.md, section 4b](revoke.md#4b-revoking-a-host-certlease-revoke-host)):
   it revokes the host's certificates, disables the entry and sweeps again.
-- The revocation reaches a client at its next `keyroster login` or
-  `keyroster known-hosts sync`, which write the verified KRL to
+- The revocation reaches a client at its next `certlease login` or
+  `certlease known-hosts sync`, which write the verified KRL to
   `~/.ssh/certlease_revoked_hosts.krl`.
 - Run in CI at the signer: `TestHostIssue/revoke_serial_of_host_cert` and
   `TestHostIssue/cert_revoked_until_new_directory`. Run in CI (03-09b):
@@ -1962,7 +1962,7 @@ positive probe decides. `certlease-agent check` lists every exclusion of
 the probe account that is possible but not certain under its exclusions,
 report only (no drift, exit code unchanged).
 
-**The hold reasons.** The heartbeat and `keyroster host status` show
+**The hold reasons.** The heartbeat and `certlease host status` show
 `probe_held:<reason>`; an addition waits until the cause is fixed, and the
 agent retries on every run (each minute) and at once on a directory
 change.
@@ -2062,7 +2062,7 @@ host, additions there wait up to about two hours: the first new negative
 follows the `probe_cert_recent` window, then the hourly publish (owner
 answer P4, 2026-11-07).
 
-**Audit.** `keyroster audit verify` prints, after the host certificate
+**Audit.** `certlease audit verify` prints, after the host certificate
 line, the line `probe certificates: N, negative probes no published KRL
 lists yet: M` when the log holds probe certificates; `--json` carries M as
 `pending_negative_probes` (omitted when zero; owner answer P2).
@@ -2072,7 +2072,7 @@ released agent refuses `--probe-self-test off`.
 
 ## Manual recovery
 
-When `keyroster host status` shows `stuck: pending_state_unknown`,
+When `certlease host status` shows `stuck: pending_state_unknown`,
 something other than the agent changed `/etc/ssh/certlease`: `current` or
 `last-good` is not a link to one of the agent's generations, or one is
 missing. Until it is resolved, the host applies nothing, revocations
@@ -2116,22 +2116,22 @@ so (`Installing version N first revokes every live host certificate of:
 NAME (removed; ...)`); `--yes` or the prompt is consent to both. A removed
 entry is swept once more after the install. A failed revoke installs
 nothing. A proposal (admin quorum above 1) revokes nothing:
-`keyroster directory install` checks the quorum locally, asks (`--yes` or
+`certlease directory install` checks the quorum locally, asks (`--yes` or
 a prompt), revokes, installs and sweeps again. Forgetting alone leaves
 the certificates valid until they expire.
 
-- `keyroster revoke host NAME` also works after the removal.
+- `certlease revoke host NAME` also works after the removal.
 - Before you give a principal that another host held within the last 30
-  days to a new host, run `keyroster revoke host OLDNAME`: removals
+  days to a new host, run `certlease revoke host OLDNAME`: removals
   installed before this version, by an older CLI or on the signer socket
   are not seen.
 - kr1 host certificates issued under another subject are revoked by
   serial.
 - Not seen by any of this: host certificates a signer recovery kept
-  (`keyroster revoke key FILE`, revoke.md section 7), and, for an entry
+  (`certlease revoke key FILE`, revoke.md section 7), and, for an entry
   that stays, a key with no live certificate that obtains one between the
-  revoke and the install (revoke that certificate with `keyroster revoke
-  serial` or `keyroster revoke key`; `keyroster revoke host NAME` would
+  revoke and the install (revoke that certificate with `certlease revoke
+  serial` or `certlease revoke key`; `certlease revoke host NAME` would
   also disable the entry and needs quorum).
 
 Run in CI (03-09b): `TestEditRevokesLossesBeforeInstall`,
@@ -2148,12 +2148,12 @@ revocations keep arriving. Until the agent is forgotten, root on a removed
 host can still read every later directory version, as root on any
 enrolled host can (D-03); that is the leak this order accepts.
 
-1. **Remove the entry (admin workstation).** `keyroster host remove <name>`.
-2. **Wait until the host has confirmed that version.** `keyroster host
+1. **Remove the entry (admin workstation).** `certlease host remove <name>`.
+2. **Wait until the host has confirmed that version.** `certlease host
    pending` lists the host as `removed, served until forget`, then the line
    `removal confirmed at directory v<N>` once the server recorded the
-   confirmation, and the `keyroster host forget --identity <identity>`
-   command for it. `keyroster host status` shows the directory version the
+   confirmation, and the `certlease host forget --identity <identity>`
+   command for it. `certlease host status` shows the directory version the
    host applied and `host_removed` in its last apply; on the host, as root,
    `/var/lib/certlease-agent/status.json` names the same
    (`last_apply.directory_version`, `host_status`).
@@ -2176,7 +2176,7 @@ enrolled host can (D-03); that is the leak this order accepts.
      document under that number, and naming the host nowhere.
 
    A heartbeat that the server stored while the signer could not answer
-   for an older version is checked again by `keyroster host pending`. The
+   for an older version is checked again by `certlease host pending`. The
    confirmation stays recorded when the name is used again (a re-keyed
    entry, or another agent approved under it) as long as the host shows no
    principals. It is cleared, and the forget needs `--host-gone` again,
@@ -2195,7 +2195,7 @@ enrolled host can (D-03); that is the leak this order accepts.
    confirmation: its file list is the generation the swap started from,
    while the target's principals may already be live (03-08c, owner
    decision 2026-10-29, in place of PR #74 pre-merge review fix round 2's
-   clear). While the stored heartbeat shows it, `keyroster host pending`
+   clear). While the stored heartbeat shows it, `certlease host pending`
    prints `swap pending` next to the confirmation, and forget is refused
    `host_swap_pending`: by the CLI before it signs, by the server before
    it asks the signer, and again in the delete's own transaction, so a
@@ -2221,15 +2221,15 @@ enrolled host can (D-03); that is the leak this order accepts.
    the admins sign it:
 
    ```
-   keyroster host forget --identity <identity> --admin-key <admin 1> --admin-key <admin 2>
+   certlease host forget --identity <identity> --admin-key <admin 1> --admin-key <admin 2>
    ```
 
-   with the identity `keyroster host pending` printed, or `keyroster host
+   with the identity `certlease host pending` printed, or `certlease host
    forget <name>` when only one agent has that name. When more than one
    agent has it (a re-enrolled host, see [Re-enrolling a
    host](#running-the-agent)), the name is refused `forget_name_ambiguous`:
    the CLI lists each agent with its state and its `--identity` command and
-   sends nothing. The CLI reads `keyroster host pending` (and `keyroster
+   sends nothing. The CLI reads `certlease host pending` (and `certlease
    host status`, for agents the directory approves now, an agent approved
    but not yet polled included) and builds the forget request from the row
    it read: the agent's identity, name, enrollment time and host keys,
@@ -2246,7 +2246,7 @@ enrolled host can (D-03); that is the leak this order accepts.
 
    **Who signs** (owner decisions Q2 and Q3, 2026-10-29). An agent that was
    never approved, and so never received state, is forgotten with one
-   admin signature: one `--admin-key`, or the `admin_key` of `keyroster
+   admin signature: one `--admin-key`, or the `admin_key` of `certlease
    init`. Every other agent needs the policy's `admin_quorum` of distinct
    admins, each key given with its own `--admin-key`, all in the one
    ssh-agent the CLI uses; the first one also signs the request to the
@@ -2308,15 +2308,15 @@ enrolled host can (D-03); that is the leak this order accepts.
    server could delete it (a fact, its identity, a swap it started, or
    principals its host shows again; the delete re-checks the stored
    heartbeat in its own transaction), so
-   the server deleted nothing and keeps serving it: `keyroster host
-   pending` still lists it. Run `keyroster host pending` and forget it
+   the server deleted nothing and keeps serving it: `certlease host
+   pending` still lists it. Run `certlease host pending` and forget it
    again, which logs a second entry; the first one records an
    authorization the server did not carry out.
 
    For a host that will never report again (decommissioned, disk wiped):
 
    ```
-   keyroster host forget --identity <identity> --host-gone --admin-key <admin 1> --admin-key <admin 2>
+   certlease host forget --identity <identity> --host-gone --admin-key <admin 1> --admin-key <admin 2>
    ```
 
    It overrides the confirmation, or the wait for a pending swap, only;
@@ -2348,7 +2348,7 @@ enrolled host can (D-03); that is the leak this order accepts.
    proves them (owner decision Q4).
 
    **Checking that a forget was authorized.** Export the signer's log and
-   run `keyroster audit verify` (signer-install.md): every forget is a
+   run `certlease audit verify` (signer-install.md): every forget is a
    `host_forget` entry, which audit verify re-checks with the signer's rule
    (the installation, the number of distinct admin signatures under the
    policy in force, the request ID used once, no host key in the directory
@@ -2446,7 +2446,7 @@ is exactly the runbook's (D-08):
   active user CA key (its comment is ignored);
 - `/etc/ssh/principals/` is a root-owned directory, and every
   `/etc/ssh/principals/<account>` in it is byte-equal to what
-  `keyroster host principals <group> <account>` renders from the directory
+  `certlease host principals <group> <account>` renders from the directory
   the agent has verified;
 - no other file sets one of these settings, `sshd_config` included, and
   `sshd -T` shows exactly those two values.
@@ -2458,9 +2458,9 @@ The order:
    `phase2_adoption_pending` and writes nothing. Before enrollment,
    `sudo certlease-agent preflight` already reports `phase2_adoptable` and
    exits 0.
-2. Approve the host (`keyroster host approve`, 03-07).
+2. Approve the host (`certlease host approve`, 03-07).
 3. Re-render every principals file with
-   `keyroster host principals <group> <account>` and copy it to
+   `certlease host principals <group> <account>` and copy it to
    `/etc/ssh/principals/<account>`. The approval installs a new directory
    version, and each file's second header line names the version it was
    rendered from, so files rendered before the approval no longer match.
@@ -2487,14 +2487,14 @@ difference:
 
 - **"only the header differs"**: the file's principal lines match, but it
   was rendered from another directory version (the report names both).
-  Re-render it with `keyroster host principals <group> <account>`.
+  Re-render it with `certlease host principals <group> <account>`.
 - **The principal lines differ**: the report lists both sets. Re-render the
   file, or run `sudo certlease-agent apply --once --dry-run` to see what the
   agent would install.
 - **A line to remove**: an extra line in `50-keyroster.conf`, or one of the
   settings in `sshd_config` or another drop-in, named by file and line.
 - **Another CA key**: `keyroster_user_ca.pub` does not hold the bundle's
-  active user CA key. Run `keyroster host ca-key` again.
+  active user CA key. Run `certlease host ca-key` again.
 
 Any other layout is never taken over: remove it by hand first, and the
 agent then installs its own files as on a new host.
@@ -2544,7 +2544,7 @@ client ranges (for example a tailnet's shared address space, RFC 6598) is
 therefore not checked, and an override there can go unreported.
 `certlease-agent run` (the applier's unit) runs the same check after every
 apply and every 15 min, with a random 60 s either way, and reports its
-result in the heartbeat (`keyroster host status`, DRIFT; AGENT-05, 03-08;
+result in the heartbeat (`certlease host status`, DRIFT; AGENT-05, 03-08;
 run in CI: `TestRunChecks`).
 
 ## CA rotation: what the agent does
@@ -2602,7 +2602,7 @@ key"), and that runbook carries these steps into the rotation.
      it as dropped.
    - `trust_expired`: a drained key that `user_ca_keys` still holds. The
      applier applies again within one check period (15 min). If it
-     stays, read the last apply in `keyroster host status` and the agent's
+     stays, read the last apply in `certlease host status` and the agent's
      log (`journalctl -u certlease-agent`).
    - `trust_latch`: `unreadable` when the agent's record of dropped keys,
      `/var/lib/certlease-agent/trust-dropped.json`, does not read (that is
@@ -2662,6 +2662,6 @@ key"), and that runbook carries these steps into the rotation.
 
 ## Windows hosts
 
-Account names are lowercase in the directory, and `keyroster host-group map`
+Account names are lowercase in the directory, and `certlease host-group map`
 refuses an account name with an uppercase letter. Windows host automation
 is Phase 5; a manual Windows setup is not covered here and is UNVERIFIED.

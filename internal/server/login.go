@@ -436,7 +436,7 @@ func (s *Server) loginGone(w http.ResponseWriter, r *http.Request, reason, user,
 	s.logLogin(slog.LevelInfo, eventLoginPage, reason, user, id, r)
 	s.renderPage(w, nil, http.StatusNotFound, "error", pageData{
 		Title:   "Login request not valid",
-		Message: "This login request is not valid: it has expired, was already approved or used, or does not exist. Run keyroster login again.",
+		Message: "This login request is not valid: it has expired, was already approved or used, or does not exist. Run certlease login again.",
 	})
 }
 
@@ -511,7 +511,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	if len(req.Roles) > 0 {
 		roles = strings.Join(req.Roles, ", ")
 	}
-	d := statusPage(view.status, "Approve keyroster login")
+	d := statusPage(view.status, "Approve certlease login")
 	d.Login = &loginPage{
 		Fingerprint:  ssh.FingerprintSHA256(pub),
 		User:         l.User,

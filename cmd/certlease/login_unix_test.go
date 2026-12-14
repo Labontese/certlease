@@ -76,7 +76,7 @@ func startLoginTestAgent(t *testing.T) func(t *testing.T) []*agent.Key {
 func useUnusableLoginAgent(t *testing.T) string {
 	t.Helper()
 	t.Setenv("SSH_AUTH_SOCK", "")
-	return "start ssh-agent (eval $(ssh-agent)) and retry; keyroster never writes the key to a file"
+	return "start ssh-agent (eval $(ssh-agent)) and retry; certlease never writes the key to a file"
 }
 
 // TestLoginAgentUnix: the Unix default of connectLoginAgent refuses to run

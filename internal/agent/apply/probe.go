@@ -69,7 +69,7 @@ func (e *engine) fixedPrincipals() string {
 
 // The probe principals file (03-10b, 'Contracts frozen by this plan').
 const (
-	probeFileHeader = "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n"
+	probeFileHeader = "# certlease: generated AuthorizedPrincipalsFile; do not edit\n"
 	probeFileHost   = "# probe account, host "
 )
 

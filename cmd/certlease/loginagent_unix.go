@@ -22,7 +22,7 @@ import (
 // Other gcr versions are UNVERIFIED.
 var connectLoginAgent = func(_ context.Context) (net.Conn, error) {
 	if os.Getenv("SSH_AUTH_SOCK") == "" {
-		return nil, errors.New("SSH_AUTH_SOCK is not set: start ssh-agent (eval $(ssh-agent)) and retry; keyroster never writes the key to a file")
+		return nil, errors.New("SSH_AUTH_SOCK is not set: start ssh-agent (eval $(ssh-agent)) and retry; certlease never writes the key to a file")
 	}
 	return dialAgent()
 }

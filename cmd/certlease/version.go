@@ -11,7 +11,7 @@ import (
 func init() {
 	register(command{
 		Name:    "version",
-		Summary: "print the keyroster version and build information",
+		Summary: "print the certlease version and build information",
 		Run:     runVersion,
 	})
 }
@@ -41,5 +41,5 @@ func versionString() string {
 			}
 		}
 	}
-	return fmt.Sprintf("keyroster %s (%s %s) %s", version, revision, vcsTime, runtime.Version())
+	return fmt.Sprintf("certlease %s (%s %s) %s", version, revision, vcsTime, runtime.Version())
 }

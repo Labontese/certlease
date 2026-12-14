@@ -14,7 +14,7 @@ import (
 )
 
 // rootKeyComment is the comment stored inside an encrypted root key.
-const rootKeyComment = "keyroster root"
+const rootKeyComment = "certlease root"
 
 // maxRootPlaintext bounds the decrypted key file. An OpenSSH Ed25519
 // private key in PEM form is about 400 bytes.

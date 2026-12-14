@@ -250,7 +250,7 @@ func adminSign(t *testing.T, env *signerEnv, namespace string, doc []byte) []byt
 func writeLoginKey(t *testing.T, priv ed25519.PrivateKey, certBytes []byte) (keyFile, certFile string) {
 	t.Helper()
 	dir := t.TempDir()
-	block, err := ssh.MarshalPrivateKey(priv, "keyroster login e2e")
+	block, err := ssh.MarshalPrivateKey(priv, "certlease login e2e")
 	if err != nil {
 		t.Fatal(err)
 	}

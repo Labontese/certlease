@@ -8,20 +8,20 @@ unchanged; the signer alone checks the admin's signature, records the
 revocation in its audit log and publishes a new KRL (OpenSSH Key
 Revocation List). Revocation is CLI only (D-12): no web page offers it.
 
-Disabling a user (`keyroster user disable`), revoking a role or unmapping
+Disabling a user (`certlease user disable`), revoking a role or unmapping
 an account stops only **new** certificates: one already issued stays
-valid until its ValidBefore. `keyroster revoke user NAME` (section 4)
+valid until its ValidBefore. `certlease revoke user NAME` (section 4)
 ends the issued ones too, on every host that applies the KRL.
 
 > **What a revocation does, and what it does not do yet.** The signer
 > records it and publishes the next KRL version at once. A host refuses
 > the certificate only once that KRL is in the file its sshd's
-> `RevokedKeys` points to. On a host enrolled with the keyroster agent
+> `RevokedKeys` points to. On a host enrolled with the certlease agent
 > ([host-setup.md, "Enrolling a host"](host-setup.md#enrolling-a-host),
 > 03-07), the agent fetches, verifies and installs it within one poll
 > ([How fast changes arrive](host-setup.md#how-fast-changes-arrive); run
 > in CI e2e, `TestAgentEnrollEndToEnd`; UNVERIFIED on a real host until
-> 03-16). A host set up by hand gets no KRL: no keyroster command fetches
+> 03-16). A host set up by hand gets no KRL: no certlease command fetches
 > and verifies the KRL for a hand install yet, and there the certificate
 > keeps working until it expires. **UNVERIFIED**: installing a KRL on a
 > host by hand; no runbook step or command does it, and only the e2e
@@ -32,7 +32,7 @@ ends the issued ones too, on every host that applies the KRL.
 > `RevokedKeys` applies to user authentication only, so no host refuses
 > to present its own revoked host certificate. Only an SSH client refuses
 > it, once the KRL is in the file its `RevokedHostKeys` (ssh_config)
-> points to. `keyroster login` and `keyroster known-hosts sync` write the
+> points to. `certlease login` and `certlease known-hosts sync` write the
 > verified KRL to `~/.ssh/certlease_revoked_hosts.krl`, which the strict
 > Host block of `~/.ssh/certlease_ssh_config` names as `RevokedHostKeys`
 > ([enroll-user.md, "Trusting hosts without TOFU"](enroll-user.md#trusting-hosts-without-tofu)).
@@ -44,14 +44,14 @@ ends the issued ones too, on every host that applies the KRL.
 > **What is tested and what is not.**
 >
 > - **Run in CI e2e** (`TestRevokeSerialEndToEnd`, 03-01, on OpenSSH
->   9.5p1 and 10.5p1): `keyroster init`, `keyroster revoke serial`
+>   9.5p1 and 10.5p1): `certlease init`, `certlease revoke serial`
 >   through certlease-server to the signer, `GET /api/v1/krl`, the
 >   manifest check against the root-pinned bundle, `ssh-keygen -Q` on the
 >   candidate file, and real sshd refusing the revoked certificate after
 >   the KRL file is swapped in, with no reload and no signal, while
 >   another certificate keeps logging in.
-> - **Run in CI e2e (03-03b)**, same lanes: `keyroster revoke key-id`,
->   `keyroster revoke key` and `keyroster revoke user` against real sshd
+> - **Run in CI e2e (03-03b)**, same lanes: `certlease revoke key-id`,
+>   `certlease revoke key` and `certlease revoke user` against real sshd
 >   (`TestRevokeKeyEndToEnd`, `TestRevokeUserEndToEnd`), sections 2 to 4.
 > - **Run locally in 03-01**: the serial test on OpenSSH 10.5p1 and 9.5p1
 >   in WSL.
@@ -63,13 +63,13 @@ ends the issued ones too, on every host that applies the KRL.
 ## Before you start
 
 - You are an admin: your SSH key is one of the admins of the root-signed
-  policy and is loaded in ssh-agent. `keyroster init` saved it as
+  policy and is loaded in ssh-agent. `certlease init` saved it as
   `admin_key`; `--admin-key SHA256:...` uses another key in the agent.
   One admin is enough, whatever the policy's admin quorum: revocation only
   ever removes access.
-- The trust bundle in force carries an installation ID (`keyroster root
+- The trust bundle in force carries an installation ID (`certlease root
   sign` gives every genesis bundle one and prints it as
-  `installation id: ...`; `keyroster root sign --prev ... --installation-id new`
+  `installation id: ...`; `certlease root sign --prev ... --installation-id new`
   adds one to a successor of a bundle without). Without it the signer
   publishes no KRL. **UNVERIFIED**: that upgrade end to end (install
   such a successor with `install-bundle`, restart the signer, revoke). Only
@@ -80,13 +80,13 @@ ends the issued ones too, on every host that applies the KRL.
   revocation drill (03-16) revokes under it.
 - You know the certificate's serial and the CA that issued it. On a
   certificate file, `ssh-keygen -L -f id_ed25519-cert.pub` prints it as
-  `Serial:`; keyroster key IDs end in `/ser=<serial>`, and sshd logs both
+  `Serial:`; certlease key IDs end in `/ser=<serial>`, and sshd logs both
   on every login.
 
-## 1. Revoke by serial: `keyroster revoke serial`
+## 1. Revoke by serial: `certlease revoke serial`
 
 ```
-keyroster revoke serial SERIAL --ca user --reason "laptop lost"
+certlease revoke serial SERIAL --ca user --reason "laptop lost"
 ```
 
 `--ca` is `user` (the default), `host` or `machine`. `--reason` is
@@ -107,7 +107,7 @@ Expected output:
 The server reports serial 1792869357962865 (user) revoked: KRL v1792919647 published (log entries 5, 6).
 Checked: the server serves KRL v1792919647, signed by the ops key of your root-pinned trust bundle (log entry 6), issued at 2026-10-25T09:14:07Z, at most 300 s before this request.
 Checked: KRL v1792919647 lists serial 1792869357962865 under a user CA key of your trust bundle, so it revokes that certificate.
-Hosts enforce it once their keyroster agent applies this KRL.
+Hosts enforce it once their certlease agent applies this KRL.
 ```
 
 The two log entries are the `revoke` entry and the `krl_publish` entry,
@@ -119,7 +119,7 @@ publishes above every version it lost (03-03). Run in CI e2e
 
 With `--ca host` the last line instead says that a host certificate is
 checked by SSH clients, not by sshd, and that clients refuse it once
-`keyroster login` or `keyroster known-hosts sync` has written this KRL to
+`certlease login` or `certlease known-hosts sync` has written this KRL to
 `~/.ssh/certlease_revoked_hosts.krl` (see the box at the top).
 
 The server's answer is not signed, and a compromised certlease-server
@@ -150,10 +150,10 @@ refusals ran in the CLI tests against a stub server
 (`TestRevokeSerialConfirm`, `TestRevokeKRLCheck`); the confirmed path
 also runs in CI e2e.
 
-## 2. Revoke by key ID: `keyroster revoke key-id`
+## 2. Revoke by key ID: `certlease revoke key-id`
 
 ```
-keyroster revoke key-id 'kr2/ca=user/sub=alice/req=.../ser=1792991036721938' --ca user --reason "laptop lost"
+certlease revoke key-id 'kr2/ca=user/sub=alice/req=.../ser=1792991036721938' --ca user --reason "laptop lost"
 ```
 
 This revokes every certificate with that key ID signed by a CA key of the
@@ -173,19 +173,19 @@ Expected output (from CI):
 The server reports key ID "kr1/ca=user/sub=u:c/req=f123331cdbc07dde4d7e67345513b6a8/pol=1/ser=1792990664644870" (user) revoked: KRL v1792990666 published (log entries 8, 9).
 Checked: the server serves KRL v1792990666, signed by the ops key of your root-pinned trust bundle (log entry 9), issued at 2026-10-26T04:57:45Z, at most 300 s before this request.
 Checked: KRL v1792990666 lists key ID "kr1/ca=user/sub=u:c/req=f123331cdbc07dde4d7e67345513b6a8/pol=1/ser=1792990664644870" under a user CA key of your trust bundle, so it revokes every certificate with that key ID that key signed.
-Hosts enforce it once their keyroster agent applies this KRL.
+Hosts enforce it once their certlease agent applies this KRL.
 ```
 
 What is tested: run in CI e2e (03-03b) (`TestRevokeKeyEndToEnd`: sshd
 refuses the certificate after the KRL swap); the listing check and its
 refusals in the CLI tests (`TestRevokeKRLCheck`). Every homelab step is
-UNVERIFIED until 03-16. Check the result with `keyroster audit verify`
+UNVERIFIED until 03-16. Check the result with `certlease audit verify`
 (section 7) or a KRL file with `ssh-keygen -Q` (section 6).
 
-## 3. Revoke a key: `keyroster revoke key`
+## 3. Revoke a key: `certlease revoke key`
 
 ```
-keyroster revoke key ~/.ssh/id_ed25519.pub --reason "laptop lost"
+certlease revoke key ~/.ssh/id_ed25519.pub --reason "laptop lost"
 ```
 
 This revokes the public key itself, as an explicit KRL key: sshd then
@@ -213,7 +213,7 @@ Expected output (from CI):
 The server reports key SHA256:HMM+1fMK1KXnOAXKmIVC79cfZiYELMKq+rXy5WAGzIk revoked: KRL v1792990665 published (log entries 6, 7).
 Checked: the server serves KRL v1792990665, signed by the ops key of your root-pinned trust bundle (log entry 7), issued at 2026-10-26T04:57:45Z, at most 300 s before this request.
 Checked: KRL v1792990665 lists key SHA256:HMM+1fMK1KXnOAXKmIVC79cfZiYELMKq+rXy5WAGzIk as an explicit key, so it revokes that key plain and in every certificate for it.
-sshd refuses the key once its host's keyroster agent applies this KRL. As a host key, it is refused only by SSH clients whose RevokedHostKeys file holds this KRL.
+sshd refuses the key once its host's certlease agent applies this KRL. As a host key, it is refused only by SSH clients whose RevokedHostKeys file holds this KRL.
 ```
 
 What is tested: run in CI e2e (03-03b) (`TestRevokeKeyEndToEnd`: sshd
@@ -226,10 +226,10 @@ signer's and audit's unit tests only, UNVERIFIED against sshd. Revoking
 a host key that SSH clients then refuse is UNVERIFIED. Every homelab
 step is UNVERIFIED until 03-16.
 
-## 4. Revoke a user: `keyroster revoke user`
+## 4. Revoke a user: `certlease revoke user`
 
 ```
-keyroster revoke user alice --yes --reason "left the team"
+certlease revoke user alice --yes --reason "left the team"
 ```
 
 This cuts a person off: every live certificate of the user, then the
@@ -242,7 +242,7 @@ authority, so the command runs them in a fixed order:
    that is still live (ValidBefore + 300 s not passed); it prints their
    serials. This is never undone.
 2. **Disable.** The user is set `disabled` in a signed directory version
-   (the same pipeline as `keyroster user disable`: diff, confirmation or
+   (the same pipeline as `certlease user disable`: diff, confirmation or
    `--yes`, signature). At admin quorum 1 it is installed; above it is
    written as a proposal (`--out DIR` names it).
 3. **Second revocation.** Once the server reports the install, the
@@ -259,7 +259,7 @@ Each answer's serials are printed and checked against the verified KRL.
 The answer is unsigned, so the check covers exactly the serials it
 reports, and the output says so; when it reports more certificates than
 it lists (at most 4096), the output says the rest are not checked and
-`keyroster audit verify` on an exported log checks them all (section 7).
+`certlease audit verify` on an exported log checks them all (section 7).
 `--yes` is needed when stdin is not a terminal; without it the command
 refuses before it revokes anything.
 
@@ -270,16 +270,16 @@ shortened):
 First revocation of alice: the server reports 2 certificate(s) revoked: KRL v1792991045 published (log entries 10, 11).
 Serials: 1792991036721938 1792991036724417
 Checked: the server serves KRL v1792991045, signed by the ops key of your root-pinned trust bundle (log entry 11), issued at 2026-10-26T05:04:05Z, at most 300 s before this request.
-Checked: KRL v1792991045 lists each of the 2 serial(s) the server's answer reports, under a user CA key of your trust bundle. The answer is unsigned, so a certificate it does not report is not checked here; keyroster audit verify on an exported log checks every revocation.
+Checked: KRL v1792991045 lists each of the 2 serial(s) the server's answer reports, under a user CA key of your trust bundle. The answer is unsigned, so a certificate it does not report is not checked here; certlease audit verify on an exported log checks every revocation.
 Directory version 5, based on version 4 (SHA-256 08ffd469...), the admin-signed version the server serves. Changes:
   ~ user alice active -> disabled
 SHA-256 of directory version 5: fab32ef9...
 The server reports directory version 5 installed (SHA-256 fab32ef9..., log leaf 12).
-That is the server's word: the signer's audit log is the proof (keyroster audit verify on a log exported on the signer host must print "directory installs 5").
+That is the server's word: the signer's audit log is the proof (certlease audit verify on a log exported on the signer host must print "directory installs 5").
 Second revocation (after the disable) of alice: the server reports 2 certificate(s) revoked: KRL v1792991046 published (log entries 13, 14).
 Serials: 1792991036721938 1792991036724417
 Checked: ... (as for the first)
-alice is disabled, and the KRL lists every certificate of alice the server reported. Hosts enforce it once their keyroster agent applies this KRL.
+alice is disabled, and the KRL lists every certificate of alice the server reported. Hosts enforce it once their certlease agent applies this KRL.
 ```
 
 So the audit log holds two revoke entries for one `revoke user`, the
@@ -289,16 +289,16 @@ between), each followed by its krl_publish entry.
 | Status | Meaning | What to do |
 |---|---|---|
 | exit 0 | Revoked, the user disabled and swept again. Also when the user was already disabled or is not in the installed directory: then there is no directory change, but both revocations run (the second catches a certificate issued before another admin's disable was installed), and the output says so. That the user is already disabled or absent is the server's word, and the output says that too: the CLI checks the admins' signatures on the directory the server serves, not that the signer holds it, so a server can serve an older version; when it serves none, nothing signed backs it. | Nothing. Confirm the install on the signer host ([enroll-user.md](enroll-user.md#confirm-on-the-signer-host)); for a user already disabled or absent, check there that `directory installs` is the version the output names, or 0 when the output says the server serves no directory (a manual step, UNVERIFIED). |
-| exit 1 | The first revocation failed or could not be confirmed: nothing is reported revoked. The directory step still ran, because disabling stops new certificates, and the output names its result: the user is disabled now, was already disabled or is not in the directory; or the disable is only a proposal (admin quorum above 1, or `--out DIR`); or the directory step failed too. | Disabled, already disabled or absent: run `keyroster revoke user NAME` again. A proposal: have it co-signed (at admin quorum above 1) and installed (`keyroster directory sign`, `keyroster directory install`), then run `keyroster revoke user NAME` again. The directory step failed: run `keyroster user disable NAME`, then `keyroster revoke user NAME`. |
-| exit 3 | Partial. Revoked, but the user is NOT disabled (the directory step failed), or disabled (or already disabled or not in the directory) but the second revocation failed. The user may still obtain certificates, or hold one issued in between. | Run `keyroster revoke user NAME` again: it revokes every live certificate again, those issued since included, then disables and sweeps. A bare `keyroster user disable NAME` would leave the certificates issued in between. |
-| exit 4 | Admin quorum above 1, or `--out DIR`: revoked, disable pending. The disable is a proposal, and the user can still obtain certificates until it is installed. | Have it co-signed (at admin quorum above 1) and installed (`keyroster directory sign`, `keyroster directory install`), then run `keyroster revoke user NAME` again. |
+| exit 1 | The first revocation failed or could not be confirmed: nothing is reported revoked. The directory step still ran, because disabling stops new certificates, and the output names its result: the user is disabled now, was already disabled or is not in the directory; or the disable is only a proposal (admin quorum above 1, or `--out DIR`); or the directory step failed too. | Disabled, already disabled or absent: run `certlease revoke user NAME` again. A proposal: have it co-signed (at admin quorum above 1) and installed (`certlease directory sign`, `certlease directory install`), then run `certlease revoke user NAME` again. The directory step failed: run `certlease user disable NAME`, then `certlease revoke user NAME`. |
+| exit 3 | Partial. Revoked, but the user is NOT disabled (the directory step failed), or disabled (or already disabled or not in the directory) but the second revocation failed. The user may still obtain certificates, or hold one issued in between. | Run `certlease revoke user NAME` again: it revokes every live certificate again, those issued since included, then disables and sweeps. A bare `certlease user disable NAME` would leave the certificates issued in between. |
+| exit 4 | Admin quorum above 1, or `--out DIR`: revoked, disable pending. The disable is a proposal, and the user can still obtain certificates until it is installed. | Have it co-signed (at admin quorum above 1) and installed (`certlease directory sign`, `certlease directory install`), then run `certlease revoke user NAME` again. |
 
 The exits ran in CI (cmd/certlease revoke tests, 03-03b): `TestRevokeUser`
 against a stub server, which also checks the order revoke, install,
 revoke. Exit 0 at quorum 1 is run in CI e2e (03-03b)
 (`TestRevokeUserEndToEnd`: both of alice's certificates refused by sshd
 after the KRL swap, bob's accepted, alice's next login refused
-`user_disabled`, `keyroster audit verify` passing with the two revoke
+`user_disabled`, `certlease audit verify` passing with the two revoke
 entries). Exits 1, 3 and 4 against a real server are UNVERIFIED (only
 the stub server runs them), and so is exit 0 for a user already disabled
 or absent (both revocations, no directory change); every homelab step is UNVERIFIED until
@@ -310,36 +310,36 @@ What it does not cover:
   a restored older signer state or by a CA outside this installation is
   not found; with none found the output says `No live certificates of
   NAME in this signer's records; revoke a certificate issued elsewhere
-  with keyroster revoke key.` Do that (section 3).
+  with certlease revoke key.` Do that (section 3).
 - **Other subject names.** The signer matches the subject in the key ID
-  exactly. A certificate issued with `keyroster ca issue --subject u:alice`
+  exactly. A certificate issued with `certlease ca issue --subject u:alice`
   names `u:alice`, not `alice`: revoke it by serial, key ID or key.
 - **Admin issuance.** Disabling stops passkey logins only; a policy admin
-  can still issue a certificate with `keyroster ca issue`.
+  can still issue a certificate with `certlease ca issue`.
 - **The window at quorum above 1** stays open until the proposal is
   installed (exit 4), and a compromised certlease-server that reports an
   install that did not happen moves the second revocation early. Both
   close in Phase 4 (a signer-side issuance barrier and signed install
   receipts). Until then, confirm the install on the signer host and run
   the command again after it.
-- Machine subjects are section 4c's `keyroster revoke machine`. Host
+- Machine subjects are section 4c's `certlease revoke machine`. Host
   subjects are section 4b's.
 
-## 4b. Revoking a host: `keyroster revoke host`
+## 4b. Revoking a host: `certlease revoke host`
 
 ```
-keyroster revoke host web1 --yes
-keyroster revoke host web1 --keys --yes
+certlease revoke host web1 --yes
+certlease revoke host web1 --keys --yes
 ```
 
-`keyroster revoke host NAME [--keys] [--yes] [--out DIR] [--reason TEXT]
+`certlease revoke host NAME [--keys] [--yes] [--out DIR] [--reason TEXT]
 [--admin-key FP]` ends a host's certificates, then its entry, in this
 order:
 
 1. **The first sweep.** A subject revocation of NAME under the host CA.
    The signer resolves it from its own issuance records, not from the
    directory: every live kr3 certificate of the entry NAME and every kr1
-   certificate issued with `keyroster ca issue --ca host --subject NAME`.
+   certificate issued with `certlease ca issue --ca host --subject NAME`.
    Each serial the answer reports is checked in the verified KRL under a
    host CA key of your trust bundle.
 2. **The directory step**, also after a failed first sweep: NAME is
@@ -388,7 +388,7 @@ new certificate (`cert_revoked`) until a directory version newer than the
 one it holds is installed. ANY newer version releases that hold. With
 exit 4, install the proposal (which disables NAME) as the next version: if
 another version is installed first, NAME can obtain certificates again
-while it is still active. Once the disable is installed, run `keyroster
+while it is still active. Once the disable is installed, run `certlease
 revoke host NAME` again; its second sweep revokes anything issued in
 between. A host key with no certificate yet is not held (T-03-349; the
 signer-side issuance barrier is Phase 4's). A repeated revoke only holds
@@ -402,17 +402,17 @@ issuance barrier.
 
 **Unknown names.** A name that is not in the directory is still swept,
 because the signer resolves the subject from its issuance records. That is
-how the certificates of a host removed earlier are retired: `keyroster
+how the certificates of a host removed earlier are retired: `certlease
 revoke host OLDNAME` (exit 3, also with no certificate). Its agent may still
-be enrolled and still receives state; end that with `keyroster host
+be enrolled and still receives state; end that with `certlease host
 forget`.
 
-**Other subjects.** A kr1 host certificate issued with `keyroster ca issue
+**Other subjects.** A kr1 host certificate issued with `certlease ca issue
 --ca host` under another subject than NAME is not found: revoke it by
 serial or key ID (sections 1 and 2).
 
 **Clients refuse the host only after a refresh.** The KRL and the CA lines
-reach a client at its next `keyroster login` or `keyroster known-hosts
+reach a client at its next `certlease login` or `certlease known-hosts
 sync` ([enroll-user.md, "Trusting hosts without TOFU"](enroll-user.md#trusting-hosts-without-tofu)).
 After that, the client refuses the host twice over: through the KRL, and
 because a disabled name has no `@cert-authority` line while it stays in
@@ -420,10 +420,10 @@ the strict Host block.
 
 **The agent keeps receiving state.** `revoke host` changes nothing about
 the agent's enrolment: it keeps receiving signed state, and this KRL,
-until `keyroster host forget` (owner decision D-R1).
+until `certlease host forget` (owner decision D-R1).
 
 > **Warning.** Certificates that a signer recovery kept are not covered
-> by this revoke: revoke each with `keyroster revoke key FILE` (section 3;
+> by this revoke: revoke each with `certlease revoke key FILE` (section 3;
 > the recovery summary prints the key, section 7). `--keys` covers a key
 > still in the entry. Every `revoke host` run that sent a request ends
 > with that notice.
@@ -437,15 +437,15 @@ re-derives a host subject). Run in CI e2e (03-09b):
 agent still served) and the three `refused_*` subtests. **UNVERIFIED until
 03-16**: every step on a real host and client.
 
-## 4c. Revoking a machine: `keyroster revoke machine`
+## 4c. Revoking a machine: `certlease revoke machine`
 
 ```
-keyroster revoke machine ci --yes
-keyroster revoke machine ci --keys --yes
+certlease revoke machine ci --yes
+certlease revoke machine ci --keys --yes
 ```
 
-`keyroster revoke machine NAME [--keys] [--yes] [--out DIR] [--reason
-TEXT] [--admin-key FP]` is `keyroster revoke host` for a machine entry
+`certlease revoke machine NAME [--keys] [--yes] [--out DIR] [--reason
+TEXT] [--admin-key FP]` is `certlease revoke host` for a machine entry
 (03-11b): the same four steps, exit codes and base floor as section 4b.
 
 1. **The first sweep.** A subject revocation of NAME under the machine CA.
@@ -480,7 +480,7 @@ certificate is held by name too), and on its key's latest certificate.
 ANY newer directory version releases both. With exit 4, install the
 proposal (which disables NAME) as the next version: if another version is
 installed first, NAME can obtain certificates again while it is still
-active. Once the disable is installed, run `keyroster revoke machine NAME`
+active. Once the disable is installed, run `certlease revoke machine NAME`
 again; its second sweep revokes anything issued in between.
 
 **Unknown names and renames.** A name that is not in the directory is
@@ -489,16 +489,16 @@ new certificate under that name. The sweep matches the exact subject, so
 certificates the same key obtained under a former machine name are not
 covered, and the CLI cannot see former names (the admin API serves only the
 installed directory). Every run that sent a request says so: run
-`keyroster revoke machine OLDNAME` for each former name, or use `--keys`
+`certlease revoke machine OLDNAME` for each former name, or use `--keys`
 while the key is still in the entry.
 
-**Re-adding a name with a new key: sweep first.** Run `keyroster revoke
+**Re-adding a name with a new key: sweep first.** Run `certlease revoke
 machine NAME` before you remove the entry and add the name again with a
 new key: a subject revoke logged after the re-add holds the new key until
 the next directory version.
 
 **After a signer restore.** A restore can lose the version that disabled a
-machine. Run `keyroster revoke machine NAME` again for every pending
+machine. Run `certlease revoke machine NAME` again for every pending
 disable once the last lost directory version is back:
 [signer-install.md, step 3, "Pending disables"](signer-install.md).
 
@@ -508,7 +508,7 @@ KRL and counts toward the cap of section 5
 a compromised machine key only.
 
 > **Warning.** Certificates that a signer recovery kept are not covered
-> by this revoke: revoke each with `keyroster revoke key FILE` (section 3;
+> by this revoke: revoke each with `certlease revoke key FILE` (section 3;
 > the recovery summary prints the key, section 7). Every `revoke machine`
 > run that sent a request ends with that notice.
 
@@ -526,15 +526,15 @@ restore with a pending disable.
 
 | What you see | Why | What to do |
 |---|---|---|
-| `the signer has issued no certificate with this serial` (`unknown_serial`) | The serial is not one this signer issued, or it is mistyped. | Check the serial. Revoke the certificate by its key ID (`keyroster revoke key-id`, section 2) or, when this signer did not issue it, by its key (`keyroster revoke key`, section 3). |
+| `the signer has issued no certificate with this serial` (`unknown_serial`) | The serial is not one this signer issued, or it is mistyped. | Check the serial. Revoke the certificate by its key ID (`certlease revoke key-id`, section 2) or, when this signer did not issue it, by its key (`certlease revoke key`, section 3). |
 | `the signer has issued no certificate with this key ID under that CA` (`key_id_not_issued`) | The key ID is mistyped, `--ca` names another role, or this signer did not issue it. | Check the key ID and `--ca`; revoke a certificate this signer did not issue by its key (section 3). |
 | `the key is an active or next CA key, or the ops, log or root key` (`key_is_ca_of_this_installation`) | The key is an active or next CA key or the ops, log or root key of the bundle in force, or a prepared CA key that no bundle names retired or draining yet. An explicit-key entry on such a key would refuse every certificate it signed, or will sign once it is active. | Replace a compromised active CA key first ([ca-rotation.md](ca-rotation.md), "Emergency: a CA key is compromised"); once retired, its key can be revoked as a key. |
 | `the KRL holds as many explicit keys as it may` (`explicit_key_cap_reached`) | See [below](#explicit_key_cap_reached). | See below. |
 | `this signer does not revoke this kind of subject` (`subject_kind_unsupported`) | A host or machine subject reached a signer older than this CLI: a signer without host subjects refuses every subject but a user, one without machine certificates refuses machine subjects. | Run the command again after you upgrade the signer (certlease-signer first, then certlease-server). |
-| `the signer refuses a subject revocation of a probe. name` (`subject_reserved`) | A subject revocation named a `probe.` subject: probe certificates share the machine CA and are never revoked by subject (`keyroster revoke machine` refuses such a name before sending). | Name a machine of the directory: `probe.` names are reserved for probe certificates. |
-| `... (revoke_installation_missing)` or `... another installation ... (revoke_installation_mismatch)` | The request reached the signer without an installation ID (this CLI always sends one), or for another installation than the signer's. | Check the server URL and root pins `keyroster init` saved; a missing ID means something between the CLI and the signer changed the request. |
+| `the signer refuses a subject revocation of a probe. name` (`subject_reserved`) | A subject revocation named a `probe.` subject: probe certificates share the machine CA and are never revoked by subject (`certlease revoke machine` refuses such a name before sending). | Name a machine of the directory: `probe.` names are reserved for probe certificates. |
+| `... (revoke_installation_missing)` or `... another installation ... (revoke_installation_mismatch)` | The request reached the signer without an installation ID (this CLI always sends one), or for another installation than the signer's. | Check the server URL and root pins `certlease init` saved; a missing ID means something between the CLI and the signer changed the request. |
 | `... names installation <served>, but your config pins installation <pinned>: it is another installation's bundle under your roots` | The CLI's own refusal (03-14c, F06), before anything is signed: the server serves another installation's bundle under your roots. | Treat the server as compromised and escalate. (Run in CI: TestInstallationPinned; UNVERIFIED on a real host) |
-| `... your saved config pins no installation ID, but the server's root-verified trust bundle names one; ...` | The CLI's own refusal (03-14c, F06), before anything is signed: your config was saved before keyroster pinned installations, or before this installation had an ID. The message names the bundle's installation ID. | Compare the printed ID with the ceremony transcript's Installation ID line, then re-run `keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`. (Run in CI: TestInstallationPinned; UNVERIFIED on a real host) |
+| `... your saved config pins no installation ID, but the server's root-verified trust bundle names one; ...` | The CLI's own refusal (03-14c, F06), before anything is signed: your config was saved before certlease pinned installations, or before this installation had an ID. The message names the bundle's installation ID. | Compare the printed ID with the ceremony transcript's Installation ID line, then re-run `certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`. (Run in CI: TestInstallationPinned; UNVERIFIED on a real host) |
 | `the server reports ... revoked, but that could not be confirmed: KRL vN, the one the server serves, does not list ... (not listed)` | The verified KRL does not list the target: the revocation is not effective, or the entry was already pruned (section 6). | Treat it as not revoked. Check the signer's `revoked` line (`journalctl -u certlease-signer`) and run the command again. |
 | `the KRL the server serves (vN) is signed but does not parse` | The ops key signed bytes that the strict parser refuses. | Treat it as not revoked; read the signer's log. |
 | `... was not issued by that CA` (`ca_role_mismatch`) | `--ca` names another CA than the one that issued it. | Pass the right `--ca`. |
@@ -584,7 +584,7 @@ the new KRL at their next poll after that.
 
 To confirm the outcome:
 
-- Run the same `keyroster revoke` command again once any touch prompt on
+- Run the same `certlease revoke` command again once any touch prompt on
   the signer host is answered. The CLI draws a fresh request ID, and the
   signer does not refuse a target it has already revoked: it records it
   again and publishes the next KRL version. certlease-server drops its
@@ -627,7 +627,7 @@ A KRL is at most 4 MiB, about half a million revoked serials that are not
 adjacent to one another. A revocation whose KRL would be larger is refused
 and rolled back, so the revocation table never holds an entry that no
 published KRL carries. The remedy is an emergency CA replacement of the
-role ([ca-rotation.md](ca-rotation.md), "When keyroster revoke refuses
+role ([ca-rotation.md](ca-rotation.md), "When certlease revoke refuses
 krl_too_large"), which makes every certificate of the old key useless on
 each host that applies it, followed by a revocation of the old key by key
 for the hosts that have not. **UNVERIFIED**: no test fills the KRL and
@@ -639,7 +639,7 @@ unit tests (`TestRevokeKRLTooLarge`).
 An explicit key never leaves the KRL, so the signer revokes at most 1000
 distinct keys by key, taking at most 1 MiB of the KRL (an RSA key above
 4096 bits or a security-key key with a long application string reaches
-the 1 MiB first). `keyroster revoke host --keys` and `keyroster revoke
+the 1 MiB first). `certlease revoke host --keys` and `certlease revoke
 machine --keys` use the same cap. Revoking a key that is already revoked
 always works.
 Beyond the cap a key revocation is refused and nothing is recorded, so
@@ -735,7 +735,7 @@ bundle, the manifest names the installation ID it pinned, its
 `krl_version` is above the version it holds, and its `krl_sha256` is the
 SHA-256 of the KRL bytes (`krl.VerifyManifest`). Run in CI e2e
 (`TestRevokeSerialEndToEnd`, 03-01) through the CLI's pinned TLS client.
-Every `keyroster revoke` command runs this check after its revocation and
+Every `certlease revoke` command runs this check after its revocation and
 then parses the KRL for its own target (section 1); no command fetches
 the KRL for a hand install yet.
 
@@ -750,14 +750,14 @@ e2e (`TestRevokeSerialEndToEnd`).
 
 ## 7. The audit log after a revocation
 
-`keyroster audit verify` checks revoke and krl_publish entries since
+`certlease audit verify` checks revoke and krl_publish entries since
 03-03: each revoke entry against the admin-signed request it logs and the
 certificates the log issued, and each published KRL against the one it
 re-derives from the logged revocations. An older binary says "not
 verifiable by this version" at the first such entry; that is not
-tampering, use a current binary. `keyroster audit verify --json` counts
+tampering, use a current binary. `certlease audit verify --json` counts
 the entries by kind (`revoke`, `krl_publish`): each revocation adds one
-of each, and a `keyroster revoke user` that disables the user adds two
+of each, and a `certlease revoke user` that disables the user adds two
 of each (section 4). Run in the audit and signer unit tests
 (`TestVerifyRevocations`, `TestRevokeSubjectTracer`) and in CI e2e
 (`TestRevokeSerialEndToEnd`, `TestRevokeUserEndToEnd`); on the homelab
@@ -781,18 +781,18 @@ recovery revokes every lost user certificate. It keeps lost host and
 machine certificates unless the admin names them with `--revoke-lost
 SERIAL`, and its summary prints each kept certificate's public key:
 `lost certificate: serial <s>, host, ...: keep; public key <key>; revoke
-later with: keyroster revoke key <file with this public key>`. To revoke
+later with: certlease revoke key <file with this public key>`. To revoke
 one later, write that public key (the text after `public key`, up to the
-`;`) into a file, and run `keyroster revoke key FILE` (section 3). That
+`;`) into a file, and run `certlease revoke key FILE` (section 3). That
 revokes the key plain and in every certificate for it. This path is
 run in CI e2e (03-06c): `TestRestoreRecoversLostRevocations` revokes a
 kept host certificate this way, with the public key read from the
 summary. A kept host certificate is in neither the issuance records nor
-audit's subject index, so neither `keyroster revoke host` nor
-`keyroster revoke machine` nor the
+audit's subject index, so neither `certlease revoke host` nor
+`certlease revoke machine` nor the
 revocations before a directory install that removes a host find it: they
 end with the notice "Certificates that a signer recovery kept are not
-covered by this revoke: revoke each with `keyroster revoke key FILE`"
+covered by this revoke: revoke each with `certlease revoke key FILE`"
 (section 4b, T-03-345's residual).
 
 ## 8. On the homelab
@@ -800,5 +800,5 @@ covered by this revoke: revoke each with `keyroster revoke key FILE`"
 **UNVERIFIED until 03-16.** The homelab signer runs under trust bundle v3,
 which has no installation ID, so every revocation there is refused with
 `krl_no_installation_id` until the v4 ceremony (03-15). No homelab host
-has `RevokedKeys` configured by keyroster until it is enrolled with the
+has `RevokedKeys` configured by certlease until it is enrolled with the
 agent (03-07; the homelab enrollment is 03-16).

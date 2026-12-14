@@ -1,12 +1,12 @@
 # PKCS#11 HSM backend (YubiHSM 2 and other tokens)
 
-keyroster can keep its online keys (the user, host and machine CAs, the ops
+certlease can keep its online keys (the user, host and machine CAs, the ops
 key and the log key) inside a PKCS#11 hardware security module. The keys are
-generated on the token and never leave it. keyroster itself never loads the
+generated on the token and never leave it. certlease itself never loads the
 vendor's PKCS#11 module: the signer talks to an OpenSSH `ssh-agent`, and the
 agent runs the module in OpenSSH's separate `ssh-pkcs11-helper` process
 (KEY-03). Vendor C code therefore never runs inside `certlease-signer`, and
-the keyroster binaries stay pure Go.
+the certlease binaries stay pure Go.
 
 The keystore backend is `agent` with the custody label `pkcs11-agent`. The
 custody is recorded in the signer's state, in `ca-pubkeys.json`, in the
@@ -200,7 +200,7 @@ that user, with the `cat` line of section 4 of
 [signer-install.md](../runbooks/signer-install.md). That runbook is written
 for a root shell (`sudo -i`): run its lines there as written. With `sudo`
 in front instead, the shell that opens the file on the medium is yours, not
-root's. Then continue with the root ceremony (`keyroster root sign`) and
+root's. Then continue with the root ceremony (`certlease root sign`) and
 `certlease-signer install-bundle` as for any backend; the bundle records
 custody `pkcs11-agent` for all five keys (declared, see above).
 `install-bundle` also runs as the signer's user, with the block of that
@@ -213,7 +213,7 @@ backend only.
 A root key can also live on a PKCS#11 token, reached through its own offline
 `ssh-agent` during the ceremony: declare it `custody=pkcs11` in `roots.pub`
 (a YubiKey PIV root is declared `custody=piv`, see the runbook) and sign with
-`keyroster root sign --agent-key SHA256:...`. Keep root and CA keys on
+`certlease root sign --agent-key SHA256:...`. Keep root and CA keys on
 different tokens and in different agents.
 
 ## What CI verifies, and what needs hardware
@@ -228,8 +228,8 @@ CA token with the five role keys and a separate root token, and
 - `e2e-pkcs11 (10.5p1-ed25519)`: Ed25519 keys in an OpenSSH 10.5p1 agent.
 
 Each lane runs `ca-init`, a root-signed bundle with the root in its own
-token, `install-bundle`, an admin-signed `keyroster ca issue`, a login on a
-real sshd and `keyroster audit verify --pin`; it also checks that a second
+token, `install-bundle`, an admin-signed `certlease ca issue`, a login on a
+real sshd and `certlease audit verify --pin`; it also checks that a second
 `ca-init` is refused, that eight concurrent issuances get distinct valid
 certificates, and that the PIN appears in no output and no process command
 line.

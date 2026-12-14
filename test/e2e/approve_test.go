@@ -31,14 +31,14 @@ func adminCLI(t *testing.T, env *serverEnv, adminFP string) *cliEnv {
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1", "--user", "admin", "--admin-key", adminFP}
 	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, initArgs...); code != 0 {
-		t.Fatalf("admin keyroster init exited %d:\n%s\n%s", code, stdout, stderr)
+		t.Fatalf("admin certlease init exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 	return admin
 }
 
 // keyroster runs the keyroster CLI as admin with the admin agent and
 // working directory dir ("" for the test's).
-func (e *serverEnv) keyroster(t *testing.T, admin *cliEnv, dir string, args ...string) (int, string, string) {
+func (e *serverEnv) certlease(t *testing.T, admin *cliEnv, dir string, args ...string) (int, string, string) {
 	t.Helper()
 	return runCLIIn(t, admin, e.Signer.AdminAgent, dir, certleaseBin, args...)
 }
@@ -49,9 +49,9 @@ func (e *serverEnv) keyroster(t *testing.T, admin *cliEnv, dir string, args ...s
 // registration page got.
 func enroll(t *testing.T, env *serverEnv, admin *cliEnv, name string, alg int64) (*webauthntest.Authenticator, string) {
 	t.Helper()
-	code, stdout, stderr := env.keyroster(t, admin, "", "user", "add", name)
+	code, stdout, stderr := env.certlease(t, admin, "", "user", "add", name)
 	if code != 0 {
-		t.Fatalf("keyroster user add %s exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", name, code, stdout, stderr, env.Stderr.String())
+		t.Fatalf("certlease user add %s exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", name, code, stdout, stderr, env.Stderr.String())
 	}
 	return registerInvite(t, env, inviteToken(t, env, name, stdout), alg)
 }
@@ -163,12 +163,12 @@ func TestEnrollApproveEndToEnd(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 
 	auth1, fp1 := enroll(t, env, admin, "admin1", webauthn.AlgEdDSA)
-	if code, out, errOut := env.keyroster(t, admin, "", "user", "pending", "admin1"); code != 0 || !strings.Contains(out, fp1) {
+	if code, out, errOut := env.certlease(t, admin, "", "user", "pending", "admin1"); code != 0 || !strings.Contains(out, fp1) {
 		t.Fatalf("user pending admin1: exit %d, want 0 with %s:\nstdout:\n%s\nstderr:\n%s", code, fp1, out, errOut)
 	}
 
 	t.Run("approve_without_fingerprint_lists_and_exits_2", func(t *testing.T) {
-		code, out, errOut := env.keyroster(t, admin, "", "user", "approve", "admin1")
+		code, out, errOut := env.certlease(t, admin, "", "user", "approve", "admin1")
 		if code != 2 || !strings.Contains(out, fp1) || !strings.Contains(errOut, "re-run with --fingerprint") {
 			t.Fatalf("user approve admin1 without --fingerprint: exit %d, want 2 listing %s:\nstdout:\n%s\nstderr:\n%s", code, fp1, out, errOut)
 		}
@@ -177,11 +177,11 @@ func TestEnrollApproveEndToEnd(t *testing.T) {
 		}
 	})
 
-	code, out, errOut := env.keyroster(t, admin, "", "user", "approve", "admin1", "--fingerprint", fp1, "--yes")
+	code, out, errOut := env.certlease(t, admin, "", "user", "approve", "admin1", "--fingerprint", fp1, "--yes")
 	if code != 0 || !strings.Contains(out, "+ user admin1 (active)") || !strings.Contains(out, "The server reports directory version 1 installed") {
 		t.Fatalf("user approve admin1: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
-	t.Logf("keyroster user approve admin1:\n%s", out)
+	t.Logf("certlease user approve admin1:\n%s", out)
 	resp1, d1 := signerDirectory(t, env)
 	if resp1.Version != 1 || !resp1.Authorized {
 		t.Fatalf("signer directory version %d (authorized %v) after the first approval, want 1 and authorized", resp1.Version, resp1.Authorized)
@@ -192,11 +192,11 @@ func TestEnrollApproveEndToEnd(t *testing.T) {
 		// The approval deleted admin1's pending passkey and, its invite
 		// being used, the pending account: user pending takes its
 		// not-pending path (exit 1, 02-08's wording).
-		code, out, errOut := env.keyroster(t, admin, "", "user", "pending", "admin1")
+		code, out, errOut := env.certlease(t, admin, "", "user", "pending", "admin1")
 		if code != 1 || !strings.Contains(errOut, "admin1 has no pending enrollment") {
 			t.Fatalf("user pending admin1 after approval: exit %d, want 1 with \"has no pending enrollment\":\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
-		code, out, errOut = env.keyroster(t, admin, "", "user", "list")
+		code, out, errOut = env.certlease(t, admin, "", "user", "list")
 		if code != 0 || !strings.Contains(out, "admin1") || !strings.Contains(out, "active") || !strings.Contains(out, fp1) {
 			t.Fatalf("user list: exit %d, want admin1 active with %s:\nstdout:\n%s\nstderr:\n%s", code, fp1, out, errOut)
 		}
@@ -204,7 +204,7 @@ func TestEnrollApproveEndToEnd(t *testing.T) {
 
 	// The second approval follows at once: no sleep, no polling.
 	auth2, fp2 := enroll(t, env, admin, "alice", webauthn.AlgRS256)
-	code, out, errOut = env.keyroster(t, admin, "", "user", "approve", "alice", "--fingerprint", fp2, "--yes")
+	code, out, errOut = env.certlease(t, admin, "", "user", "approve", "alice", "--fingerprint", fp2, "--yes")
 	if code != 0 || !strings.Contains(out, "+ user alice (active)") || !strings.Contains(out, "The server reports directory version 2 installed") {
 		t.Fatalf("user approve alice: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
@@ -219,7 +219,7 @@ func TestEnrollApproveEndToEnd(t *testing.T) {
 		// AUTH-01 edge, idempotency: the same approval again finds no
 		// pending passkey (the first one's install removed it), refuses and
 		// creates no version.
-		code, out, errOut := env.keyroster(t, admin, "", "user", "approve", "alice", "--fingerprint", fp2, "--yes")
+		code, out, errOut := env.certlease(t, admin, "", "user", "approve", "alice", "--fingerprint", fp2, "--yes")
 		if code == 0 || !strings.Contains(errOut, "no pending credential") {
 			t.Fatalf("second user approve alice: exit %d, want non-zero with \"no pending credential\":\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
@@ -250,15 +250,15 @@ func TestApproveConflictNoLostUpdate(t *testing.T) {
 	dave, fpDave := enroll(t, env, admin, "dave", webauthn.AlgEdDSA)
 	work := t.TempDir()
 	for _, a := range [][]string{{"carol", fpCarol, "A"}, {"dave", fpDave, "B"}} {
-		if code, out, errOut := env.keyroster(t, admin, work, "user", "approve", a[0], "--fingerprint", a[1], "--out", a[2], "--yes"); code != 0 ||
+		if code, out, errOut := env.certlease(t, admin, work, "user", "approve", a[0], "--fingerprint", a[1], "--out", a[2], "--yes"); code != 0 ||
 			!strings.Contains(out, "1 of 1 admin signatures") {
 			t.Fatalf("user approve %s --out %s: exit %d:\nstdout:\n%s\nstderr:\n%s", a[0], a[2], code, out, errOut)
 		}
 	}
-	if code, out, errOut := env.keyroster(t, admin, work, "directory", "install", "A"); code != 0 || !strings.Contains(out, "The server reports directory version 1 installed") {
+	if code, out, errOut := env.certlease(t, admin, work, "directory", "install", "A"); code != 0 || !strings.Contains(out, "The server reports directory version 1 installed") {
 		t.Fatalf("directory install A: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	code, out, errOut := env.keyroster(t, admin, work, "directory", "install", "B")
+	code, out, errOut := env.certlease(t, admin, work, "directory", "install", "B")
 	if code == 0 || !strings.Contains(errOut, "directory changed since it was read") || !strings.Contains(errOut, "re-run the command that produced it") ||
 		strings.Contains(errOut, "re-run this command") {
 		t.Fatalf("directory install B: exit %d, want the stale-proposal refusal:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
@@ -266,7 +266,7 @@ func TestApproveConflictNoLostUpdate(t *testing.T) {
 	if resp, _ := signerDirectory(t, env); resp.Version != 1 {
 		t.Fatalf("signer directory version %d after the refused install, want 1", resp.Version)
 	}
-	if code, out, errOut := env.keyroster(t, admin, work, "user", "approve", "dave", "--fingerprint", fpDave, "--yes"); code != 0 ||
+	if code, out, errOut := env.certlease(t, admin, work, "user", "approve", "dave", "--fingerprint", fpDave, "--yes"); code != 0 ||
 		!strings.Contains(out, "The server reports directory version 2 installed") {
 		t.Fatalf("re-run of user approve dave: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -293,7 +293,7 @@ func TestApproveQuorumTwo(t *testing.T) {
 	admin := adminCLI(t, env, first)
 	bob, fp := enroll(t, env, admin, "bob", webauthn.AlgES256)
 	work := t.TempDir()
-	code, out, errOut := env.keyroster(t, admin, work, "user", "approve", "bob", "--fingerprint", fp, "--yes")
+	code, out, errOut := env.certlease(t, admin, work, "user", "approve", "bob", "--fingerprint", fp, "--yes")
 	if code != 0 || !strings.Contains(out, "1 of 2 admin signatures") || !strings.Contains(out, "certlease-directory-v1") {
 		t.Fatalf("user approve bob at quorum 2: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -301,7 +301,7 @@ func TestApproveQuorumTwo(t *testing.T) {
 	sigsFile := filepath.Join(dir, "directory.json.sigs")
 	one := mustRead(t, sigsFile)
 
-	code, out, errOut = env.keyroster(t, admin, work, "directory", "install", dir)
+	code, out, errOut = env.certlease(t, admin, work, "directory", "install", dir)
 	if code == 0 || !strings.Contains(errOut, "does not carry signatures by 2 distinct policy admins") {
 		t.Fatalf("directory install with one signature: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -309,13 +309,13 @@ func TestApproveQuorumTwo(t *testing.T) {
 		t.Fatalf("the server log does not show the signer's quorum refusal:\n%s", env.Stderr.String())
 	}
 
-	code, out, errOut = env.keyroster(t, admin, work, "directory", "sign", dir, "--admin-key", second)
+	code, out, errOut = env.certlease(t, admin, work, "directory", "sign", dir, "--admin-key", second)
 	if code == 0 || !strings.Contains(errOut, "stdin is not a terminal") || !bytes.Equal(mustRead(t, sigsFile), one) {
 		t.Fatalf("directory sign without --yes: exit %d, want a refusal that leaves the signatures unchanged:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 
 	t.Run("same_admin_counts_once", func(t *testing.T) {
-		code, out, errOut := env.keyroster(t, admin, work, "directory", "sign", dir, "--yes", "--admin-key", first)
+		code, out, errOut := env.certlease(t, admin, work, "directory", "sign", dir, "--yes", "--admin-key", first)
 		if code == 0 || !strings.Contains(errOut, "already holds a signature by "+first) {
 			t.Fatalf("directory sign by the admin who signed: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
@@ -327,17 +327,17 @@ func TestApproveQuorumTwo(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(twice, "directory.json.sigs"), append(append([]byte(nil), one...), one...), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		code, out, errOut = env.keyroster(t, admin, work, "directory", "install", twice)
+		code, out, errOut = env.certlease(t, admin, work, "directory", "install", twice)
 		if code == 0 || !strings.Contains(errOut, "does not carry signatures by 2 distinct policy admins") {
 			t.Fatalf("directory install with one admin's signature twice: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
 	})
 
-	code, out, errOut = env.keyroster(t, admin, work, "directory", "sign", dir, "--yes", "--admin-key", second)
+	code, out, errOut = env.certlease(t, admin, work, "directory", "sign", dir, "--yes", "--admin-key", second)
 	if code != 0 || !strings.Contains(out, "2 of 2 admin signatures") {
 		t.Fatalf("directory sign by the second admin: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	code, out, errOut = env.keyroster(t, admin, work, "directory", "install", dir)
+	code, out, errOut = env.certlease(t, admin, work, "directory", "install", dir)
 	if code != 0 || !strings.Contains(out, "The server reports directory version 1 installed") {
 		t.Fatalf("directory install with both signatures: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
@@ -358,16 +358,16 @@ func TestApproveProposalAfterReinvite(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	_, fp1 := enroll(t, env, admin, "erin", webauthn.AlgES256)
 	work := t.TempDir()
-	if code, out, errOut := env.keyroster(t, admin, work, "user", "approve", "erin", "--fingerprint", fp1, "--out", "DIR", "--yes"); code != 0 {
+	if code, out, errOut := env.certlease(t, admin, work, "user", "approve", "erin", "--fingerprint", fp1, "--out", "DIR", "--yes"); code != 0 {
 		t.Fatalf("user approve erin --out DIR: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	code, out, errOut := env.keyroster(t, admin, work, "user", "add", "erin", "--reinvite")
+	code, out, errOut := env.certlease(t, admin, work, "user", "add", "erin", "--reinvite")
 	if code != 0 || !strings.Contains(out, "discard it") {
 		t.Fatalf("user add erin --reinvite: exit %d, want the advice to discard a proposal:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 	a2, fp2 := registerInvite(t, env, inviteToken(t, env, "erin", out), webauthn.AlgEdDSA)
 
-	code, out, errOut = env.keyroster(t, admin, work, "directory", "install", "DIR")
+	code, out, errOut = env.certlease(t, admin, work, "directory", "install", "DIR")
 	if code == 0 || !strings.Contains(errOut, "no longer pending") {
 		t.Fatalf("directory install DIR after the reinvite: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
@@ -375,7 +375,7 @@ func TestApproveProposalAfterReinvite(t *testing.T) {
 		t.Fatalf("signer directory version %d after the refused install, want 0 (no erin)", resp.Version)
 	}
 
-	if code, out, errOut := env.keyroster(t, admin, work, "user", "approve", "erin", "--fingerprint", fp2, "--yes"); code != 0 {
+	if code, out, errOut := env.certlease(t, admin, work, "user", "approve", "erin", "--fingerprint", fp2, "--yes"); code != 0 {
 		t.Fatalf("user approve erin with the new passkey: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 	_, d := signerDirectory(t, env)

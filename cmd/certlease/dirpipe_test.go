@@ -705,7 +705,7 @@ func TestDirectoryPipeline(t *testing.T) {
 		// The install is reported as the server's word, never as a fact the
 		// CLI checked (pre-merge review, 02-09: owner decision F1).
 		if !strings.Contains(stdout, "The server reports directory version 1 installed (SHA-256 "+trust.SHA256Hex(v1)+", log leaf 1).\n"+
-			"That is the server's word: the signer's audit log is the proof (keyroster audit verify on a log exported on the signer host must print \"directory installs 1\").\n") ||
+			"That is the server's word: the signer's audit log is the proof (certlease audit verify on a log exported on the signer host must print \"directory installs 1\").\n") ||
 			strings.Contains(stdout, "Installed directory") {
 			t.Fatalf("approve output does not report the install as the server's word, with the version's own SHA-256:\n%s", stdout)
 		}
@@ -914,12 +914,12 @@ func TestDirectoryPipeline(t *testing.T) {
 		proposal := buildDir(t, nil, boundTo(e.bundle.InstallationID, addUser("bob", credOf(bob))))
 		code, _, stderr := run(t, "directory", "install", writeProposalDir(t, proposal, e.sign(t, proposal, 0)))
 		if code != 1 || !strings.Contains(stderr, "no longer pending") || !strings.Contains(stderr, "Discard") ||
-			!strings.Contains(stderr, "keyroster user approve") || strings.Contains(stderr, "re-run this command") {
+			!strings.Contains(stderr, "certlease user approve") || strings.Contains(stderr, "re-run this command") {
 			t.Fatalf("install of a proposal binding a discarded passkey: exit %d, stderr %q", code, stderr)
 		}
 		e.setPending("bob", bob)
 		code, _, stderr = run(t, "user", "approve", "bob", "--fingerprint", fp, "--yes")
-		if code != 1 || !strings.Contains(stderr, "no longer pending") || !strings.Contains(stderr, "keyroster user pending bob") ||
+		if code != 1 || !strings.Contains(stderr, "no longer pending") || !strings.Contains(stderr, "certlease user pending bob") ||
 			strings.Contains(stderr, "re-run this command") {
 			t.Fatalf("direct approve refused credential_not_pending: exit %d, stderr %q", code, stderr)
 		}
@@ -1388,7 +1388,7 @@ func TestEditRevokesLossesBeforeInstall(t *testing.T) {
 		e, _, _ := lossEnv(t, 1, 1)
 		code, stdout, stderr := run(t, "host", "remove", "web1", "--yes", "--out", filepath.Join(t.TempDir(), "p"))
 		if code != 0 || !strings.Contains(stdout, "Installing version 2 first revokes every live host certificate of: web1 (removed;") ||
-			!strings.Contains(stdout, "keyroster directory install will revoke them first") {
+			!strings.Contains(stdout, "certlease directory install will revoke them first") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 		if got := e.postCalls(); len(got) != 0 || strings.Contains(stdout, notice) {
@@ -1474,7 +1474,7 @@ func TestEditRevokesLossesBeforeInstall(t *testing.T) {
 	t.Run("removed_entry_second_sweep_after_install", func(t *testing.T) {
 		e, _, _ := lossEnv(t, 1, 1, revokeOK(lossAnswer(3, 8, 5)), revokeRefusedAs(http.StatusForbidden, "request_time_skew"))
 		code, stdout, stderr := run(t, "host", "remove", "web1", "--yes")
-		if code != 0 || !strings.Contains(stdout, "Warning: the second revocation of web1 after the install failed") || !strings.Contains(stdout, "run keyroster revoke host web1") {
+		if code != 0 || !strings.Contains(stdout, "Warning: the second revocation of web1 after the install failed") || !strings.Contains(stdout, "run certlease revoke host web1") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 		if got := e.postCalls(); !slices.Equal(got, []string{"revoke", "directory", "revoke"}) {
@@ -1657,7 +1657,7 @@ func TestDirectorySignPrintsLosses(t *testing.T) {
 		e, _, _ := lossEnv(t, 2, 2)
 		code, stdout, stderr := run(t, "directory", "sign", lossProposal(t, e, 0), "--yes", "--admin-key", e.fps[1])
 		if code != 0 || !strings.Contains(stdout, "Installing version 2 first revokes every live host certificate of: web1 (removed;") ||
-			!strings.Contains(stdout, "keyroster directory install will revoke them first") {
+			!strings.Contains(stdout, "certlease directory install will revoke them first") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
 		}
 		if got := e.postCalls(); len(got) != 0 {

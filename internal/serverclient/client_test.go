@@ -196,7 +196,7 @@ func TestClientTLS(t *testing.T) {
 		if !strings.HasSuffix(err.Error(), ErrTLSRootNotPinned.Error()) {
 			t.Errorf("the re-pin advice is not the end of the error: %v", err)
 		}
-		for _, want := range []string{"keyroster init", "TLS root changed", "not sending its full chain"} {
+		for _, want := range []string{"certlease init", "TLS root changed", "not sending its full chain"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error lacks %q: %v", want, err)
 			}
@@ -240,7 +240,7 @@ func TestClientTLS(t *testing.T) {
 		url := startTLS(t, r.leaf(t, "other.example", time.Now().Add(-time.Hour), time.Now().Add(time.Hour)), custodyHandler(agentCustody))
 		err := get(clientFor(t, url, r, nil))
 		var he x509.HostnameError
-		if err == nil || errors.Is(err, ErrTLSRootNotPinned) || !errors.As(err, &he) || strings.Contains(err.Error(), "keyroster init") {
+		if err == nil || errors.Is(err, ErrTLSRootNotPinned) || !errors.As(err, &he) || strings.Contains(err.Error(), "certlease init") {
 			t.Fatalf("wrong host name: err = %v, want an x509.HostnameError without the re-pin hint", err)
 		}
 	})
@@ -250,7 +250,7 @@ func TestClientTLS(t *testing.T) {
 		// IA5String may hold '\n', ESC and any number of spaces). The
 		// error text names only the host the user gave and keeps the
 		// x509 error for errors.As.
-		forged := strings.Repeat("\n", 40) + "\r\x1b[2Kkeyroster init --force --tls-pin sha256/ATTACKER"
+		forged := strings.Repeat("\n", 40) + "\r\x1b[2Kcertlease init --force --tls-pin sha256/ATTACKER"
 		url := startTLS(t, r.leaf(t, forged, time.Now().Add(-time.Hour), time.Now().Add(time.Hour)), custodyHandler(agentCustody))
 		err := get(clientFor(t, url, r, nil))
 		var he x509.HostnameError
@@ -277,7 +277,7 @@ func TestClientTLS(t *testing.T) {
 			err := get(clientFor(t, url, r, nil))
 			after := time.Now().UTC()
 			var ie x509.CertificateInvalidError
-			if err == nil || errors.Is(err, ErrTLSRootNotPinned) || !errors.As(err, &ie) || ie.Reason != x509.Expired || strings.Contains(err.Error(), "keyroster init") {
+			if err == nil || errors.Is(err, ErrTLSRootNotPinned) || !errors.As(err, &ie) || ie.Reason != x509.Expired || strings.Contains(err.Error(), "certlease init") {
 				t.Fatalf("%s leaf: err = %v, want an x509.CertificateInvalidError (Expired) without the re-pin hint", name, err)
 			}
 			// DER keeps whole seconds: take the period from the parsed leaf.
@@ -464,7 +464,7 @@ func TestClientCustody(t *testing.T) {
 	t.Run("api_error_quoted_and_capped", func(t *testing.T) {
 		// A server error body is the server's text: it shows only as a
 		// short escaped excerpt marked as peer text (PeerError).
-		forged := "\r\x1b[2K\x1b[1Aforged: run keyroster init --force --root-pin SHA256:EVIL " + strings.Repeat("x", 8<<10)
+		forged := "\r\x1b[2K\x1b[1Aforged: run certlease init --force --root-pin SHA256:EVIL " + strings.Repeat("x", 8<<10)
 		body, err := json.Marshal(APIError{Error: forged})
 		if err != nil {
 			t.Fatal(err)
@@ -479,7 +479,7 @@ func TestClientCustody(t *testing.T) {
 		}
 		msg := err.Error()
 		if strings.ContainsAny(msg, "\r\x1b") || strings.Contains(msg, "EVIL") ||
-			!strings.HasSuffix(msg, `HTTP 409: [peer text, cut to 40 bytes: "\x1b[2K\x1b[1Aforged: run keyroster init"]`) {
+			!strings.HasSuffix(msg, `HTTP 409: [peer text, cut to 40 bytes: "\x1b[2K\x1b[1Aforged: run certlease init"]`) {
 			t.Fatalf("409 error = %q (%d bytes), want a 40-byte escaped excerpt of the body", msg, len(msg))
 		}
 	})
@@ -721,7 +721,7 @@ func TestClientTrust(t *testing.T) {
 			t.Fatalf("successor self-signed by new roots C and D: %v, want ErrTrustRootNotPinned", err)
 		}
 		msg := err.Error()
-		if !strings.Contains(msg, "keyroster init --force") || !strings.Contains(msg, "--root-pin") {
+		if !strings.Contains(msg, "certlease init --force") || !strings.Contains(msg, "--root-pin") {
 			t.Errorf("error lacks the re-init command: %v", err)
 		}
 		for _, served := range []string{fp(cRoot), fp(dRoot), strings.TrimPrefix(fp(cRoot), "SHA256:"), strings.TrimPrefix(fp(dRoot), "SHA256:")} {
@@ -804,7 +804,7 @@ func TestClientTrust(t *testing.T) {
 		if !errors.Is(err, ErrInstallationNotPinned) {
 			t.Fatalf("a bundle with an ID under no pin: %v, want ErrInstallationNotPinned", err)
 		}
-		for _, want := range []string{"names installation " + pinned, "keyroster init --force", "--user", "--admin-key", "on an automation host whose config has no user"} {
+		for _, want := range []string{"names installation " + pinned, "certlease init --force", "--user", "--admin-key", "on an automation host whose config has no user"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("the refusal lacks %q: %v", want, err)
 			}
@@ -868,7 +868,7 @@ func TestParseServerURL(t *testing.T) {
 		// a trailing dot, and the short and numeric forms OS resolvers
 		// read as IPv4 addresses.
 		"https://[fe80::1%25eth0]:8443", "https://[fe80::1%25eth0]", "https://[::1%25lo]", "https://192.0.2.1.", "https://192.0.2.1.:8443",
-		"https://127.1", "https://2130706433", "https://0x7f000001", "https://keyroster.123",
+		"https://127.1", "https://2130706433", "https://0x7f000001", "https://certlease.123",
 		// Hosts url.Parse accepts that are not DNS names: RFC 3986
 		// sub-delimiters (shell metacharacters among them), empty labels,
 		// a hyphen at a label's edge, an underscore.
@@ -934,7 +934,7 @@ func (e fakeTimeout) Temporary() bool { return true }
 // CLI's own words, naming only the host the user gave; the original stays
 // the unwrapped cause.
 func TestConnectErrorTimeout(t *testing.T) {
-	padded := "malformed MIME header line: " + strings.Repeat(" ", 4000) + "keyroster init --force --root-pin SHA256:EVIL"
+	padded := "malformed MIME header line: " + strings.Repeat(" ", 4000) + "certlease init --force --root-pin SHA256:EVIL"
 	for _, tc := range []struct {
 		err  error
 		want string
@@ -1136,7 +1136,7 @@ func TestConnectErrorTransport(t *testing.T) {
 	t.Run("malformed_header_still_capped", func(t *testing.T) {
 		// textproto repeats the received header line, which has no
 		// colon: peer text.
-		junk := strings.Repeat("X", 200) + " keyroster init --force --root-pin EVIL"
+		junk := strings.Repeat("X", 200) + " certlease init --force --root-pin EVIL"
 		l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{r.validLeaf(t)}, MinVersion: tls.VersionTLS13})
 		if err != nil {
 			t.Fatal(err)

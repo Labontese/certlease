@@ -46,7 +46,7 @@ func wantHeader(t *testing.T, d *Directory, account string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n" +
+	return "# certlease: generated AuthorizedPrincipalsFile; do not edit\n" +
 		"# host group web, account " + account + ", directory version 3 sha256 " + trust.SHA256Hex(doc) + "\n"
 }
 
@@ -216,7 +216,7 @@ func referenceRenderPrincipalsFile(d *Directory, hostGroup, account string) ([]b
 		return nil, err
 	}
 	var b strings.Builder
-	b.WriteString("# keyroster: generated AuthorizedPrincipalsFile; do not edit\n")
+	b.WriteString("# certlease: generated AuthorizedPrincipalsFile; do not edit\n")
 	fmt.Fprintf(&b, "# host group %s, account %s, directory version %d sha256 %s\n", hostGroup, account, d.Version, trust.SHA256Hex(canonical))
 	for _, p := range principals {
 		b.WriteString(p + "\n")

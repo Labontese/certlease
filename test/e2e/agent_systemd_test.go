@@ -82,9 +82,9 @@ func TestAgentSystemdSmoke(t *testing.T) {
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\n%s\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\n%s\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -187,7 +187,7 @@ func TestAgentSystemdSmoke(t *testing.T) {
 			t.Fatalf("no heartbeat on the current versions, with the text status naming them, within 270 s: %+v\nhost status:\n%s\njournal:\n%s", a, text, journal(t, since))
 		}
 	}
-	t.Logf("keyroster host status under systemd:\n%s", text)
+	t.Logf("certlease host status under systemd:\n%s", text)
 	// Identity rotation with the real users, while the unit polls: root
 	// is refused (it would leave keys the service cannot read), the
 	// certlease-agent user rotates, and the running fetcher's next poll
@@ -334,7 +334,7 @@ func TestAgentSystemdSmoke(t *testing.T) {
 			t.Fatalf("sshd's lines for %s do not show the probe source 127.0.0.2 alone (%d lines above)", probeAccount, len(lines))
 		}
 		if text := kr("host", "status"); strings.Contains(text, "probe: ") {
-			t.Fatalf("keyroster host status shows a probe alert:\n%s", text)
+			t.Fatalf("certlease host status shows a probe alert:\n%s", text)
 		}
 	})
 }

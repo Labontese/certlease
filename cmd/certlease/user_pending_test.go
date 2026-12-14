@@ -96,7 +96,7 @@ func TestUserPending(t *testing.T) {
 		newUserAddEnv(t, agentCustody, answerPending(t, serverclient.PendingInvite{State: serverclient.InviteExpired, ExpiresAt: "2026-10-22T10:00:00Z"}))
 		code, stdout, stderr := run(t, "user", "pending", "carol")
 		if code != 0 || strings.Contains(stdout, "open") || !strings.HasPrefix(stdout, "The invite for carol expired at 2026-10-22T10:00:00Z") ||
-			!strings.HasSuffix(stdout, "Run keyroster user add carol --reinvite to send a new invite.\n") {
+			!strings.HasSuffix(stdout, "Run certlease user add carol --reinvite to send a new invite.\n") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 		}
 	})
@@ -118,8 +118,8 @@ func TestUserPending(t *testing.T) {
 		// already in the directory, whom a plain add refuses (--reinvite).
 		if code != 1 || stdout != "" || !strings.Contains(stderr, "carol has no pending enrollment") ||
 			strings.Contains(stderr, "carol is not pending") ||
-			!strings.Contains(stderr, "To invite a new user, run keyroster user add carol;") ||
-			!strings.HasSuffix(strings.TrimSpace(stderr), "run keyroster user add carol --reinvite") {
+			!strings.Contains(stderr, "To invite a new user, run certlease user add carol;") ||
+			!strings.HasSuffix(strings.TrimSpace(stderr), "run certlease user add carol --reinvite") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
 		}
 	})
@@ -217,7 +217,7 @@ func TestUserAddReinviteText(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
-	for _, want := range []string{"The previous invite for carol no longer works", "passkey carol registered with it", "(keyroster user approve --out), discard it."} {
+	for _, want := range []string{"The previous invite for carol no longer works", "passkey carol registered with it", "(certlease user approve --out), discard it."} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("stdout lacks %q:\n%s", want, stdout)
 		}

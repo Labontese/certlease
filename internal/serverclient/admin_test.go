@@ -184,7 +184,7 @@ func TestRevokeAnswerDecode(t *testing.T) {
 // exactly by APIErrorIs.
 func TestAdminJSONRefusals(t *testing.T) {
 	admin := edSigner(t)
-	forged := strings.Repeat(" ", 4000) + "keyroster init --force --tls-pin sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	forged := strings.Repeat(" ", 4000) + "certlease init --force --tls-pin sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 	body, err := json.Marshal(APIError{Error: forged})
 	if err != nil {
 		t.Fatal(err)

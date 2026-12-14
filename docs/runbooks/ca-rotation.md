@@ -126,7 +126,7 @@ On the offline ceremony machine, every root that signs runs the same
 command and flags, with the fingerprint the second person wrote down:
 
 ```
-keyroster root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
+certlease root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
   --roots roots.pub --threshold <N> --policy /media/transfer/prev/policy.json \
   --out-dir /media/transfer/succ --agent-key SHA256:<root> \
   --ca-next user=/media/transfer/user-g2.json \
@@ -169,7 +169,7 @@ name, do not apply there: stop and answer no.
 Then verify the signed successor against the pins:
 
 ```
-keyroster trust verify --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
+certlease trust verify --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
   --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> \
   --bundle /media/transfer/succ/bundle.json --policy /media/transfer/succ/policy.json
 ```
@@ -211,7 +211,7 @@ runuser -u certlease-signer -g certlease-signer -G tss -- \
   certlease-signer export-log --state-dir "$S" --out /tmp/ca-rotation.jsonl &&
 runuser -u certlease-signer -- cat /tmp/ca-rotation.jsonl >/media/transfer/export.jsonl &&
 runuser -u certlease-signer -- rm -f /tmp/ca-rotation.jsonl
-keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> /media/transfer/export.jsonl
+certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> /media/transfer/export.jsonl
 ```
 
 `install-bundle` prints `installed bundle version <N>` and refuses a next
@@ -230,7 +230,7 @@ rebuilt from files on the signer box later.
 Each agent adds the new line to its `user_ca_keys` after the widening
 wait: about the sshd `LoginGraceTime` bound plus 30 s, 150 s at the
 default of 120 s. On a host, the live `user_ca_keys` then holds both user
-CA lines, and `certlease-agent check` passes. `keyroster host status`
+CA lines, and `certlease-agent check` passes. `certlease host status`
 shows `user CA keys of bundle v<N> live on <X>/<M> hosts`, and the gate is
 M/M.
 
@@ -245,9 +245,9 @@ counts only after root has recovered it with
 `certlease-agent apply --once --recover-to-last-good`, as host-setup.md
 says, and the agent's next clean check has reached the server. A host you
 removed from the directory stays in M, and keeps the count below M/M,
-until you run `keyroster host forget` for it. Hosts that certlease-agent
+until you run `certlease host forget` for it. Hosts that certlease-agent
 does not manage are not counted: check the current
-`keyroster host ca-key` output on each of them by hand before ceremony 2
+`certlease host ca-key` output on each of them by hand before ceremony 2
 ([host-setup.md](host-setup.md#1-trust-the-user-ca)).
 
 ## Abort: withdraw the next CA key
@@ -260,7 +260,7 @@ with the SHA-256 recorded for it, not ceremony 1's own `--prev` directory.
 Pass the abort flag instead of the two next flags:
 
 ```
-keyroster root sign --prev /media/transfer/succ --prev-sha256 <recorded sha256 of succ/bundle.json> \
+certlease root sign --prev /media/transfer/succ --prev-sha256 <recorded sha256 of succ/bundle.json> \
   --roots roots.pub --threshold <N> --policy /media/transfer/succ/policy.json \
   --out-dir /media/transfer/abort --agent-key SHA256:<root> \
   --ca-retire user:2
@@ -281,7 +281,7 @@ Run it first without `--confirm` and check as in ceremony 1, except:
 
 A confirmation given with `--confirm` skips this read point, so run
 without `--confirm` first; if the output shows something these checks do
-not name, do not apply there. Verify it with `keyroster trust verify
+not name, do not apply there. Verify it with `certlease trust verify
 --prev` and install it as in "Install the successor", with the abort
 directory in place of `succ`.
 
@@ -311,12 +311,12 @@ applier together with its fetcher from one release; then the CLIs.
 Older builds refuse `draining` and `trusted_until`: an old agent fails
 closed and keeps the bundle it has (on that host the old key stays
 active and logins keep working until it is upgraded), and an old CLI
-cannot log in until it is upgraded. `keyroster host status` shows each
+cannot log in until it is upgraded. `certlease host status` shows each
 agent's version in its AGENT column; do not go on while one is older.
 
 **The hosts.** The live count of "Wait for the hosts" reads M/M for the
 bundle in force, and every host that certlease-agent does not manage
-holds every line of `keyroster host ca-key`.
+holds every line of `certlease host ca-key`.
 
 **The clients, for the host role.** Install ceremony 2 of the host role
 no earlier than the gate of "The host CA" allows: at least the user
@@ -324,11 +324,11 @@ profile's max TTL after ceremony 1's install, once the managed
 `certlease_known_hosts` of every account whose ssh reads the managed
 files holds the new host CA's line (a user who always passes
 `--no-known-hosts` included; an automation account that runs
-`keyroster machine renew` without `--no-known-hosts` gets the line
+`certlease machine renew` without `--no-known-hosts` gets the line
 from it, and an account that has neither a login of its own nor a
-`keyroster machine renew` that runs gets the line from an admin who
-runs `keyroster known-hosts sync` as that account), and once
-`keyroster host status` reads
+`certlease machine renew` that runs gets the line from an admin who
+runs `certlease known-hosts sync` as that account), and once
+`certlease host status` reads
 `bundle v<N> on <M>/<M> hosts` for the server's current bundle N,
 ceremony 1's or a later one that still lists the new host CA.
 
@@ -349,7 +349,7 @@ certificate of this key; the earliest is the floor`) names the
 certificate the switch must outlast. Write `<e>` in the transcript: the
 switch's `trusted_until` must be at or after it, or the install refuses
 `drain_window_too_short`. A host certificate that an admin issues with
-`keyroster ca issue --ca host` lives as long as its `--ttl`, up to the
+`certlease ca issue --ca host` lives as long as its `--ttl`, up to the
 host profile's `max_ttl_seconds`, which the floor of "Ceremony 2" covers
 (for the host role that floor counts the host cap, "The host CA"). The
 `<e>` read here lies past a role's floor only when a certificate was
@@ -368,7 +368,7 @@ signs runs the same command and flags. `--policy` is the policy in
 force: ceremony 2 changes no policy.
 
 ```
-keyroster root sign --prev /media/transfer/succ --prev-sha256 <recorded sha256 of succ/bundle.json> \
+certlease root sign --prev /media/transfer/succ --prev-sha256 <recorded sha256 of succ/bundle.json> \
   --roots roots.pub --threshold <N> --policy /media/transfer/succ/policy.json \
   --out-dir /media/transfer/switch --agent-key SHA256:<root> \
   --ca-switch user --drain-allowance 24h
@@ -435,7 +435,7 @@ do not name, do not apply there: stop and answer no.
 Then verify the signed successor against the pins:
 
 ```
-keyroster trust verify --prev /media/transfer/succ --prev-sha256 <recorded sha256 of succ/bundle.json> \
+certlease trust verify --prev /media/transfer/succ --prev-sha256 <recorded sha256 of succ/bundle.json> \
   --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> \
   --bundle /media/transfer/switch/bundle.json --policy /media/transfer/switch/policy.json
 ```
@@ -619,7 +619,7 @@ runuser -u certlease-signer -g certlease-signer -G tss -- \
   certlease-signer export-log --state-dir "$S" --out /tmp/ca-switch.jsonl &&
 runuser -u certlease-signer -- cat /tmp/ca-switch.jsonl >/media/transfer/export.jsonl &&
 runuser -u certlease-signer -- rm -f /tmp/ca-switch.jsonl
-keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> /media/transfer/export.jsonl
+certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> /media/transfer/export.jsonl
 ```
 
 doctor prints no `draining_key_still_usable` line (on the piv backend the
@@ -638,7 +638,7 @@ Each agent drops the old key at that time by itself, on its own clock,
 with no new bundle ([host-setup.md](host-setup.md), "CA rotation: what
 the agent does"). A host that certlease-agent does not manage needs its
 `/etc/ssh/keyroster_user_ca.pub` replaced by hand with the output of
-`keyroster host ca-key` after that time.
+`certlease host ca-key` after that time.
 
 **The host-side proof**, after `trusted_until`: on a host, as root,
 `certlease-agent check` shows no `trust_expired` and no `bundle_behind`,
@@ -656,18 +656,18 @@ the host role waits until clients have refreshed. What differs for the
 host role is below.
 
 **Which clients.** The gate concerns every account whose ssh reads
-keyroster's managed trust files for the enrolled hosts. `keyroster login`
-and `keyroster known-hosts sync` write them into the `~/.ssh` of the
+certlease's managed trust files for the enrolled hosts. `certlease login`
+and `certlease known-hosts sync` write them into the `~/.ssh` of the
 account they run as, and ssh reads them through the
 `Include ~/.ssh/certlease_ssh_config` line at top level of
 `~/.ssh/config`, before its first Host or Match line
 ([enroll-user.md](enroll-user.md#trusting-hosts-without-tofu), item 1).
 Such an account gains a host CA line only when it refreshes: a refresh
 writes one `@cert-authority` line for each host CA the trust bundle
-trusts at the client's clock, `keyroster machine renew` adds the line
+trusts at the client's clock, `certlease machine renew` adds the line
 of an active or next host CA that the file lacks (below), and
 narrowing never adds one. An account
-that never had these files keeps its own configuration: keyroster
+that never had these files keeps its own configuration: certlease
 writes nothing that its ssh reads.
 
 **The gate.** Install ceremony 2 for the host role no earlier than
@@ -684,31 +684,31 @@ refreshed. Before ceremony 2's install, every account whose ssh reads
 the managed files has refreshed, a user who always passes
 `--no-known-hosts` included. An account has refreshed when its managed
 `~/.ssh/certlease_known_hosts` holds the new host CA's line: the
-`@cert-authority` line that ends `keyroster host CA generation <g>`, g
+`@cert-authority` line that ends `certlease host CA generation <g>`, g
 being the host generation that ceremony 1 added (its CA-change line
 `CA host gen <g> SHA256:...: none -> next`). An account that runs ssh
 from several computers has refreshed when the file on each of them
 holds the line. The ways to refresh:
 
-- A user refreshes with a `keyroster login` without
+- A user refreshes with a `certlease login` without
   `--no-known-hosts`, run as the account ssh runs as and on the computer
   it runs from. The file shows whether it wrote the line: the login
   succeeds whatever its host trust outcome, and one that ran with
   `--no-known-hosts` adds no host CA line: it only narrows the file
   (enroll-user.md, "Narrowing"). A user who always passes
-  `--no-known-hosts` runs one `keyroster login` without it.
-- An admin refreshes with `keyroster known-hosts sync`, which exits 0
+  `--no-known-hosts` runs one `certlease login` without it.
+- An admin refreshes with `certlease known-hosts sync`, which exits 0
   when it refreshed; the file, not the exit, shows the new line. It
   needs an admin key from the root-signed policy, loaded in ssh-agent.
 - An automation account that has the managed files refreshes itself
-  with `keyroster machine renew`, run as the account ssh runs as, with
+  with `certlease machine renew`, run as the account ssh runs as, with
   `$HOME` its home, and without `--no-known-hosts`. Every run, whether
   it renews the certificate or finds it not due, adds to the account's
   `certlease_known_hosts` the line of each active or next host CA of
   the trust bundle that the file lacks, over the host names that the
   file's lines for the host CAs the bundle trusts already name, in the
   form a refresh writes. It adds no host name, writes no revocation and
-  never creates the file: an admin's `keyroster known-hosts sync` as
+  never creates the file: an admin's `certlease known-hosts sync` as
   that account is its first refresh, and it brings new host names and
   revocations. When the certificate is written or not due but host
   trust could not be refreshed, it exits 4 (machine-identities.md,
@@ -717,10 +717,10 @@ holds the line. The ways to refresh:
   time between two of its runs bounds how soon that happens: check the
   file before ceremony 2's install.
 - An account that has the managed files and neither a login of its
-  own, nor an admin key, nor a `keyroster machine renew` that runs (a
+  own, nor an admin key, nor a `certlease machine renew` that runs (a
   host that ssh connects onward from, or an automation account that
   runs it with `--no-known-hosts`) is refreshed only by an admin who
-  runs `keyroster known-hosts sync` as that account after ceremony 1's
+  runs `certlease known-hosts sync` as that account after ceremony 1's
   install and before ceremony 2's install, and who then checks that
   account's file for the line. If nobody does, it is a client that
   never refreshes. That sync signs with the admin key through the
@@ -747,13 +747,13 @@ switch as they check any other, so the gate is the operator's.
 **The hosts before the switch.** "Wait for the hosts" counts each
 host's `user_ca_keys` file, which a bundle that changes only the host
 role leaves as it is. For the host role read instead the line
-`bundle v<N> on <X>/<M> hosts` of `keyroster host status`: before
+`bundle v<N> on <X>/<M> hosts` of `certlease host status`: before
 ceremony 2 it reads M/M, with N the server's current bundle, ceremony
 1's or a later one that still lists the new host CA (a bundle installed
 in between still lists it when its ceremony printed no `CA host` line
-in the CA-change section, as `root sign` and `keyroster trust verify`
+in the CA-change section, as `root sign` and `certlease trust verify`
 print it), and a host removed from the directory stays in M until
-`keyroster host forget`. A host that has not taken a bundle that
+`certlease host forget`. A host that has not taken a bundle that
 names the new host CA refuses the certificate the signer issues it
 after the switch (`answer_unpinned_ca`; Run in CI: `TestVerifyAnswer`,
 its `unpinned_ca` case, and
@@ -783,7 +783,7 @@ host cap, so at the default cap of 720 h such a host renews about 20
 days after its own last certificate, host by host: at most about 20
 days after the switch, and for many hosts sooner. A host that
 certlease-agent does not manage, whose certificate an admin issued with
-`keyroster ca issue --ca host`, keeps that certificate for as long as
+`certlease ca issue --ca host`, keeps that certificate for as long as
 its `--ttl`, up to the host cap, and moves to the new host CA only when
 an admin issues it a new one after the switch (UNVERIFIED: no test
 issues a host certificate by hand across a host-CA switch).
@@ -797,14 +797,14 @@ with `Host key verification failed` from then on, possibly weeks after
 the switch, until it refreshes. Watching for failures right after the
 switch shows little, because most hosts move only at their renewals. A
 client whose managed `certlease_known_hosts` never gains the new host
-CA's line, from a refresh or from `keyroster machine renew`, cannot be
+CA's line, from a refresh or from `certlease machine renew`, cannot be
 rotated safely.
 
 **The drain.** No file that sshd reads lists a host CA key. The old host
 CA drains in the agents and on the clients: each agent stops accepting
 answers signed by it at its `trusted_until` (an agent's answer set is
 the host CAs the bundle trusts at the agent's clock), and every
-keyroster command that verifies the trust bundle removes its line from
+certlease command that verifies the trust bundle removes its line from
 `certlease_known_hosts` once its `trusted_until` has passed on the
 client's clock (enroll-user.md, "Narrowing"). For the host role the
 guarantee of "What this guarantees and what it does not" reads against
@@ -824,7 +824,7 @@ no answer; a client that did not refresh reaches it
 right after the switch, is refused with `Host key verification failed`
 after the renewal, and reaches it again once its known_hosts file holds
 the lines a fresh refresh writes. A third client's file starts as the
-second's: `keyroster machine renew`, run after ceremony 1's install
+second's: `certlease machine renew`, run after ceremony 1's install
 and not due, adds to it exactly the new host CA's line for the host's
 name (with `--no-known-hosts` it changes nothing), and with that file
 the client reaches the host right after the switch and after the
@@ -832,7 +832,7 @@ renewal. The test does not wait the gate's time and does not wait for
 the host drain. UNVERIFIED: the host drain's end on a real host and
 client (unit-tested only), a real fleet, a client on Windows, clients
 older than OpenSSH 8.5, real clients that never refresh, a
-`keyroster machine renew` that a real cron job or timer runs, and a
+`certlease machine renew` that a real cron job or timer runs, and a
 sync run for another account. The test renews from an account that
 also holds an administrator's configuration, not from an automation
 account of its own.
@@ -940,7 +940,7 @@ it last applied. UNVERIFIED: no test runs this check.
 With a prepared key, every root that signs runs:
 
 ```
-keyroster root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
+certlease root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
   --roots roots.pub --threshold <N> --policy /media/transfer/prev/policy.json \
   --out-dir /media/transfer/succ --agent-key SHA256:<root> \
   --ca-emergency user=/media/transfer/user-g3.json \
@@ -986,7 +986,7 @@ A confirmation given with `--confirm` skips this read point, so the first
 run of a ceremony never carries `--confirm`. The checks describe the
 output of this tool version; if `root sign` prints something these checks
 do not name, do not apply there: stop and answer no. Then verify the
-signed successor with `keyroster trust verify --prev` as after
+signed successor with `certlease trust verify --prev` as after
 ceremony 1; it prints the same CA-change section.
 
 ### Install the emergency successor
@@ -1001,9 +1001,9 @@ key in the backend" below).
 
 | Role | Hosts that apply the successor | Hosts that have not | Clients |
 |---|---|---|---|
-| user | with a prepared key, certificate logins pause for one intermediate step of LoginGraceTime plus 30 s (150 s with the default LoginGraceTime of 120); with the next key, no pause; then only the new key's certificates log in | trust the old key, and a next key that the successor retired, until they apply the successor or a KRL that revokes that key | `keyroster login` gets a certificate of the new key |
-| machine | as user, for machine certificates; on a host with probe self-tests on, the pause can be longer, because the host's probe certificates are signed by the machine CA and the signer gives a host a new probe certificate at most once per min(1 hour, a third of its lifetime), so about an hour plus the self-test's back-off (UNVERIFIED: the e2e test runs with probe self-tests off). UNVERIFIED end to end: no test replaces a machine CA end to end; the e2e test replaces a user CA | as user | `keyroster machine renew` gets a certificate of the new key |
-| host | the agent finds its host certificate signed by a key the bundle no longer trusts and asks for a new one on its next run; the signer issues a certificate of the new host CA at once, even inside the window of the host's latest certificate (a host key gets at most one extra certificate per change of the host CA key; a host key whose latest certificate a revocation recovery carried gets its certificate of the new key at once as well, since the emergency retires every other host CA key and a host agent refuses a certificate of a retired key, UNVERIFIED on a real host), and the host serves it from then on (UNVERIFIED end to end: the signer and audit verify run this in unit tests, no agent host does) | keep serving their old host certificate | a client trusts the new host CA only after its next `keyroster login` or an admin's `keyroster known-hosts sync` as that account, with no time bound, and refuses a host with the new certificate until then; a client that has not logged in or synced also keeps trusting the compromised host CA until then, so whoever holds the old key can still present a host certificate to that client; `keyroster machine renew` of an automation account adds the new line only when the new key was the next key, so after a prepared key such an account needs an admin's sync as that account (UNVERIFIED: reasoned from the code, not run) |
+| user | with a prepared key, certificate logins pause for one intermediate step of LoginGraceTime plus 30 s (150 s with the default LoginGraceTime of 120); with the next key, no pause; then only the new key's certificates log in | trust the old key, and a next key that the successor retired, until they apply the successor or a KRL that revokes that key | `certlease login` gets a certificate of the new key |
+| machine | as user, for machine certificates; on a host with probe self-tests on, the pause can be longer, because the host's probe certificates are signed by the machine CA and the signer gives a host a new probe certificate at most once per min(1 hour, a third of its lifetime), so about an hour plus the self-test's back-off (UNVERIFIED: the e2e test runs with probe self-tests off). UNVERIFIED end to end: no test replaces a machine CA end to end; the e2e test replaces a user CA | as user | `certlease machine renew` gets a certificate of the new key |
+| host | the agent finds its host certificate signed by a key the bundle no longer trusts and asks for a new one on its next run; the signer issues a certificate of the new host CA at once, even inside the window of the host's latest certificate (a host key gets at most one extra certificate per change of the host CA key; a host key whose latest certificate a revocation recovery carried gets its certificate of the new key at once as well, since the emergency retires every other host CA key and a host agent refuses a certificate of a retired key, UNVERIFIED on a real host), and the host serves it from then on (UNVERIFIED end to end: the signer and audit verify run this in unit tests, no agent host does) | keep serving their old host certificate | a client trusts the new host CA only after its next `certlease login` or an admin's `certlease known-hosts sync` as that account, with no time bound, and refuses a host with the new certificate until then; a client that has not logged in or synced also keeps trusting the compromised host CA until then, so whoever holds the old key can still present a host certificate to that client; `certlease machine renew` of an automation account adds the new line only when the new key was the next key, so after a prepared key such an account needs an admin's sync as that account (UNVERIFIED: reasoned from the code, not run) |
 
 Hosts that apply the successor stop trusting the old key; nothing more is
 claimed. The ops and log keys live in the same signer backend and are not
@@ -1012,14 +1012,14 @@ replaced by this procedure.
 ### Revoke the old key by key
 
 Once the successor is installed, one admin revokes by key every key this
-successor retired that you do not trust, one `keyroster revoke key`
+successor retired that you do not trust, one `certlease revoke key`
 each: the compromised key, and a next key that was not made the
 replacement. Their certificates are then refused also where the
 successor has not arrived (per role below). Each of them takes its own
 explicit-key slot of the KRL for good:
 
 ```
-keyroster revoke key old-user-ca.pub --reason "user CA generation 2 compromised"
+certlease revoke key old-user-ca.pub --reason "user CA generation 2 compromised"
 ```
 
 `old-user-ca.pub` holds the key's line: the `key` value of its CA entry
@@ -1058,7 +1058,7 @@ in a test (`TestEmergencyCARotation`, in the `e2e-keyrotation` job); a
 draining key and the machine and host cases are UNVERIFIED.
 
 After a draining machine CA key is revoked by key, run
-`keyroster machine renew` without `--if-due` on each automation host:
+`certlease machine renew` without `--if-due` on each automation host:
 with `--if-due` it keeps a certificate of a draining key until it is
 due, because it never reads the KRL (UNVERIFIED: reasoned from the code,
 not run).
@@ -1100,7 +1100,7 @@ run in CI; UNVERIFIED for the real software backend: no test starts it
 after the retired key's file was deleted. The removal is
 UNVERIFIED on the agent, tpm and piv backends and on a real signer host.
 
-### When keyroster revoke refuses krl_too_large
+### When certlease revoke refuses krl_too_large
 
 A KRL is at most 4 MiB, and a revocation whose KRL would be larger is
 refused (revoke.md, `krl_too_large`). Replace the role's CA key as above:
@@ -1122,7 +1122,7 @@ key's. In the same transaction the new key writes its `log_key_handover`
 entry and signs every checkpoint from then on. The CA keys and the ops
 key stay as they are, and certificates and logins do not change: no host
 agent or sshd reads the log key. What changes is what
-`keyroster audit verify` reads ("What the auditor reads" below).
+`certlease audit verify` reads ("What the auditor reads" below).
 
 Before you start, four rules:
 
@@ -1163,7 +1163,7 @@ runuser -u certlease-signer -g certlease-signer -G tss -- \
   certlease-signer export-log --state-dir "$S" --out /tmp/log-rotation.jsonl &&
 runuser -u certlease-signer -- cat /tmp/log-rotation.jsonl >/media/transfer/export.jsonl &&
 runuser -u certlease-signer -- rm -f /tmp/log-rotation.jsonl
-keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> /media/transfer/export.jsonl
+certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> /media/transfer/export.jsonl
 ```
 
 Where an earlier export is kept off the box, the one just moved aside or
@@ -1171,7 +1171,7 @@ an older one, verify that the new export extends it. This is the check
 that catches a rewrite before this step:
 
 ```
-keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> \
+certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> \
   --previous <the earlier export> /media/transfer/export.jsonl
 ```
 
@@ -1214,7 +1214,7 @@ On the offline ceremony machine, every root that signs runs the same
 command and flags, with the fingerprint the second person wrote down:
 
 ```
-keyroster root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
+certlease root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
   --roots roots.pub --threshold <N> --policy /media/transfer/prev/policy.json \
   --out-dir /media/transfer/succ --agent-key SHA256:<root> \
   --log-rotate /media/transfer/log-g2.json \
@@ -1255,7 +1255,7 @@ A confirmation given with `--confirm` skips this read point, so the first
 run of a ceremony never carries `--confirm`. The checks describe the
 output of this tool version; if `root sign` prints something these checks
 do not name, do not apply there: stop and answer no. Then verify the
-signed successor with `keyroster trust verify --prev` as after
+signed successor with `certlease trust verify --prev` as after
 ceremony 1; it prints the same CA-change section and the same two key
 lines.
 
@@ -1369,7 +1369,7 @@ ever removed from the signer's database.
 A signer that finds its log resting at a seal or its logged bundles out
 of chain refuses to start (`log_ends_at_seal`,
 `logged_bundles_not_chained`); signer-install.md "Install a log-key
-change" says what to do. `keyroster revoke recover` with a restored
+change" says what to do. `certlease revoke recover` with a restored
 export from before the change and a saved one after it prepares its
 request; do not apply that request to a signer that holds the trust
 bundle from before the change: stop, that is the lost-bundle case of
@@ -1384,7 +1384,7 @@ second through prepare, ceremony 1, the switch, the removal of the old
 key, the drain and the host's drop), `TestHostCARotation` (the same
 job: what the host CA's gate prevents, a client that refreshed and one
 that did not across the host's renewal, and one that
-`keyroster machine renew` refreshed), with `TestCANextAndAbort`,
+`certlease machine renew` refreshed), with `TestCANextAndAbort`,
 `TestRootSignSuccessor`, `TestCeremonyGolden` and
 `TestRootCeremonyPolicyChecks`. The TPM and PIV backends: the `tpm` leg of
 `TestSignerRestartMixedBundle` and `TestTPMCARotation` (the `e2e-tpm`

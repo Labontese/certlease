@@ -16,7 +16,7 @@ signer.
 > `--fingerprint ... --yes`, also with `--out`), `user list`,
 > `directory sign` (with `--yes`, and its refusal without a terminal),
 > `directory install`, and on the signer side `certlease-signer export-log`
-> with `keyroster audit verify`. **UNVERIFIED end to end**, tested only
+> with `certlease audit verify`. **UNVERIFIED end to end**, tested only
 > against a fake server in the CLI's unit tests: `user disable`,
 > `user enable`, and the interactive `Sign directory version N? [y/N]`
 > prompt.
@@ -43,7 +43,7 @@ signer.
 ## Before you start
 
 - You are an admin: your SSH key is one of the admins of the root-signed
-  policy and is loaded in ssh-agent. `keyroster init` saved it as
+  policy and is loaded in ssh-agent. `certlease init` saved it as
   `admin_key`; any command also takes `--admin-key SHA256:...` to use
   another key in the agent.
 - Your `--server` is one of the policy's webauthn origins. The server
@@ -55,10 +55,10 @@ signer.
 ## 1. Invite the user (admin)
 
 ```
-keyroster user add NAME
+certlease user add NAME
 ```
 
-It prints the invite URL, a `keyroster init` line for the user and the
+It prints the invite URL, a `certlease init` line for the user and the
 pinned TLS root PEM. Send all three to the user **through a channel you
 trust**. The user saves the PEM as `certlease-tls-root.pem`, the file name
 the init line reads. The PEM is public; the `--tls-pin` in the line is
@@ -67,10 +67,10 @@ what protects it.
 Since 03-14c, also give each user the installation ID with the invite:
 the one on the ceremony transcript's Installation ID line. The user's
 init prints the installation ID it saves, and the user compares it with
-the one you gave. If keyroster later refuses with `your saved config
+the one you gave. If certlease later refuses with `your saved config
 pins no installation ID`, the user compares the printed ID with the one
 you gave, and re-runs init as
-`keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`.
+`certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`.
 (Run in CI: TestInstallationPinned. UNVERIFIED for a real user.)
 
 ## 2. Register the passkey (user)
@@ -84,7 +84,7 @@ in person**, not through the server.
 lost:** the admin runs
 
 ```
-keyroster user add NAME --reinvite
+certlease user add NAME --reinvite
 ```
 
 The old invite stops working, and so does any passkey registered with it
@@ -93,8 +93,8 @@ that no directory binds yet. The user registers again with the new invite.
 ## 3. Approve the passkey (admin)
 
 ```
-keyroster user pending NAME
-keyroster user approve NAME --fingerprint SHA256:...
+certlease user pending NAME
+certlease user approve NAME --fingerprint SHA256:...
 ```
 
 `user pending` shows the fingerprint the server holds. Compare it with the
@@ -124,8 +124,8 @@ On success it prints `The server reports directory version N installed
 CLI can check: nothing the signer signed comes back to it (see
 [Confirm on the signer host](#confirm-on-the-signer-host)).
 
-`keyroster user list` then shows NAME as active, and
-`keyroster directory show` prints the admin-signed directory the server
+`certlease user list` then shows NAME as active, and
+`certlease directory show` prints the admin-signed directory the server
 serves, with every passkey's fingerprint. Both verify the admins'
 signatures over what the server serves; neither can tell whether the
 signer has installed it.
@@ -149,8 +149,8 @@ When the policy needs more than one admin signature, `user approve` (or
 built on). Then:
 
 ```
-keyroster directory sign DIR --admin-key SHA256:<your key>
-keyroster directory install DIR
+certlease directory sign DIR --admin-key SHA256:<your key>
+certlease directory install DIR
 ```
 
 `directory sign` re-checks the proposal: it must follow the installed
@@ -168,7 +168,7 @@ signer decides whether the signatures meet the quorum.
 directory changed since it was read, another version was installed after
 the proposal was built. Discard the proposal directory and
 re-run the command that produced it, for example
-`keyroster user approve NAME --fingerprint ...`; the passkey is still
+`certlease user approve NAME --fingerprint ...`; the passkey is still
 pending. Running
 `directory install` again on the same proposal fails again.
 
@@ -199,21 +199,21 @@ The server handles a reinvite and an install of the same user one after
 the other, never at once. If another admin's install of that user's
 approval reached the server first, it wins: the passkey is bound, and your
 reinvite produced an invite for one additional passkey. Check with
-`keyroster user list` after a reinvite: a user shown as active was
+`certlease user list` after a reinvite: a user shown as active was
 approved before it, and that passkey stays bound to the account.
-`keyroster user disable NAME` stops the account from obtaining new
-certificates if it must not be used; `keyroster revoke user NAME` also
+`certlease user disable NAME` stops the account from obtaining new
+certificates if it must not be used; `certlease revoke user NAME` also
 ends the ones already issued ([Disabling a user](#disabling-a-user)).
 
 ## After "the server cannot reach its signer": look before you retry
 
 When `user approve` or `directory install` fails with "the server cannot
 reach its signer", the server may have lost the signer's answer, and
-cannot tell whether the version was installed. Run `keyroster user list`,
-and `keyroster directory show` for the fingerprints:
+cannot tell whether the version was installed. Run `certlease user list`,
+and `certlease directory show` for the fingerprints:
 
 - If NAME is active with the fingerprint you approved, the approval went
-  through: do not approve again. `keyroster user pending NAME` can still
+  through: do not approve again. `certlease user pending NAME` can still
   list that passkey until the next directory change, and a second
   `user approve` of it is refused because the passkey is already bound.
 - If the fingerprint is not in the directory, nothing was installed, and
@@ -246,7 +246,7 @@ a signature is held. **UNVERIFIED**, in CI and on a real host.
 ## A directory hosts cannot render is refused at install
 
 Every command that installs a directory version can be refused with
-`directory_unrenderable`: `keyroster directory install`, `user approve`,
+`directory_unrenderable`: `certlease directory install`, `user approve`,
 and the other user, role, host and machine commands that sign a new
 version. The CLI's error names that code. That is reasoned from
 serverclient's error text; no test runs the CLI against this refusal
@@ -267,7 +267,7 @@ hosts keep rendering what they rendered.
 
 - A later version that only disables or removes users, roles or accounts
   installs as usual. That includes `user disable` and the disable step of
-  `keyroster revoke user`.
+  `certlease revoke user`.
 - A version that adds an account to that host group, swaps one of its
   accounts for a new name, or makes a file that is already too large any
   larger is refused until the group is split.
@@ -310,8 +310,8 @@ TestSizerMatchesRender, 03-08h); UNVERIFIED on a real host.
 ## Disabling a user
 
 ```
-keyroster user disable NAME
-keyroster user enable NAME
+certlease user disable NAME
+certlease user enable NAME
 ```
 
 Both go through the same pipeline (verify, diff, confirm, sign, install or
@@ -324,14 +324,14 @@ its ValidBefore (up to the user CA's 12 h cap): a stolen laptop with a
 fresh certificate keeps logging in to every host that lists its
 principal. The same holds for revoking a role from the user or a group,
 removing the user from a group and unmapping an account. To end the
-issued certificates too, run `keyroster revoke user NAME` instead of
+issued certificates too, run `certlease revoke user NAME` instead of
 `user disable`: it revokes every live certificate of NAME in the signer's
 records, disables NAME and revokes again
-([revoke.md](revoke.md#4-revoke-a-user-keyroster-revoke-user)). A host
+([revoke.md](revoke.md#4-revoke-a-user-certlease-revoke-user)). A host
 refuses those certificates only once its sshd's `RevokedKeys` file holds
 the new KRL, and the drop-in in [host-setup.md](host-setup.md) sets no
 `RevokedKeys`. So a host set up by hand enforces no revocation. Until it
-is enrolled with the keyroster agent ([host-setup.md, "Enrolling a
+is enrolled with the certlease agent ([host-setup.md, "Enrolling a
 host"](host-setup.md#enrolling-a-host), 03-07), which sets `RevokedKeys`
 and applies every KRL, such a host refuses a revoked certificate only if
 the operator adds a `RevokedKeys` line and installs the KRL by hand,
@@ -351,7 +351,7 @@ pins you hold on paper:
 ```
 runuser -u certlease-signer -g certlease-signer -G tss -- \
   certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/log.jsonl
-keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
+certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
 ```
 
 Its `OK:` line must say `directory installs N`, where N is the version
@@ -388,26 +388,26 @@ Once the user's passkey is bound and an admin has granted the user a role,
 the user gets a certificate with one command:
 
 ```
-keyroster login
-keyroster login --role ops --ttl 30m
+certlease login
+certlease login --role ops --ttl 30m
 ```
 
-After the certificate is in the agent, `keyroster login` also refreshes
+After the certificate is in the agent, `certlease login` also refreshes
 the host trust files in `~/.ssh` (`--no-known-hosts` skips that): see
 [Trusting hosts without TOFU](#trusting-hosts-without-tofu).
 
-- `keyroster login` makes a new key in memory and prints
+- `certlease login` makes a new key in memory and prints
   `Key fingerprint: SHA256:...`, the principals and the lifetime. It opens
   the approval page in your browser (`--no-browser` only prints the URL).
 - **Approve only if the page shows exactly the fingerprint your terminal
-  printed.** If you did not just run `keyroster login`, close the page:
+  printed.** If you did not just run `certlease login`, close the page:
   someone may have started a login and sent you the link, hoping you
   approve it for them (consent phishing). Approving it would give them a
   certificate for your principals. A browser extension with access to the
-  keyroster site can defeat this comparison, so approve in a browser
+  certlease site can defeat this comparison, so approve in a browser
   profile without one (see [Residual risk](#residual-risk)).
 - After the passkey prompt the browser hands the result to
-  `keyroster login` on `127.0.0.1`. The CLI checks the certificate against
+  `certlease login` on `127.0.0.1`. The CLI checks the certificate against
   the user CA of your root-signed trust bundle (its own key, exactly the
   principals, roles and extensions it asked for, no critical options, at
   least 60 s left) and adds it to the agent
@@ -436,20 +436,20 @@ the host trust files in `~/.ssh` (`--no-known-hosts` skips that): see
   refused certificate ends the login instead of falling back to a password
   prompt. The same settings in a `Host` block, and any of them with the
   Windows inbox client, are UNVERIFIED.
-- **Windows:** the certificate goes into keyroster's own agent, never the
-  Windows OpenSSH agent service. `keyroster login` starts it when needed
-  and prints a `Host <your keyroster hosts>` block with an `IdentityAgent`
+- **Windows:** the certificate goes into certlease's own agent, never the
+  Windows OpenSSH agent service. `certlease login` starts it when needed
+  and prints a `Host <your certlease hosts>` block with an `IdentityAgent`
   line for `~/.ssh/config`. Keep that block host-scoped (see
-  `keyroster agent -h`).
-- **"login not completed ...; run keyroster login again":** do exactly
+  `certlease agent -h`).
+- **"login not completed ...; run certlease login again":** do exactly
   that. The CLI never retries. If the server's answer was lost after the
   signer issued, the log holds one certificate for a key that only the
-  exited `keyroster login` process had, so nobody can use it.
+  exited `certlease login` process had, so nobody can use it.
 - **Remote machines:** there is no headless login yet (D-12). Log in on
   your own computer and forward your agent (`ssh -A`) only to hosts you
   trust.
 
-What is tested: `TestLoginEndToEnd` runs `keyroster login` on Linux
+What is tested: `TestLoginEndToEnd` runs `certlease login` on Linux
 against a real signer, server, OpenSSH `ssh-agent` and `sshd`, with a soft
 authenticator standing in for the browser and the passkey: the approval
 page shows the CLI's fingerprint, the certificate logs in through the
@@ -459,17 +459,17 @@ between approval and hand-off gets the signer's refusal. The CLI flow also
 runs against a fake server on Linux, macOS and Windows in CI.
 
 **Run on the homelab in 02-14, on Windows:** the owner ran
-`keyroster login` and `keyroster login --ttl 5m` on Windows 11 in Chrome,
+`certlease login` and `certlease login --ttl 5m` on Windows 11 in Chrome,
 approving with a synced Chrome passkey unlocked by Windows Hello. The owner
 saw the fingerprint on the page before any passkey prompt, and the prompt
 appeared only after Approve. The certificate logged in to a stock OpenSSH host
-through keyroster agent, and the 5 m certificate was gone from the agent
+through certlease agent, and the 5 m certificate was gone from the agent
 at a later listing while the other stayed (the listing times were not
 recorded, so removal at expiry itself is not shown). The signer's log records both logins, and the
 host's sshd journal records the SSH login with the 8 h certificate.
 
 **Run on the homelab in 02-14, on Linux:** on the laptop (Ubuntu 26.04,
-GNOME) the owner ran `keyroster login` and `keyroster login --ttl 5m`,
+GNOME) the owner ran `certlease login` and `certlease login --ttl 5m`,
 approving in Chrome with the same synced passkey, unlocked through Google
 Password Manager. Both certificates went into gcr-ssh-agent. The owner saw
 the fingerprint on the page before any passkey prompt, and the prompt
@@ -484,13 +484,13 @@ records the certificate login.
 **Still UNVERIFIED:** Edge and every browser other than Chrome, a
 hardware or device-bound authenticator (both runs used one synced
 passkey), web sign-in on Linux, macOS, OpenSSH `ssh-agent` outside CI, the
-browser opener, and the Windows path in which `keyroster login` itself
-starts keyroster agent.
+browser opener, and the Windows path in which `certlease login` itself
+starts certlease agent.
 
 ## Trusting hosts without TOFU
 
 Clients reach enrolled hosts with no "authenticity of host" prompt:
-keyroster writes the trust files ssh reads, from the admin-signed
+certlease writes the trust files ssh reads, from the admin-signed
 directory and the KRL, which the CLI verifies itself (03-09b, REVOKE-04).
 Run in CI e2e (03-09b) on OpenSSH 9.5p1 and 10.5p1: `TestHostCertNoTOFU`
 (an admin's sync and a user's login write the files, and real ssh reaches
@@ -512,7 +512,7 @@ directory:
   managed name; run in CI e2e (03-09b), `TestHostTrustLongLines` part
   `c_d7_block_after_include`), sets `StrictHostKeyChecking yes` and always
   names the KRL as `RevokedHostKeys`;
-- `host-trust.json` in the keyroster config directory (next to
+- `host-trust.json` in the certlease config directory (next to
   `config.json`): the floors and the names.
 
 Include the managed config from `~/.ssh/config` **at top level, before the
@@ -556,8 +556,8 @@ keeps your own configuration. Run in CI (03-09b):
 `TestKnownHosts/include_missing_prints_line_once`,
 `TestKnownHosts/include_after_host_warned_with_both_line_numbers`.
 
-**2. Refreshing.** Admins run `keyroster known-hosts sync`; every
-`keyroster login` refreshes the files too (`--no-known-hosts` skips that,
+**2. Refreshing.** Admins run `certlease known-hosts sync`; every
+`certlease login` refreshes the files too (`--no-known-hosts` skips that,
 the KRL fetch included). The outcome is one line:
 
 - `Host trust refreshed (directory vN, KRL vK, M names).`
@@ -565,12 +565,12 @@ the KRL fetch included). The outcome is one line:
   bound, item 8)
 - `Host trust not refreshed: <reason>.`
 
-`keyroster known-hosts sync` exits 0 when refreshed or unchanged, 3 when
-partly refreshed, and 1 when nothing was written. `keyroster login`
+`certlease known-hosts sync` exits 0 when refreshed or unchanged, 3 when
+partly refreshed, and 1 when nothing was written. `certlease login`
 always exits 0 for its certificate, whatever the host trust outcome. Run
 in CI (03-09b): `TestKnownHostsSync`, `TestLoginFlowFakeServer`.
 
-Two refreshes of one user at the same time (a `keyroster login` while a
+Two refreshes of one user at the same time (a `certlease login` while a
 `known-hosts sync` runs) take no lock. Right before each file it renames,
 a run reads the state again (and, before the KRL, the KRL on disk), and
 when the other run has recorded newer files it stops without writing
@@ -594,7 +594,7 @@ this race). Run in CI (03-09b):
 `TestKnownHosts/concurrent_newer_krl_on_disk_stops_krl`; the window
 itself is UNVERIFIED (no test can time it).
 
-**Narrowing (03-12d).** Every keyroster command that verifies the trust
+**Narrowing (03-12d).** Every certlease command that verifies the trust
 bundle removes from `certlease_known_hosts` the CA lines of host CAs the
 bundle no longer trusts at your computer's clock: a host CA whose drain
 has ended, a retired one, and an `@cert-authority` line whose key the
@@ -603,8 +603,8 @@ before and whatever the command's other steps do (a KRL that cannot be
 read, a refused directory, a login that fails later), prints
 `Host trust narrowed: removed N CA line(s) of host CAs the trust bundle no longer trusts from <path>.`
 on stderr, and never changes the command's exit status or its standard
-output. `keyroster login --no-known-hosts` still narrows, and so does
-`keyroster init` when it runs again against a saved installation,
+output. `certlease login --no-known-hosts` still narrows, and so does
+`certlease init` when it runs again against a saved installation,
 through the same installation check. Narrowing only removes lines: a CA line
 the file lacks is added by the next refresh, never by the narrowing. It
 writes only `certlease_known_hosts`, never creates it, and moves no floor
@@ -619,7 +619,7 @@ account's home, so the file the narrowing could reach is not the one ssh
 trusts). A command that has nothing to narrow stays silent, whatever the
 state says.
 
-What stays, as the owner decided: a computer that never runs keyroster,
+What stays, as the owner decided: a computer that never runs certlease,
 runs no command that verifies the bundle, or cannot reach the server
 keeps a drained line; automation that only runs `ssh` never narrows; and
 your clock governs, so a clock behind keeps the line until it passes the
@@ -647,7 +647,7 @@ certificate is always returned).
 login or sync. After that, a disabled or removed name has no CA line
 while it stays in the block, so it is refused (never prompted), and a
 revoked certificate is refused through the KRL. An automation
-account's `keyroster machine renew` changes no host name: a host
+account's `certlease machine renew` changes no host name: a host
 disabled or removed after the account's last sync keeps its name in
 the account's CA lines, the line it adds for a new host CA included,
 until an admin's next sync as that account. Run in CI e2e (03-09b):
@@ -655,12 +655,12 @@ until an admin's next sync as that account. Run in CI e2e (03-09b):
 `TestHostCertNoTOFU/refused_through_missing_ca_line_alone`.
 
 **4a. A host-CA rotation (T-03-417).** A new host CA reaches a client
-only through a refresh: a `keyroster login` without `--no-known-hosts`
-or an admin's `keyroster known-hosts sync` writes its `@cert-authority`
+only through a refresh: a `certlease login` without `--no-known-hosts`
+or an admin's `certlease known-hosts sync` writes its `@cert-authority`
 line (for the rotation's gate, an account has refreshed once its
 managed `certlease_known_hosts` holds the new host CA's line, the one
-that ends `keyroster host CA generation <g>`), an automation
-account's `keyroster machine renew` adds it for the host names the
+that ends `certlease host CA generation <g>`), an automation
+account's `certlease machine renew` adds it for the host names the
 account's file already trusts (an admin's sync as that account writes
 the file first), and narrowing never adds
 one. A refresh writes the host CAs of the trust bundle the server gave
@@ -673,22 +673,22 @@ last certificate, so at most about 20 days after the switch at the
 default host cap and for many hosts sooner, or earlier when its
 certificate is replaced for another reason; a host that certlease-agent
 does not manage moves only when an admin issues it a new certificate
-with `keyroster ca issue --ca host`. A client whose managed
+with `certlease ca issue --ca host`. A client whose managed
 `certlease_known_hosts` has not been refreshed since the new host CA
 was added (ceremony 1 of the rotation) holds only the old host CA's
 line, so it refuses each host from that host's move on, with
 `Host key verification failed`, until it refreshes. A client whose
 managed file is never refreshed (an account with no login of its own,
-no admin key and no `keyroster machine renew` that runs, such as
+no admin key and no `certlease machine renew` that runs, such as
 automation that only runs `ssh`) cannot be
-rotated safely, unless an admin runs `keyroster known-hosts sync` as
+rotated safely, unless an admin runs `certlease known-hosts sync` as
 that account after ceremony 1's install and before ceremony 2's
 install and the file then holds the new host CA's line
 ([ca-rotation.md](ca-rotation.md), "The host CA"). Run in CI
 e2e: `TestHostCARotation` (OpenSSH 9.5p1 and 10.5p1, one host and three
-clients on loopback, one of them refreshed by `keyroster machine renew`).
+clients on loopback, one of them refreshed by `certlease machine renew`).
 UNVERIFIED on a real client and on Windows, and so are a sync that an
-admin runs for another account, a `keyroster machine renew` that a
+admin runs for another account, a `certlease machine renew` that a
 real cron job or timer runs, and a host certificate issued by hand
 across a host-CA switch. The test renews from an account that also
 holds an administrator's configuration.
@@ -696,7 +696,7 @@ holds an administrator's configuration.
 **5. The costs.** A managed name is unreachable until its host has a host
 certificate. Disabled and removed names stay refused. Names removed
 before the client's first verified refresh are not covered. Explicit
-host-key entries appear in the KRL only after `keyroster revoke host
+host-key entries appear in the KRL only after `certlease revoke host
 --keys` (revoke.md, section 4b).
 
 **6. Ports (D7).** The managed block covers port 22 by name. For another
@@ -768,14 +768,14 @@ gets that warning and no home check. Run in CI (03-09b):
 ## Residual risk
 
 **A browser extension can defeat the fingerprint comparison.** An
-extension that can read and change the keyroster site can swap the
+extension that can read and change the certlease site can swap the
 approval page's challenge and the address the assertion goes to while your
 own fingerprint stays on screen: `app.js` reads the challenge from
 `data-options` when you click Approve and posts the result to the URL in
 `data-assertion`. It can also read the loopback redirect to
-`keyroster login`. The page's Content-Security-Policy does not restrict
+`certlease login`. The page's Content-Security-Policy does not restrict
 extensions. Approve in a browser profile without extensions that have
-access to the keyroster host, or withhold their site access. This is
+access to the certlease host, or withhold their site access. This is
 outside the Phase 2 threat model (a compromised WebAuthn client); Phase 4
 revisits browser integrity.
 
@@ -784,7 +784,7 @@ server.** The passkey signs only the WebAuthn challenge, never the
 fingerprint the page shows. A compromised server can show the fingerprint
 your terminal printed while the challenge covers a request for a key of
 its own; the signer then issues a certificate for that key, with your
-principals and at most your TTL cap. `keyroster login` refuses any
+principals and at most your TTL cap. `certlease login` refuses any
 certificate that is not for its own key, so you get none that time, but
 the server holds one. The issuance is in the signer's log, with the
 fingerprint of the server's key (`key_fingerprint` in the export), which
@@ -797,8 +797,8 @@ With attestation none, a **compromised server** can show both sides the
 fingerprint of an attacker's credential: the user sees it on the page, and
 the admin sees it in `user pending`. The out-of-band comparison stops a
 stolen invite on an honest server, not a compromised server. The sign of
-it is that the user's own first `keyroster login` fails. Every binding is
-an admin signature in the audit log (`keyroster audit verify` counts the
+it is that the user's own first `certlease login` fails. Every binding is
+an admin signature in the audit log (`certlease audit verify` counts the
 directory installs), so such a binding cannot be hidden afterwards
 (RESEARCH Pitfall 13).
 
@@ -821,7 +821,7 @@ admin key) can then sign a directory that `directory show` and
 `user list` print as verified. The signer is not fooled: it checks against
 the policy in force. When you remove an admin, treat what the CLI shows as
 the server's word until you have checked the signer's log on the signer
-host; `keyroster audit verify` prints the trust bundle and policy versions
+host; `certlease audit verify` prints the trust bundle and policy versions
 it ends at (`trust bundle vN, policy vN`). The CLI keeps no high-water mark
 until Phase 4.
 

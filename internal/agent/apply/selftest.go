@@ -29,7 +29,7 @@ var (
 
 // errHostKeySeen ends a self-test handshake once sshd has proved its host
 // key: the key exchange is complete, and nothing past it is attempted.
-var errHostKeySeen = errors.New("keyroster self-test: host key seen")
+var errHostKeySeen = errors.New("certlease self-test: host key seen")
 
 // loopbackTargets returns the addresses the self-test dials, from sshd -T
 // (the owner's D-05 answer, loopback-only): for each listenaddress, the

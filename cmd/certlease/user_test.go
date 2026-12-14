@@ -191,9 +191,9 @@ func TestUserAdd(t *testing.T) {
 		if !strings.Contains(stdout, "Invite for carol: "+inviteOrigin+"/enroll/"+inviteToken+"\n") {
 			t.Fatalf("no invite line:\n%s", stdout)
 		}
-		wantLine := "keyroster init --server " + e.cfg.Server + " --tls-root-file certlease-tls-root.pem --tls-pin " + e.cfg.TLSPins[0] +
+		wantLine := "certlease init --server " + e.cfg.Server + " --tls-root-file certlease-tls-root.pem --tls-pin " + e.cfg.TLSPins[0] +
 			" --root-pin " + e.cfg.TrustPins[0] + " --threshold 1 --user carol\n"
-		if !strings.Contains(stdout, "\n"+wantLine) || strings.Count(stdout, "\nkeyroster init ") != 1 {
+		if !strings.Contains(stdout, "\n"+wantLine) || strings.Count(stdout, "\ncertlease init ") != 1 {
 			t.Fatalf("want exactly one init line %q:\n%s", wantLine, stdout)
 		}
 		var certs []*x509.Certificate
@@ -232,7 +232,7 @@ func TestUserAdd(t *testing.T) {
 			t.Fatal(err)
 		}
 		code, stdout, stderr := run(t, "user", "add", "carol")
-		if code != 0 || !strings.Contains(stdout, "keyroster init --server "+canonical+" ") || strings.Contains(stdout, "LocalHost") {
+		if code != 0 || !strings.Contains(stdout, "certlease init --server "+canonical+" ") || strings.Contains(stdout, "LocalHost") {
 			t.Fatalf("exit %d, stderr %q, stdout:\n%s\nwant the init line with %s", code, stderr, stdout, canonical)
 		}
 	})

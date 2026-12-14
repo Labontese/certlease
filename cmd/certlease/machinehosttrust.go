@@ -61,7 +61,7 @@ var machineTrustHook func()
 // source line carries, and out is data, a newline when data does not end
 // in one, and the line of each added entry over the source lines' names.
 func addHostCALines(data []byte, trusted, issuing []trust.CAEntry) (out []byte, added []trust.CAEntry, err error) {
-	errForm := errors.New("a CA line of a host CA the trust bundle trusts is not in the form keyroster writes")
+	errForm := errors.New("a CA line of a host CA the trust bundle trusts is not in the form certlease writes")
 	names, have := "", map[string]bool{}
 	for rest := data; len(rest) > 0; {
 		end := bytes.IndexByte(rest, '\n') + 1

@@ -473,7 +473,7 @@ func (e *loginServer) start(t *testing.T, args ...string) (stderr *lockedBuffer,
 		case code := <-done:
 			return loginResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
 		case <-time.After(60 * time.Second):
-			t.Fatalf("keyroster login did not exit within 60 s:\n%s", stderr.String())
+			t.Fatalf("certlease login did not exit within 60 s:\n%s", stderr.String())
 			return loginResult{}
 		}
 	}
@@ -675,7 +675,7 @@ func requireNoFiles(t *testing.T, dirs []string) {
 	for _, d := range dirs {
 		_ = filepath.WalkDir(d, func(p string, de os.DirEntry, err error) error {
 			if err == nil && !de.IsDir() {
-				t.Errorf("keyroster login wrote %s", p)
+				t.Errorf("certlease login wrote %s", p)
 			}
 			return nil
 		})
@@ -687,7 +687,7 @@ func requireNoFiles(t *testing.T, dirs []string) {
 func requireLoginRefused(t *testing.T, r loginResult, want string) {
 	t.Helper()
 	if r.code == 0 || !strings.Contains(r.stderr, want) {
-		t.Fatalf("keyroster login exit %d, stderr %q; want a refusal with %q", r.code, r.stderr, want)
+		t.Fatalf("certlease login exit %d, stderr %q; want a refusal with %q", r.code, r.stderr, want)
 	}
 }
 
@@ -1131,13 +1131,13 @@ func TestLoginRefusals(t *testing.T) {
 			name, want string
 			hook       func(w http.ResponseWriter)
 		}{
-			{"connection_closed", "run keyroster login again", func(w http.ResponseWriter) {
+			{"connection_closed", "run certlease login again", func(w http.ResponseWriter) {
 				conn, _, err := w.(http.Hijacker).Hijack()
 				if err == nil {
 					_ = conn.Close()
 				}
 			}},
-			{"signer_refused", "refused by the signer: principals_mismatch; run keyroster login again", func(w http.ResponseWriter) {
+			{"signer_refused", "refused by the signer: principals_mismatch; run certlease login again", func(w http.ResponseWriter) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusForbidden)
 				_, _ = io.WriteString(w, `{"error":"principals_mismatch"}`)
@@ -1253,7 +1253,7 @@ func TestLoginFlowFakeServer(t *testing.T) {
 		l := e.drive(t, stderr)
 		r := wait()
 		if r.code != 0 {
-			t.Fatalf("keyroster login exit %d:\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+			t.Fatalf("certlease login exit %d:\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
 		}
 		keys := list(t)
 		found := false
@@ -1460,7 +1460,7 @@ func requireNoRawControl(t *testing.T, s string) {
 // login's stderr raw (T-02-93), and the evaluation-only banner shows under
 // software custody (KEY-06).
 func TestLoginPeerText(t *testing.T) {
-	const forged = "\x1b[2Jrun keyroster init --force\r"
+	const forged = "\x1b[2Jrun certlease init --force\r"
 	t.Run("options_error_escaped", func(t *testing.T) {
 		e := newLoginServer(t)
 		useRecordingAgent(t)
@@ -1485,7 +1485,7 @@ func TestLoginPeerText(t *testing.T) {
 		r := wait()
 		requireNoRawControl(t, r.stderr)
 		requireLoginRefused(t, r, "the server's login begin answer does not check out")
-		if strings.Contains(r.stderr, "keyroster init --force") || strings.Contains(r.stderr, "Approve this login in your browser") {
+		if strings.Contains(r.stderr, "certlease init --force") || strings.Contains(r.stderr, "Approve this login in your browser") {
 			t.Fatalf("a refused begin answer was echoed or offered:\n%s", r.stderr)
 		}
 	})
@@ -1500,7 +1500,7 @@ func TestLoginPeerText(t *testing.T) {
 		r := wait()
 		requireNoRawControl(t, r.stderr)
 		last := lastLine(r.stderr)
-		if r.code == 0 || !strings.Contains(last, "refused by the signer:") || !strings.Contains(last, "[peer text") || !strings.Contains(last, "run keyroster login again") {
+		if r.code == 0 || !strings.Contains(last, "refused by the signer:") || !strings.Contains(last, "[peer text") || !strings.Contains(last, "run certlease login again") {
 			t.Fatalf("exit %d, last stderr line %q", r.code, last)
 		}
 	})
@@ -1633,7 +1633,7 @@ func loginHostTrust(t *testing.T, e *loginServer, args ...string) loginResult {
 	e.drive(t, stderr)
 	r := wait()
 	if r.code != 0 || !strings.Contains(r.stdout, "Logged in as alice") {
-		t.Fatalf("keyroster login exit %d:\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
+		t.Fatalf("certlease login exit %d:\nstdout:\n%s\nstderr:\n%s", r.code, r.stdout, r.stderr)
 	}
 	return r
 }

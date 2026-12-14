@@ -119,7 +119,7 @@ func rebindCheck(installed uint64, dirID, bundleID string) error {
 func runDirectoryShow(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("directory show", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
 		return errUsage
 	}
@@ -157,7 +157,7 @@ func runDirectoryShow(ctx context.Context, args []string, stdout, stderr io.Writ
 // is the server's word (residual until the CLI verifies a signer-signed
 // install receipt, Phase 4).
 const serverServesNote = "That the signer has installed this version is the server's word; " +
-	"the signer's audit log is the proof (keyroster audit verify on an export from the signer host).\n"
+	"the signer's audit log is the proof (certlease audit verify on an export from the signer host).\n"
 
 // adminNameOf is the policy's name for the admin key with fingerprint fp.
 func adminNameOf(pol *trust.Policy, fp string) string {
@@ -241,7 +241,7 @@ func checkProposalBase(p *proposal, vd *verifiedDirectory) error {
 // longer the one the server serves (served).
 func staleProposal(p *proposal, served uint64) error {
 	return fmt.Errorf("the directory changed since it was read: proposal %s is based on version %d, but the server serves version %d. "+
-		"Discard %s and re-run the command that produced it (for example keyroster user approve NAME --fingerprint FP)",
+		"Discard %s and re-run the command that produced it (for example certlease user approve NAME --fingerprint FP)",
 		p.dir, p.d.Version-1, served, p.dir)
 }
 
@@ -273,7 +273,7 @@ func afterChainRefusal(ctx context.Context, s *adminSession, p *proposal, stdout
 	// The served directory could not be read, or the server's mirror has
 	// not caught up yet: no version can be named.
 	return fmt.Errorf("the directory changed since it was read: the signer installed another version after the check, so proposal %s no longer follows it. "+
-		"Discard %s and re-run the command that produced it (for example keyroster user approve NAME --fingerprint FP)", p.dir, p.dir)
+		"Discard %s and re-run the command that produced it (for example certlease user approve NAME --fingerprint FP)", p.dir, p.dir)
 }
 
 // checkProposalSigs verifies every signature of a proposal: each must
@@ -327,7 +327,7 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 	fset := flag.NewFlagSet("directory sign", flag.ContinueOnError)
 	fset.SetOutput(stderr)
 	yes := fset.Bool("yes", false, "sign without asking (needed when stdin is not a terminal); check the printed diff first")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil || len(pos) != 1 {
 		_, _ = fmt.Fprintln(stderr, "directory sign: want exactly one proposal directory")
@@ -386,9 +386,9 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 		return err
 	}
 	have := len(signed) + 1
-	next := "Next: keyroster directory install " + p.dir
+	next := "Next: certlease directory install " + p.dir
 	if have < int(vd.Policy.AdminQuorum) {
-		next = "Next: another admin runs keyroster directory sign " + p.dir
+		next = "Next: another admin runs certlease directory sign " + p.dir
 	}
 	_, err = fmt.Fprintf(stdout, "Signed proposal %s with %s: %d of %d admin signatures.\n%s\n", p.dir, s.adminFP, have, vd.Policy.AdminQuorum, next)
 	return err
@@ -410,7 +410,7 @@ func runDirectoryInstall(ctx context.Context, args []string, stdout, stderr io.W
 	fset := flag.NewFlagSet("directory install", flag.ContinueOnError)
 	fset.SetOutput(stderr)
 	yes := fset.Bool("yes", false, "revoke the host certificates the version's host losses name without asking (needed when stdin is not a terminal)")
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil || len(pos) != 1 {
 		_, _ = fmt.Fprintln(stderr, "directory install: want exactly one proposal directory")
@@ -453,7 +453,7 @@ func runDirectoryInstall(ctx context.Context, args []string, stdout, stderr io.W
 	}
 	if len(signed) < int(vd.Policy.AdminQuorum) {
 		return fmt.Errorf("proposal %s carries signatures by %d of the %d policy admins it needs, so nothing was revoked or installed. "+
-			"Another admin runs keyroster directory sign %s first", p.dir, len(signed), vd.Policy.AdminQuorum, p.dir)
+			"Another admin runs certlease directory sign %s first", p.dir, len(signed), vd.Policy.AdminQuorum, p.dir)
 	}
 	printLosses(stdout, p.d.Version, losses, false)
 	if err := confirmLossRevoke(*yes, p.d.Version, losses, stdout); err != nil {
@@ -509,10 +509,10 @@ func installProposal(ctx context.Context, s *adminSession, p *proposal, vd *veri
 			// that stops every install through the server of a proposal
 			// written before a reinvite.
 			return fmt.Errorf("proposal %s binds a passkey that is no longer pending for its user: the user was re-invited after %s was written. "+
-				"Discard %s, list the user's current passkey with keyroster user pending NAME, and run keyroster user approve NAME --fingerprint FP again",
+				"Discard %s, list the user's current passkey with certlease user pending NAME, and run certlease user approve NAME --fingerprint FP again",
 				p.dir, p.dir, p.dir)
 		case errors.As(err, &he) && he.APIErrorIs(serverclient.AdminErrQuorum):
-			return fmt.Errorf("the signer refused proposal %s: it does not carry signatures by %d distinct policy admins. Another admin runs keyroster directory sign %s first",
+			return fmt.Errorf("the signer refused proposal %s: it does not carry signatures by %d distinct policy admins. Another admin runs certlease directory sign %s first",
 				p.dir, vd.Policy.AdminQuorum, p.dir)
 		}
 		if refusal := installRefusal(err); refusal != nil {

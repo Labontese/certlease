@@ -60,8 +60,8 @@ type editFlags struct {
 func addEditFlags(fset *flag.FlagSet) editFlags {
 	return editFlags{
 		yes:      fset.Bool("yes", false, "sign without asking (needed when stdin is not a terminal); check the printed diff first"),
-		out:      fset.String("out", "", "write a proposal directory for co-signing (keyroster directory sign, install) instead of installing"),
-		adminKey: fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)"),
+		out:      fset.String("out", "", "write a proposal directory for co-signing (certlease directory sign, install) instead of installing"),
+		adminKey: fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)"),
 	}
 }
 
@@ -201,7 +201,7 @@ func runRoleAdd(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	}
 	return ef.edit(ctx, stdout, stderr, func(d *directory.Directory) error {
 		if _, err := findRole(d, name); err == nil {
-			return fmt.Errorf("role %s already exists; use keyroster role update. Nothing was signed", name)
+			return fmt.Errorf("role %s already exists; use certlease role update. Nothing was signed", name)
 		}
 		if err := requireUsers(d, users); err != nil {
 			return err
@@ -313,7 +313,7 @@ func runRoleRemove(ctx context.Context, args []string, stdout, stderr io.Writer)
 			}
 		}
 		if len(mapped) > 0 {
-			return fmt.Errorf("role %s is mapped by host group(s) %s; change those mappings with keyroster host-group map or unmap first. Nothing was signed",
+			return fmt.Errorf("role %s is mapped by host group(s) %s; change those mappings with certlease host-group map or unmap first. Nothing was signed",
 				name, strings.Join(mapped, ", "))
 		}
 		d.Roles = slices.Delete(d.Roles, i, i+1)

@@ -104,7 +104,7 @@ func (s *Server) signerUnavailable(w http.ResponseWriter, html bool) {
 	if html {
 		s.renderPage(w, nil, http.StatusServiceUnavailable, "error", pageData{
 			Title:   "Signer unavailable",
-			Message: "This keyroster server cannot reach its signer right now. Try again in a moment.",
+			Message: "This certlease server cannot reach its signer right now. Try again in a moment.",
 		})
 		return
 	}

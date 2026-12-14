@@ -605,7 +605,7 @@ func TestHostCARotation(t *testing.T) {
 	case n > 1:
 		t.Fatalf("step 3: machine renew --if-due printed its added line %d times, want once; stderr:\n%s", n, rErr)
 	}
-	wantKH := append(slices.Clone(f1), "@cert-authority web1 "+trust.FormatKey(gen2)+" keyroster host CA generation 2\n"...)
+	wantKH := append(slices.Clone(f1), "@cert-authority web1 "+trust.FormatKey(gen2)+" certlease host CA generation 2\n"...)
 	if got := readFile(t, kh); !bytes.Equal(got, wantKH) {
 		t.Fatalf("step 3: the managed file is not client B's copy plus generation 2's line:\n%s\nwant:\n%s", got, wantKH)
 	}

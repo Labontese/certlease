@@ -744,7 +744,7 @@ func TestHostForget(t *testing.T) {
 		if code == 0 || e.wasCalled(&called) || !strings.Contains(stderr, "forget_name_ambiguous") {
 			t.Fatalf("an ambiguous name: exit %d, sent %t: %s", code, e.wasCalled(&called), stderr)
 		}
-		for _, want := range []string{"keyroster host forget --identity " + identityOf("00"), "keyroster host forget --identity " + identityOf("11"),
+		for _, want := range []string{"certlease host forget --identity " + identityOf("00"), "certlease host forget --identity " + identityOf("11"),
 			"host_keys_changed", "removal confirmed at directory v4", "enrolled 2026-10-28T12:00:00Z"} {
 			if !strings.Contains(stderr, want) {
 				t.Fatalf("the refusal lacks %q:\n%s", want, stderr)
@@ -796,7 +796,7 @@ func TestHostForget(t *testing.T) {
 		var called bool
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, forgetAnswer(t, web1.PendingHost), http.StatusOK)
 		code, _, stderr := run(t, "host", "forget", "--identity", identityOf("22"))
-		if code == 0 || e.wasCalled(&called) || !strings.Contains(stderr, "keyroster host remove") {
+		if code == 0 || e.wasCalled(&called) || !strings.Contains(stderr, "certlease host remove") {
 			t.Fatalf("forget of an agent the directory approves: exit %d, sent %t: %s", code, e.wasCalled(&called), stderr)
 		}
 	})
@@ -813,7 +813,7 @@ func TestHostForget(t *testing.T) {
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, forgetAnswer(t, web1.PendingHost), http.StatusOK)
 		code, _, stderr := run(t, "host", "forget", "--identity", identityOf("22"))
 		if code == 0 || e.wasCalled(&called) || !strings.Contains(stderr, "enrolled as web1, directory entry db1") ||
-			!strings.Contains(stderr, "keyroster host remove db1") || strings.Contains(stderr, "entry web1") {
+			!strings.Contains(stderr, "certlease host remove db1") || strings.Contains(stderr, "entry web1") {
 			t.Fatalf("forget of an agent approved under another entry: exit %d, sent %t: %s", code, e.wasCalled(&called), stderr)
 		}
 		code, _, stderr = run(t, "host", "forget", "web1")
@@ -828,7 +828,7 @@ func TestHostForget(t *testing.T) {
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, forgetAnswer(t, web1.PendingHost), http.StatusOK)
 		code, _, stderr := run(t, "host", "forget", "web1")
 		if code == 0 || e.wasCalled(&called) || !strings.Contains(stderr, "host_removal_not_applied") ||
-			!strings.Contains(stderr, "keyroster host forget --identity "+identityOf("00")+" --host-gone") {
+			!strings.Contains(stderr, "certlease host forget --identity "+identityOf("00")+" --host-gone") {
 			t.Fatalf("an unconfirmed removal: exit %d, sent %t: %s", code, e.wasCalled(&called), stderr)
 		}
 	})
@@ -836,7 +836,7 @@ func TestHostForget(t *testing.T) {
 		e := forgetEnv(t, nil, web1)
 		var called bool
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, `{"error":"host_in_directory"}`, http.StatusConflict)
-		if code, _, stderr := run(t, "host", "forget", "web1"); code == 0 || !strings.Contains(stderr, "keyroster host remove") {
+		if code, _, stderr := run(t, "host", "forget", "web1"); code == 0 || !strings.Contains(stderr, "certlease host remove") {
 			t.Fatalf("host forget of a host still in the directory: exit %d: %s", code, stderr)
 		}
 	})
@@ -871,7 +871,7 @@ func TestHostForget(t *testing.T) {
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, forgetAnswer(t, swapping.PendingHost), http.StatusOK)
 		code, _, stderr := run(t, "host", "forget", "web1")
 		if code == 0 || e.wasCalled(&called) || !strings.Contains(stderr, "host_swap_pending") ||
-			!strings.Contains(stderr, "keyroster host forget --identity "+identityOf("00")+" --host-gone") {
+			!strings.Contains(stderr, "certlease host forget --identity "+identityOf("00")+" --host-gone") {
 			t.Fatalf("a forget during a swap: exit %d, sent %t: %s", code, e.wasCalled(&called), stderr)
 		}
 		code, stdout, stderr := run(t, "host", "pending")
@@ -1023,7 +1023,7 @@ func TestHostForget(t *testing.T) {
 		e.recordCall(http.MethodPost, serverclient.AdminForgetHostPath, &called, `{"error":"forget_logged_not_deleted","leaf":17}`, http.StatusConflict)
 		code, _, stderr := run(t, "host", "forget", "web1")
 		if code == 0 || !strings.Contains(stderr, "forget_logged_not_deleted: audit entry 17 records an authorization the server did not carry out") ||
-			!strings.Contains(stderr, "keyroster host pending still lists it") {
+			!strings.Contains(stderr, "certlease host pending still lists it") {
 			t.Fatalf("a forget logged but not carried out: exit %d: %s", code, stderr)
 		}
 	})

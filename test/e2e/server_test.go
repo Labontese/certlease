@@ -252,7 +252,7 @@ func (c *cliEnv) run(t *testing.T, args ...string) (int, string, string) {
 	if err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
-			t.Fatalf("keyroster %v: %v", args, err)
+			t.Fatalf("certlease %v: %v", args, err)
 		}
 		return ee.ExitCode(), stdout.String(), stderr.String()
 	}
@@ -290,17 +290,17 @@ func TestServerInitEndToEnd(t *testing.T) {
 	cli := newCLIEnv(t)
 	code, stdout, stderr := cli.run(t, env.initArgs()...)
 	if code != 0 {
-		t.Fatalf("keyroster init exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
+		t.Fatalf("certlease init exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
 	}
-	t.Logf("keyroster init stdout:\n%s\nstderr:\n%s", stdout, stderr)
+	t.Logf("certlease init stdout:\n%s\nstderr:\n%s", stdout, stderr)
 	if !strings.Contains(stderr, softwareBannerPhrase) || strings.Count(stderr, softwareBannerPhrase) != 1 {
-		t.Fatalf("keyroster init stderr does not carry the banner exactly once:\n%s", stderr)
+		t.Fatalf("certlease init stderr does not carry the banner exactly once:\n%s", stderr)
 	}
 	if !strings.Contains(stderr, custodytext.SoftwareCABanner(roleNames)) {
-		t.Fatalf("keyroster init stderr lacks the banner naming all five keys:\n%s", stderr)
+		t.Fatalf("certlease init stderr lacks the banner naming all five keys:\n%s", stderr)
 	}
 	if !strings.Contains(stdout, "trust bundle version 1") || !strings.Contains(stdout, env.Signer.RootFingerprints[0]) {
-		t.Fatalf("keyroster init did not report the verified bundle and root:\n%s", stdout)
+		t.Fatalf("certlease init did not report the verified bundle and root:\n%s", stdout)
 	}
 	fi, err := os.Stat(cli.configFile())
 	if err != nil {
@@ -408,10 +408,10 @@ func TestServerInitEndToEnd(t *testing.T) {
 	ctlCLI := newCLIEnv(t)
 	code, stdout, stderr = ctlCLI.run(t, ctl.initArgs()...)
 	if code != 0 {
-		t.Fatalf("keyroster init (agent control) exited %d:\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+		t.Fatalf("certlease init (agent control) exited %d:\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
 	}
 	if strings.Contains(stderr, softwareBannerPhrase) || strings.Contains(stdout, softwareBannerPhrase) {
-		t.Fatalf("keyroster init (agent control) printed the software banner:\n%s\n%s", stdout, stderr)
+		t.Fatalf("certlease init (agent control) printed the software banner:\n%s\n%s", stdout, stderr)
 	}
 	cr := ctl.mustGet(t, "/")
 	if cr.code != http.StatusOK || strings.Contains(cr.body, softwareBannerPhrase) || strings.Contains(cr.body, "kr-banner") {

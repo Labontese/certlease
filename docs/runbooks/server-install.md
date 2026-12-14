@@ -2,7 +2,7 @@
 
 This runbook takes an admin from a host that already runs `certlease-signer`
 to a running, sandboxed `certlease-server` in front of it, and then sets up
-the first admin's `keyroster` client with `keyroster init`.
+the first admin's `certlease` client with `certlease init`.
 
 `certlease-server` is the untrusted web front: it proposes, and the signer
 decides. It has no configuration for its own identity. The WebAuthn relying
@@ -16,7 +16,7 @@ expired.
 > (`TestServerInitEndToEnd`, `TestServerRefusesStart` and
 > `TestServerSIGHUPDuringStartup` in `test/e2e/server_test.go`) runs the real
 > `certlease-server` binary against a real signer. It uses a test CA and the
-> name `certlease.localhost`, and runs `keyroster init` against it. Those
+> name `certlease.localhost`, and runs `certlease init` against it. Those
 > tests cover the start-up refusals, the headers, the banner, the JSON log
 > lines and a SIGHUP reload. **No CI job runs the systemd units below.**
 > `systemd-analyze verify` passed on them on the development workstation.
@@ -112,7 +112,7 @@ validity remain, it logs `tls certificate expires soon` once a day.
 - A `tailscale cert` certificate is valid for **90 days**.
   `tailscale cert` renews it once **two thirds** of that lifetime have
   passed, and otherwise keeps the files it has.
-- Each renewal creates a **new key**. That is why `keyroster init` pins the
+- Each renewal creates a **new key**. That is why `certlease init` pins the
   CA's **root**, not the leaf (RESEARCH Q1).
 - The files on disk change only when `tailscale cert` runs.
   `deploy/systemd/certlease-tailscale-cert.timer` runs it daily through
@@ -267,7 +267,7 @@ IPv6 and Unix sockets. At start the server asks the signer for its Status,
 retrying for up to 30 s. It then exits non-zero if:
 
 - the policy has no WebAuthn RP: `the installed policy has no WebAuthn RP;
-  add it with keyroster root successor-policy`;
+  add it with certlease root successor-policy`;
 - the certificate does not cover the RP ID: `the certificate does not cover
   the RP ID ...`;
 - the certificate is not valid now: `the certificate is valid from ... to
@@ -286,7 +286,7 @@ of these lines.
 
 Host agents (`certlease-agent-fetch`) talk to the server on a listener of
 their own, which only `--agent-listen ADDR` starts. Without it the server
-serves no agent, and `keyroster host join-token` is refused
+serves no agent, and `certlease host join-token` is refused
 (`the server has no agent listener`). Add it with a drop-in, for example on
 port 8443, keeping the unit's other arguments as they are:
 
@@ -316,7 +316,7 @@ The `serving` line then names `agent_listen`. The agent listener:
   no agent route, so browsers never see a certificate prompt and never use
   the agent port;
 - names its port in every join token the server mints, on the server's host
-  name from the admin's `keyroster init` config.
+  name from the admin's `certlease init` config.
 
 **Firewall.** Open the agent port only to the hosts that run the agent: in
 the homelab, to the tailnet only, never to the internet, and never to the
@@ -431,15 +431,15 @@ records. Lines to look for:
   and checks only that the timer is active.** A renewal comes at about
   day 60 of a 90-day certificate, so no test has observed one.
 
-## 5. First admin client: keyroster init
+## 5. First admin client: certlease init
 
-`keyroster init` pins two things:
+`certlease init` pins two things:
 
 - the **TLS root CA(s)** of the server's certificate;
 - the **trust roots** (fingerprints and threshold) that must have signed
   the trust bundle the server serves.
 
-After init, every `keyroster` command that talks to the server trusts only
+After init, every `certlease` command that talks to the server trusts only
 those pinned TLS roots. It never uses the system roots, and it never trusts
 a bundle that the pinned roots did not sign.
 
@@ -457,15 +457,15 @@ a bundle that the pinned roots did not sign.
    ```
 
    This prints the pin in the same `sha256/<base64>` form that
-   `keyroster init` uses. The pipeline was checked against the client's own
+   `certlease init` uses. The pipeline was checked against the client's own
    pin function with OpenSSL 3.0.13. In 02-13, OpenSSL 3.5.5 on the
-   homelab host printed the same ISRG Root X1 pin that `keyroster init`
+   homelab host printed the same ISRG Root X1 pin that `certlease init`
    printed on Windows.
 
 2. **On the client, list the roots the server presents:**
 
    ```
-   keyroster init --server https://<server>.<tailnet>.ts.net
+   certlease init --server https://<server>.<tailnet>.ts.net
    ```
 
    Add `--tls-root-file root.pem` for a private CA, whose root is not in the
@@ -481,7 +481,7 @@ a bundle that the pinned roots did not sign.
 4. **Run init with both sets of pins:**
 
    ```
-   keyroster init --server https://<server>.<tailnet>.ts.net \
+   certlease init --server https://<server>.<tailnet>.ts.net \
      --tls-pin sha256/<confirmed pin> \
      --root-pin SHA256:<root A> --root-pin SHA256:<root B> --threshold <n> \
      --user <your name> --admin-key SHA256:<your admin key>
@@ -521,14 +521,14 @@ a bundle that the pinned roots did not sign.
    later command refuses a bundle of another installation, and refuses a
    bundle that names an ID while the config pins none (a config saved
    before 03-14c), until init is run again as
-   `keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`.
+   `certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`.
    (Run in CI: TestInit, TestInstallationPinned and TestClientTrust.
    UNVERIFIED on the homelab until its bundle names an installation at
    03-15.)
 
 ## TLS root changed
 
-When a `keyroster` command fails with "the server's TLS certificate does
+When a `certlease` command fails with "the server's TLS certificate does
 not chain to a root you pinned", the server's chain does not end in a
 pinned root.
 
@@ -554,7 +554,7 @@ Otherwise the CA has moved to a new root:
 
 1. On the server host, compute the new root's pin with the openssl line
    from step 5.
-2. On the client, run `keyroster init --server <URL>` without `--tls-pin`
+2. On the client, run `certlease init --server <URL>` without `--tls-pin`
    to print the roots the server now presents. For a private or internal
    CA, whose new root is not in the system trust store, add
    `--tls-root-file <new root PEM>`. Without it, the chain cannot be

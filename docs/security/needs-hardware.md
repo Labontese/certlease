@@ -7,7 +7,7 @@ still run on **real devices** before the Phase 6 security review can sign
 off. It is tracked by the GitHub issue labelled `needs-hardware`.
 
 For every item, record in the issue: the device model and firmware, the
-host OS and OpenSSH version, the keyroster commit, the commands run, their
+host OS and OpenSSH version, the certlease commit, the commands run, their
 output (fingerprints, custody lines, test results), and anything that
 differed from the docs. Fix the docs or code through a normal PR when
 something differs.
@@ -34,12 +34,12 @@ as is; run the same flow by hand.
 - [ ] Run the steps that `test/e2e/pkcs11_test.go` automates, in order:
       `certlease-signer ca-init --backend agent --backend-opt
       custody=pkcs11-agent` with the five pinned fingerprints; a root-signed
-      bundle (`keyroster root sign`); `certlease-signer install-bundle`;
-      `certlease-signer serve`; an admin-signed `keyroster ca issue`; a
-      login on a real sshd with the certificate; `keyroster audit verify
+      bundle (`certlease root sign`); `certlease-signer install-bundle`;
+      `certlease-signer serve`; an admin-signed `certlease ca issue`; a
+      login on a real sshd with the certificate; `certlease audit verify
       --pin`.
 - [ ] Check the refusals: a second `ca-init` is refused and changes nothing;
-      eight concurrent `keyroster ca issue` calls give distinct, valid
+      eight concurrent `certlease ca issue` calls give distinct, valid
       certificates; the PIN appears in no output and no process command line
       (`ps`).
 - [ ] Record: `ca-pubkeys.json` and the bundle show custody `pkcs11-agent`
@@ -87,8 +87,8 @@ firmware **5.3 to 5.6** (P-256). For each:
 - [ ] Root ceremony and `install-bundle` with the management-key file
       already removed (piv.md step 5), then start the shipped unit with no
       override.
-- [ ] Issue a certificate with `keyroster ca issue`, log in on a real sshd,
-      run `keyroster audit verify --pin`.
+- [ ] Issue a certificate with `certlease ca issue`, log in on a real sshd,
+      run `certlease audit verify --pin`.
 - [ ] Restart the signer: the same keys load, and issuance and `audit
       verify` continue. Leave the signer running for a day and issue again
       (PIN policy once over a long-lived session: the backend verifies the
@@ -178,7 +178,7 @@ a root key in a second SoftHSM2 token as the stand-in for a PIV root.
 - [ ] Run it again with **PIV roots** (a key generated on a YubiKey, loaded
       through `libykcs11.so` with `ssh-add -s`), declared `custody=piv` in
       `roots.pub`.
-- [ ] For both: `keyroster trust verify` accepts the bundle against the
+- [ ] For both: `certlease trust verify` accepts the bundle against the
       pinned root fingerprints; stock `ssh-keygen -Y verify` accepts each
       SSHSIG signature; no `SOFTWARE ROOT:` banner appears; a bundle signed
       by a root not in `roots.pub` is refused.
@@ -224,7 +224,7 @@ What has and has not been run for the login agent on each client platform
 (Phase 2, plans 02-02 and 02-14). Anything marked UNVERIFIED has not been
 exercised and must not be presented as working.
 
-**End-to-end logins on the homelab (02-14).** The owner ran `keyroster
+**End-to-end logins on the homelab (02-14).** The owner ran `certlease
 login` in a real browser and approved with a passkey, then logged in with
 the certificate to a stock OpenSSH host. Only the 8 h certificate on each
 OS was used for SSH, and each of those two logins is matched in two
@@ -235,10 +235,10 @@ only in the signer's log and in the agent listings.
 
 | OS | Browser | Authenticator | Agent | SSH client → host | Result |
 |---|---|---|---|---|---|
-| Windows 11 (the owner's workstation) | Chrome | synced Chrome passkey, unlocked with Windows Hello | `keyroster agent` | inbox `OpenSSH_for_Windows_9.5p2` → stock OpenSSH 10.2p1 (Ubuntu 26.04 test VM) | verified, 2026-10-22: web sign-in and `/account`, `keyroster login`, certificate login, `--ttl 5m` certificate gone from the agent while the 8 h one stayed |
-| Ubuntu 26.04, GNOME (laptop) | Chrome | the same synced passkey, unlocked through Google Password Manager | GNOME `gcr-ssh-agent` | OpenSSH 10.2p1 → stock OpenSSH 10.2p1 (the homelab server) | verified, 2026-10-23: `keyroster login`, certificate login, `--ttl 5m` certificate gone from the agent 57 s after its expiry while the 8 h one stayed |
+| Windows 11 (the owner's workstation) | Chrome | synced Chrome passkey, unlocked with Windows Hello | `certlease agent` | inbox `OpenSSH_for_Windows_9.5p2` → stock OpenSSH 10.2p1 (Ubuntu 26.04 test VM) | verified, 2026-10-22: web sign-in and `/account`, `certlease login`, certificate login, `--ttl 5m` certificate gone from the agent while the 8 h one stayed |
+| Ubuntu 26.04, GNOME (laptop) | Chrome | the same synced passkey, unlocked through Google Password Manager | GNOME `gcr-ssh-agent` | OpenSSH 10.2p1 → stock OpenSSH 10.2p1 (the homelab server) | verified, 2026-10-23: `certlease login`, certificate login, `--ttl 5m` certificate gone from the agent 57 s after its expiry while the 8 h one stayed |
 | macOS | any | any | OpenSSH `ssh-agent` | any | **UNVERIFIED**: no Mac in the homelab; the CLI flow runs in CI (`cli-macos`) |
-| Windows 11 | Edge, Firefox | any | `keyroster agent` | any | **UNVERIFIED**: not tried |
+| Windows 11 | Edge, Firefox | any | `certlease agent` | any | **UNVERIFIED**: not tried |
 
 What these rows do not cover:
 - **Approval order.** On both rows the owner saw the fingerprint on the
@@ -247,9 +247,9 @@ What these rows do not cover:
 - **Web sign-in on Linux.** Only the approval page was used on the laptop.
 - **Windows expiry timing.** Timed on 2026-10-23, after the 02-14 logins
   (02-VERIFICATION.md, "Owner decisions and resolution"). The owner stopped
-  the keyroster agent (a cold start), ran `certlease.exe login --ttl 5m`
-  with 02-13's Windows build, and listed the keyroster agent with the inbox
-  `ssh-add -l` every 5 s. The key left the keyroster agent between 3.9 s
+  the certlease agent (a cold start), ran `certlease.exe login --ttl 5m`
+  with 02-13's Windows build, and listed the certlease agent with the inbox
+  `ssh-add -l` every 5 s. The key left the certlease agent between 3.9 s
   before and 1.1 s after valid_before. The limits of that run:
   - the listing resolution was 5 s;
   - the skew between the owner's workstation's clock and the server's clock was not
@@ -260,7 +260,7 @@ What these rows do not cover:
   Review finding E-IN-02 (the agent lifetime was computed before the agent
   started, so after a cold start the key could outlive the certificate by
   the start delay) did not show at that resolution. Plan 03-02 fixes it:
-  keyroster login now connects to the agent before it begins the login, so
+  certlease login now connects to the agent before it begins the login, so
   a cold start happens before the certificate exists, and it computes the
   lifetime from a fresh clock reading immediately before the add. The fix is
   unit-tested (`TestLoginFlowFakeServer/lifetime_recomputed_at_add`); it has
@@ -282,7 +282,7 @@ What these rows do not cover:
 - Windows sshd as a certificate target (Phase 5).
 
 - **Windows: verified on the owner's workstation** (Windows 11, inbox
-  `OpenSSH_for_Windows_9.5p2`). Login keys go to `keyroster agent`, keyroster's
+  `OpenSSH_for_Windows_9.5p2`). Login keys go to `certlease agent`, certlease's
   own in-memory agent (owner decision D-15 option A), never to the inbox
   `ssh-agent` service, which refuses lifetime constraints and stores keys in the
   registry. The inbox `ssh.exe` and `ssh-add.exe` reach a named-pipe agent
@@ -292,13 +292,13 @@ What these rows do not cover:
   `SSH_AUTH_SOCK` accepts both spellings. The evidence:
   `TestInboxSSHOffersAgentCert` and the `ensure_starts_real_agent` case each
   ran a freshly built `certlease.exe` on the account's own per-SID pipe,
-  `\\.\pipe\certlease-agent-<SID>`, with no other keyroster agent running.
+  `\\.\pipe\certlease-agent-<SID>`, with no other certlease agent running.
   `ssh-add.exe -t 4` loaded the key and certificate, `ssh.exe` offered the
   certificate, both were gone after the lifetime, and the agent exited by
   itself. A real `--ttl 5m` login key, added after a cold start, left the
   agent between 3.9 s before and 1.1 s after its valid_before at 5 s
   resolution (2026-10-23; see "Windows expiry timing" above for the limits).
-- **Pipe-squatting guard:** before keyroster sends a key, `VerifyServerOwner`
+- **Pipe-squatting guard:** before certlease sends a key, `VerifyServerOwner`
   checks that the pipe's server process runs as the caller's SID, with that
   SID not deny-only, at Medium integrity or above (which also excludes
   AppContainers, always Low), and without a restricted token. Sandboxed
@@ -320,7 +320,7 @@ What these rows do not cover:
   without `-v` and a passing test's "server token readable" log line is not
   printed (the elevated runner may also be denied that token).
 - **Residual risk (T-02-07), inbox OpenSSH clients:** the owner check guards
-  only keyroster's own connection. The inbox `ssh.exe` and `ssh-add.exe` do
+  only certlease's own connection. The inbox `ssh.exe` and `ssh-add.exe` do
   not check who serves a pipe (the 02-02 pre-merge review found no reference
   to `GetNamedPipeServerProcessId` or `GetSecurityInfo` in either
   `OpenSSH_for_Windows_9.5p2` binary). The pipe name is derived from the user's SID,
@@ -328,19 +328,19 @@ What these rows do not cover:
   the time: the agent exits when its last key expires. Between agent runs the
   name can be taken by another local account's process or by a sandboxed
   process of the same user (Low integrity, or a restricted or deny-only
-  token). keyroster's own connection refuses all of these, but an inbox
+  token). certlease's own connection refuses all of these, but an inbox
   client pointed at the name does not. Such a process sees every signing
   request from that client, chooses which keys are offered, and receives any
-  key added with `ssh-add` or `AddKeysToAgent`. `keyroster agent` warns
+  key added with `ssh-add` or `AddKeysToAgent`. `certlease agent` warns
   against `ssh-add` and `AddKeysToAgent` on the pipe. By owner decision
-  (2026-10-17) keyroster advises only a host-scoped `Host <your keyroster
+  (2026-10-17) certlease advises only a host-scoped `Host <your certlease
   hosts>` block with `IdentityAgent` and no longer advises
   `$env:SSH_AUTH_SOCK`, which limits the inbox clients' exposure to such a
-  pipe to keyroster hosts. Those hosts still trust whatever serves the name.
+  pipe to certlease hosts. Those hosts still trust whatever serves the name.
 - **runas and elevated shells:** each Windows account, including one reached
   through `runas`, gets its own agent on its own per-SID pipe. An agent
   started from an elevated ("Run as administrator") shell cannot be used from
-  a normal shell. keyroster refuses it with `ErrOwnerUnverifiable`, whose
+  a normal shell. certlease refuses it with `ErrOwnerUnverifiable`, whose
   guidance names both causes of an access-denied pipe: an elevated agent of
   your own (stop it or let it exit), or another account's process that took
   the pipe name first (it does not exit on its own). The mapping, and the

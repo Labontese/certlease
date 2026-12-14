@@ -44,8 +44,8 @@ const (
 	stateDir   = "/var/lib/certlease-agent"
 	spoolDir   = "/var/spool/certlease-agent"
 	account    = "deploy"
-	pristine   = "/var/tmp/keyroster-pristine-etc-ssh"
-	sshdLog    = "/var/log/keyroster-test-sshd.log"
+	pristine   = "/var/tmp/certlease-pristine-etc-ssh"
+	sshdLog    = "/var/log/certlease-test-sshd.log"
 )
 
 var (

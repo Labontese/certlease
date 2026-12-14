@@ -34,9 +34,9 @@ TestAuditLoginAcrossPolicyChange, e2e, real binaries) and are UNVERIFIED in a re
 
 | Field | Value |
 |---|---|
-| keyroster commit (`main`) | |
-| `keyroster` binary SHA-256 (build 1) | |
-| `keyroster` binary SHA-256 (build 2, second machine) | |
+| certlease commit (`main`) | |
+| `certlease` binary SHA-256 (build 1) | |
+| `certlease` binary SHA-256 (build 2, second machine) | |
 | Live USB image name | |
 | Live USB image SHA-256 | |
 | `ip -br link` showed only `lo` up | yes / no |
@@ -72,7 +72,7 @@ Installation ID (root sign's `installation id:` line): `________________________
 | A | yes / no | |
 | B | yes / no | |
 
-`keyroster trust verify` result (last line): ______________________
+`certlease trust verify` result (last line): ______________________
 
 ## Install
 

@@ -372,7 +372,7 @@ func writeProposal(stdout io.Writer, dir string, base *verifiedDirectory, versio
 		return err
 	}
 	_, err := fmt.Fprintf(stdout, "Wrote proposal %s for directory version %d: 1 of %d admin signatures.\n"+
-		"Next: other admins run keyroster directory sign %s, then one of you runs keyroster directory install %s.\n",
+		"Next: other admins run certlease directory sign %s, then one of you runs certlease directory install %s.\n",
 		dir, version, base.Policy.AdminQuorum, dir, dir)
 	return err
 }
@@ -395,7 +395,7 @@ func installVersion(ctx context.Context, s *adminSession, base *verifiedDirector
 				name = "NAME"
 			}
 			return fmt.Errorf("the passkey this change binds is no longer pending for its user (the user was re-invited, or the invite was replaced). "+
-				"List the current one with keyroster user pending %s and approve it with keyroster user approve %s --fingerprint FP", name, name)
+				"List the current one with certlease user pending %s and approve it with certlease user approve %s --fingerprint FP", name, name)
 		}
 		if refusal := installRefusal(err); refusal != nil {
 			return refusal
@@ -421,7 +421,7 @@ func installRefusal(err error) error {
 		return errors.New("the signer refused the directory version as not valid")
 	case he.APIErrorIs(serverclient.AdminErrInstallationMissing):
 		return errors.New("the signer refused the directory version: it names no installation, but the trust bundle in force does; " +
-			"build it with this version of keyroster, which copies the installation ID from the root-verified bundle (keyroster directory rebind binds the installed directory)")
+			"build it with this version of certlease, which copies the installation ID from the root-verified bundle (certlease directory rebind binds the installed directory)")
 	case he.APIErrorIs(serverclient.AdminErrInstallationMismatch):
 		return errors.New("the signer refused the directory version: it names another installation than the trust bundle in force, so it was signed for another deployment")
 	case he.APIErrorIs(serverclient.AdminErrInstallationUnknown):
@@ -433,7 +433,7 @@ func installRefusal(err error) error {
 // errBadInstallAnswer refuses an install answer that does not describe the
 // version the CLI sent.
 var errBadInstallAnswer = errors.New("the server's install answer does not match the version sent; " +
-	"only the signer's audit log shows what is installed (on the signer host: certlease-signer export-log, then keyroster audit verify)")
+	"only the signer's audit log shows what is installed (on the signer host: certlease-signer export-log, then certlease audit verify)")
 
 // reportInstalled prints an accepted install as what it is: the server's
 // report. The version and SHA-256 printed are the ones the CLI computed
@@ -448,7 +448,7 @@ func reportInstalled(stdout io.Writer, ans serverclient.InstallDirectoryAnswer, 
 		return errBadInstallAnswer
 	}
 	_, err := fmt.Fprintf(stdout, "The server reports directory version %d installed (SHA-256 %s, log leaf %d).\n"+
-		"That is the server's word: the signer's audit log is the proof (keyroster audit verify on a log exported on the signer host must print \"directory installs %d\").\n",
+		"That is the server's word: the signer's audit log is the proof (certlease audit verify on a log exported on the signer host must print \"directory installs %d\").\n",
 		version, sum, ans.LeafIndex, version)
 	return err
 }
@@ -571,7 +571,7 @@ func printLosses(stdout io.Writer, version uint64, losses []hostLoss, proposal b
 		fmt.Fprintf(&b, "Installing version %d first revokes every live host certificate of: %s.\n", version, lossText(l))
 	}
 	if proposal && len(losses) > 0 {
-		b.WriteString("Nothing is revoked now: keyroster directory install will revoke them first, right before it installs this version.\n")
+		b.WriteString("Nothing is revoked now: certlease directory install will revoke them first, right before it installs this version.\n")
 	}
 	_, _ = io.WriteString(stdout, b.String())
 }
@@ -643,7 +643,7 @@ func (lr *lossRevoker) after(ctx context.Context, losses []hostLoss) {
 			continue
 		}
 		if err := lr.sweep(ctx, l.Name, fmt.Sprintf("Second revocation (after installing version %d)", lr.version)); err != nil {
-			_, _ = fmt.Fprintf(lr.stdout, "Warning: the second revocation of %s after the install failed: %v. The install stands; run keyroster revoke host %s "+
+			_, _ = fmt.Fprintf(lr.stdout, "Warning: the second revocation of %s after the install failed: %v. The install stands; run certlease revoke host %s "+
 				"(it works after a removal) to revoke anything issued in between.\n", l.Name, err, l.Name)
 		}
 	}

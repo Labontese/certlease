@@ -42,13 +42,13 @@ func (e *exitError) Unwrap() error { return e.err }
 // duplicate name: all three are programming errors caught at start-up.
 func register(c command) {
 	if c.Name == "" {
-		panic("keyroster: register: empty command name")
+		panic("certlease: register: empty command name")
 	}
 	if c.Run == nil {
-		panic("keyroster: register: command " + c.Name + " has no Run function")
+		panic("certlease: register: command " + c.Name + " has no Run function")
 	}
 	if _, dup := registry[c.Name]; dup {
-		panic("keyroster: register: duplicate command " + c.Name)
+		panic("certlease: register: duplicate command " + c.Name)
 	}
 	registry[c.Name] = c
 }
@@ -66,7 +66,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if !ok {
 		// A failed write to stderr cannot be reported anywhere; the exit
 		// status still carries the outcome.
-		_, _ = fmt.Fprintf(stderr, "keyroster: unknown command %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease: unknown command %q\n", args[0])
 		printUsage(stderr)
 		return 2
 	}
@@ -75,7 +75,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			printUsage(stderr)
 			return 2
 		}
-		_, _ = fmt.Fprintf(stderr, "keyroster %s: %s\n", c.Name, printable(err.Error()))
+		_, _ = fmt.Fprintf(stderr, "certlease %s: %s\n", c.Name, printable(err.Error()))
 		var ee *exitError
 		if errors.As(err, &ee) {
 			return ee.code
@@ -118,7 +118,7 @@ func printUsage(w io.Writer) {
 	}
 	sort.Strings(names)
 	var b strings.Builder
-	b.WriteString("usage: keyroster <command> [arguments]\n\ncommands:\n")
+	b.WriteString("usage: certlease <command> [arguments]\n\ncommands:\n")
 	for _, name := range names {
 		fmt.Fprintf(&b, "  %-12s %s\n", name, registry[name].Summary)
 	}

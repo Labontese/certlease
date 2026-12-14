@@ -305,7 +305,7 @@ func caRotIssue(t *testing.T, sg *signerEnv, dir, name string) agentCert {
 	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", key)
 	c := agentCert{key: key, cert: key + "-cert.pub"}
 	if code, out, err := loopIssue(sg, key+".pub", "u:"+name, c.cert); err != nil || code != 0 {
-		t.Fatalf("keyroster ca issue for %s exited %d (%v):\n%s", name, code, err, out)
+		t.Fatalf("certlease ca issue for %s exited %d (%v):\n%s", name, code, err, out)
 	}
 	c.serial = parseCertInfo(t, sshKeygen(t, "-L", "-f", c.cert)).serial
 	return c
@@ -374,10 +374,10 @@ func (l *caRotLoop) refresh() error {
 	l.mu.Unlock()
 	code, msg, err := loopIssue(l.sg, l.key+".pub", "u:loop", out)
 	if err != nil {
-		return fmt.Errorf("keyroster ca issue: %w: %s", err, msg)
+		return fmt.Errorf("certlease ca issue: %w: %s", err, msg)
 	}
 	if code != 0 {
-		return fmt.Errorf("keyroster ca issue exited %d: %s", code, msg)
+		return fmt.Errorf("certlease ca issue exited %d: %s", code, msg)
 	}
 	l.mu.Lock()
 	l.cert = out
@@ -651,7 +651,7 @@ func TestCARotationNoFailedLogin(t *testing.T) {
 	admin := adminCLI(t, env, sg.AdminFingerprint)
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -660,10 +660,10 @@ func TestCARotationNoFailedLogin(t *testing.T) {
 			// The largest command run through this helper is host approve,
 			// three (GET pending hosts, GET and POST directory): 3 s.
 			time.Sleep(3 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -738,7 +738,7 @@ func TestCARotationNoFailedLogin(t *testing.T) {
 			t.Fatalf("host status never counted bundle v2 live on 1/1 hosts within 150 s:\n%s\n%s", status, l.logs())
 		}
 	}
-	t.Logf("keyroster host status after ceremony 1:\n%s", status)
+	t.Logf("certlease host status after ceremony 1:\n%s", status)
 	if got := caRotUserCALines(t, h, gen1, line2); len(got) != 2 || got[0] != gen1 || got[1] != line2 {
 		t.Fatalf("live user CA lines %q, want generation 1 then generation 2", got)
 	}

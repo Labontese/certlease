@@ -18,7 +18,7 @@ var allRoles = []string{"user", "host", "machine", "ops", "log"}
 // it at 02-05's Task 2 checkpoint (decision A, "edit", 2026-10-18), for all
 // five roles.
 const ownerApprovedBanner = `EVALUATION ONLY - SOFTWARE CA KEY: the user, host, machine, ops, log keys
-of this keyroster signer are software keys (custody software). Anyone who
+of this certlease signer are software keys (custody software). Anyone who
 copies the key files and their passphrase, or controls the signer host,
 can issue certificates. Do not use this instance for real access
 (docs/security/custody.md).`

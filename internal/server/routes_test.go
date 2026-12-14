@@ -21,7 +21,7 @@ import (
 // TestNoNonPasskeySignInRoute until this list is changed on purpose.
 var passkeyRoutes = map[string]string{
 	"GET /login":                        "the web sign-in page; it only starts the browser's passkey ceremony",
-	"GET /login/{id}":                   "the keyroster login approval page; it shows the request and asks for a passkey assertion over it",
+	"GET /login/{id}":                   "the certlease login approval page; it shows the request and asks for a passkey assertion over it",
 	"GET /api/v1/login/options":         "what the CLI may request (roles, principals, TTL caps); it signs nobody in",
 	"POST /api/v1/login/begin":          "stores the CLI's request with PKCE; it signs nobody in",
 	"POST /api/v1/login/{id}/assertion": "the only route that creates a login code, after a passkey assertion over the stored request",

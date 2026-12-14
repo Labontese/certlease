@@ -57,7 +57,7 @@ func TestRootSK(t *testing.T) {
 		// The other direction: ssh-keygen -Y sign with the sk key, verified
 		// by internal/sshsig.
 		msg := filepath.Join(r.dir, "msg")
-		if err := os.WriteFile(msg, []byte("keyroster sk oracle\n"), 0o600); err != nil {
+		if err := os.WriteFile(msg, []byte("certlease sk oracle\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		sshKeygen(t, "-Y", "sign", "-f", sk.file, "-n", trust.NamespaceBundle, msg)
@@ -72,7 +72,7 @@ func TestRootSK(t *testing.T) {
 		if sig.PublicKey().Type() != ssh.KeyAlgoSKED25519 {
 			t.Fatalf("signature key type %s", sig.PublicKey().Type())
 		}
-		if err := sig.Verify(trust.NamespaceBundle, []byte("keyroster sk oracle\n")); err != nil {
+		if err := sig.Verify(trust.NamespaceBundle, []byte("certlease sk oracle\n")); err != nil {
 			t.Fatalf("internal/sshsig refuses ssh-keygen's sk signature: %v", err)
 		}
 	})
@@ -157,7 +157,7 @@ func newRootCeremony(t *testing.T, prefix string) *rootCeremony {
 
 	admin := filepath.Join(dir, "alice")
 	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", "alice", "-f", admin)
-	if code, out := r.keyroster(t, "root", "genesis-policy", "--admin", "alice="+admin+".pub", "--out", r.policy); code != 0 {
+	if code, out := r.certlease(t, "root", "genesis-policy", "--admin", "alice="+admin+".pub", "--out", r.policy); code != 0 {
 		t.Fatalf("genesis-policy: exit %d\n%s", code, out)
 	}
 	return r
@@ -208,7 +208,7 @@ func (r *rootCeremony) sign(t *testing.T, threshold string, key rootKey) {
 	args := []string{"root", "sign", "--ca-pubkeys", r.caPubkeys, "--policy", r.policy, "--roots", r.roots,
 		"--threshold", threshold, "--out-dir", r.out, "--agent-key", key.fingerprint}
 	if _, err := os.Stat(filepath.Join(r.out, "bundle.json")); errors.Is(err, os.ErrNotExist) {
-		if code, out := r.keyroster(t, append(args, "--confirm", "00000000")...); code != 1 || !strings.Contains(out, "nothing was signed") {
+		if code, out := r.certlease(t, append(args, "--confirm", "00000000")...); code != 1 || !strings.Contains(out, "nothing was signed") {
 			t.Fatalf("root sign with a wrong confirmation: exit %d\n%s", code, out)
 		}
 	}
@@ -216,7 +216,7 @@ func (r *rootCeremony) sign(t *testing.T, threshold string, key rootKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, out := r.keyroster(t, append(args, "--confirm", trust.SHA256Hex(bundle)[:8])...); code != 0 {
+	if code, out := r.certlease(t, append(args, "--confirm", trust.SHA256Hex(bundle)[:8])...); code != 0 {
 		t.Fatalf("root sign with %s: exit %d\n%s", key.fingerprint, code, out)
 	}
 }
@@ -230,7 +230,7 @@ func (r *rootCeremony) verify(t *testing.T, want int, threshold string, pins ...
 	for _, p := range pins {
 		args = append(args, "--pin", p.fingerprint)
 	}
-	code, out := r.keyroster(t, args...)
+	code, out := r.certlease(t, args...)
 	if code != want {
 		t.Fatalf("trust verify: exit %d, want %d\n%s", code, want, out)
 	}
@@ -271,7 +271,7 @@ func (r *rootCeremony) keygenVerify(t *testing.T, key rootKey, file, namespace s
 }
 
 // keyroster runs the CLI with the ceremony's agent as SSH_AUTH_SOCK.
-func (r *rootCeremony) keyroster(t *testing.T, args ...string) (int, string) {
+func (r *rootCeremony) certlease(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -283,7 +283,7 @@ func (r *rootCeremony) keyroster(t *testing.T, args ...string) (int, string) {
 		if errors.As(err, &ee) {
 			return ee.ExitCode(), string(out)
 		}
-		t.Fatalf("keyroster %v: %v\n%s", args, err, out)
+		t.Fatalf("certlease %v: %v\n%s", args, err, out)
 	}
 	return 0, string(out)
 }

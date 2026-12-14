@@ -44,14 +44,14 @@ func (l *stringList) Set(v string) error {
 
 func runCA(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: keyroster ca issue [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: certlease ca issue [flags]")
 		return errUsage
 	}
 	switch args[0] {
 	case "issue":
 		return runCAIssue(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "keyroster ca: unknown subcommand %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease ca: unknown subcommand %q\n", args[0])
 		return errUsage
 	}
 }
@@ -65,7 +65,7 @@ func runCAIssue(ctx context.Context, args []string, _, stderr io.Writer) error {
 	subject := fs.String("subject", "", "subject recorded in the key ID, e.g. u:alice (required)")
 	ttl := fs.Duration("ttl", time.Hour, "certificate validity")
 	out := fs.String("out", "", "certificate output file (default: {pubkey without .pub}-cert.pub)")
-	installationID := fs.String("installation-id", "", "the installation ID the request is for: 32 lowercase hex digits from the installation id line of your ceremony transcript, keyroster init or keyroster trust verify; required when the signer's trust bundle names one, and never copied from the signer")
+	installationID := fs.String("installation-id", "", "the installation ID the request is for: 32 lowercase hex digits from the installation id line of your ceremony transcript, certlease init or certlease trust verify; required when the signer's trust bundle names one, and never copied from the signer")
 	var principals, adminKeys, extensions stringList
 	fs.Var(&principals, "principal", "principal to certify (repeatable, at least one)")
 	fs.Var(&adminKeys, "admin-key", "SHA256 fingerprint of an admin key in ssh-agent (SSH_AUTH_SOCK) that signs the request (repeatable, at least one; the policy's admin quorum decides how many)")
@@ -138,7 +138,7 @@ func runCAIssue(ctx context.Context, args []string, _, stderr io.Writer) error {
 	// The key ID is printed below: it must be a keyroster key ID, whose
 	// charset carries no control character, space or padding.
 	if _, err := cert.ParseKeyID(c.KeyId); err != nil {
-		return errors.New("signer returned a certificate whose key ID is not a keyroster key ID; nothing was written")
+		return errors.New("signer returned a certificate whose key ID is not a certlease key ID; nothing was written")
 	}
 
 	dest := *out
@@ -158,14 +158,14 @@ var issueInstallationHints = map[string]string{
 	"issue_installation_missing":  "the signer's trust bundle names an installation ID, so the request must name it: pass --installation-id",
 	"issue_installation_mismatch": "--installation-id names another installation than the signer at --socket serves",
 	"issue_installation_unknown": "this signer says its trust bundle names no installation ID; " +
-		"leave out --installation-id only after keyroster trust verify shows installation id: none for the installation you mean to approve",
+		"leave out --installation-id only after certlease trust verify shows installation id: none for the installation you mean to approve",
 }
 
 // issueOlderSignerHint is ca issue's hint on malformed_request when
 // --installation-id was set: a signer older than 03-14d refuses any byte
 // after the evidence, so it refuses a v2 body that way (reasoned from its
 // parser; UNVERIFIED against a real older signer).
-const issueOlderSignerHint = "a signer older than this keyroster does not read the installation ID: " +
+const issueOlderSignerHint = "a signer older than this certlease does not read the installation ID: " +
 	"upgrade the signer, or leave out --installation-id only if its trust bundle names no installation"
 
 // issueInstallationHint returns err with a hint when it is one of the
@@ -284,7 +284,7 @@ func readPublicKey(path string) (ssh.PublicKey, error) {
 		return nil, err
 	}
 	if bytes.Contains(data, []byte("PRIVATE KEY")) {
-		return nil, fmt.Errorf("%s contains a private key; pass the .pub file (keyroster never handles private keys)", path)
+		return nil, fmt.Errorf("%s contains a private key; pass the .pub file (certlease never handles private keys)", path)
 	}
 	pub, _, _, rest, err := ssh.ParseAuthorizedKey(data)
 	if err != nil {

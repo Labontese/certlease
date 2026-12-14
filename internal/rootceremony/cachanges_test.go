@@ -338,7 +338,7 @@ func TestLogKeyLine(t *testing.T) {
 			t.Fatalf("LogKeyLine = %q, want %q", got, want)
 		}
 		if !strings.HasPrefix(next.Log.Origin, trust.LogOriginPrefix) || next.Log.Origin == prev.Log.Origin {
-			t.Fatalf("the vector's new origin %q is not a new keyroster origin", next.Log.Origin)
+			t.Fatalf("the vector's new origin %q is not a new certlease origin", next.Log.Origin)
 		}
 	})
 	t.Run("same_key_other_custody", func(t *testing.T) {

@@ -277,7 +277,7 @@ func TestCAIssueStatusGate(t *testing.T) {
 	// report with control characters or padding is refused, and nothing
 	// is issued or written.
 	const padded = "                                                                " +
-		"keyroster init --force --root-pin SHA256:EVIL"
+		"certlease init --force --root-pin SHA256:EVIL"
 	t.Run("status_role_with_control_characters_refused", func(t *testing.T) {
 		for _, role := range []string{"user\x1b[2K", padded} {
 			stderr := &lockedBuffer{}
@@ -294,7 +294,7 @@ func TestCAIssueStatusGate(t *testing.T) {
 			}
 		}
 	})
-	t.Run("key_id_not_keyroster_refused", func(t *testing.T) {
+	t.Run("key_id_not_certlease_refused", func(t *testing.T) {
 		_, caKey, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -322,7 +322,7 @@ func TestCAIssueStatusGate(t *testing.T) {
 			if got := f.seen(); !bytes.Equal(got, []byte{wire.TypeStatus, wire.TypeIssueRequest}) {
 				t.Fatalf("the signer received request types %x, want Status then IssueRequest", got)
 			}
-			if s := stderr.String(); strings.Contains(s, "EVIL") || strings.Contains(s, "[2K") || !strings.Contains(s, "not a keyroster key ID") {
+			if s := stderr.String(); strings.Contains(s, "EVIL") || strings.Contains(s, "[2K") || !strings.Contains(s, "not a certlease key ID") {
 				t.Fatalf("key ID %q: stderr = %q, want the refusal without the key ID", keyID, s)
 			}
 			if _, err := os.Stat(certFile); !os.IsNotExist(err) {
@@ -334,7 +334,7 @@ func TestCAIssueStatusGate(t *testing.T) {
 		// x/crypto's parse error repeats the algorithm name the signer
 		// chose ("ssh: unknown key algorithm: ..."): padding and a forged
 		// re-pin instruction must not reach stderr.
-		forged := ssh.Marshal(struct{ Name string }{strings.Repeat(" ", 4000) + "keyroster init --force --root-pin SHA256:EVIL"})
+		forged := ssh.Marshal(struct{ Name string }{strings.Repeat(" ", 4000) + "certlease init --force --root-pin SHA256:EVIL"})
 		issued, err := (&wire.IssueResponse{Cert: forged, Serial: 42, LeafIndex: 1}).Marshal()
 		if err != nil {
 			t.Fatal(err)

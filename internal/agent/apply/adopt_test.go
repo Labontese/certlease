@@ -34,7 +34,7 @@ func (h *testHost) installPhase2(p phase2Layout) {
 		p.dropIn = phase2CALine + "\n" + phase2PrincipalsLine + "\n"
 	}
 	if p.caLine == "" {
-		p.caLine = trust.FormatKey(h.f.user.PublicKey()) + " keyroster user CA (bundle v1)\n"
+		p.caLine = trust.FormatKey(h.f.user.PublicKey()) + " certlease user CA (bundle v1)\n"
 	}
 	if p.principals == nil {
 		d := p.rendered
@@ -152,7 +152,7 @@ func TestAdopt(t *testing.T) {
 	t.Run("ca_file_other_key_refused", func(t *testing.T) {
 		t.Parallel()
 		h := adoptHost(t)
-		h.installPhase2(phase2Layout{caLine: trust.FormatKey(h.f.mach.PublicKey()) + " keyroster user CA (bundle v1)\n"})
+		h.installPhase2(phase2Layout{caLine: trust.FormatKey(h.f.mach.PublicKey()) + " certlease user CA (bundle v1)\n"})
 		if _, err := h.apply(); !errors.Is(err, ErrPhase2Differs) || !strings.Contains(err.Error(), "not the active user CA key") {
 			t.Fatalf("another CA key: %v", err)
 		}
@@ -162,7 +162,7 @@ func TestAdopt(t *testing.T) {
 	// the applier's clock: active, next, or draining before its end
 	// (03-12c). caLine is the file's line for the formatted key k, with
 	// ca-key's comment.
-	caLine := func(k string) string { return k + " keyroster user CA (bundle v1)\n" }
+	caLine := func(k string) string { return k + " certlease user CA (bundle v1)\n" }
 	t.Run("adopt_next_user_ca_ok", func(t *testing.T) {
 		t.Parallel()
 		h := adoptHost(t)
@@ -223,7 +223,7 @@ func TestAdopt(t *testing.T) {
 		h.publishDir(h.spec("role:ops"))
 		h.installPhase2(phase2Layout{rendered: v1})
 		_, err := h.apply()
-		if !errors.Is(err, ErrPhase2Differs) || !strings.Contains(err.Error(), "keyroster host principals lab deploy") || !strings.Contains(err.Error(), "apply --dry-run") {
+		if !errors.Is(err, ErrPhase2Differs) || !strings.Contains(err.Error(), "certlease host principals lab deploy") || !strings.Contains(err.Error(), "apply --dry-run") {
 			t.Fatalf("principals from an older directory: %v, want the re-render and dry-run hints", err)
 		}
 		h.nothingWritten("after the refusal")

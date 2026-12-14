@@ -24,7 +24,7 @@ import (
 func init() {
 	register(command{
 		Name:    "init",
-		Summary: "pin a keyroster server's TLS roots and trust roots and save the client config",
+		Summary: "pin a certlease server's TLS roots and trust roots and save the client config",
 		Run:     runInit,
 	})
 }
@@ -53,7 +53,7 @@ func runInit(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	rootFile := fset.String("tls-root-file", "", "PEM file of the TLS root CA(s) to verify the server with, for a private CA (default: the system roots)")
 	fset.Var(&rootPins, "root-pin", "SHA256 fingerprint of a trust root, obtained out of band (repeatable)")
 	threshold := fset.Int("threshold", 0, "number of trust roots that must have signed the trust bundle")
-	user := fset.String("user", "", "your keyroster user name")
+	user := fset.String("user", "", "your certlease user name")
 	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent, if you are an admin")
 	force := fset.Bool("force", false, "replace an existing config")
 	if err := fset.Parse(args); err != nil {
@@ -256,7 +256,7 @@ func printTrustSummary(w io.Writer, b *trust.Bundle, p *trust.Policy, now time.T
 	}
 	// The installation ID init saves with the pins (03-14c, F06).
 	if b.InstallationID == "" {
-		sb.WriteString("installation id: none (the trust bundle names none yet; run keyroster init again once it does)\n")
+		sb.WriteString("installation id: none (the trust bundle names none yet; run certlease init again once it does)\n")
 	} else {
 		fmt.Fprintf(&sb, "installation id: %s (saved with your pins; compare it with the installation ID on record: "+
 			"the ceremony transcript's Installation ID line, or the one your admin gives you)\n", b.InstallationID)

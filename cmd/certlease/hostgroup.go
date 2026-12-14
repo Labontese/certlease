@@ -23,8 +23,8 @@ func init() {
 // hostGroupUsage is what keyroster host-group prints for a missing or an
 // unknown subcommand. Its second line states the scope of host groups
 // (D-07, 02-11-R2-F1).
-const hostGroupUsage = "usage: keyroster host-group add|remove|map|unmap [arguments]\n" +
-	"Host groups only decide what keyroster host principals renders (the AuthorizedPrincipalsFile content); they do not restrict certificate issuance, and certificates are not host-scoped.\n"
+const hostGroupUsage = "usage: certlease host-group add|remove|map|unmap [arguments]\n" +
+	"Host groups only decide what certlease host principals renders (the AuthorizedPrincipalsFile content); they do not restrict certificate issuance, and certificates are not host-scoped.\n"
 
 func runHostGroup(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
@@ -41,7 +41,7 @@ func runHostGroup(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	case "unmap":
 		return runHostGroupUnmap(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "keyroster host-group: unknown subcommand %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease host-group: unknown subcommand %q\n", args[0])
 		_, _ = io.WriteString(stderr, hostGroupUsage)
 		return errUsage
 	}
@@ -123,7 +123,7 @@ func runHostGroupRemove(ctx context.Context, args []string, stdout, stderr io.Wr
 			}
 		}
 		if len(hosts) > 0 {
-			return fmt.Errorf("host group %s is the host group of host(s) %s; remove each (keyroster host remove HOST) or register it again in another host group first. Nothing was signed",
+			return fmt.Errorf("host group %s is the host group of host(s) %s; remove each (certlease host remove HOST) or register it again in another host group first. Nothing was signed",
 				name, strings.Join(hosts, ", "))
 		}
 		if accounts := d.HostGroups[i].Accounts; len(accounts) > 0 {
@@ -131,7 +131,7 @@ func runHostGroupRemove(ctx context.Context, args []string, stdout, stderr io.Wr
 			for j, a := range accounts {
 				names[j] = a.Account
 			}
-			return fmt.Errorf("host group %s still maps account(s) %s; unmap each (keyroster host-group unmap %s ACCOUNT), "+
+			return fmt.Errorf("host group %s still maps account(s) %s; unmap each (certlease host-group unmap %s ACCOUNT), "+
 				"re-render and install their principals files, then remove the host group. Nothing was signed",
 				name, strings.Join(names, ", "), name)
 		}

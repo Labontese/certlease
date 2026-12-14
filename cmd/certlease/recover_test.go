@@ -875,7 +875,7 @@ func TestRevokeRecover(t *testing.T) {
 				", valid before " + strconv.FormatUint(s.u.ValidBefore, 10) + " (live): revoke\n",
 			"lost certificate: serial " + strconv.FormatUint(s.h.Serial, 10) + ", host, subject u:alice, key " + ssh.FingerprintSHA256(s.h.Key) +
 				", valid before " + strconv.FormatUint(s.h.ValidBefore, 10) + " (live): keep; public key " + keyLine +
-				"; revoke later with: keyroster revoke key <file with this public key>\n",
+				"; revoke later with: certlease revoke key <file with this public key>\n",
 			"import: saved export, log entry " + strconv.Itoa(len(s.b.leaves)-1) + ": KRL v" + strconv.FormatUint(s.b.krlVersion, 10),
 			"entries: 2; the KRL the recovery publishes must be above v" + strconv.FormatUint(s.b.krlVersion, 10) + "\n",
 			"wrote the signed recovery request to " + s.out,
@@ -1012,7 +1012,7 @@ func TestRevokeRecover(t *testing.T) {
 		code, stdout, errOut := s.run(t)
 		if code == 0 || !strings.Contains(errOut, "refused (recovery_installation_not_pinned)") || !strings.Contains(errOut, "Keep the hold") ||
 			!strings.Contains(errOut, "names installation "+s.e.bundle.InstallationID) ||
-			!strings.Contains(errOut, "run keyroster revoke recover again with --installation-id") || fileExists(s.out) {
+			!strings.Contains(errOut, "run certlease revoke recover again with --installation-id") || fileExists(s.out) {
 			t.Fatalf("a config that pins no installation: exit %d:\n%s%s", code, stdout, errOut)
 		}
 	})

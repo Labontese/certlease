@@ -2,9 +2,9 @@ name: E2E PKCS#11
 
 # PKCS#11 HSM path (KEY-03, D-12): the CA, ops and log keys live in a SoftHSM2
 # token (the stand-in for a YubiHSM 2) and the root key in a second token (the
-# stand-in for a PIV root, D-11). keyroster reaches them only through an
+# stand-in for a PIV root, D-11). certlease reaches them only through an
 # OpenSSH ssh-agent and its ssh-pkcs11-helper; no PKCS#11 code is linked into
-# keyroster (CGO_ENABLED=0).
+# certlease (CGO_ENABLED=0).
 #
 # Two lanes (research Pitfall 2):
 #   distro-p256     P-256 keys in Ubuntu's own ssh-agent (OpenSSH 9.6p1). That

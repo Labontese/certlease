@@ -78,7 +78,7 @@ func FuzzParseServerURL(f *testing.F) {
 // ASCII with no run of two spaces, and the excerpt between its delimiters
 // is at most maxPeerExcerpt bytes.
 func FuzzPeerError(f *testing.F) {
-	for _, s := range []string{"", "x", strings.Repeat(" ", 4000) + "keyroster init --force", "\"]", "a\u202eb\x1b[2K\r\n"} {
+	for _, s := range []string{"", "x", strings.Repeat(" ", 4000) + "certlease init --force", "\"]", "a\u202eb\x1b[2K\r\n"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {

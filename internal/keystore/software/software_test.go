@@ -151,7 +151,7 @@ func TestSoftwareBackend(t *testing.T) {
 			if k.Custody() != keystore.CustodySoftware || k.Algorithm() != ssh.KeyAlgoED25519 {
 				t.Fatalf("Key(%s): custody %s alg %s", role, k.Custody(), k.Algorithm())
 			}
-			msg := []byte("keyroster software key test " + string(role))
+			msg := []byte("certlease software key test " + string(role))
 			sig, err := k.Sign(rand.Reader, msg)
 			if err != nil {
 				t.Fatal(err)

@@ -115,19 +115,19 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 	// 4. keyroster revoke serial A through certlease-server.
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", env.Signer.AdminFingerprint)...); code != 0 {
-		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
+		t.Fatalf("certlease init exited %d:\n%s%s", code, out, errOut)
 	}
 	code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "revoke", "serial", a.serial, "--reason", "e2e tracer")
 	if code != 0 {
-		t.Fatalf("keyroster revoke serial exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+		t.Fatalf("certlease revoke serial exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
-	t.Logf("keyroster revoke serial:\n%s", out)
+	t.Logf("certlease revoke serial:\n%s", out)
 	match := regexp.MustCompile(`The server reports serial ` + a.serial + ` \(user\) revoked: KRL v([0-9]+) published`).FindStringSubmatch(out)
 	if match == nil ||
 		!strings.Contains(out, "Checked: the server serves KRL v"+match[1]+", signed by the ops key of your root-pinned trust bundle") ||
 		!strings.Contains(out, "Checked: KRL v"+match[1]+" lists serial "+a.serial+" under a user CA key of your trust bundle") ||
-		!strings.Contains(out, "Hosts enforce it once their keyroster agent applies this KRL.") {
-		t.Fatalf("keyroster revoke serial output:\n%s", out)
+		!strings.Contains(out, "Hosts enforce it once their certlease agent applies this KRL.") {
+		t.Fatalf("certlease revoke serial output:\n%s", out)
 	}
 	reported, err := strconv.ParseUint(match[1], 10, 64)
 	if err != nil {
@@ -212,7 +212,7 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 	// the exported log; the restart published nothing.
 	code, out = auditVerify(t, env.Signer, env.Signer.exportLog(t), "--json")
 	if code != 0 {
-		t.Fatalf("keyroster audit verify exited %d:\n%s", code, out)
+		t.Fatalf("certlease audit verify exited %d:\n%s", code, out)
 	}
 	var res struct {
 		Kinds map[string]uint64 `json:"kinds"`
@@ -223,7 +223,7 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 	if res.Kinds["revoke"] != 1 || res.Kinds["krl_publish"] != 2 {
 		t.Fatalf("audit verify kinds = %v, want 1 revoke and 2 krl_publish entries", res.Kinds)
 	}
-	t.Logf("keyroster audit verify: %s", strings.TrimSpace(out))
+	t.Logf("certlease audit verify: %s", strings.TrimSpace(out))
 }
 
 // TestRevokeUserEndToEnd (03-03b, D-09, REVOKE-01): alice and bob are
@@ -248,7 +248,7 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 		t.Helper()
 		code, out, errOut := revokeCLIRetry(t, env, admin, args...)
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -301,11 +301,11 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 	// of the server's admin burst (20 at 60 a minute); a rate-limited step
 	// here would end the command half-way (exit 3), so let it refill.
 	time.Sleep(8 * time.Second)
-	code, out, errOut := env.keyroster(t, admin, "", "revoke", "user", "alice", "--yes", "--reason", "e2e revoke user")
+	code, out, errOut := env.certlease(t, admin, "", "revoke", "user", "alice", "--yes", "--reason", "e2e revoke user")
 	if code != 0 {
-		t.Fatalf("keyroster revoke user alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+		t.Fatalf("certlease revoke user alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
-	t.Logf("keyroster revoke user alice:\n%s", out)
+	t.Logf("certlease revoke user alice:\n%s", out)
 	wantLine := fmt.Sprintf("Serials: %d %d\n", want[0], want[1])
 	for _, label := range []string{"First revocation of alice: the server reports 2 certificate(s) revoked", "Second revocation (after the disable) of alice: the server reports 2 certificate(s) revoked"} {
 		i := strings.Index(out, label)
@@ -373,7 +373,7 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 	export := env.Signer.exportLog(t)
 	code, vout := auditVerify(t, env.Signer, export, "--json")
 	if code != 0 {
-		t.Fatalf("keyroster audit verify exited %d:\n%s", code, vout)
+		t.Fatalf("certlease audit verify exited %d:\n%s", code, vout)
 	}
 	var res struct {
 		Kinds map[string]uint64 `json:"kinds"`
@@ -409,7 +409,7 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 	if revokes != 2 {
 		t.Fatalf("the export holds %d revoke entries, want 2", revokes)
 	}
-	t.Logf("keyroster audit verify: %s", strings.TrimSpace(vout))
+	t.Logf("certlease audit verify: %s", strings.TrimSpace(vout))
 }
 
 // TestRevokeKeyEndToEnd (03-03b, REVOKE-01): keyroster revoke key with a
@@ -467,23 +467,23 @@ func TestRevokeKeyEndToEnd(t *testing.T) {
 	}
 
 	// 3. keyroster revoke key and keyroster revoke key-id.
-	code, out, errOut := env.keyroster(t, admin, "", "revoke", "key", subjects["k"].key+".pub", "--reason", "e2e revoke key")
+	code, out, errOut := env.certlease(t, admin, "", "revoke", "key", subjects["k"].key+".pub", "--reason", "e2e revoke key")
 	if code != 0 {
-		t.Fatalf("keyroster revoke key exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+		t.Fatalf("certlease revoke key exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
-	t.Logf("keyroster revoke key:\n%s", out)
+	t.Logf("certlease revoke key:\n%s", out)
 	kPub := pubKey(t, readPub(t, subjects["k"].key+".pub"))
 	if fp := ssh.FingerprintSHA256(kPub); !strings.Contains(out, "The server reports key "+fp+" revoked") ||
 		!strings.Contains(out, "lists key "+fp+" as an explicit key") {
-		t.Fatalf("keyroster revoke key output:\n%s", out)
+		t.Fatalf("certlease revoke key output:\n%s", out)
 	}
-	code, out, errOut = env.keyroster(t, admin, "", "revoke", "key-id", keyID, "--ca", "user", "--reason", "e2e revoke key-id")
+	code, out, errOut = env.certlease(t, admin, "", "revoke", "key-id", keyID, "--ca", "user", "--reason", "e2e revoke key-id")
 	if code != 0 {
-		t.Fatalf("keyroster revoke key-id exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+		t.Fatalf("certlease revoke key-id exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
-	t.Logf("keyroster revoke key-id:\n%s", out)
+	t.Logf("certlease revoke key-id:\n%s", out)
 	if !strings.Contains(out, fmt.Sprintf("lists key ID %q under a user CA key of your trust bundle", keyID)) {
-		t.Fatalf("keyroster revoke key-id output:\n%s", out)
+		t.Fatalf("certlease revoke key-id output:\n%s", out)
 	}
 
 	// 4. The served KRL lists the key and the key ID; the swap.
@@ -535,7 +535,7 @@ func TestRevokeKeyEndToEnd(t *testing.T) {
 // again after the limiter refills, as in TestRolesHostPrincipalsEndToEnd.
 func revokeCLIRetry(t *testing.T, env *serverEnv, admin *cliEnv, args ...string) (int, string, string) {
 	t.Helper()
-	code, out, errOut := env.keyroster(t, admin, "", args...)
+	code, out, errOut := env.certlease(t, admin, "", args...)
 	for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 		// The admin routes share one bucket per client address that
 		// refills one request a second, and a refused request spends
@@ -545,9 +545,9 @@ func revokeCLIRetry(t *testing.T, env *serverEnv, admin *cliEnv, args ...string)
 		// (GET pending credentials, GET and POST directory) and revoke
 		// user of a user in no directory (a sweep, GET directory, a
 		// second sweep), three each: 3 s.
-		t.Logf("keyroster %s was rate-limited; running it again in 3 s", strings.Join(args, " "))
+		t.Logf("certlease %s was rate-limited; running it again in 3 s", strings.Join(args, " "))
 		time.Sleep(3 * time.Second)
-		code, out, errOut = env.keyroster(t, admin, "", args...)
+		code, out, errOut = env.certlease(t, admin, "", args...)
 	}
 	return code, out, errOut
 }

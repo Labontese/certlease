@@ -27,14 +27,14 @@ func init() {
 
 func runTrust(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "usage: keyroster trust verify [flags]")
+		_, _ = fmt.Fprintln(stderr, "usage: certlease trust verify [flags]")
 		return errUsage
 	}
 	switch args[0] {
 	case "verify":
 		return runTrustVerify(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "keyroster trust: unknown subcommand %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease trust: unknown subcommand %q\n", args[0])
 		return errUsage
 	}
 }

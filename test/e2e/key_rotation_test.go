@@ -213,9 +213,9 @@ func TestEmergencyCARotation(t *testing.T) {
 	gen1, fp1 := keyRotKeyLine(t, sg.UserCAPub), fingerprint(t, sg.UserCAPub)
 
 	// 2. The active key is refused as a key (admin request 1).
-	code, out, errOut := env.keyroster(t, admin, "", "revoke", "key", sg.UserCAPub, "--reason", "e2e active CA key")
+	code, out, errOut := env.certlease(t, admin, "", "revoke", "key", sg.UserCAPub, "--reason", "e2e active CA key")
 	if both := out + errOut; code == 0 || !strings.Contains(both, "an active or next CA key") || !strings.Contains(both, "nothing was revoked") {
-		t.Fatalf("step 2: keyroster revoke key of the active user CA key exited %d, want a refusal naming an active or next CA key:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+		t.Fatalf("step 2: certlease revoke key of the active user CA key exited %d, want a refusal naming an active or next CA key:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
 
 	// 3. Prepare generation 2 with the signer stopped, refuse a wrong
@@ -316,14 +316,14 @@ func TestEmergencyCARotation(t *testing.T) {
 
 	// 6. Revocation by key: the new active key is refused (admin request
 	// 2), the retired one is revoked (admin request 3).
-	code, out, errOut = env.keyroster(t, admin, "", "revoke", "key", k2+".pub", "--reason", "e2e new active CA key")
+	code, out, errOut = env.certlease(t, admin, "", "revoke", "key", k2+".pub", "--reason", "e2e new active CA key")
 	if both := out + errOut; code == 0 || !strings.Contains(both, "an active or next CA key") {
-		t.Fatalf("step 6: keyroster revoke key of the new active user CA key exited %d, want a refusal naming an active or next CA key:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
+		t.Fatalf("step 6: certlease revoke key of the new active user CA key exited %d, want a refusal naming an active or next CA key:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	code, out, errOut = env.keyroster(t, admin, "", "revoke", "key", sg.UserCAPub, "--reason", "e2e retired CA key")
+	code, out, errOut = env.certlease(t, admin, "", "revoke", "key", sg.UserCAPub, "--reason", "e2e retired CA key")
 	wantLine := "This is the user CA key of generation 1, retired in trust bundle v2: every certificate it signed is refused, valid ones too, wherever this KRL is applied; the key takes one of the KRL's 1000 explicit-key slots for good."
 	if code != 0 || !strings.Contains(out, "The server reports key "+fp1+" revoked") || !strings.Contains(out, wantLine) {
-		t.Fatalf("step 6: keyroster revoke key of the retired user CA key exited %d, want 0 with %q:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, wantLine, out, errOut, env.Stderr.String())
+		t.Fatalf("step 6: certlease revoke key of the retired user CA key exited %d, want 0 with %q:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, wantLine, out, errOut, env.Stderr.String())
 	}
 
 	// 7. Host B, still on the old bundle, takes the new KRL and refuses c1

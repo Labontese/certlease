@@ -276,7 +276,7 @@ func requireAccountPipeFree(t *testing.T) string {
 		t.Fatal(err)
 	}
 	if inUse {
-		t.Fatalf("a keyroster agent already serves %s: stop that agent or wait until it exits (when its last key expires, or 5 minutes after start without a key), then run the test again", path)
+		t.Fatalf("a certlease agent already serves %s: stop that agent or wait until it exits (when its last key expires, or 5 minutes after start without a key), then run the test again", path)
 	}
 	return path
 }

@@ -83,11 +83,11 @@ func (p *loginProc) line(t *testing.T, prefix string) string {
 		}
 		select {
 		case <-p.done:
-			t.Fatalf("keyroster login exited %d before printing %q:\nstdout:\n%s\nstderr:\n%s", p.code, prefix, p.stdout.String(), p.stderr.String())
+			t.Fatalf("certlease login exited %d before printing %q:\nstdout:\n%s\nstderr:\n%s", p.code, prefix, p.stdout.String(), p.stderr.String())
 		default:
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("keyroster login printed no %q within 30 s:\nstderr:\n%s", prefix, p.stderr.String())
+			t.Fatalf("certlease login printed no %q within 30 s:\nstderr:\n%s", prefix, p.stderr.String())
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -100,7 +100,7 @@ func (p *loginProc) wait(t *testing.T) int {
 	case <-p.done:
 		return p.code
 	case <-time.After(60 * time.Second):
-		t.Fatalf("keyroster login did not exit within 60 s:\nstderr:\n%s", p.stderr.String())
+		t.Fatalf("certlease login did not exit within 60 s:\nstderr:\n%s", p.stderr.String())
 		return -1
 	}
 }
@@ -229,7 +229,7 @@ func loginOK(t *testing.T, env *serverEnv, alice *cliEnv, auth *webauthntest.Aut
 	s := p.started(t)
 	followLoopback(t, approve(t, env, auth, s))
 	if code := p.wait(t); code != 0 {
-		t.Fatalf("keyroster login exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, p.stdout.String(), p.stderr.String(), env.Stderr.String())
+		t.Fatalf("certlease login exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, p.stdout.String(), p.stderr.String(), env.Stderr.String())
 	}
 	return s, p.stdout.String()
 }
@@ -242,7 +242,7 @@ func stdoutField(t *testing.T, out, name string) string {
 			return v
 		}
 	}
-	t.Fatalf("keyroster login stdout has no %q line:\n%s", name, out)
+	t.Fatalf("certlease login stdout has no %q line:\n%s", name, out)
 	return ""
 }
 
@@ -314,7 +314,7 @@ type loginFixture struct {
 // (nothing was done: the limiter refuses before any handler runs).
 func (f *loginFixture) kr(t *testing.T, args ...string) string {
 	t.Helper()
-	code, out, errOut := f.env.keyroster(t, f.admin, "", args...)
+	code, out, errOut := f.env.certlease(t, f.admin, "", args...)
 	for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 		// The admin routes share one bucket per client address that
 		// refills one request a second, and a refused request spends
@@ -323,10 +323,10 @@ func (f *loginFixture) kr(t *testing.T, args ...string) string {
 		// The largest command run through this helper is user approve,
 		// three (GET pending credentials, GET and POST directory): 3 s.
 		time.Sleep(3 * time.Second)
-		code, out, errOut = f.env.keyroster(t, f.admin, "", args...)
+		code, out, errOut = f.env.certlease(t, f.admin, "", args...)
 	}
 	if code != 0 {
-		t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, f.env.Stderr.String())
+		t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, f.env.Stderr.String())
 	}
 	return out
 }
@@ -335,7 +335,7 @@ func newLoginFixture(t *testing.T) *loginFixture {
 	t.Helper()
 	f := &loginFixture{account: currentUser(t)}
 	if !directory.ValidAccountName(f.account) {
-		t.Fatalf("the test user %q is not a valid keyroster account name", f.account)
+		t.Fatalf("the test user %q is not a valid certlease account name", f.account)
 	}
 	f.env = startServerEnv(t, serverOpts{})
 	f.admin = adminCLI(t, f.env, f.env.Signer.AdminFingerprint)
@@ -356,7 +356,7 @@ func newLoginFixture(t *testing.T) *loginFixture {
 
 	f.alice = newCLIEnv(t)
 	if code, out, errOut := f.alice.run(t, f.env.initArgs()...); code != 0 {
-		t.Fatalf("alice's keyroster init exited %d:\n%s\n%s", code, out, errOut)
+		t.Fatalf("alice's certlease init exited %d:\n%s\n%s", code, out, errOut)
 	}
 	return f
 }
@@ -585,7 +585,7 @@ func testSignerRefusalAfterApproval(t *testing.T, f *loginFixture) {
 		t.Fatalf("login after the revoke exited 0:\n%s", p.stdout.String())
 	}
 	errOut := p.stderr.String()
-	if !strings.Contains(errOut, "refused by the signer:") || !strings.Contains(errOut, "run keyroster login again") {
+	if !strings.Contains(errOut, "refused by the signer:") || !strings.Contains(errOut, "run certlease login again") {
 		t.Fatalf("stderr lacks the signer refusal and the rerun advice:\n%s", errOut)
 	}
 	t.Logf("CLI: %s", strings.TrimSpace(errOut[strings.LastIndex(strings.TrimSpace(errOut), "\n")+1:]))

@@ -198,21 +198,21 @@ func runMachineRemove(ctx context.Context, args []string, stdout, stderr io.Writ
 			// The rotate recipe's order: revoke before remove, so that --keys
 			// can still read the key from the entry.
 			_, err = fmt.Fprintf(stdout, "The certificates machine %s already holds stay valid until they expire (at most its max TTL, %s). "+
-				"If its key may be compromised, end them with keyroster revoke machine %s (it sweeps a name that is no longer in the directory too, "+
-				"and then exits 3 because there is nothing to disable) and block the key with keyroster revoke key FILE.\n",
+				"If its key may be compromised, end them with certlease revoke machine %s (it sweeps a name that is no longer in the directory too, "+
+				"and then exits 3 because there is nothing to disable) and block the key with certlease revoke key FILE.\n",
 				name, maxTTL, name)
 		case status == directory.StatusDisabled:
 			_, err = fmt.Fprintf(stdout, "This removal is only a proposal: until it is installed, machine %s stays in the installed directory, disabled, "+
 				"so it obtains no new certificate. The certificates it already holds stay valid until they expire (at most its max TTL, %s). "+
-				"If its key may be compromised, end them with keyroster revoke machine %s (the entry is disabled already, so it changes no directory version) "+
-				"and block the key with keyroster revoke key FILE.\n",
+				"If its key may be compromised, end them with certlease revoke machine %s (the entry is disabled already, so it changes no directory version) "+
+				"and block the key with certlease revoke key FILE.\n",
 				name, maxTTL, name)
 		default:
 			_, err = fmt.Fprintf(stdout, "This removal is only a proposal: until it is installed, machine %s stays in the installed directory, active, "+
 				"and keeps obtaining certificates (each valid for at most its max TTL, %s). "+
-				"If its key may be compromised, keyroster revoke machine %s run before the install disables it in a competing directory version, "+
+				"If its key may be compromised, certlease revoke machine %s run before the install disables it in a competing directory version, "+
 				"and this removal proposal must then be made again on that version. The rotate recipe's order avoids that "+
-				"(docs/runbooks/machine-identities.md): keyroster revoke machine %s --keys first and, once its disable is installed, keyroster machine remove %s.\n",
+				"(docs/runbooks/machine-identities.md): certlease revoke machine %s --keys first and, once its disable is installed, certlease machine remove %s.\n",
 				name, maxTTL, name, name, name)
 		}
 		return err
@@ -224,7 +224,7 @@ func runMachineRemove(ctx context.Context, args []string, stdout, stderr io.Writ
 	for _, r := range orphans {
 		if strings.Contains(err.Error(), "role "+r.Name+": ") {
 			return fmt.Errorf("%w. Removing machine %s leaves role %s granted to no user, group or machine, so the user CA profile applies to it. "+
-				"To rotate the machine's key, add the new machine with that role first (keyroster machine add NEW --key FILE --role %s), then remove %s. "+
+				"To rotate the machine's key, add the new machine with that role first (certlease machine add NEW --key FILE --role %s), then remove %s. "+
 				"To remove the machine for good, first bring the role within the user CA profile (%s), then remove %s",
 				err, name, r.Name, r.Name, name, userProfileFix(r, userProf), name)
 		}
@@ -240,7 +240,7 @@ func runMachineRemove(ctx context.Context, args []string, stdout, stderr io.Writ
 // role that violates both gets both in one command, so following the
 // advice once is enough.
 func userProfileFix(r directory.Role, prof *trust.CAProfile) string {
-	cmd := "keyroster role update " + r.Name
+	cmd := "certlease role update " + r.Name
 	if prof == nil {
 		return cmd + " --max-ttl D"
 	}
@@ -274,7 +274,7 @@ func userProfileFix(r directory.Role, prof *trust.CAProfile) string {
 func runMachineList(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("machine list", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
 		return errUsage
 	}

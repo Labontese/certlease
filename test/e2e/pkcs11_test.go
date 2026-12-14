@@ -409,7 +409,7 @@ func pkcs11AuditVerify(t *testing.T, env *signerEnv, entries, issued int) string
 	code, out := certleaseWithAgent(t, "", append(args, export)...)
 	want := "OK: " + strconv.Itoa(entries) + " entries,"
 	if code != 0 || !strings.HasPrefix(out, want) || !strings.Contains(out, "issued "+strconv.Itoa(issued)) {
-		t.Fatalf("keyroster audit verify exited %d, want %q and issued %d:\n%s", code, want, issued, out)
+		t.Fatalf("certlease audit verify exited %d, want %q and issued %d:\n%s", code, want, issued, out)
 	}
 	return out
 }
@@ -427,7 +427,7 @@ func runPKCS11FullFlow(t *testing.T, agentBin, keytype string) {
 	// ca_init, bundle_install, the start-up krl_publish (03-03) and the
 	// issuance.
 	verifyOut := pkcs11AuditVerify(t, env, 4, 1)
-	t.Logf("keyroster audit verify:\n%s", verifyOut)
+	t.Logf("certlease audit verify:\n%s", verifyOut)
 	s.assertNoPINLeak(t, issueOut, verifyOut)
 
 	// D-WR-03: custody pkcs11-agent is declared, not verified; doctor says

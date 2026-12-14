@@ -79,14 +79,14 @@ func TestUserAddInvite(t *testing.T) {
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1", "--user", "admin", "--admin-key", env.Signer.AdminFingerprint}
 	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, initArgs...); code != 0 {
-		t.Fatalf("admin keyroster init exited %d:\n%s\n%s", code, stdout, stderr)
+		t.Fatalf("admin certlease init exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 
 	code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "add", "alice")
 	if code != 0 {
-		t.Fatalf("keyroster user add alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
+		t.Fatalf("certlease user add alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
 	}
-	t.Logf("keyroster user add alice:\n%s", stdout)
+	t.Logf("certlease user add alice:\n%s", stdout)
 	for _, want := range []string{"/enroll/", "--user alice", "--tls-root-file certlease-tls-root.pem"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("user add output lacks %q:\n%s", want, stdout)
@@ -97,9 +97,9 @@ func TestUserAddInvite(t *testing.T) {
 		if strings.HasPrefix(l, "Invite for alice: ") {
 			inviteURL = strings.TrimPrefix(l, "Invite for alice: ")
 		}
-		if strings.HasPrefix(l, "keyroster init ") {
+		if strings.HasPrefix(l, "certlease init ") {
 			if initLine != "" {
-				t.Fatalf("more than one keyroster init line:\n%s", stdout)
+				t.Fatalf("more than one certlease init line:\n%s", stdout)
 			}
 			initLine = l
 		}
@@ -210,11 +210,11 @@ func TestRegisterPasskeyPending(t *testing.T) {
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1", "--user", "admin", "--admin-key", env.Signer.AdminFingerprint}
 	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, initArgs...); code != 0 {
-		t.Fatalf("admin keyroster init exited %d:\n%s\n%s", code, stdout, stderr)
+		t.Fatalf("admin certlease init exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 	code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "add", "alice")
 	if code != 0 {
-		t.Fatalf("keyroster user add alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
+		t.Fatalf("certlease user add alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
 	}
 	var inviteURL string
 	for _, l := range strings.Split(stdout, "\n") {
@@ -276,9 +276,9 @@ func TestRegisterPasskeyPending(t *testing.T) {
 	t.Run("user_pending_same_fingerprint", func(t *testing.T) {
 		code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "pending", "alice")
 		if code != 0 {
-			t.Fatalf("keyroster user pending alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease user pending alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 		}
-		t.Logf("keyroster user pending alice:\n%s", out)
+		t.Logf("certlease user pending alice:\n%s", out)
 		var shown string
 		for _, l := range strings.Split(out, "\n") {
 			if f := strings.Fields(l); len(f) == 2 && f[0] == "fingerprint" {

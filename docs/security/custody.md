@@ -129,7 +129,7 @@ not a copy of the keys. `doctor` reports custody `vtpm` as a warning (plan
 
 ## Software CA keys (KEY-06)
 
-keyroster runs without any hardware. `certlease-signer ca-init --backend
+certlease runs without any hardware. `certlease-signer ca-init --backend
 software --backend-opt passphrase-file=FILE` creates the five online keys
 (user, host and machine CA, ops key, log key) as **Ed25519** keys. Each is
 stored as an armored age file encrypted to the passphrase, with one scrypt
@@ -159,13 +159,13 @@ entry record custody `software` for every key.
 - **Offline guessing of leaked key files.** If the `.age` files leak on
   their own, for example from a backup or a copied state directory, they
   can be attacked offline. The only protection left is the passphrase's
-  entropy at age's default scrypt work factor. keyroster requires at least
+  entropy at age's default scrypt work factor. certlease requires at least
   20 characters, but that is a length floor, not a strength check. Use a
   randomly generated passphrase, for example `openssl rand -base64 32`,
   never a memorable phrase.
 
 The passphrase comes only from a file, never from argv or the environment,
-and keyroster never logs or prints it:
+and certlease never logs or prints it:
 
 - `--backend-opt passphrase-file=FILE`: the absolute path of a regular file
   with no group or other permissions (mode 0600 or 0400); a relative path
@@ -201,14 +201,14 @@ to the recorded key are all refused.
 `doctor` reports `WARN software_key`. The signer reports the custody of
 every key itself, over its `Status` message, and nothing else is trusted
 for it: no flag, environment variable or configuration of the CLI or the
-server can hide or soften the warning. Every `keyroster ca issue` asks the
+server can hide or soften the warning. Every `certlease ca issue` asks the
 signer for its status before it issues and, while any key has custody
 `software`, prints this banner to stderr, framed by lines of `!`. The
 server's web UI (plan 02-06) will show the same text on every page:
 
 ```
 EVALUATION ONLY - SOFTWARE CA KEY: the user, host, machine, ops, log keys
-of this keyroster signer are software keys (custody software). Anyone who
+of this certlease signer are software keys (custody software). Anyone who
 copies the key files and their passphrase, or controls the signer host,
 can issue certificates. Do not use this instance for real access
 (docs/security/custody.md).
@@ -233,7 +233,7 @@ flags it too (plan 01-13).
 
 Every backend above protects the key from being copied. None of them stops
 an attacker who has taken over the signer host from asking for signatures
-while they are there. What keyroster adds is that the signer itself refuses
+while they are there. What certlease adds is that the signer itself refuses
 to sign without evidence: in Phase 1, an admin SSHSIG over the exact request
 digest by a key in the root-signed genesis policy (D-13). The signer appends
 an audit log entry before any certificate leaves it. A compromised API or

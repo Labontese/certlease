@@ -404,7 +404,7 @@ func LogKRLAge(cfg Config, s *heartbeat.Status) {
 	if os.Getenv("JOURNAL_STREAM") != "" {
 		prefix = "<3>"
 	}
-	_, _ = fmt.Fprintf(cfg.Log, "%scertlease-agent run: ERROR krl_stale: the installed KRL version %d was issued at %s, %s or more ago; it stays installed and refuses no login, but newer revocations may not be reaching this host (check the server and keyroster host status)\n",
+	_, _ = fmt.Fprintf(cfg.Log, "%scertlease-agent run: ERROR krl_stale: the installed KRL version %d was issued at %s, %s or more ago; it stays installed and refuses no login, but newer revocations may not be reaching this host (check the server and certlease host status)\n",
 		prefix, s.KRL.Version, krlIssuedAt(s), KRLStaleAfter)
 }
 

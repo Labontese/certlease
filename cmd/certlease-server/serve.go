@@ -83,7 +83,7 @@ func runServe(ctx context.Context, args []string, stderr io.Writer) error {
 		return fmt.Errorf("the signer's policy: %w", err)
 	}
 	if policy.WebAuthn == nil {
-		return errors.New("the installed policy has no WebAuthn RP; add it with keyroster root successor-policy (docs/runbooks/root-ceremony.md)")
+		return errors.New("the installed policy has no WebAuthn RP; add it with certlease root successor-policy (docs/runbooks/root-ceremony.md)")
 	}
 	rpID := policy.WebAuthn.RPID
 	// 3. The certificate must cover the RP ID and be valid now.

@@ -56,7 +56,7 @@ jobs:
   # (main-integrity): cli-macos since 02-14, cli-windows after go-winio
   # v0.6.4 (which fixed the listener Close race that hung TestAgent)
   # replaced v0.6.2.
-  # cli-windows runs keyroster agent against the inbox OpenSSH client and
+  # cli-windows runs certlease agent against the inbox OpenSSH client and
   # requires it: CERTLEASE_REQUIRE_INBOX_SSH=1 turns a missing ssh.exe into a
   # failure of TestInboxSSHOffersAgentCert instead of a skip.
   cli-windows:

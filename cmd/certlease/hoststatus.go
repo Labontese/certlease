@@ -117,7 +117,7 @@ func safe(s string) string { return heartbeat.Sanitize(s, len(s)) }
 func runHostStatus(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host status", flag.ContinueOnError)
 	fset.SetOutput(stderr)
-	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init)")
+	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
 	asJSON := fset.Bool("json", false, "print the server's answer as JSON (after the same checks)")
 	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
 		return errUsage

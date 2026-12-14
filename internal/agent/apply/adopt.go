@@ -192,7 +192,7 @@ func Adopt(l Layout, v *state.Verified, hostGroup string, now time.Time) (*Adopt
 	} else if pub, _, _, _, err := ssh.ParseAuthorizedKey(bytes.TrimSpace(b)); err != nil {
 		diffs = append(diffs, ca+" does not hold a parseable public key line")
 	} else if !isTrustedUserCA(v.Bundle, pub, now) {
-		diffs = append(diffs, fmt.Sprintf("%s holds %s, which is not the active user CA key of trust bundle version %d (nor a next or still-trusted draining one); re-run keyroster host ca-key, or let the agent install it fresh (remove the Phase 2 layout by hand)", ca, ssh.FingerprintSHA256(pub), v.Bundle.Version))
+		diffs = append(diffs, fmt.Sprintf("%s holds %s, which is not the active user CA key of trust bundle version %d (nor a next or still-trusted draining one); re-run certlease host ca-key, or let the agent install it fresh (remove the Phase 2 layout by hand)", ca, ssh.FingerprintSHA256(pub), v.Bundle.Version))
 	}
 	dir := l.Phase2PrincipalsDir()
 	entries, err := os.ReadDir(dir)
@@ -234,7 +234,7 @@ func Adopt(l Layout, v *state.Verified, hostGroup string, now time.Time) (*Adopt
 // principalsDiff says how a hand-rendered principals file differs from
 // what the verified directory renders.
 func principalsDiff(path, group, account string, got, want []byte, version uint64) string {
-	rerender := fmt.Sprintf("re-render it with keyroster host principals %s %s", group, account)
+	rerender := fmt.Sprintf("re-render it with certlease host principals %s %s", group, account)
 	if slices.Equal(principalSet(got), principalSet(want)) {
 		fileVersion := "an unknown version"
 		if m := headerVersionRE.FindSubmatch(got); m != nil {
@@ -283,7 +283,7 @@ func phase2Findings(l Layout, base Dump, hits []settingHit, r *PreflightReport) 
 	if len(diffs) == 0 {
 		r.add(Finding{Code: CodePhase2Adoptable, File: l.Phase2DropIn(),
 			Message: "this host holds the Phase 2 runbook's exact layout; the agent takes it over once the host is approved and its principals files are re-rendered",
-			Fix:     "after enrollment: approve the host, re-render every principals file with keyroster host principals <group> <account>, then run " + adoptCommand + " (host-setup.md \"Moving a Phase 2 host to the agent\")"})
+			Fix:     "after enrollment: approve the host, re-render every principals file with certlease host principals <group> <account>, then run " + adoptCommand + " (host-setup.md \"Moving a Phase 2 host to the agent\")"})
 		return true
 	}
 	for _, d := range diffs {

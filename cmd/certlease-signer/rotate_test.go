@@ -386,7 +386,7 @@ func TestCARotatePrepareTracer(t *testing.T) {
 // signs requires key to sign and its public key to verify the signature.
 func signs(t *testing.T, key keystore.CAKey) {
 	t.Helper()
-	data := []byte("keyroster 03-12 generation check")
+	data := []byte("certlease 03-12 generation check")
 	sig, err := key.Sign(rand.Reader, data)
 	if err != nil {
 		t.Fatal(err)
@@ -1072,7 +1072,7 @@ func writeSoftwareKey(t *testing.T, path, passphrase string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	block, err := ssh.MarshalPrivateKey(priv, "keyroster test key")
+	block, err := ssh.MarshalPrivateKey(priv, "certlease test key")
 	if err != nil {
 		t.Fatal(err)
 	}

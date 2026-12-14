@@ -38,7 +38,7 @@ func TestDirectoryHostsEndToEnd(t *testing.T) {
 	// the server rate-limited it (nothing was installed then).
 	kr := func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -47,10 +47,10 @@ func TestDirectoryHostsEndToEnd(t *testing.T) {
 			// The largest command run through this helper is a directory
 			// change, two (GET and POST directory): 2 s.
 			time.Sleep(2 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -96,7 +96,7 @@ func TestDirectoryHostsEndToEnd(t *testing.T) {
 	if got := kr("host", "principals", "--host", "web1", "deploy"); got != string(want) || !strings.HasSuffix(got, "\nrole:ops\n") {
 		t.Fatalf("host principals --host web1 deploy = %q, want %q", got, want)
 	}
-	if code, _, errOut := env.keyroster(t, admin, "", "host", "principals", "--host", "web2", "deploy"); code == 0 || !strings.Contains(errOut, "no active host web2") {
+	if code, _, errOut := env.certlease(t, admin, "", "host", "principals", "--host", "web2", "deploy"); code == 0 || !strings.Contains(errOut, "no active host web2") {
 		t.Fatalf("host principals --host web2: exit %d, stderr %q; want the unknown-host refusal", code, errOut)
 	}
 

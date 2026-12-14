@@ -65,7 +65,7 @@ type ProbeTarget struct {
 // for a signature only after it accepted the certificate in the unsigned
 // query (PK_OK), so seeing it means accepted, and no signature is ever
 // made.
-var errProbeSentinel = errors.New("keyroster probe: PK_OK reached, no signature made")
+var errProbeSentinel = errors.New("certlease probe: PK_OK reached, no signature made")
 
 // certOnlySigner offers a probe certificate as its public key and never
 // signs: the probe's private key does not exist any more (it was cleared

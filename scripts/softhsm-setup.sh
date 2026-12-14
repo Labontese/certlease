@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Create the SoftHSM2 test tokens for the PKCS#11 e2e suite (KEY-03, D-12).
 # SoftHSM2 is the CI stand-in for a YubiHSM 2 or another PKCS#11 HSM. The
-# keyroster processes never load it: OpenSSH's ssh-agent reaches it through
+# certlease processes never load it: OpenSSH's ssh-agent reaches it through
 # ssh-pkcs11-helper.
 #
 #   bash scripts/softhsm-setup.sh DIR KEYTYPE

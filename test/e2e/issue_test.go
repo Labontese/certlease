@@ -41,7 +41,7 @@ func TestIssueAcceptedBySSHD(t *testing.T) {
 		"--principal", login,
 		"--subject", "u:"+login,
 		"--ttl", "10m")
-	t.Logf("keyroster ca issue:\n%s", out)
+	t.Logf("certlease ca issue:\n%s", out)
 	certFile := userKey + "-cert.pub"
 
 	port := startSSHD(t, sshdOptions{

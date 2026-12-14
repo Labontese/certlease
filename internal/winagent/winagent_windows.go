@@ -124,7 +124,7 @@ func Serve(ctx context.Context, path string, opts Options) error {
 	}
 	l, err := winio.ListenPipe(path, &winio.PipeConfig{SecurityDescriptor: SDDL(sid.String())})
 	if err != nil {
-		return fmt.Errorf("create agent pipe %s: %w (the pipe already exists: another keyroster agent, or another process, serves it)", path, err)
+		return fmt.Errorf("create agent pipe %s: %w (the pipe already exists: another certlease agent, or another process, serves it)", path, err)
 	}
 
 	keyring, ok := agent.NewKeyring().(agent.ExtendedAgent)

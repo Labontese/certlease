@@ -68,7 +68,7 @@ func mhtSourceKeys(data []byte, cas []trust.CAEntry) map[string]bool {
 // keyroster writes.
 func TestAddHostCALines(t *testing.T) {
 	L := hostCALine
-	errForm := "a CA line of a host CA the trust bundle trusts is not in the form keyroster writes"
+	errForm := "a CA line of a host CA the trust bundle trusts is not in the form certlease writes"
 	errDisagree := "its CA lines of the host CAs the trust bundle trusts name different hosts"
 	st := &hostTrustState{BundleVersion: 2, KRLVersion: 1}
 	// adds fails unless addHostCALines returns want, the entries added and
@@ -526,7 +526,7 @@ func mhtHook(t *testing.T, hook func()) {
 // .ssh.
 func TestMachineHostTrust(t *testing.T) {
 	warnPrefix := "Warning: host trust not refreshed in "
-	exitLine := "keyroster machine: the machine certificate is in place, but host trust was not refreshed, as reported above"
+	exitLine := "certlease machine: the machine certificate is in place, but host trust was not refreshed, as reported above"
 	t.Run("adds_the_next_line_and_moves_the_floor", func(t *testing.T) {
 		m, g2 := mhtFirst(t, 3, 2)
 		code, stdout, stderr := m.run(t)
@@ -701,7 +701,7 @@ func TestMachineHostTrust(t *testing.T) {
 			}, nil},
 			{"not_writer_form", 3, 2, func(t *testing.T, m *mhtEnv, _ trust.CAEntry) (string, string) {
 				writeTestFile(t, m.khPath(), []byte(strings.Replace(m.before[hostTrustKnownHosts], "@cert-authority", "@CERT-AUTHORITY", 1)))
-				return m.khPath(), "a CA line of a host CA the trust bundle trusts is not in the form keyroster writes"
+				return m.khPath(), "a CA line of a host CA the trust bundle trusts is not in the form certlease writes"
 			}, nil},
 			{"not_a_regular_file", 3, 2, func(t *testing.T, m *mhtEnv, _ trust.CAEntry) (string, string) {
 				if err := os.Remove(m.khPath()); err != nil {

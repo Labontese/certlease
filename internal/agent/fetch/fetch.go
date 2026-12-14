@@ -375,7 +375,7 @@ func (f *Fetcher) enroll(ctx context.Context, tok *join.FetcherToken) error {
 			f.logf("the server already enrolled this identity (the token is used); pending approval")
 			return f.finishEnrollment()
 		}
-		return fmt.Errorf("enrollment refused: the join token was used already by another agent; ask an admin for a new one (keyroster host join-token): %w", err)
+		return fmt.Errorf("enrollment refused: the join token was used already by another agent; ask an admin for a new one (certlease host join-token): %w", err)
 	}
 	return fmt.Errorf("enrollment: %w", err)
 }
@@ -475,7 +475,7 @@ func (f *Fetcher) pollState(ctx context.Context) (bool, error) {
 			}
 		}
 		if isAPIError(err, serverclient.AgentErrNotApproved) {
-			f.logf("enrolled, waiting for an admin's approval (keyroster host approve)")
+			f.logf("enrolled, waiting for an admin's approval (certlease host approve)")
 			return false, nil
 		}
 		if isAPIError(err, serverclient.AgentErrUnknown) {

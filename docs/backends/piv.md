@@ -1,6 +1,6 @@
 # YubiKey PIV backend
 
-keyroster can keep its online keys (the user, host and machine CAs, the ops
+certlease can keep its online keys (the user, host and machine CAs, the ops
 key and the log key) in the PIV application of a YubiKey 5. The keys are
 generated on the card and cannot be exported (KEY-05). The keystore backend
 is `piv`, and its keys are recorded with custody `piv` in the signer's
@@ -18,7 +18,7 @@ audit log's `ca_init` entry.
 ## Default binaries do not include PIV
 
 The backend uses [piv-go](https://github.com/go-piv/piv-go) (v2.6.0), which
-on Linux links the PC/SC library `libpcsclite` through cgo. keyroster's
+on Linux links the PC/SC library `libpcsclite` through cgo. certlease's
 default and release binaries are static and cgo-free (`CGO_ENABLED=0`), so
 they do not contain the backend or piv-go. Build the signer yourself with
 the `piv` build tag:
@@ -109,7 +109,7 @@ run only when this rule allows it:
   no generation row records, so no host trusts that key and no signer
   needs it, because the signer installs no bundle that names a key that
   is no stored generation.
-- Never a key you keep in a generation slot for another use. keyroster
+- Never a key you keep in a generation slot for another use. certlease
   uses 0x87 to 0x95 for generations, so a key of another use there stops
   PIV rotation.
 
@@ -316,7 +316,7 @@ out as that user, with the `cat` line of section 4 of
 [signer-install.md](../runbooks/signer-install.md). That runbook is
 written for a root shell (`sudo -i`): run its lines there as written. With
 `sudo` in front instead, the shell that opens the file on the medium is
-yours, not root's. Then continue with the root ceremony (`keyroster root
+yours, not root's. Then continue with the root ceremony (`certlease root
 sign`) and `certlease-signer install-bundle` as for any backend.
 `install-bundle` also runs as the signer's user, with the block of that
 runbook's section 6 in the same root shell: leave out the group options
@@ -452,7 +452,7 @@ The `PIV` workflow (`.github/workflows/piv.yml`, check `build-piv`):
   with `CGO_ENABLED=1`, and proves that this release binary holds no fake
   card by its file list, its build info (exactly `-tags=piv`) and its
   symbols (on a stripped `-s -w` build only the first two checks work);
-- checks that the default `keyroster` and `certlease-signer` builds link
+- checks that the default `certlease` and `certlease-signer` builds link
   neither piv-go nor cgo.
 
 govulncheck in this workflow and CodeQL build `-tags piv` only, so they

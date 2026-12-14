@@ -540,7 +540,7 @@ func TestLoginApproval(t *testing.T) {
 			t.Fatalf("page of an approved login = %d", rec.Code)
 		}
 		requireRedeemed(t, "redeem", e.redeem(l, code, l.pkce.verifier, ""))
-		if rec := e.approvalPageOf(l); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Run keyroster login again") {
+		if rec := e.approvalPageOf(l); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "Run certlease login again") {
 			t.Fatalf("page of a redeemed login = %d %s", rec.Code, rec.Body)
 		}
 		l2 := e.beginLogin(t, loginRequest(t, "alice", e.clock.Now()))

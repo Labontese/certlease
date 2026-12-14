@@ -57,7 +57,7 @@ var revokedWord = regexp.MustCompile(`(?i)\brevoked\b`)
 func requireRealHome(t *testing.T) string {
 	t.Helper()
 	if os.Getenv("GITHUB_ACTIONS") != "true" && os.Getenv("CERTLEASE_E2E_REAL_HOME") != "1" {
-		t.Fatal("this test writes the keyroster files in your real ~/.ssh; it runs in CI, or set CERTLEASE_E2E_REAL_HOME=1")
+		t.Fatal("this test writes the certlease files in your real ~/.ssh; it runs in CI, or set CERTLEASE_E2E_REAL_HOME=1")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -77,7 +77,7 @@ func requireRealHome(t *testing.T) string {
 	sshDir := filepath.Join(home, ".ssh")
 	for _, name := range trustManaged {
 		if _, err := os.Lstat(filepath.Join(sshDir, name)); err == nil {
-			t.Fatalf("%s already exists; this test does not overwrite a real keyroster file", filepath.Join(sshDir, name))
+			t.Fatalf("%s already exists; this test does not overwrite a real certlease file", filepath.Join(sshDir, name))
 		}
 	}
 	_, err = os.Lstat(sshDir)
@@ -100,7 +100,7 @@ func hostTrustKR(t *testing.T, env *serverEnv, admin *cliEnv) func(args ...strin
 	t.Helper()
 	return func(args ...string) string {
 		t.Helper()
-		code, out, errOut := env.keyroster(t, admin, "", args...)
+		code, out, errOut := env.certlease(t, admin, "", args...)
 		for try := 0; try < 5 && code != 0 && strings.Contains(errOut, "the server is rate-limiting requests from this address"); try++ {
 			// The admin routes share one bucket per client address that
 			// refills one request a second, and a refused request spends
@@ -111,10 +111,10 @@ func hostTrustKR(t *testing.T, env *serverEnv, admin *cliEnv) func(args ...strin
 			// (GET pending credentials, GET and POST directory), three
 			// each: 3 s.
 			time.Sleep(3 * time.Second)
-			code, out, errOut = env.keyroster(t, admin, "", args...)
+			code, out, errOut = env.certlease(t, admin, "", args...)
 		}
 		if code != 0 {
-			t.Fatalf("keyroster %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
+			t.Fatalf("certlease %s: exit %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, out, errOut, env.Stderr.String())
 		}
 		return out
 	}
@@ -376,13 +376,13 @@ func TestHostCertNoTOFU(t *testing.T) {
 		}
 		alice := newCLIEnv(t)
 		if code, out, errOut := alice.run(t, env.initArgs()...); code != 0 {
-			t.Fatalf("alice's keyroster init exited %d:\n%s\n%s", code, out, errOut)
+			t.Fatalf("alice's certlease init exited %d:\n%s\n%s", code, out, errOut)
 		}
 		alice.home = home
 		sock := startAgent(t)
 		_, out := loginOK(t, env, alice, auth, sock)
 		if !strings.Contains(out, "Host trust refreshed (directory v") {
-			t.Fatalf("keyroster login printed no host trust refresh line:\n%s", out)
+			t.Fatalf("certlease login printed no host trust refresh line:\n%s", out)
 		}
 		for _, name := range trustManaged {
 			if _, err := os.Stat(filepath.Join(sshDir, name)); err != nil {
@@ -407,8 +407,8 @@ func TestHostCertNoTOFU(t *testing.T) {
 		copyFile(t, filepath.Join(sshDir, trustKnownHosts), oldKnownHosts, 0o600)
 		copyFile(t, filepath.Join(sshDir, trustKRL), oldKRL, 0o600)
 		before := hostsStatusJSON(t, kr).Current.Directory
-		code, out, errOut := env.keyroster(t, admin, "", "revoke", "host", "web1", "--yes")
-		t.Logf("keyroster revoke host web1:\n%s\n%s", out, errOut)
+		code, out, errOut := env.certlease(t, admin, "", "revoke", "host", "web1", "--yes")
+		t.Logf("certlease revoke host web1:\n%s\n%s", out, errOut)
 		if code != 0 || !strings.Contains(out, "agent keeps receiving state") {
 			t.Fatalf("revoke host web1 exited %d, want 0 with the line that the agent keeps receiving state:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}

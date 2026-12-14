@@ -17,7 +17,7 @@
 # units, approves the host, waits for the first apply (through systemctl
 # reload, or try-reload-or-restart under socket activation; the log says
 # which), logs in to the runner's own ssh.service on 127.0.0.1 with a
-# certificate, and waits for keyroster host status to show the heartbeat
+# certificate, and waits for certlease host status to show the heartbeat
 # on the current KRL. 03-10c: before the test this script creates the probe
 # account certlease-probe with the runbook's own command
 # (test/distro/probe-account.sh debian) and writes the drop-in

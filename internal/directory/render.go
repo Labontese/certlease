@@ -144,7 +144,7 @@ func (r *PrincipalsRenderer) File(hostGroup, account string) ([]byte, error) {
 // its canonical bytes. File writes through it, and CheckRenderable sizes
 // files with it, so the two cannot drift (F07 (03-08h)).
 func principalsHeader(hostGroup, account string, version uint64, sha string) string {
-	return "# keyroster: generated AuthorizedPrincipalsFile; do not edit\n" +
+	return "# certlease: generated AuthorizedPrincipalsFile; do not edit\n" +
 		fmt.Sprintf("# host group %s, account %s, directory version %d sha256 %s\n", hostGroup, account, version, sha)
 }
 

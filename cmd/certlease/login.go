@@ -174,7 +174,7 @@ func runLogin(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 	if !directory.ValidUserName(cfg.User) {
-		return errors.New("the keyroster config names no valid user; run keyroster init with --user NAME --force")
+		return errors.New("the certlease config names no valid user; run certlease init with --user NAME --force")
 	}
 	client, err := serverclient.New(serverclient.Config{Server: cfg.Server, RootsPEM: cfg.TLSRootsPEM, Pins: cfg.TLSPins, Stderr: stderr})
 	if err != nil {
@@ -544,12 +544,12 @@ func redeemFailure(err error) error {
 	if errors.As(err, &he) && he.Code == http.StatusForbidden {
 		for _, d := range signerLoginRefusals {
 			if he.APIErrorIs(d) {
-				return fmt.Errorf("login not completed: refused by the signer: %s; run keyroster login again", d)
+				return fmt.Errorf("login not completed: refused by the signer: %s; run certlease login again", d)
 			}
 		}
-		return fmt.Errorf("login not completed: refused by the signer: %w; run keyroster login again", err)
+		return fmt.Errorf("login not completed: refused by the signer: %w; run certlease login again", err)
 	}
-	return fmt.Errorf("login not completed: %w; run keyroster login again", err)
+	return fmt.Errorf("login not completed: %w; run certlease login again", err)
 }
 
 // checkLoginCert parses and checks the certificate the server returned,
@@ -627,7 +627,7 @@ func checkLoginCert(raw []byte, cas []ssh.PublicKey, key ssh.PublicKey, req *wir
 // certRefused is the error of a login whose certificate does not check out,
 // at the check or at the add.
 func certRefused(err error) error {
-	return fmt.Errorf("login not completed: the certificate does not check out (%w), so nothing was added to the agent; run keyroster login again", err)
+	return fmt.Errorf("login not completed: the certificate does not check out (%w), so nothing was added to the agent; run certlease login again", err)
 }
 
 // remainingOnServer returns the whole seconds c has left at the local time
@@ -652,7 +652,7 @@ func remainingOnServer(c *ssh.Certificate, skew time.Duration, now time.Time) (u
 // in seconds, so it leaves the agent by itself if the Remove does not
 // reach it.
 const (
-	loginProbeComment  = "keyroster login agent check"
+	loginProbeComment  = "certlease login agent check"
 	loginProbeLifetime = 30
 )
 

@@ -165,8 +165,8 @@ func TestCAIssueAdminEvidence(t *testing.T) {
 const (
 	hintIssueMissing      = "the signer's trust bundle names an installation ID, so the request must name it: pass --installation-id"
 	hintIssueMismatch     = "--installation-id names another installation than the signer at --socket serves"
-	hintIssueUnknown      = "this signer says its trust bundle names no installation ID; leave out --installation-id only after keyroster trust verify shows installation id: none for the installation you mean to approve"
-	hintIssueOlderSigner  = "a signer older than this keyroster does not read the installation ID: upgrade the signer, or leave out --installation-id only if its trust bundle names no installation"
+	hintIssueUnknown      = "this signer says its trust bundle names no installation ID; leave out --installation-id only after certlease trust verify shows installation id: none for the installation you mean to approve"
+	hintIssueOlderSigner  = "a signer older than this certlease does not read the installation ID: upgrade the signer, or leave out --installation-id only if its trust bundle names no installation"
 	testCAInstallationID  = "00112233445566778899aabbccddeeff"
 	nothingWasIssuedTrail = "nothing was issued"
 )

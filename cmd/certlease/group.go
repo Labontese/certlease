@@ -113,7 +113,7 @@ func runGroupRemove(ctx context.Context, args []string, stdout, stderr io.Writer
 			}
 		}
 		if len(granting) > 0 {
-			return fmt.Errorf("group %s is granted role(s) %s; revoke them first (keyroster role revoke ROLE --group %s). Nothing was signed",
+			return fmt.Errorf("group %s is granted role(s) %s; revoke them first (certlease role revoke ROLE --group %s). Nothing was signed",
 				name, strings.Join(granting, ", "), name)
 		}
 		d.Groups = slices.Delete(d.Groups, i, i+1)

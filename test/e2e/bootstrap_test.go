@@ -372,7 +372,7 @@ func (e *signerEnv) issue(t *testing.T, args ...string) string {
 	t.Helper()
 	code, out := e.runIssue(t, args...)
 	if code != 0 {
-		t.Fatalf("keyroster ca issue %v exited %d:\n%s", args, code, out)
+		t.Fatalf("certlease ca issue %v exited %d:\n%s", args, code, out)
 	}
 	return out
 }
