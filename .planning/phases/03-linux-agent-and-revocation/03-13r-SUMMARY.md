@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer)
-tags: [rename, ci, tracking, module-path, formats, agent, signer]
-status: in progress (slices A0, A, B, C1 and C2 of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server)
+tags: [rename, ci, tracking, module-path, formats, agent, signer, server]
+status: in progress (slices A0, A, B, C1, C2 and C3 of 11)
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1 and C2 are written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1, C2 and C3 are written so far.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -453,3 +453,69 @@ The tracked files outside `.planning` were searched, after the substitution and 
 - Nothing under `test/e2e` ran.
 - That no test in those lanes writes down where the new name sorts against the old one: by reading, none does, but those lanes did not run.
 - That nothing outside the owner's test hosts holds a signer installed under the old names. There is no released version.
+
+## C3: the server
+
+Base: origin/main 582d7bb (C2 merged, #154, then the dependency updates #153 and #152). Three commits: 507467e (commit 0, on the old names), 94219ab (the substitution; tree 44a3228e87cf07fcc8dc722b152c0ff5446906f0) and the docs commit that carries this section, which changes only this file and STATE. Every proof below ran on the tree of 94219ab.
+
+### What C3 does
+
+- Tokens renamed: `keyroster-server` (the command directory, the unit, the system user and group, `/var/lib/certlease-server`, the `--state-dir` default), `keyroster-tailscale-cert` (the certificate service and timer), `/etc/keyroster` not followed by a word character or `-` (now `/etc/certlease/tls` and `/etc/certlease/tailscale-cert.env`), `sysusers.d/keyroster` (the file is now `deploy/sysusers.d/certlease.conf`) and `__Host-keyroster-session`.
+- Seven renames: the three files of `cmd/certlease-server`, the service, the certificate service, its timer and the sysusers file.
+- No production code gained a branch, a list or a comment about the old name, and no behaviour changed: the cookie keeps its `__Host-` prefix and attributes, and the modes, owners, groups, restart policy and sandbox lines of the units are the same bytes apart from names (no mode change in the diff).
+- Kept: the CLI's directory, files and binary, the bare name (unit descriptions, the sysusers comment and GECOS strings, `Labontese/keyroster` in `Documentation=`) and `50-keyroster.conf`.
+- A hand-written Perl substitution, not the checker's apply mode: 87 files, 364 lines added and 364 removed (the plan estimated 700 to 800), then `git mv` of the 7 paths.
+
+### Commit 0
+
+507467e, `test(03-13r): name the sysusers file with its directory in two places`, 2 files, 2 lines each way. `cmd/keyroster/runbook_test.go` (`TestCARotationBackendSteps`) built the path from the elements `"sysusers.d"` and `"keyroster.conf"`; it is now one slash path through `filepath.FromSlash`. `docs/runbooks/signer-install.md` said `keyroster.conf` under the install block; it now says `sysusers.d/keyroster.conf`. Afterwards `git grep -nE 'keyroster\.conf' -- ':!.planning'` lists only `50-keyroster.conf`; no third place showed.
+
+### How the diff was read
+
+All 348 distinct added and 347 distinct removed lines of the staged diff were read. The base holds none of the new tokens, so the reverse map is exact: the added list mapped back equals the removed list with the same counts (the one removed line that starts with two dashes, a SQL comment, was checked by hand). Nothing is more than a substitution. No file has a carriage return. The full suite ran on the staged tree before the commit; no test failed on an order, so there is no test-order commit.
+
+### The checker
+
+Tool: the reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (as in C1 and C2). The base is commit 0 because the checker accepts nothing but the substitution and the SUMMARY and tracking lines.
+
+- 94219ab against 507467e, `-v --step7`: exit 0, `PASS slice=C3`; steps 1 to 6 ok with no exception; step 7: 5 binaries, 84 help texts, 1,721 `go list -deps` lines and 157 capslock pairs, equal after the reverse map.
+- Against 582d7bb it refuses exactly the two files of commit 0 (step 3 "unlisted difference", step 4 "token outside the slice"); steps 1, 2, 5 and 6 are ok.
+- Run on 94219ab, the commit before the docs commit, and again on the final HEAD, which the pull request records.
+
+### Proofs on the code commit
+
+| proof | command and result |
+|---|---|
+| plan's verify | the grep for the server's tokens and the file-name check find nothing; `scripts/dep-firewall.sh` exit 0; the full test run, row 1 |
+| 1 | `gofmt -l .` empty, `go mod verify`, `go test -race -count=1 -timeout 15m ./...` exit 0, 36 packages ok (`internal/agent/apply` 734 s of 900 s, `cmd/keyroster` 393 s); no `clock_regression` failure |
+| 2 | `go build` and `go vet` (CGO_ENABLED=0) for linux, windows, darwin and the CLI for freebsd; `go vet` and `go test -run '^$'` for the nine tag sets (`certlease_e2e` included); `e2edistro` through `go vet` and `go test -c -o /dev/null`; `go list -deps -tags piv` and `piv,pivfake`; `bash -n` on both smoke scripts; every build-loop word names a `cmd/` directory: 32 commands, exit 0 each. golangci-lint 2.14.0 for linux, windows, darwin: 0 issues |
+| 3, 4, 5 | the checker; steps 4 and 5 are its step 7 |
+| 6 | no `go install`, `go get` or proxy URL outside `.planning` and `.claude`; `go.mod`, `go.sum` and `tools/` unchanged |
+| firewalls | `testonly-firewall.sh` exit 0 (6 combinations; both entries resolve, `internal/server/servertest` among them); `dep-firewall.sh` exit 0; `capslock-check.sh` exit 0 (97, 37 and 23 pairs, equal to the baselines). No firewall target or lint glob names `cmd/certlease-server`; only two comment lines name the server |
+
+### Pairs read by hand
+
+The three units, the sysusers file, `smoke.sh`, `server-install.md` (whole), the restore parts of `signer-install.md`, `restore_test.go` and `recovery_test.go`:
+
+- TLS directory: `ReadOnlyPaths=`, `--tls-cert` and `--tls-key` in the server unit, `--cert-file`, `--key-file` and `ReadWritePaths=` in the certificate service, and the runbook's `install -d -o root -g certlease-server -m 0750`, the modes 0644 and 0640 of the two files, the drop-in `ExecStart`, the `openssl` and `grep -c` lines; the service's `chgrp certlease-server` and `chmod 0640` match.
+- Environment file: `EnvironmentFile=/etc/certlease/tailscale-cert.env` and its header (`root:root 0644`) against the runbook's `install -d ... -m 0755 /etc/certlease`, `chown` and `chmod 0644`; both use `CERTLEASE_TLS_NAME`.
+- User, group, state: `User=`, `Group=`, `SupplementaryGroups=certlease-admin` and `StateDirectory=certlease-server` (0700) against the sysusers `u` and `m` lines and home, the default `--state-dir`, `docs/cli-reference.md`, `id certlease-server` in the runbook and the `install -d -o certlease-server` and `srv_state` lines of `smoke.sh`. The runbook's 14-line capture block appears line for line in `restore_test.go` and `smoke.sh`; the hold block is the same in the runbook, `restoreHoldUnits` and `smoke.sh`.
+- Sysusers file: the install lines of both runbooks and `smoke.sh`, the unit headers and the test that reads the file all name `certlease.conf`.
+- Cookie: `session.go` and `websignin_test.go` name `__Host-certlease-session`; the server's own tests use the constant; no doc names it.
+- `/etc/certlease` cannot collide with the signer's, the agent's or the CLI's directories: those are `/etc/certlease-signer`, `/etc/certlease-agent`, `/etc/ssh/certlease` and the user's config directory.
+
+### Other forms of the old tokens
+
+Searched in the base and after, with a positive control for each pattern: the cookie name with `-`, `_` or `.`; `"__Host-" +`; `keyroster-` followed by a glob character, a format verb, a shell variable or a prefix of `server` and a glob; `"keyroster-" +`; `%s-server`; `-u`, `chgrp`, `chown`, `systemctl`, `journalctl`, `runuser` and `id` lines with the name; `"etc", "keyroster"`; `keyroster/tls`; `var/lib/keyroster`; escaped and bracketed forms. In the base the matches are the tokens above; after the substitution nothing is left.
+
+### Deviations
+
+- Commit 0 is the one change that is not a substitution.
+- Existing lines that the rename re-adds with only the server's name changed were not reworded; there is no test-order commit.
+
+### What stays UNVERIFIED
+
+- The CI lanes: this is the first run of the change on the systemd lane (`smoke.sh` ran locally only through `bash -n`), the OpenSSH end-to-end lanes, Windows and macOS.
+- Nothing under `test/e2e` ran; the restore and recovery tests were compiled and read.
+- That no test in those lanes writes down where `certlease-server` sorts against the other names: by reading, none does.
+- That nothing outside the owner's test hosts holds a server under the old names. There is no released version; a host that installed `/etc/sysusers.d/keyroster.conf` should remove it.
