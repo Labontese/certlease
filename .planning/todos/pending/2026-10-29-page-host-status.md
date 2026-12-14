@@ -1,13 +1,13 @@
 ---
 created: 2026-10-29T06:00:00.000Z
-title: Page keyroster host status so the fleet view survives the CLI's 4 MiB cap
+title: Page certlease host status so the fleet view survives the CLI's 4 MiB cap
 area: server
 severity: minor
 resolves_phase: 3
 files:
   - internal/server/hosts.go
   - internal/serverclient/agent.go
-  - cmd/keyroster/hoststatus.go
+  - cmd/certlease/hoststatus.go
 ---
 
 ## Problem

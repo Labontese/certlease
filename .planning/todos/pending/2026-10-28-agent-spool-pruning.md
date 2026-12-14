@@ -12,7 +12,7 @@ files:
 
 ## Problem
 
-03-07 executor open question 3, kept open by the PR #71 review (fix round 1). The fetcher never removed old spool files: every bundle, policy, directory and KRL version stayed, and the spool grew by every version the server publishes. Fix round 1 only removes files above the server's current versions after a complete poll (`dropAbove`, F3/F7) and, for `keyroster-agent reset-directory`, the spool's directory files.
+03-07 executor open question 3, kept open by the PR #71 review (fix round 1). The fetcher never removed old spool files: every bundle, policy, directory and KRL version stayed, and the spool grew by every version the server publishes. Fix round 1 only removes files above the server's current versions after a complete poll (`dropAbove`, F3/F7) and, for `certlease-agent reset-directory`, the spool's directory files.
 
 A related cost from F3/F7: the fetcher starts every poll from the applier's accepted versions, so while the applier cannot accept a version (a refused chain, a stopped applier) every poll downloads the same versions again, up to the 64 more-rounds.
 

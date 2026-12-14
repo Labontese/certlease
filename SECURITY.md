@@ -1,16 +1,16 @@
 # Security Policy
 
-keyroster is security software: it issues SSH certificates, holds certificate
+certlease is security software: it issues SSH certificates, holds certificate
 authority keys and records who was granted access. We take reports about it
 seriously, and we would much rather hear about a problem from you than from an
 attacker.
 
 ## Scope
 
-This policy covers the keyroster code in this repository: the `keyroster` CLI,
+This policy covers the certlease code in this repository: the `certlease` CLI,
 the `certlease-signer` process, their wire formats, trust bundles and audit
 log, the build and release scripts, and the GitHub workflows. Bugs in
-OpenSSH, Go or a dependency belong with that project; if keyroster uses one
+OpenSSH, Go or a dependency belong with that project; if certlease uses one
 in a way that makes it exploitable, that part is in scope here.
 
 ## How to report
@@ -37,7 +37,7 @@ Leave out real secrets, private keys and production hostnames.
 
 ## What to expect
 
-keyroster is pre-alpha and maintained by one person, so responses are best
+certlease is pre-alpha and maintained by one person, so responses are best
 effort:
 
 - We acknowledge your report within **7 days**.
@@ -58,7 +58,7 @@ advisory unless you prefer to stay anonymous.
 
 ## Threat model
 
-The threats keyroster is designed against (a compromised CA server, stolen
+The threats certlease is designed against (a compromised CA server, stolen
 client keys, a malicious insider or administrator, and supply-chain attacks)
 are described in the project constraints in
 [`.claude/CLAUDE.md`](.claude/CLAUDE.md). How the CA keys are held, and what

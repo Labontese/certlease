@@ -1,6 +1,6 @@
 # Architecture decision records
 
-An architecture decision record (ADR) is a short file that states one decision, why it was taken, what was rejected and what follows from it. The records here explain the design of keyroster as it stands. The reasoning behind each decision already lives in the planning documents under `.planning/`; a record gathers it in one place and links back, so a contributor does not have to dig it out of research notes.
+An architecture decision record (ADR) is a short file that states one decision, why it was taken, what was rejected and what follows from it. The records here explain the design of certlease as it stands. The reasoning behind each decision already lives in the planning documents under `.planning/`; a record gathers it in one place and links back, so a contributor does not have to dig it out of research notes.
 
 A record states what the project decided. It does not claim that the code does it. Every record has a "Built today" section that says how far main has come, and it says so plainly where main differs from the decision.
 

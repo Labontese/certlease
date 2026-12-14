@@ -6,7 +6,7 @@ severity: minor
 resolves_phase: 6
 files:
   - internal/keystore/software/software.go
-  - cmd/keyroster-signer/cainit.go
+  - cmd/certlease-signer/cainit.go
   - internal/signerdb/trust.go
   - docs/security/custody.md
 ---
@@ -14,7 +14,7 @@ files:
 ## Problem
 
 The software keystore backend (plan 02-05, KEY-06) stores `--backend-opt passphrase-file=...` in the signer's insert-only `backend_config` row at `ca-init`. Every later `serve` and `install-bundle` then reads the passphrase from that file. Two consequences:
-- A signer set up with a plaintext passphrase file can never move to a sealed systemd credential (`LoadCredentialEncrypted=`, read from `$CREDENTIALS_DIRECTORY/keyroster-software-passphrase`), because the stored option always wins.
+- A signer set up with a plaintext passphrase file can never move to a sealed systemd credential (`LoadCredentialEncrypted=`, read from `$CREDENTIALS_DIRECTORY/certlease-software-passphrase`), because the stored option always wins.
 - An empty override (`passphrase-file=`) is refused.
 
 docs/security/custody.md already says that the stored passphrase-file is permanent for that state directory. Found by the pre-merge review of PR #40 (reviewers split, so it was a design question). The owner deferred it to Phase 6 (hardening and operations) on 2026-10-19.

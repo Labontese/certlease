@@ -28,7 +28,7 @@ The threat model includes a compromised CA server and a malicious admin. If the 
 - The signer is larger than a bare key holder (evidence checks, policy evaluation, the log) but far smaller than the server. A new admin action needs its evidence defined first.
 - A log outage stops issuance, by design.
 - New kinds of evidence arrive through policy updates, not through a signer bypass (D-13).
-- Someone who controls the signer host can still ask the key for signatures while present. Signatures made with the key outside keyroster are not in its log either, so the log does not show them. Detecting them needs reconciliation against the hosts' own login logs, which is planned (ADR 0011).
+- Someone who controls the signer host can still ask the key for signatures while present. Signatures made with the key outside certlease are not in its log either, so the log does not show them. Detecting them needs reconciliation against the hosts' own login logs, which is planned (ADR 0011).
 
 ## Built today
 

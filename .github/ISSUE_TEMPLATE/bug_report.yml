@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in keyroster does not work as documented.
+description: Something in certlease does not work as documented.
 labels: ["bug"]
 body:
   - type: markdown
@@ -21,7 +21,7 @@ body:
       label: Steps to reproduce
       description: Commands, configuration and inputs that trigger the bug.
       placeholder: |
-        1. keyroster ...
+        1. certlease ...
         2. ...
     validations:
       required: true
@@ -35,8 +35,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: keyroster version or commit
-      description: Output of `keyroster version`, or the commit you built from.
+      label: certlease version or commit
+      description: Output of `certlease version`, or the commit you built from.
     validations:
       required: true
   - type: input

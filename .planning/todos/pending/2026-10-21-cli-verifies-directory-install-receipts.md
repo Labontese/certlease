@@ -5,9 +5,9 @@ area: auth
 severity: blocker
 resolves_phase: 4
 files:
-  - cmd/keyroster/dirpipe.go
-  - cmd/keyroster/directory.go
-  - cmd/keyroster/user.go
+  - cmd/certlease/dirpipe.go
+  - cmd/certlease/directory.go
+  - cmd/certlease/user.go
   - internal/serverclient/client.go
   - internal/wire/directory.go
   - internal/signer/directory.go
@@ -18,12 +18,12 @@ files:
 
 Found in the pre-merge review of PR #49 (plan 02-09). Both skeptics upheld it.
 
-keyroster-server is in the threat model as compromised, and nothing the CLI accepts about a directory install comes from the signer:
+certlease-server is in the threat model as compromised, and nothing the CLI accepts about a directory install comes from the signer:
 
-- `reportInstalled` (cmd/keyroster/dirpipe.go) checks the server's install answer only against the version and the SHA-256 of the bytes the CLI posted. A server that never forwarded the request can compute both. The answer's `leaf_index` is not checked. The signer's `InstallDirectoryResponse` (internal/wire/directory.go) is unsigned.
+- `reportInstalled` (cmd/certlease/dirpipe.go) checks the server's install answer only against the version and the SHA-256 of the bytes the CLI posted. A server that never forwarded the request can compute both. The answer's `leaf_index` is not checked. The signer's `InstallDirectoryResponse` (internal/wire/directory.go) is unsigned.
 - `fetchVerifiedDirectory` checks the admins' signatures over whatever GET /api/v1/admin/directory serves. Nothing ties those bytes to the signer's state.
 
-So a compromised server can withhold or delay any install, including `keyroster user disable` (a revocation), and answer it as installed. It can then serve the admin-signed but uninstalled version, which `directory show` and `user list` print, while the signer keeps issuing under the older version. It can also serve any older signed version.
+So a compromised server can withhold or delay any install, including `certlease user disable` (a revocation), and answer it as installed. It can then serve the admin-signed but uninstalled version, which `directory show` and `user list` print, while the signer keeps issuing under the older version. It can also serve any older signed version.
 
 The CLI also keeps no high-water mark. `serverclient.Trust` accepts any root-signed bundle and policy, with no minimum version, so a compromised server can serve an older policy. A key that the older policy names but a newer one has removed can then sign a directory that the CLI shows as verified.
 
@@ -31,7 +31,7 @@ What 02-09 did (owner decision F1, 2026-10-21, "Ärligt nu, kvitto i fas 4"):
 
 - The CLI words an install as the server's report ("The server reports directory version N installed (SHA-256 ..., log leaf L)").
 - `directory show` and `user list` describe what they print as the admin-signed directory the server serves.
-- docs/runbooks/enroll-user.md ("Confirm on the signer host") has the admin export the log on the signer host after every revocation and check that `keyroster audit verify` prints `directory installs N`.
+- docs/runbooks/enroll-user.md ("Confirm on the signer host") has the admin export the log on the signer host after every revocation and check that `certlease audit verify` prints `directory installs N`.
 - The 02-09 SUMMARY records the threat rows (accept/document).
 
 Related:

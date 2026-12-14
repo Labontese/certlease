@@ -5,14 +5,14 @@ area: cli
 severity: minor
 resolves_phase: 3
 files:
-  - cmd/keyroster/host.go
-  - cmd/keyroster/root.go
+  - cmd/certlease/host.go
+  - cmd/certlease/root.go
   - docs/runbooks/host-setup.md
 ---
 
 ## Problem
 
-PR #71 review F14. `keyroster host join-token --out FILE` writes the live join string with `os.OpenFile(..., 0o600)`. On Windows the mode only sets the read-only attribute and the file inherits its directory's ACL, so in a shared directory any local user can read the unused token for up to an hour and race the real host to enroll. Fix round 1 stopped the CLI from claiming mode 0600 there and prints a warning to use a private directory; the file itself is still not protected.
+PR #71 review F14. `certlease host join-token --out FILE` writes the live join string with `os.OpenFile(..., 0o600)`. On Windows the mode only sets the read-only attribute and the file inherits its directory's ACL, so in a shared directory any local user can read the unused token for up to an hour and race the real host to enroll. Fix round 1 stopped the CLI from claiming mode 0600 there and prints a warning to use a private directory; the file itself is still not protected.
 
 ## Solution
 

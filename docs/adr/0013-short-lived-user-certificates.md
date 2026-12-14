@@ -29,7 +29,7 @@ Revocation reaches a host only as a KRL file that its agent has fetched. A certi
 
 ## Built today
 
-The caps and defaults are built: 12 hours, 720 hours and 24 hours in `root genesis-policy`. `keyroster login` loads the agent with a lifetime (its macOS real-browser leg is UNVERIFIED), machines and hosts renew by proof of possession, and revocation by serial, key ID, key, person, host and machine is built. The break-glass CA is not (plan 03-14).
+The caps and defaults are built: 12 hours, 720 hours and 24 hours in `root genesis-policy`. `certlease login` loads the agent with a lifetime (its macOS real-browser leg is UNVERIFIED), machines and hosts renew by proof of possession, and revocation by serial, key ID, key, person, host and machine is built. The break-glass CA is not (plan 03-14).
 
 ## Sources
 

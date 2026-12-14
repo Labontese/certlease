@@ -11,7 +11,7 @@ Without an `AuthorizedPrincipalsFile`, sshd accepts a certificate whenever the l
 
 - A user certificate's principals are role principals, by the convention `role:<name>`, plus `u:<username>` for a personal account, not raw account names or host names. The prefixes are a convention, not an enforced namespace: role validation accepts a principal such as `root`. What is enforced is the signer's principal rules: at least one and at most 32 principals, no duplicates, and each one 1 to 128 characters of lower-case letters, digits and `. _ @ : + -`, starting with a letter or digit. That leaves out wildcards, commas, `!`, `/`, whitespace and control characters.
 - Each host maps its local accounts to the role principals it accepts, with `AuthorizedPrincipalsFile`. A missing file means deny.
-- The agent writes those files from the admin-signed directory, which it verifies itself against the root-signed policy. One shared renderer, `directory.RenderPrincipalsFile`, serves the agent and the manual `keyroster host principals` command, so both write the same bytes.
+- The agent writes those files from the admin-signed directory, which it verifies itself against the root-signed policy. One shared renderer, `directory.RenderPrincipalsFile`, serves the agent and the manual `certlease host principals` command, so both write the same bytes.
 - On a user login the signer decides the principals: it takes the set the installed directory grants the user for the requested roles and refuses a request that does not match it exactly. An admin-authorised certificate is different: its principals come from the admin-signed request and are checked against the CA profile and the principal rules above, not against the directory. Every certificate goes through those rules.
 - A role lists its principals and has its own maximum TTL. A host group maps each local account to the role principals it accepts.
 
@@ -30,7 +30,7 @@ Without an `AuthorizedPrincipalsFile`, sshd accepts a certificate whenever the l
 
 ## Built today
 
-Roles, groups, host groups, the shared renderer, `keyroster host principals` and the signer's principal checks are built (AUTHZ-01, AUTHZ-02, CA-02). The agent renders the files on Linux.
+Roles, groups, host groups, the shared renderer, `certlease host principals` and the signer's principal checks are built (AUTHZ-01, AUTHZ-02, CA-02). The agent renders the files on Linux.
 
 ## Sources
 

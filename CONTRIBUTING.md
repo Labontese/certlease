@@ -1,6 +1,6 @@
-# Contributing to keyroster
+# Contributing to certlease
 
-keyroster is pre-alpha security software. Every change reaches `main` through
+certlease is pre-alpha security software. Every change reaches `main` through
 a pull request that is signed, green in CI and reviewed. This file describes
 how that works and which exceptions exist.
 
@@ -67,8 +67,8 @@ name (with its matrix value) in one of the workflows under
 | Check | Workflow | What it does |
 |---|---|---|
 | `build-test` | `ci.yml` | `go mod verify`, static build, cross-compile for windows/darwin/freebsd, `go vet`, `gofmt`, tests with the race detector |
-| `cli-windows` | `ci.yml` | on Windows Server 2025, the tests of the same seven package trees as `cli-macos` (the other packages `keyroster` links are tested on Linux only), including keyroster agent against the inbox OpenSSH client (`CERTLEASE_REQUIRE_INBOX_SSH=1` makes a missing `ssh.exe` fail the job) |
-| `cli-macos` | `ci.yml` | on macOS 15, the tests of seven package trees: `cmd/certlease`, `internal/winagent` (no package on macOS), `internal/webauthn`, `internal/wire`, `internal/trust`, `internal/sshsig` and `internal/directory`, including `TestAgentLifetime` against a real `ssh-agent` (`CERTLEASE_REQUIRE_SSH_AGENT=1`). The other packages `keyroster` links (`internal/audit`, `internal/tlog`, `internal/cert`, `internal/custodytext`, `internal/rootceremony`, `internal/adminauth`, `internal/serverclient`, `internal/signerclient`) are tested on Linux only; `internal/certprofile` has no tests |
+| `cli-windows` | `ci.yml` | on Windows Server 2025, the tests of the same seven package trees as `cli-macos` (the other packages `certlease` links are tested on Linux only), including certlease agent against the inbox OpenSSH client (`CERTLEASE_REQUIRE_INBOX_SSH=1` makes a missing `ssh.exe` fail the job) |
+| `cli-macos` | `ci.yml` | on macOS 15, the tests of seven package trees: `cmd/certlease`, `internal/winagent` (no package on macOS), `internal/webauthn`, `internal/wire`, `internal/trust`, `internal/sshsig` and `internal/directory`, including `TestAgentLifetime` against a real `ssh-agent` (`CERTLEASE_REQUIRE_SSH_AGENT=1`). The other packages `certlease` links (`internal/audit`, `internal/tlog`, `internal/cert`, `internal/custodytext`, `internal/rootceremony`, `internal/adminauth`, `internal/serverclient`, `internal/signerclient`) are tested on Linux only; `internal/certprofile` has no tests |
 | `lint` | `ci.yml` | golangci-lint v2.14.0 with `.golangci.yml` |
 | `govulncheck` | `ci.yml` | reachable-vulnerability scan of the default build with the pinned govulncheck in `tools/go.mod` (the `-tags piv` build is scanned in `build-piv`) |
 | `dependency-firewall` | `ci.yml` | `scripts/dep-firewall.sh`: no banned package in certlease-signer's dependency graph, with and without `-tags piv` |
@@ -79,7 +79,7 @@ name (with its matrix value) in one of the workflows under
 | `e2e (10.5p1)` | `e2e.yml` | the same suite against portable OpenSSH 10.5p1 |
 | `e2e-probe (9.5p1)` | `e2e.yml` | the probe certificate tests (`TestProbeCertsAgainstSSHD`, `TestProbeSSHDFacts`, build tags `e2e e2eprobe`) against the OpenSSH 9.5p1 build; the main `e2e` lanes do not run them |
 | `e2e-probe (10.5p1)` | `e2e.yml` | the same probe certificate tests against the OpenSSH 10.5p1 build |
-| `e2e-rotation (9.5p1)` | `e2e.yml` | the CA rotation end-to-end tests (`TestCANextAndAbort`, `TestCARotationNoFailedLogin` and `TestHostCARotation`, build tags `e2e e2erotation`) against the OpenSSH 9.5p1 build: a root ceremony adds a next user CA, an agent host trusts it, and an abort withdraws it; the second runs a CA switch, the drain and the host's drop with a certificate login every second that never fails; the third switches the host CA and shows that a client that refreshed keeps reaching the host across the host's renewal while a client that did not is refused after it, and that a client whose file `keyroster machine renew` refreshed keeps reaching it too; the main `e2e` lanes do not run them |
+| `e2e-rotation (9.5p1)` | `e2e.yml` | the CA rotation end-to-end tests (`TestCANextAndAbort`, `TestCARotationNoFailedLogin` and `TestHostCARotation`, build tags `e2e e2erotation`) against the OpenSSH 9.5p1 build: a root ceremony adds a next user CA, an agent host trusts it, and an abort withdraws it; the second runs a CA switch, the drain and the host's drop with a certificate login every second that never fails; the third switches the host CA and shows that a client that refreshed keeps reaching the host across the host's renewal while a client that did not is refused after it, and that a client whose file `certlease machine renew` refreshed keeps reaching it too; the main `e2e` lanes do not run them |
 | `e2e-rotation (10.5p1)` | `e2e.yml` | the same three tests against the OpenSSH 10.5p1 build |
 | `e2e-keyrotation (9.5p1)` | `e2e.yml` | the key-rotation end-to-end tests (`TestEmergencyCARotation`, build tags `e2e e2ekeyrotation`) against the OpenSSH 9.5p1 build: a compromised user CA key is replaced in one root ceremony, by a prepared key and by the next key, an agent host stops trusting it after one intermediate step, and its key, revoked by key, is refused by a host that kept the old bundle |
 | `e2e-keyrotation (10.5p1)` | `e2e.yml` | the same test against the OpenSSH 10.5p1 build |

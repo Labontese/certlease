@@ -2,7 +2,7 @@
 
 ## Project
 
-**ssh-cert-manager (working name)**
+**certlease** (first working name: ssh-cert-manager)
 
 A stable, security-first, self-hosted SSH certificate authority and access manager for teams. It makes it easy to issue, track, renew and revoke SSH certificates — and to discover and report on the plain SSH keys that are still lying around — while steering teams from scattered `authorized_keys` toward short-lived certificates. Fully open source, with no security features locked behind an enterprise tier.
 

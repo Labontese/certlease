@@ -12,7 +12,7 @@ OpenSSH certificates do not chain. `TrustedUserCAKeys` is a flat list of keys, a
 - An offline root of M-of-N keys signs the trust bundle (the CA keys of each role with their states, the ops key, the log key, the root set, the installation ID) and the policy. It never signs a certificate, and the tooling refuses to use it for one.
 - The online CA keys sign certificates. Hosts trust them because the root-signed bundle lists them.
 - Agents pin the root fingerprints and threshold at enrollment. They apply only documents the root, or a key it delegated to, signed, and refuse older versions.
-- Roots sign with SSHSIG, so stock `ssh-keygen -Y verify` can check a ceremony without keyroster code.
+- Roots sign with SSHSIG, so stock `ssh-keygen -Y verify` can check a ceremony without certlease code.
 - The signer refuses a certificate-type key as a CA key.
 
 ## Alternatives considered
