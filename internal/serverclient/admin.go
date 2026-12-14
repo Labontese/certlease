@@ -127,7 +127,7 @@ const KRLPath = "/api/v1/krl"
 // KRLErrNone is the 404 answer of KRLPath before the first publish.
 const KRLErrNone = "no_krl"
 
-// KRLMaxStale is how long keyroster-server serves a KRL it read from the
+// KRLMaxStale is how long certlease-server serves a KRL it read from the
 // signer before it reads it again: a KRL the signer changed other than
 // by a revocation through that server reaches KRLPath at most this late.
 const KRLMaxStale = 5 * time.Second
@@ -193,7 +193,7 @@ type KRLDocument struct {
 
 // DecodeKRLDocument decodes one KRLDocument strictly (03-06b): at most
 // krl.MaxKRLResponse bytes, one JSON object with exactly the three fields,
-// each non-empty, and nothing after it but white space. keyroster-server
+// each non-empty, and nothing after it but white space. certlease-server
 // reads its durable copy (krl-served.json) with it, and keyroster revoke
 // recover every --krl document. Nothing in the result is trusted until
 // krl.VerifyManifest has checked it.

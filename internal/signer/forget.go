@@ -17,7 +17,7 @@ import (
 
 // ForgetAgent decides on one forget request (03-08c, owner decisions 03-08
 // D-1 and 03-08b Q3) and, if it passes, logs it as a host_forget entry,
-// before keyroster-server deletes the agent. It takes ONE clock reading,
+// before certlease-server deletes the agent. It takes ONE clock reading,
 // now, for the freshness check, as the resolution time (the leaf's
 // ResolvedAtSeconds, now in whole seconds) and as the leaf time before
 // appendLocked's clamp.
@@ -53,7 +53,7 @@ import (
 // in the request-ID table that revoke and recovery share. The answer
 // leaves the signer only after COMMIT.
 //
-// What a confirmation says about the host is keyroster-server's rule
+// What a confirmation says about the host is certlease-server's rule
 // (03-08b), recorded here as attested by the admins who signed; the signer
 // checks only that it names a directory it installed.
 func (s *Signer) ForgetAgent(ctx context.Context, peer Peer, req *wire.ForgetRequest) (*wire.ForgetResponse, error) {

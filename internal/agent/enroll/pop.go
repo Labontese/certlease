@@ -2,7 +2,7 @@
 // T-03-45): every host key sshd serves signs one canonical statement that
 // binds the one-time token, the agent's TLS identity, the installation,
 // the host keys themselves and the host facts. The root applier signs it
-// with the host private keys; keyroster-server verifies it before it
+// with the host private keys; certlease-server verifies it before it
 // records a pending host. Nothing an agent sends becomes a principal, a
 // host group or a directory name: an admin types those at approval.
 //

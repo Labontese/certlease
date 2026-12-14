@@ -10,7 +10,7 @@ import (
 	"net/http"
 )
 
-// BrowserTLSConfig is the TLS configuration of keyroster-server's main
+// BrowserTLSConfig is the TLS configuration of certlease-server's main
 // listener, the one browsers and the CLI use: TLS 1.3 with the
 // certificate from getCert, and no client certificate asked for (03-07:
 // the browser listener stays exactly as it was, so no browser ever shows

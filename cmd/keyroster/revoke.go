@@ -1115,7 +1115,7 @@ func confirmRevokeAnswer(ctx context.Context, c *serverclient.Client, b *trust.B
 
 // revokeRefusals are the signer's refusal details an admin can act on, in
 // the CLI's own words. They are matched by detail, whatever the HTTP
-// status (keyroster-server answers 400 for a malformed request and 403
+// status (certlease-server answers 400 for a malformed request and 403
 // for every other refusal).
 var revokeRefusals = map[string]string{
 	"unknown_serial": "the signer has issued no certificate with this serial; nothing was revoked. " +
@@ -1129,7 +1129,7 @@ var revokeRefusals = map[string]string{
 	"key_is_ca_of_this_installation": "the key is an active or next CA key, or the ops, log or root key, of this installation's trust bundle, or a CA key prepared on the signer that the bundle does not name retired or draining; such a key is never revoked as a key, and nothing was revoked. " +
 		"A compromised active CA key is first replaced by an emergency CA replacement (docs/runbooks/ca-rotation.md, \"Emergency: a CA key is compromised\"), which retires it; a retired or draining CA key can then be revoked as a key",
 	"subject_kind_unsupported": "this signer does not revoke this kind of subject (subject_kind_unsupported): it is older than this CLI; " +
-		"machine subjects need a signer with machine certificates. Upgrade certlease-signer, then keyroster-server; nothing was revoked by that request",
+		"machine subjects need a signer with machine certificates. Upgrade certlease-signer, then certlease-server; nothing was revoked by that request",
 	"subject_reserved": "the signer refuses a subject revocation of a probe. name (subject_reserved); nothing was revoked",
 	"revoke_installation_missing": "the signer received the request without an installation ID (revoke_installation_missing), but this CLI always names one, " +
 		"so the request did not reach the signer unchanged; nothing was revoked",
@@ -1150,7 +1150,7 @@ func revokeRefusal(err error) error {
 	}
 	switch {
 	case errors.As(err, &he) && he.Code == http.StatusForbidden:
-		// keyroster-server refuses a key that is not a policy admin itself
+		// certlease-server refuses a key that is not a policy admin itself
 		// (401, admin authentication failed); a 403 is the signer's, for
 		// example request_time_skew when ssh-agent took over five minutes
 		// to sign. Its reason is peer text, so no advice joins it.

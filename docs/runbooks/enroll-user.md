@@ -22,7 +22,7 @@ signer.
 > prompt.
 >
 > **Run on the homelab in 02-13**, for the first admin (D-04): the
-> Windows `keyroster.exe` against keyroster-server and the vTPM signer
+> Windows `keyroster.exe` against certlease-server and the vTPM signer
 > under trust bundle v3.
 >
 > - The owner ran `user add`, `user approve`, `role add`, `role grant`,

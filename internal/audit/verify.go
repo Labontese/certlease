@@ -106,7 +106,7 @@ type LoggedCertificate struct {
 
 // PublishedKRL is one published KRL version as the log proves it: the KRL
 // re-derived from the log's revocations (verifyKRLPublish), its manifest
-// and the ops key's signature, which together are what keyroster-server
+// and the ops key's signature, which together are what certlease-server
 // served (serverclient.KRLDocument).
 type PublishedKRL struct {
 	KRL      []byte

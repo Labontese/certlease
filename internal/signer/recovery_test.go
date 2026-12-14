@@ -69,7 +69,7 @@ func (e *logEnv) restoredFrom(t *testing.T, path string) *logEnv {
 }
 
 // served returns the KRL the signer serves as an import, the way
-// keyroster-server keeps it (krl-served.json).
+// certlease-server keeps it (krl-served.json).
 func (e *logEnv) served(t *testing.T) wire.RecoveryImport {
 	t.Helper()
 	got := e.s.GetKRL()
@@ -168,7 +168,7 @@ func certOf(t *testing.T, resp *wire.IssueResponse) *ssh.Certificate {
 // TestRecoveryTracer (03-06b Task 2): a real signer with a software CA
 // issues alice two certificates; its database is copied (the snapshot);
 // it then revokes the first by serial and publishes, and that KRL document
-// is kept as keyroster-server keeps it. A second signer opened on the
+// is kept as certlease-server keeps it. A second signer opened on the
 // snapshot is the restored one: it lost the revocation. A recovery request
 // built from the kept KRL document and signed by the policy admin is
 // applied with RecoverRevocations: the restored signer's KRL then makes

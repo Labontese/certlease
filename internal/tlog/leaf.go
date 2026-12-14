@@ -46,7 +46,7 @@ type Kind uint8
 // the revocations a signer restore lost, imported in one admin-signed
 // recovery. Kind 16 joined format v1 in Phase 3 (03-08c), next after 15:
 // HostForget records an admin-signed forget of one enrolled agent, which
-// the signer authorized before keyroster-server deleted it. Kind 11
+// the signer authorized before certlease-server deleted it. Kind 11
 // joined format v1 in Phase 3 (03-09): HostIssue records a host
 // certificate issued to a host agent by proof of possession. Kind 12
 // joined format v1 in Phase 3 (03-10): ProbeIssue records a probe

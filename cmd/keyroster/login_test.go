@@ -55,7 +55,7 @@ type fakeLogin struct {
 	code      string
 }
 
-// loginServer is a fake keyroster-server for keyroster login: a pinned TLS
+// loginServer is a fake certlease-server for keyroster login: a pinned TLS
 // server whose /api/v1/trust serves a root-signed bundle whose active user
 // CA the test holds, and fake login routes. It is driven like a browser by
 // the test (drive). Its clock is the CLI's loginNow plus skew.

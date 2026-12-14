@@ -1,4 +1,4 @@
--- keyroster-server's state. NOTHING HERE IS AUTHORITY: no row lets anyone
+-- certlease-server's state. NOTHING HERE IS AUTHORITY: no row lets anyone
 -- sign in or obtain a certificate. Only the admin-signed directory that
 -- the signer has installed binds credentials to users, and only the
 -- signer decides what to sign (D-03, AUTH-01). A server compromise can

@@ -6,7 +6,7 @@ import (
 	"golang.org/x/crypto/cryptobyte"
 )
 
-// The chain messages (03-07): keyroster-server asks the signer for an
+// The chain messages (03-07): certlease-server asks the signer for an
 // installed trust bundle or directory by version, so that an agent behind
 // the current version gets every version since its own, which it verifies
 // one successor at a time. Each request body is one uint64 version from

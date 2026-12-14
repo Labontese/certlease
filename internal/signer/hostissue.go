@@ -29,7 +29,7 @@ import (
 const maxHostLifetime = 2592000
 
 // HostIssue decides on one host agent's request for a host certificate
-// (03-09, AGENT-06, D-16) and, if it passes, issues it. keyroster-server
+// (03-09, AGENT-06, D-16) and, if it passes, issues it. certlease-server
 // relays it only for an approved agent whose enrolled keys hold the key
 // and whose entry carries the name; the signer decides from the
 // admin-signed directory alone. The steps, in order, each with its own

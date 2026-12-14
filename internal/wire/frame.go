@@ -41,9 +41,9 @@ const Version = 1
 // one account holds its share the other half stays free.
 const MaxPeerConns = 16
 
-// MaxServerSignerCalls is the most signer calls keyroster-server has in
+// MaxServerSignerCalls is the most signer calls certlease-server has in
 // flight (03-08g's budget), F16 (03-08h). The signer frees a connection's
-// slot before it closes the connection, and keyroster-server's calls
+// slot before it closes the connection, and certlease-server's calls
 // return only after that close, so the server never holds more live
 // connections at the signer than calls. With its one GetKRL outside the
 // budget (Q-G5), that is at most MaxServerSignerCalls + 1 = 13 of its

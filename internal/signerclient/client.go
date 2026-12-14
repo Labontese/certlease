@@ -25,7 +25,7 @@ const maxAwait = 64 << 10
 // signer closes the connection, bounded by the deadline already on the
 // connection (ctx's, or for LoginSend the read deadline after the send)
 // and by maxAwait bytes, and then return exactly what the frame said.
-// keyroster-server sets it, so that a call returns only after the signer
+// certlease-server sets it, so that a call returns only after the signer
 // has freed the connection's slot, which the signer does before it
 // closes: the server's live connections at the signer then never exceed
 // its calls in flight. The CLI does not set it; the package functions are

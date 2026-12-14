@@ -24,7 +24,7 @@ cd "$(dirname "$0")/.."
 TESTONLY=(
 	# Soft WebAuthn authenticator (02-01).
 	github.com/Labontese/certlease/internal/webauthn/webauthntest
-	# Soft registration helper of keyroster-server (02-08); listed before it
+	# Soft registration helper of certlease-server (02-08); listed before it
 	# exists so the gate holds from the moment it does.
 	github.com/Labontese/certlease/internal/server/servertest
 )

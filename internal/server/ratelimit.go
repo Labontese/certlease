@@ -202,7 +202,7 @@ func (l *limiter) retryAfter() int { return (60 + l.perMinute - 1) / l.perMinute
 
 // clientKey is the rate-limit key of r: the host of r.RemoteAddr only.
 // X-Forwarded-For and Forwarded are never read: no proxy stands in front
-// of keyroster-server, so those headers are whatever the client wrote. An
+// of certlease-server, so those headers are whatever the client wrote. An
 // IPv4 address (or an IPv4-mapped IPv6 one) is its own key; any other IPv6
 // address is keyed by its /64, so one host rotating addresses inside its
 // /64 shares one bucket.

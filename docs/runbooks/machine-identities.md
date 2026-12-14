@@ -296,7 +296,7 @@ Every step is UNVERIFIED on the homelab until 03-16.
 Machine certificates are renewed on proof of possession of the machine key,
 which the signer allows only when the root-signed policy has `pop.machines`
 true (03-11). When it is off, `keyroster machine renew` refuses before it
-sends anything, and keyroster-server answers `machine_pop_not_enabled`
+sends anything, and certlease-server answers `machine_pop_not_enabled`
 without calling the signer (03-11b). It is set in a root ceremony with
 `keyroster root successor-policy --prev policy.json --out policy-next.json
 --pop-machines` (run in CI, `TestRootSuccessorPolicyPoP`, 03-04; UNVERIFIED

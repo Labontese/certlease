@@ -1,7 +1,7 @@
 // Package heartbeat is the status an enrolled host reports (03-08,
 // AGENT-07): the root applier writes Status into its outbox after every
 // apply and every drift check, the unprivileged fetcher posts it with its
-// clock offset as a Heartbeat, and keyroster-server stores the newest one
+// clock offset as a Heartbeat, and certlease-server stores the newest one
 // per agent for keyroster host status. Both sides decode it strictly and
 // check every field with Validate, and the CLI checks it again before it
 // prints anything: a compromised host can only lie about itself, never
@@ -276,7 +276,7 @@ type Heartbeat struct {
 	ClockOffsetS int64  `json:"clock_offset_s"`
 }
 
-// MaxSeqAhead is how far beyond keyroster-server's clock a heartbeat's
+// MaxSeqAhead is how far beyond certlease-server's clock a heartbeat's
 // seq (microseconds) may be: a higher one is refused heartbeat_seq_future
 // and stores nothing but its clock offset, so no seq can freeze a host's
 // status (owner decision D-R2, PR #72 review C11). The applier restarts

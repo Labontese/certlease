@@ -45,7 +45,7 @@ import (
 // the bundle in force, nor a key the directory lists; valid_for 0 (the
 // signer chooses the lifetime L = min(604800, the machine cap in force),
 // Q-09-6); the machine CA and the probe profile; the bundle still in
-// force; a request ID not used before. keyroster-server relays it only for
+// force; a request ID not used before. certlease-server relays it only for
 // an approved agent's own entry and key; the signer decides from the
 // admin-signed directory alone.
 func (s *Signer) ProbeIssue(ctx context.Context, peer Peer, req *wire.ProbeIssueRequest) (*wire.IssueResponse, error) {

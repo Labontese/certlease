@@ -139,7 +139,7 @@ func TestStatusResponseCodec(t *testing.T) {
 		}
 	})
 	t.Run("role_and_custody_must_be_tokens", func(t *testing.T) {
-		// The CLI prints role names and keyroster-server puts role and
+		// The CLI prints role names and certlease-server puts role and
 		// custody in a header: neither may carry anything but a token.
 		for _, bad := range []string{"USER", "us r", "-user", strings.Repeat("u", 65)} {
 			r := validStatus()

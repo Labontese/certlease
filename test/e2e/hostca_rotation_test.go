@@ -446,7 +446,7 @@ func hcrCommitted(t *testing.T, eh *enrolledHost, kr func(args ...string) string
 }
 
 // TestHostCARotation (03-12f2, D-14, KEY-08) rotates the host CA with the
-// real binaries: one host at a 90 s host cap behind keyroster-server, a
+// real binaries: one host at a 90 s host cap behind certlease-server, a
 // real certlease-agent that renews its host certificate by itself, and a
 // real keyroster known-hosts sync. Client A refreshed after ceremony 1;
 // client B did not. Both reach the host right after the switch, and the

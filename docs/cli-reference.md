@@ -10,7 +10,7 @@ Binaries:
 |---|---|---|
 | [`keyroster`](#keyroster) | Linux, macOS, Windows (the `agent` command: Windows only) | the admin and user command line |
 | [`certlease-signer`](#certlease-signer) | Linux | the signing process that holds the CA keys |
-| [`keyroster-server`](#keyroster-server) | Linux | the HTTPS front |
+| [`certlease-server`](#certlease-server) | Linux | the HTTPS front |
 | [`certlease-agent`](#certlease-agent) | Linux | the root applier on an enrolled host |
 | [`certlease-agent-fetch`](#certlease-agent-fetch) | Linux | the unprivileged fetcher on an enrolled host |
 
@@ -489,7 +489,7 @@ Offline. Recovers the revocations that a signer restore lost. It compares the ex
 | `--yes` | bool | false | sign without asking (needed when stdin is not a terminal) |
 | `--admin-key` | string | empty | SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from keyroster init) |
 | `--installation-id` | string | empty | the installation ID to check the restored export against when your saved config pins none: 32 lowercase hex digits, from the ceremony transcript's Installation ID line; never written to the config |
-| `--krl` | string, repeatable | none | a KRL document keyroster-server kept (krl-served.json) to import (repeatable) |
+| `--krl` | string, repeatable | none | a KRL document certlease-server kept (krl-served.json) to import (repeatable) |
 | `--revoke-lost` | string, repeatable | none | the serial of a lost host or machine certificate to revoke as well (repeatable) |
 
 ## role
@@ -859,12 +859,12 @@ certlease-signer version
 
 Prints `certlease-signer <module version> (<revision> <time>) <go version>`.
 
-# keyroster-server
+# certlease-server
 
 Linux only. The web front: the untrusted server that proposes but never decides. It takes its identity (the WebAuthn relying party) and every custody fact from the signer's status.
 
 ```
-keyroster-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-listen ADDR] [--signer-socket PATH] [--state-dir DIR]
+certlease-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-listen ADDR] [--signer-socket PATH] [--state-dir DIR]
 ```
 
 `serve` is the only command. With no command or another command it prints the usage line and exits with status 2; a usage error exits with status 2 and any other error with status 1. It retries the signer's status for 30 seconds at start-up, refuses to start when the installed policy has no WebAuthn relying party or when the certificate does not cover it, and logs JSON lines to standard error. It reloads the certificate files on SIGHUP and when they change (checked every 60 seconds), and stops on SIGINT or SIGTERM. No positional arguments.
@@ -875,7 +875,7 @@ keyroster-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-l
 | `--tls-cert` | string | empty | TLS certificate chain file, leaf first (required) |
 | `--tls-key` | string | empty | TLS private key file (required) |
 | `--signer-socket` | string | /run/certlease-signer/signer.sock | certlease-signer Unix socket |
-| `--state-dir` | string | /var/lib/keyroster-server | directory of the server's state database (created 0700); nothing in it is authority |
+| `--state-dir` | string | /var/lib/certlease-server | directory of the server's state database (created 0700); nothing in it is authority |
 | `--agent-listen` | string | empty | TCP address of the agent listener: the agent routes only, a client certificate required; empty: no agent listener |
 
 # certlease-agent

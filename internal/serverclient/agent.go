@@ -14,7 +14,7 @@ import (
 	"github.com/Labontese/certlease/internal/agent/heartbeat"
 )
 
-// The agent routes (03-07, AGENT-02). keyroster-server serves them only on
+// The agent routes (03-07, AGENT-02). certlease-server serves them only on
 // its agent listener (--agent-listen), which requires a client
 // certificate; the browser listener registers none of them. The set is
 // closed: enroll, state, heartbeat and identity (03-08). No route carries

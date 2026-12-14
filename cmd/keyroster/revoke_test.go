@@ -116,7 +116,7 @@ func (e *dirEnv) serveRevoke(ans serverclient.RevokeAnswer, krlDoc []byte) {
 
 // TestRevokeRefusalText (pre-merge review): each refusal the runbook lists
 // reaches the operator in the CLI's words. A key that is not a policy
-// admin is refused by keyroster-server (401) before the signer sees the
+// admin is refused by certlease-server (401) before the signer sees the
 // request; a 403 without a reason the CLI knows is any other refusal by
 // the signer, such as request_time_skew when ssh-agent took over five
 // minutes to sign.
@@ -1674,7 +1674,7 @@ func TestRevokeMachine(t *testing.T) {
 		e.serveRevokes(e.machineKRLDoc(t, 3, 9, nil), revokeRefusedAs(http.StatusForbidden, "subject_kind_unsupported"))
 		code, _, stderr := run(t, "revoke", "machine", "ci", "--yes")
 		if code != 1 || !strings.Contains(stderr, "this signer does not revoke this kind of subject (subject_kind_unsupported): it is older than this CLI; "+
-			"machine subjects need a signer with machine certificates. Upgrade certlease-signer, then keyroster-server; nothing was revoked by that request") {
+			"machine subjects need a signer with machine certificates. Upgrade certlease-signer, then certlease-server; nothing was revoked by that request") {
 			t.Fatalf("exit %d, stderr %q", code, stderr)
 		}
 	})

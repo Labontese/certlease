@@ -61,7 +61,7 @@ type serverOpts struct {
 	// PoPMachines sets pop.machines in the genesis policy (bootstrapOpts),
 	// which machine renewal needs (03-11b).
 	PoPMachines bool
-	// AgentListen starts keyroster-server with --agent-listen on
+	// AgentListen starts certlease-server with --agent-listen on
 	// 127.0.0.1:serverEnv.AgentPort (03-07).
 	AgentListen bool
 	// SignerServe, when set, starts the signer instead of
@@ -70,7 +70,7 @@ type serverOpts struct {
 	SignerServe func(t *testing.T, sg *signerEnv)
 }
 
-// serverEnv is a running signer with a keyroster-server in front of it.
+// serverEnv is a running signer with a certlease-server in front of it.
 type serverEnv struct {
 	Signer *signerEnv
 	CA     *testCA
@@ -92,7 +92,7 @@ type serverEnv struct {
 
 // startServerEnv bootstraps a signer whose policy names RP serverRPID with
 // origin https://certlease.localhost:<port>, issues a test TLS leaf for
-// serverRPID, starts keyroster-server on 127.0.0.1:<port> and waits until
+// serverRPID, starts certlease-server on 127.0.0.1:<port> and waits until
 // /healthz answers 200. The port is chosen before the signer, so the
 // policy's origin matches what browsers would send.
 func startServerEnv(t *testing.T, opts serverOpts) *serverEnv {
@@ -127,8 +127,8 @@ func startServerEnv(t *testing.T, opts serverOpts) *serverEnv {
 		e.AgentPort = freePort(t)
 		args = append(args, "--agent-listen", "127.0.0.1:"+strconv.Itoa(e.AgentPort))
 	}
-	e.Cmd, e.Stderr, e.Done = startDaemon(t, "keyroster-server", envWithout("SSH_AUTH_SOCK"), serverBin, args...)
-	waitFor(t, "keyroster-server /healthz", e.Done, e.Stderr, func() bool {
+	e.Cmd, e.Stderr, e.Done = startDaemon(t, "certlease-server", envWithout("SSH_AUTH_SOCK"), serverBin, args...)
+	waitFor(t, "certlease-server /healthz", e.Done, e.Stderr, func() bool {
 		r, err := e.get("/healthz")
 		return err == nil && r.code == http.StatusOK
 	})
@@ -266,7 +266,7 @@ func (e *serverEnv) initArgs() []string {
 }
 
 // TestServerInitEndToEnd: a software-custody signer behind
-// keyroster-server; keyroster init pins the test root and the trust root,
+// certlease-server; keyroster init pins the test root and the trust root,
 // verifies the served bundle, prints the evaluation-only banner and saves
 // a 0600 config; every page carries the exact security headers and the
 // banner. Control: an agent-custody signer gives a page and init output
@@ -395,7 +395,7 @@ func TestServerInitEndToEnd(t *testing.T) {
 		requireJSONLine(t, hit)
 		select {
 		case <-env.Done:
-			t.Fatalf("keyroster-server exited after SIGHUP:\n%s", env.Stderr.String())
+			t.Fatalf("certlease-server exited after SIGHUP:\n%s", env.Stderr.String())
 		default:
 		}
 		if r := env.mustGet(t, "/healthz"); r.code != http.StatusOK {
@@ -444,7 +444,7 @@ func requireJSONLine(t *testing.T, l string) {
 	}
 }
 
-// TestServerSIGHUPDuringStartup: a SIGHUP that reaches keyroster-server
+// TestServerSIGHUPDuringStartup: a SIGHUP that reaches certlease-server
 // while it still retries the signer's Status (start-up step 1) does not
 // end the process. An unregistered SIGHUP ends a Go program, and systemd
 // would not restart a service ended by SIGHUP under Restart=on-failure.
@@ -452,13 +452,13 @@ func TestServerSIGHUPDuringStartup(t *testing.T) {
 	ca := newTestCA(t, serverRPID)
 	socket := filepath.Join(shortTempDir(t), "nothing.sock") // nothing listens here
 	port := freePort(t)
-	cmd, log, done := startDaemon(t, "keyroster-server", envWithout("SSH_AUTH_SOCK"), serverBin, "serve",
+	cmd, log, done := startDaemon(t, "certlease-server", envWithout("SSH_AUTH_SOCK"), serverBin, "serve",
 		"--listen", "127.0.0.1:"+strconv.Itoa(port), "--tls-cert", ca.CertPath, "--tls-key", ca.KeyPath, "--signer-socket", socket,
 		"--state-dir", filepath.Join(t.TempDir(), "state"))
 	time.Sleep(500 * time.Millisecond)
 	select {
 	case <-done:
-		t.Fatalf("keyroster-server exited before the SIGHUP:\n%s", log.String())
+		t.Fatalf("certlease-server exited before the SIGHUP:\n%s", log.String())
 	default:
 	}
 	if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
@@ -467,17 +467,17 @@ func TestServerSIGHUPDuringStartup(t *testing.T) {
 	time.Sleep(time.Second)
 	select {
 	case <-done:
-		t.Fatalf("keyroster-server ended on a SIGHUP during start-up (state %v):\n%s", cmd.ProcessState, log.String())
+		t.Fatalf("certlease-server ended on a SIGHUP during start-up (state %v):\n%s", cmd.ProcessState, log.String())
 	default:
 	}
 	if !strings.Contains(log.String(), "signer status unavailable; retrying") {
-		t.Fatalf("keyroster-server is not in start-up step 1:\n%s", log.String())
+		t.Fatalf("certlease-server is not in start-up step 1:\n%s", log.String())
 	}
 	_ = cmd.Process.Kill()
 	<-done
 }
 
-// TestServerRefusesStart: keyroster-server does not start without a
+// TestServerRefusesStart: certlease-server does not start without a
 // WebAuthn RP in the signer's policy, nor with a certificate that does
 // not cover the RP ID or has expired.
 func TestServerRefusesStart(t *testing.T) {
@@ -498,30 +498,30 @@ func TestServerRefusesStart(t *testing.T) {
 
 	rp := bootstrapSigner(t, bootstrapOpts{WebAuthnRPID: serverRPID, WebAuthnOrigins: []string{"https://" + serverRPID + ":8443"}})
 	// The certificate refusals must be the server's own exit: status 1 with
-	// main's final "keyroster-server serve: <err>" line. The holder logs
+	// main's final "certlease-server serve: <err>" line. The holder logs
 	// the same reason as JSON, so a server that kept running until
 	// runBin's timeout killed it (exit -1) would otherwise pass.
 	t.Run("leaf_not_covering_rp_id", func(t *testing.T) {
 		cert, key := ca.otherNameLeaf(t)
 		code, out := serve(t, rp.Socket, cert, key)
-		if code != 1 || !strings.Contains(out, "keyroster-server serve: the certificate does not cover the RP ID "+serverRPID) {
+		if code != 1 || !strings.Contains(out, "certlease-server serve: the certificate does not cover the RP ID "+serverRPID) {
 			t.Fatalf("serve with a leaf for another name: exit %d, want 1 with the serve error line:\n%s", code, out)
 		}
 	})
 	t.Run("expired_leaf", func(t *testing.T) {
 		cert, key := ca.expiredLeaf(t, serverRPID)
 		code, out := serve(t, rp.Socket, cert, key)
-		if code != 1 || !strings.Contains(out, "keyroster-server serve: the certificate is valid from") {
+		if code != 1 || !strings.Contains(out, "certlease-server serve: the certificate is valid from") {
 			t.Fatalf("serve with an expired leaf: exit %d, want 1 with the serve error line:\n%s", code, out)
 		}
 	})
 	t.Run("control_starts", func(t *testing.T) {
 		e := &serverEnv{CA: ca, Port: freePort(t)}
 		e.URL = "https://" + serverRPID + ":" + strconv.Itoa(e.Port)
-		e.Cmd, e.Stderr, e.Done = startDaemon(t, "keyroster-server", envWithout("SSH_AUTH_SOCK"), serverBin, "serve",
+		e.Cmd, e.Stderr, e.Done = startDaemon(t, "certlease-server", envWithout("SSH_AUTH_SOCK"), serverBin, "serve",
 			"--listen", "127.0.0.1:"+strconv.Itoa(e.Port), "--tls-cert", ca.CertPath, "--tls-key", ca.KeyPath, "--signer-socket", rp.Socket,
 			"--state-dir", filepath.Join(t.TempDir(), "state"))
-		waitFor(t, "keyroster-server /healthz", e.Done, e.Stderr, func() bool {
+		waitFor(t, "certlease-server /healthz", e.Done, e.Stderr, func() bool {
 			r, err := e.get("/healthz")
 			return err == nil && r.code == http.StatusOK
 		})
