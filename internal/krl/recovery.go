@@ -47,8 +47,8 @@ var (
 // IsProbeKeyID reports whether kid is a probe certificate's key ID: kr3,
 // ca=machine and a subject that starts "probe." (signer/probeissue.go
 // gives every probe certificate one, and cert.ParseKeyID admits that
-// subject only there). It is the only way the signer, keyroster audit
-// verify and keyroster revoke recover can tell a lost probe certificate
+// subject only there). It is the only way the signer, certlease audit
+// verify and certlease revoke recover can tell a lost probe certificate
 // apart: its polarity is in no byte of the certificate, both polarities
 // have the same options, and its key ID carries a random request ID
 // (03-10d, Q-R option 1).
@@ -70,10 +70,10 @@ func IsProbeKeyID(kid cert.KeyID) bool {
 // ValidBefore; and it must not be a probe certificate (ErrLostProbeKept):
 // every lost probe certificate is revoked, positive or negative, because
 // its polarity is not in its bytes and a negative left out of the KRL
-// would be accepted by sshd (03-10d, Q-R option 1). keyroster revoke
+// would be accepted by sshd (03-10d, Q-R option 1). certlease revoke
 // recover sets revoke for every lost user certificate, every lost probe
 // certificate and each --revoke-lost serial and carries exactly the
-// certificates this rule admits; the signer and keyroster audit verify
+// certificates this rule admits; the signer and certlease audit verify
 // refuse a request that carries any other. It reads only the signed
 // request, never the time the recovery is applied, so a request prepared
 // offline and applied hours later is judged as it was prepared. A lost
@@ -116,12 +116,12 @@ type RecoveredCert struct {
 // CertLookup returns the certificate with serial in the restored
 // issuance: its CA key (SSH wire format), key ID and valid_before (whole
 // seconds), or ok false when there is none. The signer looks in its
-// issuance table, keyroster audit verify in the log's issue and
-// login_issue entries, keyroster revoke recover in the restored export's.
+// issuance table, certlease audit verify in the log's issue and
+// login_issue entries, certlease revoke recover in the restored export's.
 type CertLookup func(serial uint64) (caKey []byte, keyID string, validBefore uint64, ok bool)
 
 // RecoveryEntries is the one rule that derives a recovery's entries (the
-// signer, which writes them, and keyroster audit verify, which re-derives
+// signer, which writes them, and certlease audit verify, which re-derives
 // them, both call it). It returns, in canonical order (kind, CA key bytes,
 // serial, key ID, key) and without duplicates:
 //

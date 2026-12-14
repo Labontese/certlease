@@ -354,7 +354,7 @@ func installAgentDirectory(t *testing.T, env *signerEnv, doc []byte) {
 }
 
 // revokeSerial revokes a user certificate's serial straight at the signer,
-// authorized by the admin key (keyroster revoke serial does the same
+// authorized by the admin key (certlease revoke serial does the same
 // through certlease-server).
 func revokeSerial(t *testing.T, env *signerEnv, serial string) {
 	t.Helper()

@@ -20,7 +20,7 @@ var loopbackCodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 // the server's approval deadline.
 var errNotApprovedInTime = errors.New("login not approved in time; run certlease login again")
 
-// loopback is keyroster login's callback listener on 127.0.0.1 (D-12,
+// loopback is certlease login's callback listener on 127.0.0.1 (D-12,
 // RESEARCH Pitfalls 4, 5 and 12). It accepts only GET /callback with Host
 // exactly 127.0.0.1:<port> and the login's state, compared in constant
 // time; any other request is refused and the listener keeps waiting. The

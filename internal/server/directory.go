@@ -329,7 +329,7 @@ func (s *Server) handleGetDirectory(w http.ResponseWriter, r *http.Request) {
 
 // handleListUsers serves GET /api/v1/admin/users: the installed
 // directory's users with their credentials' fingerprints, and the pending
-// accounts. It is the server's view; keyroster directory show prints the
+// accounts. It is the server's view; certlease directory show prints the
 // admin-signed directory itself.
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()

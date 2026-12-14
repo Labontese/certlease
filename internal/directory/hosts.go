@@ -116,7 +116,7 @@ func CheckInstallation(d *Directory, bundleID string) error {
 // CheckInstallation, except that a directory without an installation ID
 // stays authorized under a bundle that carries one: the owner's lenient
 // transition answer to D-04 (03-01), so that the installation that gains
-// an ID keeps logging in until keyroster directory rebind installs the
+// an ID keeps logging in until certlease directory rebind installs the
 // bound version. Agents never accept a directory without an ID (03-07).
 func CheckStoredInstallation(d *Directory, bundleID string) error {
 	if d.InstallationID == "" {

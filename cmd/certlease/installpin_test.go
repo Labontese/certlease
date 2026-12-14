@@ -223,7 +223,7 @@ func TestInstallationPinned(t *testing.T) {
 			t.Fatalf("rebind under an unpinned config: exit %d, stderr %q; want ErrInstallationNotPinned", code, stderr)
 		}
 		check()
-		// The config as keyroster init --force saves it under this bundle.
+		// The config as certlease init --force saves it under this bundle.
 		e.cfg.InstallationID = e.bundle.InstallationID
 		if _, err := saveConfig(e.cfg, true); err != nil {
 			t.Fatal(err)

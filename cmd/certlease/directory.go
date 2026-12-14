@@ -52,7 +52,7 @@ func runDirectory(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 }
 
-// runDirectoryRebind is keyroster directory rebind [--yes] [--out DIR]
+// runDirectoryRebind is certlease directory rebind [--yes] [--out DIR]
 // [--admin-key FP]: the one re-sign a deployment needs after its trust
 // bundle first gains an installation ID (D-04, 03-15). It writes the next
 // directory version with every list unchanged and only installation_id
@@ -110,7 +110,7 @@ func rebindCheck(installed uint64, dirID, bundleID string) error {
 	return nil
 }
 
-// runDirectoryShow is keyroster directory show [--admin-key FP]: the
+// runDirectoryShow is certlease directory show [--admin-key FP]: the
 // directory the server serves, after the CLI verified its signatures
 // against the admins of the root-verified policy, with its version,
 // SHA-256 and signers, and every user, credential fingerprint, group, role
@@ -315,7 +315,7 @@ func checkProposalSigs(doc, sigs []byte, pol *trust.Policy) ([]string, error) {
 	return out, nil
 }
 
-// runDirectorySign is keyroster directory sign DIR [--yes] [--admin-key FP]:
+// runDirectorySign is certlease directory sign DIR [--yes] [--admin-key FP]:
 // a co-signer adds their signature to a proposal. Before the agent is
 // asked, the proposal must parse, follow the installed verified directory,
 // name the root-verified bundle's installation (directory.CheckInstallation,
@@ -394,7 +394,7 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 	return err
 }
 
-// runDirectoryInstall is keyroster directory install DIR [--yes]
+// runDirectoryInstall is certlease directory install DIR [--yes]
 // [--admin-key FP]: it checks that the proposal follows the installed
 // verified directory and names the root-verified bundle's installation
 // (directory.CheckInstallation, as directory sign) and posts it; the

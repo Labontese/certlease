@@ -154,7 +154,7 @@ func newRoleKeys(t *testing.T, agentSock, dir string) (fps, files map[string]str
 }
 
 // bootstrapSigner runs the full trust setup and starts the signer:
-// certlease-signer ca-init, keyroster root genesis-policy, keyroster root
+// certlease-signer ca-init, certlease root genesis-policy, certlease root
 // sign, certlease-signer install-bundle --pin, and certlease-signer serve.
 func bootstrapSigner(t *testing.T, opts bootstrapOpts) *signerEnv {
 	t.Helper()
@@ -358,7 +358,7 @@ func (e *signerEnv) signerCmd(t *testing.T, args ...string) (int, string) {
 	return runBin(t, signerBin, "", args...)
 }
 
-// runIssue runs keyroster ca issue against the signer, authorized by the
+// runIssue runs certlease ca issue against the signer, authorized by the
 // first admin key from the admin agent, for the bundle's installation
 // (--installation-id, 03-14d, F15), and returns its exit code and output.
 func (e *signerEnv) runIssue(t *testing.T, args ...string) (int, string) {
@@ -388,7 +388,7 @@ func (e *signerEnv) exportLog(t *testing.T) string {
 	return out
 }
 
-// certleaseWithAgent runs the keyroster CLI with SSH_AUTH_SOCK set to
+// certleaseWithAgent runs the certlease CLI with SSH_AUTH_SOCK set to
 // agentSock ("" for none).
 func certleaseWithAgent(t *testing.T, agentSock string, args ...string) (int, string) {
 	t.Helper()

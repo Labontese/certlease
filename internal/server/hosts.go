@@ -25,7 +25,7 @@ import (
 	"github.com/Labontese/certlease/internal/wire"
 )
 
-// handleMintJoinToken serves POST AdminJoinTokensPath (keyroster host
+// handleMintJoinToken serves POST AdminJoinTokensPath (certlease host
 // join-token, admin-signed): one join token for one expected host name,
 // valid TTLSeconds (default 30 min, at most 1 h). The policy must set
 // pop.hosts (409 host_pop_not_enabled) and an agent listener must be
@@ -80,13 +80,13 @@ func (s *Server) handleMintJoinToken(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handlePendingHosts serves GET AdminPendingHostsPath (keyroster host
+// handlePendingHosts serves GET AdminPendingHostsPath (certlease host
 // pending, host approve and host forget, admin-signed): every enrolled
 // agent that no active directory host entry with exactly its host keys
 // approves. An agent the directory approved once is never pending again:
 // it is listed under Served with its directory state (removed, disabled
 // or keys_changed), its removal version and its recorded removal
-// confirmation, and keeps getting signed state until keyroster host
+// confirmation, and keeps getting signed state until certlease host
 // forget, so host approve can never pick its identity (03-08 carry-over
 // a, owner decision 2026-10-28). Before it answers, it brings the
 // recorded confirmation of each served agent with a removal version in
@@ -213,7 +213,7 @@ func sameAgent(a *serverdb.Agent, req *wire.ForgetRequest) bool {
 	return slices.Equal(digests, req.HostKeyFingerprints)
 }
 
-// handleForgetHost serves POST AdminForgetHostPath (keyroster host forget,
+// handleForgetHost serves POST AdminForgetHostPath (certlease host forget,
 // admin-signed; PR #71 review D-R1, 03-08b, 03-08c): it deletes the one
 // agent the admins' signed wire.ForgetRequest names by identity, so that
 // identity gets 403 unknown_agent from then on and its host keys can
@@ -531,7 +531,7 @@ func (s *Server) reconcileRemoval(ctx context.Context, dv *directoryView, a *ser
 // confirmation recorded (T-03-284, accepted residual). It reports whether
 // it recorded, and updates a when it did. A signer that cannot answer is
 // an error, which the caller logs and skips; the next heartbeat or
-// keyroster host pending runs the rule again.
+// certlease host pending runs the rule again.
 func (s *Server) confirmRemoval(ctx context.Context, dv *directoryView, a *serverdb.Agent, seq int64, st *heartbeat.Status) (bool, error) {
 	removal, reported := a.RemovedDirVersion, st.Directory
 	if a.ApprovedAtUS == 0 || removal == 0 || a.RemovalConfirmedVersion != 0 || reported.Version < removal || reported.Version > dv.version || !principalsEmptied(st) {
@@ -613,10 +613,10 @@ const (
 	statusStaleAfter = serverclient.StatusStaleAfterS * time.Second
 )
 
-// handleHostsStatus serves GET AdminHostsStatusPath (keyroster host
+// handleHostsStatus serves GET AdminHostsStatusPath (certlease host
 // status, admin-signed; 03-08, AGENT-07): the server's current bundle,
 // directory and KRL versions, and per agent the directory approved once
-// (a pending one is keyroster host pending's): its directory name and
+// (a pending one is certlease host pending's): its directory name and
 // state, when it was last seen and whether that is more than 180 s ago
 // on the server's clock (silent, D-10), and its newest heartbeat with
 // never_applied and status_stale (its status more than two drift-check
@@ -627,7 +627,7 @@ const (
 // as waiting for approval (03-08 carry-over a). An agent the current
 // directory approves that has not got state since (approved_at_us unset)
 // is listed too, marked not_yet_polled (03-08b owner decision D-R2), so
-// keyroster host forget's name resolution sees every agent with a name;
+// certlease host forget's name resolution sees every agent with a name;
 // host pending lists it in neither of its lists. Convergence is the
 // server's report, the host's own word through its heartbeat; the CLI
 // says so and points to certlease-agent check on the host.
@@ -673,7 +673,7 @@ func (s *Server) handleHostsStatus(w http.ResponseWriter, r *http.Request) {
 	for _, a := range agents {
 		notPolled := a.ApprovedAtUS == 0
 		if notPolled && !approved(dv, a.HostKeys) {
-			continue // pending: keyroster host pending's
+			continue // pending: certlease host pending's
 		}
 		name, st := hostState(dv, a.HostKeys, a.ExpectedName)
 		if name == "" {

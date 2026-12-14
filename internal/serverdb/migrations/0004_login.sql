@@ -1,4 +1,4 @@
--- CLI login sessions (02-12): one row per keyroster login begun through
+-- CLI login sessions (02-12): one row per certlease login begun through
 -- the browser-loopback flow. A row is never authority. The signer
 -- re-verifies the stored request and assertion when the CLI redeems the
 -- code, and nothing is minted for a row that is never redeemed.

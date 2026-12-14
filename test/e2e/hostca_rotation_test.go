@@ -336,7 +336,7 @@ func hcrStopped(t *testing.T, env *serverEnv, what string, startBy, upBy time.Ti
 	return installed, servedAgain
 }
 
-// hcrSync runs keyroster known-hosts sync, which must print its outcome
+// hcrSync runs certlease known-hosts sync, which must print its outcome
 // line, and requires the managed known_hosts file at khPath to hold
 // exactly one @cert-authority line per key of want, each for web1 alone.
 func hcrSync(t *testing.T, kr func(args ...string) string, khPath string, want ...ssh.PublicKey) {
@@ -448,12 +448,12 @@ func hcrCommitted(t *testing.T, eh *enrolledHost, kr func(args ...string) string
 // TestHostCARotation (03-12f2, D-14, KEY-08) rotates the host CA with the
 // real binaries: one host at a 90 s host cap behind certlease-server, a
 // real certlease-agent that renews its host certificate by itself, and a
-// real keyroster known-hosts sync. Client A refreshed after ceremony 1;
+// real certlease known-hosts sync. Client A refreshed after ceremony 1;
 // client B did not. Both reach the host right after the switch, and the
 // host asks for nothing until its own renewal. After that renewal, under
 // the new host CA key, A reaches the host and B is refused with Host key
 // verification failed; B's remedy is a refreshed file. A third client's
-// file, a copy of B's, gains generation 2's line from a not-due keyroster
+// file, a copy of B's, gains generation 2's line from a not-due certlease
 // machine renew after ceremony 1's install (03-12g); it reaches the host
 // before and after the renewal. Every refusal has a positive control (the
 // e2e-rotation lane, 9.5p1 and 10.5p1).
@@ -469,7 +469,7 @@ func TestHostCARotation(t *testing.T) {
 	admin.home = home
 	kr := hostTrustKR(t, env, admin)
 	// Client C's machine identity (03-12g): the machine ci and its key, as
-	// TestMachineIdentityEndToEnd adds them, and keyroster machine renew in
+	// TestMachineIdentityEndToEnd adds them, and certlease machine renew in
 	// the admin's configuration, whose home is the real home. The first
 	// renewal, before any sync, finds no managed file and adds nothing.
 	setupAt := time.Now()

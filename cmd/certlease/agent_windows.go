@@ -11,7 +11,7 @@ import (
 	"github.com/Labontese/certlease/internal/winagent"
 )
 
-// keyroster agent exists only on Windows. On Linux and macOS the login key
+// certlease agent exists only on Windows. On Linux and macOS the login key
 // goes into the user's own ssh-agent, which honours lifetime constraints.
 func init() {
 	register(command{
@@ -69,7 +69,7 @@ func runAgent(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		return err
 	}
 	ssh := winagent.OpenSSHSpelling(path)
-	// When keyroster login starts the agent detached, stdout is discarded.
+	// When certlease login starts the agent detached, stdout is discarded.
 	_, _ = fmt.Fprintf(stdout, "certlease agent: serving %s\n\nTo use it, add this block to ~/.ssh/config, with your certlease hosts in place of <your certlease hosts>:\n  Host <your certlease hosts>\n      IdentityAgent %s\nKeep it host-scoped: the inbox ssh.exe and ssh-add.exe do not check who serves this pipe.\n\nOnly certlease login adds keys here: do not use ssh-add or AddKeysToAgent with this pipe (see certlease agent -h).\n", path, ssh)
 	return winagent.Serve(ctx, path, winagent.Options{})
 }

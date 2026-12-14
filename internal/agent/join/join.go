@@ -1,5 +1,5 @@
 // Package join is the agent's join string (AGENT-01, D-02): one opaque
-// line an admin mints with keyroster host join-token and copies to the
+// line an admin mints with certlease host join-token and copies to the
 // host, where certlease-agent install reads it from a 0600 file. It
 // carries the one-time enrollment token and everything the agent pins at
 // enrollment, so its first contact is free of trust on first use: the

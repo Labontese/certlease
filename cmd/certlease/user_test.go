@@ -108,7 +108,7 @@ func newUserAddEnv(t *testing.T, custody string, handler func(w http.ResponseWri
 		TrustThreshold: 1,
 		User:           "admin",
 		AdminKey:       e.adminFP,
-		InstallationID: trustDocInstallation(t, e.trustDoc), // as keyroster init saves it (03-14c, F06)
+		InstallationID: trustDocInstallation(t, e.trustDoc), // as certlease init saves it (03-14c, F06)
 	}
 	useConfigDir(t)
 	if _, err := saveConfig(e.cfg, false); err != nil {

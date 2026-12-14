@@ -339,7 +339,7 @@ func hostDirectoryVersion(t *testing.T, kr func(args ...string) string) (host, c
 	return a.Hosts[0].Heartbeat.Status.Directory.Version, a.Current.Directory
 }
 
-// linkTarget is the generation a link of the keyroster directory names.
+// linkTarget is the generation a link of the certlease directory names.
 func linkTarget(t *testing.T, h *agentHost, name string) string {
 	t.Helper()
 	s, err := os.Readlink(filepath.Join(h.root, "etc", "ssh", "certlease", name))

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/mod/sumdb/note"
 )
 
-// OriginPrefix starts every keyroster log origin.
+// OriginPrefix starts every certlease log origin.
 const OriginPrefix = "certlease/log/"
 
 // MaxCheckpoint bounds a signed checkpoint note.
@@ -39,7 +39,7 @@ type Checkpoint struct {
 }
 
 // Text returns the note text: origin, decimal size and standard-base64
-// root, one per line, with a trailing newline. keyroster writes no
+// root, one per line, with a trailing newline. certlease writes no
 // extension lines.
 func (c Checkpoint) Text() string {
 	return c.Origin + "\n" + strconv.FormatUint(c.Size, 10) + "\n" + base64.StdEncoding.EncodeToString(c.Root) + "\n"

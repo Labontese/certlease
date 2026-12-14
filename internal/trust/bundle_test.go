@@ -274,7 +274,7 @@ func originOf(t *testing.T, key string) string {
 	return LogOrigin(pub)
 }
 
-// rsaTestKey returns a fresh RSA public key; keyroster refuses RSA keys
+// rsaTestKey returns a fresh RSA public key; certlease refuses RSA keys
 // everywhere (D-09).
 func rsaTestKey(t *testing.T) string {
 	t.Helper()

@@ -27,7 +27,7 @@ var ErrDrainTooManyKeys = errors.New("krl: drain: more than 4096 distinct CA key
 // DrainMax is the drain accumulator (03-12e): per CA key, the logged
 // certificate with the largest ValidBefore, in constant memory per key. It
 // takes certificates that internal/tlog parsed from verified leaves; the
-// signer's install and keyroster audit verify both feed it, and neither
+// signer's install and certlease audit verify both feed it, and neither
 // ever reads the issuance table. It is revocation-blind (owner decision
 // 2026-11-17): a revoked certificate still counts.
 type DrainMax struct{ m map[string]DrainEntry }
@@ -75,7 +75,7 @@ func (d *DrainMax) For(caKey []byte) (DrainEntry, bool) {
 // trustedUntil leaves no certificate valid before maxValidBefore live
 // (03-12e): !EntryLive(maxValidBefore, trustedUntil), so trustedUntil must
 // be at least maxValidBefore plus PruneMargin. It is the one binding rule
-// the signer's install and keyroster audit verify both apply.
+// the signer's install and certlease audit verify both apply.
 func DrainBindingHolds(maxValidBefore, trustedUntil uint64) bool {
 	return !EntryLive(maxValidBefore, trustedUntil)
 }

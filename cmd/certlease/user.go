@@ -31,7 +31,7 @@ func init() {
 	})
 }
 
-// tlsRootFileName is the file name the printed keyroster init line reads
+// tlsRootFileName is the file name the printed certlease init line reads
 // the pinned TLS roots from; user add prints those roots to save under it.
 const tlsRootFileName = "certlease-tls-root.pem"
 
@@ -63,12 +63,12 @@ func runUser(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 }
 
-// runUserAdd is keyroster user add NAME [--reinvite] [--admin-key FP]. It
+// runUserAdd is certlease user add NAME [--reinvite] [--admin-key FP]. It
 // verifies the server's trust document against the saved root pins, asks
 // the server, through the SSHSIG-authenticated admin API, for a pending
 // account and an invite, and prints what the user needs: the invite URL,
 // only when it is at a webauthn origin of the verified policy, the
-// keyroster init line built from the admin's own verified config, and the
+// certlease init line built from the admin's own verified config, and the
 // pinned TLS root PEM that line reads. The pending account
 // is not authority: it grants nothing until an admin-signed directory
 // binds a passkey (D-03).
@@ -287,7 +287,7 @@ func validToken(t string) bool {
 
 // inviteText is what user add prints: the invite, the init line for the
 // user and the pinned TLS roots that line reads. Exactly one line starts
-// with "keyroster init ".
+// with "certlease init ".
 func inviteText(cfg *Config, name, inviteURL string, expires time.Time) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Invite for %s: %s\n", name, inviteURL)
@@ -330,7 +330,7 @@ func parseInterspersed(fset *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
-// runUserPending is keyroster user pending NAME [--admin-key FP]: it asks
+// runUserPending is certlease user pending NAME [--admin-key FP]: it asks
 // the server, through the SSHSIG-authenticated admin API, for the passkey
 // the pending account NAME registered through its invite, and prints its
 // fingerprint, algorithm, backup flags and registration time, so the admin
@@ -546,7 +546,7 @@ func yesNo(b bool) string {
 	return "no"
 }
 
-// runUserApprove is keyroster user approve NAME --fingerprint FP [--yes]
+// runUserApprove is certlease user approve NAME --fingerprint FP [--yes]
 // [--out DIR] [--admin-key FP]. It binds a pending passkey of NAME through
 // an admin-signed directory version (D-03): it reads NAME's pending
 // passkeys from the server, validated field by field as user pending
@@ -674,7 +674,7 @@ func validFingerprint(fp string) bool {
 	return err == nil && len(raw) == 32 && base64.RawStdEncoding.EncodeToString(raw) == b64
 }
 
-// runUserSetStatus is keyroster user disable|enable NAME [--yes] [--out DIR]
+// runUserSetStatus is certlease user disable|enable NAME [--yes] [--out DIR]
 // [--admin-key FP]: the directory pipeline with NAME's status set to
 // status. A disabled user keeps its credentials and cannot sign in; an
 // enabled user needs at least one credential (Validate).
@@ -720,7 +720,7 @@ func runUserSetStatus(ctx context.Context, verb, status string, args []string, s
 // repeats the server's text.
 var errBadUsersAnswer = errors.New("the server's user list does not check out, so nothing was printed")
 
-// runUserList is keyroster user list [--admin-key FP]: the users of the
+// runUserList is certlease user list [--admin-key FP]: the users of the
 // admin-signed directory the server serves, its signatures verified
 // against the admins of the root-verified policy (fetchVerifiedDirectory;
 // that the signer installed it is the server's word, and the output says

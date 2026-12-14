@@ -23,7 +23,7 @@ import (
 	"github.com/Labontese/certlease/internal/wire"
 )
 
-// adminCLI runs keyroster init for an admin against env with the admin
+// adminCLI runs certlease init for an admin against env with the admin
 // key adminFP and returns the admin's CLI environment.
 func adminCLI(t *testing.T, env *serverEnv, adminFP string) *cliEnv {
 	t.Helper()
@@ -36,14 +36,14 @@ func adminCLI(t *testing.T, env *serverEnv, adminFP string) *cliEnv {
 	return admin
 }
 
-// keyroster runs the keyroster CLI as admin with the admin agent and
+// certlease runs the certlease CLI as admin with the admin agent and
 // working directory dir ("" for the test's).
 func (e *serverEnv) certlease(t *testing.T, admin *cliEnv, dir string, args ...string) (int, string, string) {
 	t.Helper()
 	return runCLIIn(t, admin, e.Signer.AdminAgent, dir, certleaseBin, args...)
 }
 
-// enroll invites name with keyroster user add and registers a passkey of
+// enroll invites name with certlease user add and registers a passkey of
 // alg through the invite's ceremony (a soft authenticator standing in for
 // the browser), and returns the authenticator and the fingerprint the
 // registration page got.

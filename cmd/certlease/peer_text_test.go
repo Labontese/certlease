@@ -160,7 +160,7 @@ func TestPeerTextCannotForgeAdvice(t *testing.T) {
 	srv := newInitServer(t, softwareCustody)
 	useConfigDir(t)
 
-	// initAt runs keyroster init against url and requires exit 1.
+	// initAt runs certlease init against url and requires exit 1.
 	initAt := func(t *testing.T, url string, extra ...string) string {
 		t.Helper()
 		bad := *srv

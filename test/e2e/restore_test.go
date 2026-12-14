@@ -250,7 +250,7 @@ EOF`
 
 // The recovery of the revocations a restore lost (03-06c, after 03-06b's
 // commands): the capture block right after the hold's held: line, step
-// 2b's clock check, copy block, the admin's keyroster revoke recover, the
+// 2b's clock check, copy block, the admin's certlease revoke recover, the
 // read-back block and the recovery line under the hold, then the release.
 // The capture, copy, read-back and recovery blocks are the runbook's and
 // test/systemd/smoke.sh's (the systemd-sandbox job runs them);
@@ -267,7 +267,7 @@ const (
 	// from a listing that succeeded (find exits non-zero on an error, and
 	// -e stops the block), and copies only a regular file (after links,
 	// as the server account sees it) of at most krl.MaxKRLResponse bytes,
-	// the most keyroster revoke recover reads from a --krl file
+	// the most certlease revoke recover reads from a --krl file
 	// (TestRestoreCopyCaps), so a link to /dev/zero or a FIFO stops it.
 	//
 	// PR #70 review round 2: find -H lists the state directory also when
@@ -388,7 +388,7 @@ EOF`
 	restoreKRLRule     = "Leave out `--krl ...` only when the capture block printed `no server KRL copy`."
 	restoreReleaseRule = "Release the hold only when the capture block printed `no server KRL copy`. After `kept:`, a `nothing to recover` keeps the hold"
 	// restoreImportRule is part 3's form of the server copy's import line
-	// when the copy is the saved export's last KRL, as keyroster revoke
+	// when the copy is the saved export's last KRL, as certlease revoke
 	// recover prints it (PR #70 review, F1; TestRestoreRecoveryAfterRecovery
 	// requires that output).
 	restoreImportRule = "with `same as saved export, log entry <n>, imported once`"
@@ -611,7 +611,7 @@ func requireRunbookBlock(t *testing.T, block string) {
 }
 
 // TestRestoreCopyCaps (PR #70 review, F15): the capture block copies at
-// most krl.MaxKRLResponse bytes, the most keyroster revoke recover reads
+// most krl.MaxKRLResponse bytes, the most certlease revoke recover reads
 // from a --krl file, and the read-back at most wire.MaxRecoveryFile, the
 // most recover-revocations reads: each reads one byte more and refuses a
 // copy above its limit, so no legitimate file is refused and no copy
@@ -932,11 +932,11 @@ func TestRestoreRunbookChecks(t *testing.T) {
 // signer-install.md step 3 on a test signer (03-02, D-20, review A-IN-01).
 // Directory v1 (the first admin's approval) is installed; the signer is
 // stopped and its signer.db copied; v2 (a role only, no passkey binding)
-// is installed with keyroster directory install and the log exported. The
+// is installed with certlease directory install and the log exported. The
 // signer is stopped, the copy restored and the signer started: it reports
 // v1. The saved export verifies on its own and with the restored export
 // as --previous; v2's directory.json and directory.json.sigs are written
-// from it with the runbook's own commands and replayed with keyroster
+// from it with the runbook's own commands and replayed with certlease
 // directory install: the signer reports v2 with the same bytes, and the
 // new export verifies on its own and extends the restored export. It is
 // no extension of the saved export (the replayed leaf is new), so audit

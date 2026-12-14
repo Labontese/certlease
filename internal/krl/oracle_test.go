@@ -208,7 +208,7 @@ func TestOracleSSHKeygenKRL(t *testing.T) {
 	}
 }
 
-// TestOracleCAKeyRevoked (03-13): a KRL from keyroster's encoder whose
+// TestOracleCAKeyRevoked (03-13): a KRL from certlease's encoder whose
 // explicit-key section holds a CA key makes ssh-keygen -Q report a
 // certificate signed by that CA as REVOKED, while a certificate of another
 // CA and the plain user key of the revoked CA's certificate stay ok: an

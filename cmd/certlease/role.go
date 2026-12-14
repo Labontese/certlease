@@ -160,7 +160,7 @@ func errRoleName(name string) error {
 	return fmt.Errorf("role name %q: use 1 to 32 characters a-z, 0-9, '.', '_' or '-', starting with a letter or digit", name)
 }
 
-// runRoleAdd is keyroster role add NAME --max-ttl D [--principal P]...
+// runRoleAdd is certlease role add NAME --max-ttl D [--principal P]...
 // [--extension E]... [--user U]... [--group G]...: a new role through the
 // directory pipeline. Without --principal it grants role:NAME (D-06).
 func runRoleAdd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -217,7 +217,7 @@ func runRoleAdd(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	})
 }
 
-// runRoleUpdate is keyroster role update NAME [--max-ttl D]
+// runRoleUpdate is certlease role update NAME [--max-ttl D]
 // [--principal P]... [--extension E]... [--no-extensions]: a list flag
 // that is given replaces the role's list, an omitted one keeps it;
 // --no-extensions empties the extensions. Principals cannot be cleared (a
@@ -283,7 +283,7 @@ func runRoleUpdate(ctx context.Context, args []string, stdout, stderr io.Writer)
 	})
 }
 
-// runRoleRemove is keyroster role remove NAME. It refuses while a host
+// runRoleRemove is certlease role remove NAME. It refuses while a host
 // group maps the role, naming the host groups: unmap it first, so every
 // account's principals file can be re-rendered.
 func runRoleRemove(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -321,7 +321,7 @@ func runRoleRemove(ctx context.Context, args []string, stdout, stderr io.Writer)
 	})
 }
 
-// runRoleGrant is keyroster role grant|revoke NAME [--user U]...
+// runRoleGrant is certlease role grant|revoke NAME [--user U]...
 // [--group G]...: adds the users and groups to the role's grants, or
 // removes them. Granting what is granted already, or revoking what is
 // not, is refused.

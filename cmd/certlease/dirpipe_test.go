@@ -280,7 +280,7 @@ func newDirEnvPolicy(t *testing.T, admins int, quorum int, edit func(p *trust.Po
 		TrustThreshold: 1,
 		User:           "admin",
 		AdminKey:       e.fps[0],
-		InstallationID: e.bundle.InstallationID, // as keyroster init saves it (03-14c, F06)
+		InstallationID: e.bundle.InstallationID, // as certlease init saves it (03-14c, F06)
 	}
 	useConfigDir(t)
 	if _, err := saveConfig(e.cfg, false); err != nil {
@@ -1506,7 +1506,7 @@ func lossProposal(t *testing.T, e *dirEnv, idx ...int) string {
 	return writeProposalDir(t, doc, e.sign(t, doc, idx...))
 }
 
-// TestDirectoryInstallLosses (03-09b, QB-2): keyroster directory install
+// TestDirectoryInstallLosses (03-09b, QB-2): certlease directory install
 // of a version with losses checks the quorum locally, asks consent (--yes
 // or a terminal prompt), revokes, installs, and sweeps a removed entry
 // again; without losses it behaves as before.

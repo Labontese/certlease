@@ -17,9 +17,9 @@ import (
 	"time"
 )
 
-// checkForgetEntry exports sg's log and checks it with keyroster audit
+// checkForgetEntry exports sg's log and checks it with certlease audit
 // verify, which must pass with exactly one host_forget entry (03-08c). That
-// entry must be the audit entry forgot, keyroster host forget's output,
+// entry must be the audit entry forgot, certlease host forget's output,
 // names, for the agent identity it printed. It returns the entry's
 // decoded fields.
 func checkForgetEntry(t *testing.T, sg *signerEnv, forgot string) map[string]any {
@@ -220,13 +220,13 @@ func (h *agentHost) lastApply(t *testing.T) *agentLastApply {
 }
 
 // TestAgentEnrollEndToEnd is 03-07's tracer (AGENT-01..03, REVOKE-02,
-// REVOKE-03): an admin mints a join token with keyroster host join-token;
+// REVOKE-03): an admin mints a join token with certlease host join-token;
 // certlease-agent install lays out the host from the join file; the
 // fetcher enrolls over mTLS with the applier's host-key proof of
-// possession; keyroster host pending lists the host and keyroster host
+// possession; certlease host pending lists the host and certlease host
 // approve signs it into the directory; the fetcher then pulls the signed
 // state over the agent listener and the applier installs it, so a
-// certificate logs in. keyroster revoke serial goes through the server,
+// certificate logs in. certlease revoke serial goes through the server,
 // and the host refuses that certificate a few polls later, with the same
 // sshd PID since the first apply.
 func TestAgentEnrollEndToEnd(t *testing.T) {
@@ -356,7 +356,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 7. keyroster revoke serial through the server: refused a few polls
+	// 7. certlease revoke serial through the server: refused a few polls
 	// later (the server's KRL cache, one fetcher poll, one applier round).
 	revokedAt := time.Now()
 	rout := kr("revoke", "serial", c.serial, "--reason", "e2e agent enroll")
@@ -398,10 +398,10 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 	}
 
 	// 9. Removal (owner decision D-R1, PR #71 review F8): the agent was
-	// approved once, so after keyroster host remove it keeps getting signed
+	// approved once, so after certlease host remove it keeps getting signed
 	// state. The removal version reaches the host, which then has no
 	// principals files (c2 is refused), and a later revocation still
-	// arrives. Then keyroster host forget deletes the agent.
+	// arrives. Then certlease host forget deletes the agent.
 	waitForApply := func(what string, cond func(r *agentLastApply) bool) {
 		t.Helper()
 		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
@@ -473,7 +473,7 @@ func TestAgentEnrollEndToEnd(t *testing.T) {
 		}
 	}
 	// 03-08c: the forget went through the signer, which logged it as one
-	// host_forget entry that keyroster audit verify checks, naming web1's
+	// host_forget entry that certlease audit verify checks, naming web1's
 	// identity and the confirmation recorded from the real heartbeat.
 	entry := checkForgetEntry(t, env.Signer, forgot)
 	if entry["expected_name"] != "web1" || entry["approved_once"] != true || entry["host_gone"] != false ||

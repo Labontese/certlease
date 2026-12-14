@@ -1028,7 +1028,7 @@ func TestRemovalConfirmation(t *testing.T) {
 // snapshot. A request that marks the agent approved and stores its first
 // heartbeat while the read runs (between the two reads, the hook) is seen
 // whole or not at all: never a row with approved_at_us unset next to a
-// stored heartbeat, which keyroster host status refuses.
+// stored heartbeat, which certlease host status refuses.
 func TestAgentsAndHeartbeatsOneRead(t *testing.T) {
 	ctx := context.Background()
 	d, _ := openTemp(t)

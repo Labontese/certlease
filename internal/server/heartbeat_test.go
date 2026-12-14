@@ -310,7 +310,7 @@ func TestHeartbeat(t *testing.T) {
 	})
 }
 
-// forgetGone posts keyroster host forget name --host-gone.
+// forgetGone posts certlease host forget name --host-gone.
 func (e *agentEnv) forgetGone(t *testing.T, name string) *httptest.ResponseRecorder {
 	t.Helper()
 	return e.forgetName(t, name, true)

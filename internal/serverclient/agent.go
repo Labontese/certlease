@@ -205,7 +205,7 @@ const (
 	AdminErrTTL              = "ttl_above_hour"
 	AdminErrHostNotEnrolled  = "host_not_enrolled"
 	AdminErrHostInDirectory  = "host_in_directory"
-	// AdminErrRemovalNotApplied is keyroster host forget's refusal of an
+	// AdminErrRemovalNotApplied is certlease host forget's refusal of an
 	// agent approved once that has no recorded removal confirmation (its
 	// host's heartbeat never showed it applied a directory that removed
 	// it; 03-08, owner decision 2026-10-28); --host-gone overrides it.
@@ -213,10 +213,10 @@ const (
 	// forget request cannot name such an agent without host_gone
 	// (wire.ForgetRequest.Validate).
 	AdminErrRemovalNotApplied = "host_removal_not_applied"
-	// AdminErrForgetStateChanged refuses keyroster host forget when the
+	// AdminErrForgetStateChanged refuses certlease host forget when the
 	// agent's facts the request carries no longer equal its row (its
 	// approval, removal version or recorded confirmation changed since
-	// keyroster host pending was read; 03-08b): nothing was deleted.
+	// certlease host pending was read; 03-08b): nothing was deleted.
 	AdminErrForgetStateChanged = "forget_state_changed"
 	// AdminErrForgetLoggedNotDeleted is a forget the signer authorized and
 	// logged that the server did not carry out, because the agent's row no
@@ -224,7 +224,7 @@ const (
 	// changed or its identity rotated after the signer's answer; 03-08c).
 	// The agent keeps being served; the answer's leaf names the entry.
 	AdminErrForgetLoggedNotDeleted = "forget_logged_not_deleted"
-	// AdminErrHostSwapPending refuses keyroster host forget of an agent
+	// AdminErrHostSwapPending refuses certlease host forget of an agent
 	// whose removal is confirmed while its host's stored heartbeat shows a
 	// swap it has not finished, whose outcome the confirmation cannot
 	// speak for (03-08c, owner decision 2026-10-29): wait for the next
@@ -293,7 +293,7 @@ type JoinTokenAnswer struct {
 // PendingHostsAnswer is the 200 answer of AdminPendingHostsPath: Hosts
 // wait for an approval; Served were approved once and are no longer
 // approved by the directory (removed, disabled, or their entry's keys
-// changed), and keep getting signed state until keyroster host forget
+// changed), and keep getting signed state until certlease host forget
 // (PR #71 review D-R1). A served host never waits for approval, so host
 // approve never picks one (03-08 carry-over a).
 type PendingHostsAnswer struct {
@@ -316,7 +316,7 @@ const (
 // it was served under in which no entry held any of its keys (omitted:
 // none recorded), and RemovalConfirmed the directory the host's own
 // heartbeat confirmed that removal with (omitted: none recorded; 03-08b).
-// keyroster host forget sends both back as the facts the admin saw.
+// certlease host forget sends both back as the facts the admin saw.
 // SwapPending is set while the host's stored heartbeat shows a swap it has
 // not finished: forget is then refused host_swap_pending, --host-gone
 // aside, until a heartbeat shows the swap committed (03-08c).
@@ -354,7 +354,7 @@ type PendingHost struct {
 // the admin-signed wire.ForgetRequest's bytes (wire.ForgetRequest.Marshal,
 // evidence included), standard base64 with padding in JSON. The request
 // names the one agent to forget and the facts the admins saw of it in
-// keyroster host pending (its identity, expected name, enrollment time and
+// certlease host pending (its identity, expected name, enrollment time and
 // host keys; whether it was approved once, its removal version, its
 // recorded removal confirmation and host_gone). The server deletes it only
 // while every fact still equals its row (forget_state_changed otherwise)
@@ -610,7 +610,7 @@ func (v HostVersions) Docs() (bundle, directory, krl heartbeat.Doc) {
 //   - Name is the directory entry's name (ExpectedName, the name the join
 //     token named, when no entry holds the agent's keys);
 //   - State is HostStateActive, or why the directory no longer approves it
-//     (removed, disabled, keys_changed: served until keyroster host
+//     (removed, disabled, keys_changed: served until certlease host
 //     forget);
 //   - LastSeen is the agent's last authenticated request (RFC 3339), and
 //     Silent is set when it is more than SilentAfterS seconds old on the

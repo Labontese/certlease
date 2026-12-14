@@ -1,6 +1,6 @@
 //go:build !linux
 
-// Command certlease-signer is keyroster's signing process. It needs Linux
+// Command certlease-signer is certlease's signing process. It needs Linux
 // peer credentials (SO_PEERCRED, SO_PEERGROUPS), so on every other OS it
 // only reports that.
 package main

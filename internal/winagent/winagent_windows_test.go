@@ -262,7 +262,7 @@ func pipeInUse(path string) (bool, error) {
 	}
 }
 
-// requireAccountPipeFree fails the test when a keyroster agent already
+// requireAccountPipeFree fails the test when a certlease agent already
 // serves the account's pipe. The test never adds a key to, or stops, an
 // agent it did not start.
 func requireAccountPipeFree(t *testing.T) string {
@@ -390,7 +390,7 @@ func TestAgent(t *testing.T) {
 	})
 
 	t.Run("unexpired_key_keeps_agent_without_connection", func(t *testing.T) {
-		// keyroster login adds the key and closes its connection; ssh.exe
+		// certlease login adds the key and closes its connection; ssh.exe
 		// connects later. The agent must stay up in between.
 		path := testPipe(t)
 		opts := Options{Poll: 50 * time.Millisecond, IdleExit: time.Second}
@@ -514,7 +514,7 @@ func TestAgent(t *testing.T) {
 	})
 
 	t.Run("openssh_spelling_dials", func(t *testing.T) {
-		// keyroster agent prints the //./pipe/ spelling; go-winio (admin
+		// certlease agent prints the //./pipe/ spelling; go-winio (admin
 		// signing via SSH_AUTH_SOCK) must reach the pipe with it as well.
 		path := testPipe(t)
 		startServe(t, path, Options{Poll: 50 * time.Millisecond, IdleExit: 10 * time.Second})

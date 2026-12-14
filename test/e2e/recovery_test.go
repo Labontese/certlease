@@ -134,12 +134,12 @@ func TestKeygenVerdict(t *testing.T) {
 // TestRestoreRecoveryTracer (03-06b Task 2) runs the recovery through the
 // real binaries:
 //
-//  1. certlease-server serves the KRL after a keyroster revoke serial made
+//  1. certlease-server serves the KRL after a certlease revoke serial made
 //     after the saved export, and krl-served.json then holds that version;
 //  2. with the server stopped, the signer is restored to a copy of
 //     signer.db taken before the revocation, and the restored log is
 //     exported while the signer is stopped;
-//  3. keyroster revoke recover --yes, offline, with the server's copy as
+//  3. certlease revoke recover --yes, offline, with the server's copy as
 //     --krl, writes the admin-signed request;
 //  4. certlease-signer recover-revocations applies it under the state
 //     lock, before the restored signer ever starts;
@@ -147,7 +147,7 @@ func TestKeygenVerdict(t *testing.T) {
 //     -Q refuse the certificate (exit 1, ": REVOKED") and accept a control
 //     certificate B that was never revoked (exit 0, ": ok"), and
 //     krl-served.json holds the new, higher version;
-//  6. keyroster audit verify passes on the final export, with --previous
+//  6. certlease audit verify passes on the final export, with --previous
 //     set to the restored export.
 func TestRestoreRecoveryTracer(t *testing.T) {
 	port := freePort(t)
@@ -211,7 +211,7 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 	serverCopy := filepath.Join(work, "krl-served.json")
 	copyFile(t, filepath.Join(state, "krl-served.json"), serverCopy, 0o600)
 
-	// 3. keyroster revoke recover, offline.
+	// 3. certlease revoke recover, offline.
 	reqFile := filepath.Join(work, "recovery.req")
 	code, out, errOut = runCLIIn(t, admin, sg.AdminAgent, "", certleaseBin, "revoke", "recover",
 		"--restored", restored, "--saved", saved, "--krl", serverCopy, "--out", reqFile, "--yes")
@@ -362,7 +362,7 @@ func exportKinds(t *testing.T, export string) []string {
 //     (user, never revoked) are issued;
 //  2. the backup: signer.db copied with the signer stopped;
 //  3. D (user, subject dave) and the hosts H and H2 are issued, and A is
-//     revoked by key ID, C with keyroster revoke user (subject carol), H2
+//     revoked by key ID, C with certlease revoke user (subject carol), H2
 //     by serial under the host CA and the plain key K by key;
 //  4. the saved export is taken;
 //  5. B is revoked by serial through certlease-server, which serves and
@@ -375,7 +375,7 @@ func exportKinds(t *testing.T, export string) []string {
 // certificate: only the imported KRLs keep them revoked (PR #70 review,
 // F10). Then step 2 (the restored export on its own, the saved export on
 // its own and with --previous set to the restored one) and step 2b:
-// keyroster revoke recover with --krl, whose summary lists the server
+// certlease revoke recover with --krl, whose summary lists the server
 // copy, revokes the lost user certificate D and keeps the lost host
 // certificates H and H2 with their public keys; and certlease-signer
 // recover-revocations, which is refused while another process holds
@@ -390,7 +390,7 @@ func exportKinds(t *testing.T, export string) []string {
 // version the recovery did not import. Both started again, the served
 // KRL makes ssh-keygen -Q refuse A, B, C, D, H2 and K and accept E and H,
 // and sshd refuses A, B, C and D and accepts E. H is then revoked with
-// keyroster revoke key and the public key the summary printed. A
+// certlease revoke key and the public key the summary printed. A
 // restarted signer serves the same KRL version, which still refuses all
 // of them, and the final export verifies.
 //
@@ -503,7 +503,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 		t.Fatalf("audit verify --previous <restored export> <saved export>: exit %d:\n%s", code, out)
 	}
 
-	// Step 2b, part 3: the admin's keyroster revoke recover with --krl.
+	// Step 2b, part 3: the admin's certlease revoke recover with --krl.
 	// The summary lists the server copy among the imports, revokes the
 	// lost user certificate D, and keeps the lost host certificates H and
 	// H2 with their public keys. C is not lost (the restored log knows
@@ -800,7 +800,7 @@ func importVersions(t *testing.T, reqFile string) string {
 //     taken after it, as the runbook asks, so its last KRL is the version
 //     krl-served.json holds (a signer that fails before its hourly
 //     republish leaves them equal);
-//  3. the hold and the second restore: keyroster revoke recover with the
+//  3. the hold and the second restore: certlease revoke recover with the
 //     server copy lists it in the form step 2b part 3 accepts, as the
 //     same as the saved export's last KRL, and imports one KRL; the
 //     recovery appends exactly its two entries, at the restored size, to

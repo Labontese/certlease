@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command certlease-server is keyroster's web front: the untrusted server
+// Command certlease-server is certlease's web front: the untrusted server
 // that proposes but never decides. It serves HTTPS from an operator's
 // certificate files and takes its identity (the WebAuthn relying party)
 // and every custody fact from certlease-signer's Status.

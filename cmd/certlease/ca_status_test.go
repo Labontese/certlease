@@ -273,7 +273,7 @@ func TestCAIssueStatusGate(t *testing.T) {
 	})
 
 	// Signer-supplied text the CLI prints (D: a role name in the custody
-	// banner, the key ID) must be a token or a keyroster key ID: a signer
+	// banner, the key ID) must be a token or a certlease key ID: a signer
 	// report with control characters or padding is refused, and nothing
 	// is issued or written.
 	const padded = "                                                                " +

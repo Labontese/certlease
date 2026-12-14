@@ -456,7 +456,7 @@ func (e *dirEnv) lastRevokeRequest(t *testing.T) *wire.RevokeRequest {
 	return req
 }
 
-// TestRevokeUser (03-03b, D-09): keyroster revoke user against a stub
+// TestRevokeUser (03-03b, D-09): certlease revoke user against a stub
 // server. The requests go revoke, directory install, revoke; each answer's
 // serials are printed and must be in the verified KRL; a partial result
 // exits 3 and a disable that is only a proposal exits 4, each naming the
@@ -822,7 +822,7 @@ func TestRevokeKRLCheck(t *testing.T) {
 }
 
 // TestRevokeKeyCAKey (03-13): after a key revocation the verified KRL
-// lists, keyroster revoke key says what it does when the key is a retired
+// lists, certlease revoke key says what it does when the key is a retired
 // or draining CA key of the verified bundle, on the line after the check
 // and before the sshd line; for any other key it prints nothing new.
 // Each KRL is TestRevokeKRLCheck's, signed by the bundle's ops key.
@@ -954,7 +954,7 @@ func (e *dirEnv) installFails() {
 	}
 }
 
-// TestRevokeHost (03-09b, D2, D3, REVOKE-01's host subject): keyroster
+// TestRevokeHost (03-09b, D2, D3, REVOKE-01's host subject): certlease
 // revoke host against a stub server: the order revoke, directory,
 // revoke; the exit codes (0 done, 1 first sweep or setup failed, 3
 // partial, 4 pending; 3 beats 4, 1 beats both); --keys from the verified
@@ -1402,7 +1402,7 @@ func machineRevokeEnv(t *testing.T, admins, quorum int, status string) (*dirEnv,
 }
 
 // TestRevokeMachine (03-11b, D-09, D-12, REVOKE-01's machine subject):
-// keyroster revoke machine is revoke host driven by the machine kind: the
+// certlease revoke machine is revoke host driven by the machine kind: the
 // same order, exit codes and base floor, the sweeps under the machine CA,
 // the entry's one key with --keys, the probe. names refused before
 // anything is sent, the exit-4 text naming both holds, and the former-name

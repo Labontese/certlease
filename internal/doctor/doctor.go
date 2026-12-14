@@ -17,7 +17,7 @@
 // roots of the rewriter's choosing passes it. serve refuses such a
 // database only while the rewriter cannot also place their keys in the
 // backend (with the agent backend, whoever can use the agent socket can);
-// the check that holds is keyroster audit verify --pin. Compare the roots
+// the check that holds is certlease audit verify --pin. Compare the roots
 // doctor prints with your pins.
 //
 // WARN means weaker custody than hardware, stated loudly: a software root

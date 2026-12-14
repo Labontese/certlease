@@ -58,7 +58,7 @@ type Options struct {
 	// InstallationID is the installation ID the auditor expects: a trust
 	// bundle's installation_id, from the ceremony transcript's
 	// Installation ID line (03-14c, F05). Empty means not checked by
-	// Verify; keyroster audit verify then refuses an installation-bound
+	// Verify; certlease audit verify then refuses an installation-bound
 	// log unbound (Q-C7). With it, Verify refuses a log whose trust bundle
 	// in force names another installation or none. The comparison is with
 	// the bundle in force, not the anchor, because trust.VerifySuccessor

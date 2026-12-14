@@ -186,7 +186,7 @@ func requireToLogin(t *testing.T, what string, r *response) {
 
 // installThroughServer writes doc, signed with env's admin key, as a
 // directory proposal (directory.json and directory.json.sigs) and installs
-// it with keyroster directory install, so it passes the server's install
+// it with certlease directory install, so it passes the server's install
 // handler, which drops the status cache. It never installs on the signer
 // socket directly.
 func installThroughServer(t *testing.T, env *serverEnv, admin *cliEnv, doc []byte) {

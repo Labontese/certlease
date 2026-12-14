@@ -10,7 +10,7 @@ import (
 	"unicode"
 )
 
-// command is one keyroster subcommand. Command groups (ca, audit, root,
+// command is one certlease subcommand. Command groups (ca, audit, root,
 // trust, ...) live in their own files and add themselves with register from
 // an init function, so main.go never changes when a command is added.
 type command struct {
@@ -27,7 +27,7 @@ var registry = map[string]command{}
 var errUsage = errors.New("usage error")
 
 // exitError is an error that ends the command with exit status code and
-// prints only its own message, without the command list. keyroster user
+// prints only its own message, without the command list. certlease user
 // approve without --fingerprint uses it for exit status 2 after it has
 // listed the pending fingerprints.
 type exitError struct {

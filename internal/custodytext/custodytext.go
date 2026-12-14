@@ -1,5 +1,5 @@
 // Package custodytext holds the user-facing custody warnings that the
-// keyroster CLI (and, from 02-06, certlease-server) print from the custody
+// certlease CLI (and, from 02-06, certlease-server) print from the custody
 // the signer reports over Status (D-18). The text lives here once, and
 // docs/security/custody.md quotes it verbatim (custodytext_test.go checks
 // that). certlease-signer never imports this package: the signer reports

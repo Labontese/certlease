@@ -1,6 +1,6 @@
 //go:build !linux
 
-// Command certlease-agent-fetch is the keyroster agent's unprivileged
+// Command certlease-agent-fetch is the certlease agent's unprivileged
 // fetcher. In Phase 3 the agent runs on Linux only, so on every other OS
 // it only reports that.
 package main

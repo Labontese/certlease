@@ -397,7 +397,7 @@ func TestAgentEnroll(t *testing.T) {
 		}
 	})
 	t.Run("removed_host_agent_keeps_its_keys", func(t *testing.T) {
-		// Until an admin forgets it (keyroster host forget, TestAgentRemoval),
+		// Until an admin forgets it (certlease host forget, TestAgentRemoval),
 		// an agent whose host entry is removed keeps its keys, is pending
 		// again, and a reinstalled agent with the same host keys is refused.
 		e := newAgentEnv(t, true)
@@ -976,7 +976,7 @@ func (e *agentEnv) publishKRL(t *testing.T, v uint64) {
 	e.s.mu.Unlock()
 }
 
-// forget posts keyroster host forget name as the CLI sends it: after a
+// forget posts certlease host forget name as the CLI sends it: after a
 // host pending read (which records a removal confirmation), the one
 // agent enrolled as name with the facts its row holds (03-08b). A name
 // no agent has is sent as an unknown identity.
@@ -1105,7 +1105,7 @@ func (e *agentEnv) forgetWire(t *testing.T, req *wire.ForgetRequest) *httptest.R
 // TestAgentRemoval is owner decision D-R1 (PR #71 review F8): an agent the
 // directory approved once keeps getting signed state after its host entry
 // is removed or disabled, so the removal and every later revocation reach
-// the host; an agent never approved is refused as before; keyroster host
+// the host; an agent never approved is refused as before; certlease host
 // forget deletes the row, after which the identity is unknown and the
 // host keys enroll again.
 func TestAgentRemoval(t *testing.T) {

@@ -432,7 +432,7 @@ func TestPaths(t *testing.T) {
 	})
 }
 
-// TestAllowed checks the allowlist itself: exactly the keyroster tree,
+// TestAllowed checks the allowlist itself: exactly the certlease tree,
 // the drop-in file and the state directory.
 func TestAllowed(t *testing.T) {
 	l := Layout{Root: "/r", StateDir: "/var/lib/certlease-agent"}

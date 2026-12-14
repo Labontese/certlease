@@ -19,7 +19,7 @@ import (
 
 // TestMachineIdentityEndToEnd proves machine identities against real
 // binaries and a real sshd (03-11b, D-15): an automation host that ran
-// keyroster init without --user renews its machine certificate through
+// certlease init without --user renews its machine certificate through
 // certlease-server's anonymous route by proof of possession of its own
 // key, and logs in with it. It runs serial, in the e2e-probe job under the
 // tag e2emachine, uses no helper of the tag e2eprobe and never sets
@@ -54,7 +54,7 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 	kr("machine", "add", "ci", "--key", machineKey+".pub", "--role", "deploy", "--max-ttl", "24h", "--yes")
 	kr("role", "update", "deploy", "--max-ttl", "24h", "--yes")
 
-	// The automation host's own CLI: keyroster init without --user.
+	// The automation host's own CLI: certlease init without --user.
 	host := newCLIEnv(t)
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1"}

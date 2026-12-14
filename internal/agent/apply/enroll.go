@@ -288,7 +288,7 @@ func CheckStateDirs(l Layout) error {
 // enroll.IdentityFingerprint of the SPKI in the spool's identity.pub, and
 // the host keys an enrollment signs with (those of a type a directory host
 // entry may name, sorted as the proof of possession lists them), each with
-// its ssh.FingerprintSHA256. keyroster host approve prints the same
+// its ssh.FingerprintSHA256. certlease host approve prints the same
 // strings for the pending host.
 type Identity struct {
 	Agent        string

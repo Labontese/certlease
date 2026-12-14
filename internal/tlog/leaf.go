@@ -1,4 +1,4 @@
-// Package tlog is keyroster's tamper-evident audit log format: leaf
+// Package tlog is certlease's tamper-evident audit log format: leaf
 // encoding, the RFC 6962 Merkle tree state (github.com/transparency-dev/merkle,
 // D-15) and C2SP checkpoints signed with golang.org/x/mod/sumdb/note.
 //

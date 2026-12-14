@@ -24,7 +24,7 @@ CREATE TABLE join_tokens (
 -- approved_at_us is set on the first state answer the agent got while the
 -- directory approved it; from then on it keeps getting signed state after
 -- its host entry is disabled or removed, so the removal and later
--- revocations reach the host, until an admin forgets the row (keyroster
+-- revocations reach the host, until an admin forgets the row (certlease
 -- host forget; PR #71 review D-R1).
 CREATE TABLE agents (
     id INTEGER PRIMARY KEY,

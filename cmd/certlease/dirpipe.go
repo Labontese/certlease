@@ -126,7 +126,7 @@ var errBadDirectoryAnswer = errors.New("the server's directory answer does not c
 // directory bound to another installation than the root-verified bundle,
 // or to one while the bundle names none, is refused, so no command reads,
 // renders or builds on it; a directory without an installation ID is
-// accepted, as the signer accepts it until keyroster directory rebind
+// accepted, as the signer accepts it until certlease directory rebind
 // binds it. Each caller decides what version 0 means for it.
 func fetchVerifiedDirectory(ctx context.Context, s *adminSession) (*verifiedDirectory, error) {
 	bundle, pol, err := verifiedTrust(ctx, s.client, s.cfg, s.stderr)
@@ -228,7 +228,7 @@ const (
 )
 
 // editDirectoryOutcome is editDirectory, also returning whether the
-// version was installed or written as a proposal (keyroster revoke user
+// version was installed or written as a proposal (certlease revoke user
 // sends its second revocation only after an install). An error from
 // mutate is returned unchanged, before anything is signed.
 func editDirectoryOutcome(ctx context.Context, s *adminSession, opts editOpts, stdout io.Writer, mutate func(d *directory.Directory, pol *trust.Policy) error) (editOutcome, error) {
@@ -563,8 +563,8 @@ func lossNames(losses []hostLoss) string {
 
 // printLosses prints, as part of what is signed or installed, that
 // installing version first revokes every live host certificate of each
-// losing entry. For a proposal (and keyroster directory sign) nothing is
-// revoked now: keyroster directory install revokes them first.
+// losing entry. For a proposal (and certlease directory sign) nothing is
+// revoked now: certlease directory install revokes them first.
 func printLosses(stdout io.Writer, version uint64, losses []hostLoss, proposal bool) {
 	var b strings.Builder
 	for _, l := range losses {

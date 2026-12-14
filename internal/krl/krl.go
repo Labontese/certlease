@@ -23,7 +23,7 @@
 //
 // EntryLive, Prunable and PublishSet are the one liveness rule, the one
 // pruning rule and the one set builder that the signer (publishing) and
-// keyroster audit verify (re-deriving every published KRL from the log)
+// certlease audit verify (re-deriving every published KRL from the log)
 // share, so the two cannot disagree on what a KRL must list.
 //
 // The package imports only the standard library, golang.org/x/crypto and,
@@ -299,7 +299,7 @@ const PruneMargin = 300
 // EntryLive reports whether a revoked certificate valid before validBefore
 // (whole seconds) is still live at at (whole seconds): validBefore +
 // PruneMargin > at. It is the one liveness rule: subject resolution,
-// publishing and keyroster audit verify all use it. It saturates, so a
+// publishing and certlease audit verify all use it. It saturates, so a
 // validBefore near 2^64 (ssh.CertTimeInfinity) stays live at every time.
 func EntryLive(validBefore, at uint64) bool {
 	if validBefore > math.MaxUint64-PruneMargin {
@@ -325,7 +325,7 @@ const (
 )
 
 // Entry is one revocation: a revocation row in the signer, or one logged
-// revoke-leaf entry in keyroster audit verify. CAKey and Key are SSH wire
+// revoke-leaf entry in certlease audit verify. CAKey and Key are SSH wire
 // encodings; ValidBefore is the revoked certificate's valid_before in
 // whole seconds, 0 when not known. An explicit key is never pruned,
 // whatever its ValidBefore.
@@ -342,7 +342,7 @@ type Entry struct {
 // publishes from entries: every entry except the serial and key-ID entries
 // for which Prunable is true at issuedAt, as they are, duplicates
 // included (Encode lists each once, so an entry revoked twice stays while
-// either copy is live). Both the signer and keyroster audit verify build
+// either copy is live). Both the signer and certlease audit verify build
 // every published KRL through it. It refuses an unknown kind and a CA key
 // or key that does not parse (ErrMalformed).
 func PublishSet(entries []Entry, issuedAt uint64) (Set, error) {
@@ -399,7 +399,7 @@ func PublishSet(entries []Entry, issuedAt uint64) (Set, error) {
 // RoleCAKeys returns the SSH wire encodings of every CA key of role in b,
 // in any state (active, next or retired), sorted and unique. A key-ID
 // revocation under role is recorded under each of them, by the signer and
-// as keyroster audit verify expects it, so a certificate of that key ID
+// as certlease audit verify expects it, so a certificate of that key ID
 // is refused whichever of the role's CA keys signed it.
 func RoleCAKeys(b *trust.Bundle, role string) ([][]byte, error) {
 	if b == nil {

@@ -298,7 +298,7 @@ func TestRoleEdits(t *testing.T) {
 	})
 }
 
-// TestHostPrincipals: keyroster host principals against the fake server.
+// TestHostPrincipals: certlease host principals against the fake server.
 func TestHostPrincipals(t *testing.T) {
 	t.Run("no_directory_refused", func(t *testing.T) {
 		newDirEnv(t, 1, 1) // nothing installed: version 0, nil Dir
@@ -344,7 +344,7 @@ func TestHostPrincipals(t *testing.T) {
 
 	t.Run("software_custody_banner_on_stderr", func(t *testing.T) {
 		// KEY-06: the evaluation-only banner goes to stderr once, so
-		// "keyroster host principals ... > file" and "host ca-key > file"
+		// "certlease host principals ... > file" and "host ca-key > file"
 		// capture only the file.
 		e := roleEnv(t, nil)
 		e.mu.Lock()
@@ -374,7 +374,7 @@ func TestHostPrincipals(t *testing.T) {
 	})
 }
 
-// TestHostCAKey: keyroster host ca-key prints a line for every user CA
+// TestHostCAKey: certlease host ca-key prints a line for every user CA
 // key the root-verified bundle trusts at the client's clock (03-12d), the
 // one active key exactly as before, and needs no admin key.
 func TestHostCAKey(t *testing.T) {

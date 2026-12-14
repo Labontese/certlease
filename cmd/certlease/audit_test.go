@@ -135,7 +135,7 @@ func lineAfter(out, prefix string) string {
 	return ""
 }
 
-// TestAuditVerifyInstallation (03-14c, F05, Q-C7): keyroster audit verify
+// TestAuditVerifyInstallation (03-14c, F05, Q-C7): certlease audit verify
 // names the installation of the log it verified, binds the result to
 // --installation-id, refuses another installation's log naming both IDs,
 // and refuses an installation-bound log unless --installation-id or
@@ -228,7 +228,7 @@ func TestAuditVerifyInstallation(t *testing.T) {
 	})
 }
 
-// TestAuditVerifyClock (03-14c, F10, Q-C4 B): keyroster audit verify
+// TestAuditVerifyClock (03-14c, F10, Q-C4 B): certlease audit verify
 // prints the last entry's time and index, and in --json its time, and
 // refuses a log whose last entry is more than 300 s after its clock,
 // naming the time it clears. It sets auditClock, so it is not parallel.

@@ -2,7 +2,7 @@
 
 // PKCS#11 HSM path (KEY-03, D-11, D-12): the five online keys live in a
 // SoftHSM2 token (the CI stand-in for a YubiHSM 2) and the root key in a
-// second token (the stand-in for a PIV root). keyroster never loads a
+// second token (the stand-in for a PIV root). certlease never loads a
 // PKCS#11 module: each token is reached only through its own OpenSSH
 // ssh-agent, which runs the vendor module in ssh-pkcs11-helper.
 //

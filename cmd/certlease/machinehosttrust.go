@@ -1,4 +1,4 @@
-// machinehosttrust.go is keyroster machine renew's refresh of the host CA
+// machinehosttrust.go is certlease machine renew's refresh of the host CA
 // lines (03-12g, D-14, REVOKE-04, KEY-08): right after the trust bundle
 // verifies, it adds to the managed certlease_known_hosts the line of each
 // active or next host CA the file lacks, over the host names the file's own
@@ -114,7 +114,7 @@ func addHostCALines(data []byte, trusted, issuing []trust.CAEntry) (out []byte, 
 	return out, added, nil
 }
 
-// machineHostTrust is the host trust step of keyroster machine renew
+// machineHostTrust is the host trust step of certlease machine renew
 // (03-12g), run once right after the trust bundle b verified, on the
 // client's clock now. It returns nil, or an exitError of
 // machineHostTrustExit after one warning line on stderr. In this order:

@@ -23,7 +23,7 @@ import (
 	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
-// runCLIIn runs the keyroster binary bin with c's config directories,
+// runCLIIn runs the certlease binary bin with c's config directories,
 // SSH_AUTH_SOCK set to agentSock ("" for none) and working directory dir
 // ("" for the test's), and returns its exit code, stdout and stderr.
 func runCLIIn(t *testing.T, c *cliEnv, agentSock, dir, bin string, args ...string) (int, string, string) {
@@ -65,11 +65,11 @@ func readClientConfig(t *testing.T, c *cliEnv) clientConfig {
 	return cfg
 }
 
-// TestUserAddInvite: an admin runs keyroster user add through the
+// TestUserAddInvite: an admin runs certlease user add through the
 // SSHSIG-authenticated admin API. The server keeps a pending account and
 // an invite, the invite page greets the user, and the signer's directory
 // stays at version 0: the pending account grants nothing (D-03, AUTH-01).
-// The printed keyroster init line, with the printed TLS root saved under
+// The printed certlease init line, with the printed TLS root saved under
 // the name it reads, runs unchanged for the user (02-07-F9). A second add
 // is refused, and so is an add signed by a key that is not a policy admin
 // (control: the admin's add of the same name succeeds).
@@ -198,7 +198,7 @@ func TestUserAddInvite(t *testing.T) {
 
 // TestRegisterPasskeyPending: an invited user registers a passkey through
 // the invite page's ceremony (begin, a soft ES256 authenticator, finish),
-// and keyroster user pending shows the admin the same fingerprint the
+// and certlease user pending shows the admin the same fingerprint the
 // page got, byte for byte. The invite is then used up (the uniform 404),
 // and the signer's directory stays at version 0: the pending credential
 // grants nothing until an admin-signed directory binds it (AUTH-01, D-03).

@@ -94,7 +94,7 @@ func AccountPrincipals(d *Directory, hostGroup, account string) ([]string, error
 // the directory version and the lowercase hex SHA-256 of d.Canonical(),
 // then AccountPrincipals one per line, each ending in a newline. With no
 // principals the file is the two header lines only, and sshd accepts no
-// keyroster certificate for the account. This is the one renderer: the
+// certlease certificate for the account. This is the one renderer: the
 // CLI and the agent use it, the agent through PrincipalsRenderer (D-07).
 func RenderPrincipalsFile(d *Directory, hostGroup, account string) ([]byte, error) {
 	return NewPrincipalsRenderer(d).File(hostGroup, account)

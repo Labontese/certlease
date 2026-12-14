@@ -1006,7 +1006,7 @@ func TestEnrollAttestationFormats(t *testing.T) {
 		{"packed_self_alg_mismatch", webauthn.AlgES256, func(a *webauthntest.Authenticator) servertest.AttestationFunc {
 			return packedSelfWith(a, func(m map[string]any) { m["alg"] = webauthn.AlgRS256 })
 		}, nil},
-		// The key and the statement agree on an algorithm keyroster does
+		// The key and the statement agree on an algorithm certlease does
 		// not offer (ES384 on a P-256 key).
 		{"packed_self_alg_not_offered", webauthn.AlgES256, func(a *webauthntest.Authenticator) servertest.AttestationFunc {
 			return packedSelfWith(a, func(m map[string]any) { m["alg"] = int64(-35) })

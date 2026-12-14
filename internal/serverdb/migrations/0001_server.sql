@@ -5,7 +5,7 @@
 -- rewrite this file; the worst it achieves is a bogus invite, which
 -- still needs an admin signature to become a bound credential.
 
--- Accounts an admin started with `keyroster user add`, waiting for a
+-- Accounts an admin started with `certlease user add`, waiting for a
 -- passkey and an admin-signed directory version that binds it. The
 -- invite token is stored only as its SHA-256 (invite_hash); the token
 -- itself is never stored or logged. user_handle is the WebAuthn user

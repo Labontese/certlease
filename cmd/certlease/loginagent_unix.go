@@ -9,8 +9,8 @@ import (
 	"os"
 )
 
-// connectLoginAgent connects keyroster login to the ssh-agent at
-// SSH_AUTH_SOCK (D-15). keyroster login calls it once, before it begins
+// connectLoginAgent connects certlease login to the ssh-agent at
+// SSH_AUTH_SOCK (D-15). certlease login calls it once, before it begins
 // the login (03-02), and keeps the connection for the add. It is the one
 // test seam of the login's agent
 // connection, like dialAgent: tests replace it and restore it with
@@ -27,6 +27,6 @@ var connectLoginAgent = func(_ context.Context) (net.Conn, error) {
 	return dialAgent()
 }
 
-// loginAgentHint is what keyroster login prints after the add: nothing on
+// loginAgentHint is what certlease login prints after the add: nothing on
 // Unix, where ssh finds the agent through SSH_AUTH_SOCK.
 func loginAgentHint() string { return "" }

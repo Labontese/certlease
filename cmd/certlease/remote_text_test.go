@@ -110,7 +110,7 @@ func TestRemoteTextEscaped(t *testing.T) {
 	useConfigDir(t)
 
 	t.Run("init_handshake_san", func(t *testing.T) {
-		// keyroster init's first connection (observeRoots).
+		// certlease init's first connection (observeRoots).
 		bad := *srv
 		bad.url = evilURL
 		code, _, stderr := run(t, bad.args()...)

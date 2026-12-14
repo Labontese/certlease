@@ -25,7 +25,7 @@ import (
 	"github.com/Labontese/certlease/internal/wire"
 )
 
-// The CLI login routes (02-12): keyroster login reads the options, begins
+// The CLI login routes (02-12): certlease login reads the options, begins
 // a login with its request, PKCE challenge, state and loopback port, the
 // user approves the exact request on the approval page with a passkey,
 // and the CLI redeems the code the page handed to its loopback. Only the
@@ -703,7 +703,7 @@ type loginRedeemResponse struct {
 // failure the uniform 400. The code, the verifier and the state are never
 // logged; only SHA-256(code) is stored. A redeem whose answer is lost is
 // not retried: the code is burnt and the signer refuses the request ID
-// again (duplicate_request), so the user runs keyroster login again.
+// again (duplicate_request), so the user runs certlease login again.
 func (s *Server) handleLoginRedeem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !s.loginClientAllow(w, r, loginRedeemRoute, false) {

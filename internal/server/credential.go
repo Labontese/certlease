@@ -14,13 +14,13 @@ import (
 	"github.com/Labontese/certlease/internal/webauthn"
 )
 
-// errUnsupportedCredential is a registered public key keyroster does not
+// errUnsupportedCredential is a registered public key certlease does not
 // accept: one internal/webauthn.ParsePublicKey refuses, which is the rule
 // the signer and the directory apply too.
 var errUnsupportedCredential = errors.New("unsupported credential")
 
 // spkiFromCOSE converts the COSE public key go-webauthn verified at
-// registration into the form keyroster stores everywhere: its COSE
+// registration into the form certlease stores everywhere: its COSE
 // algorithm and the key as SPKI DER (D-03, D-05). EC2 becomes an ECDSA
 // key, OKP an Ed25519 key and RSA a key built from its modulus and
 // exponent. The result is accepted only when webauthn.ParsePublicKey

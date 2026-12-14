@@ -23,7 +23,7 @@ const rotationPassphrase = "rotation test passphrase, not a secret"
 
 // TestRootRotationLiveSigner (KEY-07, owner decision 1) rotates a live
 // signer's root set with the real binaries: the signer runs under a genesis
-// bundle signed by root R1 and issues; keyroster root sign --prev builds
+// bundle signed by root R1 and issues; certlease root sign --prev builds
 // successor v2 naming new software roots C and D; install-bundle refuses v2
 // while serve holds the state lock, and after serve is stopped refuses it
 // again while only the new root C has signed; once the previous root R1 has
@@ -47,7 +47,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 	first := newUserKey(t, "id_before")
 	env.issue(t, "--pubkey", first+".pub", "--principal", login, "--subject", "u:"+login, "--ttl", "10m")
 
-	// New roots C and D: age software roots made by keyroster root init.
+	// New roots C and D: age software roots made by certlease root init.
 	var newRoots strings.Builder
 	rootFiles := map[string]string{}
 	for _, name := range []string{"c", "d"} {
@@ -222,7 +222,7 @@ func serveStoppable(t *testing.T, env *signerEnv) (stop func()) {
 	}
 }
 
-// certleaseWithPassphrase runs the keyroster CLI with rotationPassphrase on
+// certleaseWithPassphrase runs the certlease CLI with rotationPassphrase on
 // the inherited descriptor 3 and SSH_AUTH_SOCK set to agentSock ("" for
 // none), and returns its exit code and combined output.
 func certleaseWithPassphrase(t *testing.T, agentSock string, args ...string) (int, string) {

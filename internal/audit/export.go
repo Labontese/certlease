@@ -339,7 +339,7 @@ func decodeLeaf(data []byte) map[string]any {
 		m["policy_version"] = b.PolicyVersion
 		// The installed document and its signatures, as standard base64,
 		// so a restore can write them back as a proposal (directory.json
-		// and directory.json.sigs) and replay them with keyroster directory
+		// and directory.json.sigs) and replay them with certlease directory
 		// install (03-02). Verify requires them to be the leaf's own
 		// bytes (checkReplayFields), and the signer checks them again at
 		// the replay.

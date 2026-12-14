@@ -52,7 +52,7 @@ func machineCap(pol *trust.Policy) (uint64, error) {
 	return pol.CAProfiles[i].MaxTTLSeconds, nil
 }
 
-// runMachineAdd is keyroster machine add NAME --key FILE --role R...
+// runMachineAdd is certlease machine add NAME --key FILE --role R...
 // [--max-ttl D]: registers an automation identity (D-15) with its public
 // key, the roles whose principals its certificates carry, and its max TTL
 // (default: the machine CA cap of the root-signed policy). A role that no
@@ -125,7 +125,7 @@ func runMachineAdd(ctx context.Context, args []string, stdout, stderr io.Writer)
 	})
 }
 
-// runMachineRemove is keyroster machine remove NAME: removes the machine
+// runMachineRemove is certlease machine remove NAME: removes the machine
 // entry, so the signer no longer renews its certificates (03-11). A role
 // that only this machine names and nobody grants falls back to the user
 // CA profile (directory.CheckPolicy); when it exceeds that, the refusal
@@ -136,9 +136,9 @@ func runMachineAdd(ctx context.Context, args []string, stdout, stderr io.Writer)
 // or both, because CheckPolicy reports only the first of them.
 //
 // A removal revokes nothing (OQ-4 of 03-11): after an installed or
-// proposed removal, the output ends with a hint that names keyroster
+// proposed removal, the output ends with a hint that names certlease
 // revoke machine (03-11b, D-09); a refused edit prints none. After an
-// installed removal it also names keyroster revoke key. A proposed
+// installed removal it also names certlease revoke key. A proposed
 // removal leaves the entry in the installed directory, so its hint says
 // what the entry still does there: a disabled one obtains nothing new; an
 // active one keeps obtaining certificates, and a revoke machine run
@@ -232,7 +232,7 @@ func runMachineRemove(ctx context.Context, args []string, stdout, stderr io.Writ
 	return err
 }
 
-// userProfileFix is the keyroster role update command that brings role r
+// userProfileFix is the certlease role update command that brings role r
 // within the user CA profile prof: --max-ttl D when r's max TTL is above
 // the user cap, and, when r allows an extension that prof neither sets by
 // default nor allows, --no-extensions or the --extension list of r's
@@ -268,7 +268,7 @@ func userProfileFix(r directory.Role, prof *trust.CAProfile) string {
 	return cmd
 }
 
-// runMachineList is keyroster machine list [--admin-key FP]: the machines
+// runMachineList is certlease machine list [--admin-key FP]: the machines
 // of the admin-signed directory the server serves, its signatures
 // verified against the root-verified policy.
 func runMachineList(ctx context.Context, args []string, stdout, stderr io.Writer) error {

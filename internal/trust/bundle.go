@@ -1,4 +1,4 @@
-// Package trust defines keyroster's root-signed trust anchor: the trust
+// Package trust defines certlease's root-signed trust anchor: the trust
 // bundle (root set, CA keys, ops and log keys, policy hash) and the policy
 // (admin keys, quorum, CA profiles), both canonical JSON with detached
 // SSHSIG signatures by the root keys, and their verification against
@@ -29,7 +29,7 @@ const NamespaceBundle = "certlease/trust-bundle/v1"
 // GenesisPrev is the prev hash of a version 1 bundle or policy.
 const GenesisPrev = "0000000000000000000000000000000000000000000000000000000000000000"
 
-// LogOriginPrefix starts every keyroster log origin (same rule as
+// LogOriginPrefix starts every certlease log origin (same rule as
 // internal/tlog.Origin; the two are cross-checked by the signer in 01-07).
 const LogOriginPrefix = "certlease/log/"
 

@@ -212,7 +212,7 @@ type settingHit struct {
 // AuthorizedPrincipalsCommand and its user. sshd checks a certificate's
 // principals against AuthorizedPrincipalsFile and, when that matches
 // none, against the command's output (auth2-pubkey.c), so a command the
-// agent does not own widens which keyroster certificates an account
+// agent does not own widens which certlease certificates an account
 // accepts: it must be unset (PR #68 review, F16 and D-R3).
 const (
 	principalsCommand     = "authorizedprincipalscommand"

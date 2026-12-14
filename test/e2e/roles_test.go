@@ -30,11 +30,11 @@ func principalsHeader(account string, version uint64, doc []byte) string {
 		"# host group web, account " + account + ", directory version " + strconv.FormatUint(version, 10) + " sha256 " + trust.SHA256Hex(doc) + "\n"
 }
 
-// principalsLines turns keyroster host principals stdout into the lines
+// principalsLines turns certlease host principals stdout into the lines
 // startSSHD writes, which joins them with "\n" and adds one trailing
 // newline: it removes exactly one trailing newline before splitting, and
 // requires the lines to rejoin to exactly out, so the file sshd reads is
-// keyroster's output byte for byte.
+// certlease's output byte for byte.
 func principalsLines(t *testing.T, out string) []string {
 	t.Helper()
 	if !strings.HasSuffix(out, "\n") {
@@ -51,8 +51,8 @@ func principalsLines(t *testing.T, out string) []string {
 // D-07): an admin makes role ops (default principal role:ops), group devs
 // with alice, grants ops to devs, and maps the sshd login account to ops
 // in host group web, each an admin-signed directory version through the
-// CLI pipeline. keyroster host principals renders the account's
-// AuthorizedPrincipalsFile and keyroster host ca-key the TrustedUserCAKeys
+// CLI pipeline. certlease host principals renders the account's
+// AuthorizedPrincipalsFile and certlease host ca-key the TrustedUserCAKeys
 // line; a real sshd fed exactly that output accepts alice's login
 // certificate, which carries exactly role:ops. After host-group unmap the
 // re-rendered file is the header-only file, and a fresh sshd fed exactly
@@ -174,7 +174,7 @@ func TestRolesHostPrincipalsEndToEnd(t *testing.T) {
 	}
 	keyFile, certFile := writeLoginKey(t, ephPriv, issued.Cert)
 
-	// 6. Control: sshd with keyroster's CA line and keyroster's rendered
+	// 6. Control: sshd with certlease's CA line and certlease's rendered
 	// file accepts the certificate.
 	port := startSSHD(t, sshdOptions{UserCAPub: caFile, Principals: map[string][]string{login: acceptLines}})
 	if code, sshOut := sshLogin(t, loginOptions{Port: port, Key: keyFile, Cert: certFile, User: login, Command: "true"}); code != 0 {

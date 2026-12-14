@@ -254,7 +254,7 @@ func verifyResultOf(rep *audit.Report) verifyResult {
 }
 
 // readPrevious returns the signed checkpoint in path: either a checkpoint
-// note as written by keyroster, or an earlier export, whose final
+// note as written by certlease, or an earlier export, whose final
 // checkpoint line is used. The note is verified later, against the log key
 // of the root-signed bundle.
 func readPrevious(path string) ([]byte, error) {

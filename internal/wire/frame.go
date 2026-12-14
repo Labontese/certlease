@@ -1,4 +1,4 @@
-// Package wire defines the framed messages exchanged between keyroster
+// Package wire defines the framed messages exchanged between certlease
 // clients and certlease-signer over its Unix socket.
 //
 // A frame is a uint32 big-endian length followed by that many bytes: the

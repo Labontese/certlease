@@ -22,7 +22,7 @@ import (
 // genesis bundle carries an installation ID (D-10, 03-03).
 const bootstrapLeaves = 3
 
-// auditVerify runs keyroster audit verify pinned to env's roots at
+// auditVerify runs certlease audit verify pinned to env's roots at
 // threshold 1, bound to env's installation (--installation-id, 03-14c,
 // F05), and returns its exit code and output.
 func auditVerify(t *testing.T, env *signerEnv, export string, extra ...string) (int, string) {
@@ -30,7 +30,7 @@ func auditVerify(t *testing.T, env *signerEnv, export string, extra ...string) (
 	return auditVerifyPins(t, env.RootFingerprints, export, append([]string{"--installation-id", env.InstallationID}, extra...)...)
 }
 
-// auditVerifyPins runs keyroster audit verify with the given root pins at
+// auditVerifyPins runs certlease audit verify with the given root pins at
 // threshold 1. It knows no installation ID, so it passes
 // --any-installation unless extra already holds --installation-id or
 // --any-installation (03-14c, F05, Q-C7).
@@ -91,7 +91,7 @@ func TestAuditVerifiesIssuance(t *testing.T) {
 	}
 
 	// The installation binding (03-14c, F05, Q-C7), on this test's own
-	// signer and export. The unbound case runs keyroster directly, because
+	// signer and export. The unbound case runs certlease directly, because
 	// both helpers pass a flag.
 	t.Run("binds_installation", func(t *testing.T) {
 		id := env.InstallationID
@@ -206,7 +206,7 @@ func TestAuditDetectsTampering(t *testing.T) {
 }
 
 // TestRefusalsAreAudited (D-14): refused requests reach the Merkle log, so
-// three refused keyroster ca issue calls are three refusal entries in the
+// three refused certlease ca issue calls are three refusal entries in the
 // exported, verified log; and serve documents the refusal rate flags.
 func TestRefusalsAreAudited(t *testing.T) {
 	login := currentUser(t)
