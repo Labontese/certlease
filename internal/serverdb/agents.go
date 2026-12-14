@@ -291,7 +291,7 @@ func (d *DB) MarkAgentApproved(ctx context.Context, k AgentKey, nowUS int64) err
 	return agentExists(ctx, d.db, k)
 }
 
-// ForgetFacts are what the admin saw of an agent in keyroster host
+// ForgetFacts are what the admin saw of an agent in certlease host
 // pending, which a forget names and DeleteAgentIf re-checks (03-08b):
 // whether the directory approved it once, its removal version (0: none)
 // and its recorded removal confirmation (ConfirmedVersion 0 and
@@ -336,7 +336,7 @@ func nullBlob(b []byte) any {
 // DeleteAgentIf removes the agents row k (AgentKey: a re-enrollment of
 // the same identity into the reused row ID is another row), and its
 // heartbeat, which frees its identity and host keys for a new enrollment
-// (keyroster host forget; PR #71 review D-R1), but only while the row's
+// (certlease host forget; PR #71 review D-R1), but only while the row's
 // approval, removal version, recorded confirmation and enrollment time
 // still equal facts (03-08b, plan check item 1; 03-08c). The heartbeat and the row are deleted in
 // one transaction, the row by one statement that re-checks every fact;

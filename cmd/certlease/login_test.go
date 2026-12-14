@@ -55,7 +55,7 @@ type fakeLogin struct {
 	code      string
 }
 
-// loginServer is a fake certlease-server for keyroster login: a pinned TLS
+// loginServer is a fake certlease-server for certlease login: a pinned TLS
 // server whose /api/v1/trust serves a root-signed bundle whose active user
 // CA the test holds, and fake login routes. It is driven like a browser by
 // the test (drive). Its clock is the CLI's loginNow plus skew.
@@ -197,7 +197,7 @@ func newLoginServer(t *testing.T) *loginServer {
 		TrustPins:      []string{g.fingerprint(t, 0)},
 		TrustThreshold: 1,
 		User:           "alice",
-		InstallationID: e.bundle.InstallationID, // as keyroster init saves it (03-14c, F06)
+		InstallationID: e.bundle.InstallationID, // as certlease init saves it (03-14c, F06)
 	}, false); err != nil {
 		t.Fatal(err)
 	}
@@ -452,13 +452,13 @@ func (e *loginServer) setCert(mutate func(t *testing.T, l *fakeLogin, p *certPar
 	}
 }
 
-// loginResult is the outcome of one keyroster login run.
+// loginResult is the outcome of one certlease login run.
 type loginResult struct {
 	code           int
 	stdout, stderr string
 }
 
-// start runs keyroster login --no-browser with args in the background.
+// start runs certlease login --no-browser with args in the background.
 func (e *loginServer) start(t *testing.T, args ...string) (stderr *lockedBuffer, wait func() loginResult) {
 	t.Helper()
 	var stdout lockedBuffer
@@ -656,7 +656,7 @@ func requireTwoMinuteLogin(t *testing.T, e *loginServer, a *recordingAgent, serv
 }
 
 // useEmptyHomes points HOME and the temporary directory at fresh empty
-// directories and returns them, so a test can require that keyroster
+// directories and returns them, so a test can require that certlease
 // login wrote no file.
 func useEmptyHomes(t *testing.T) []string {
 	t.Helper()
@@ -780,7 +780,7 @@ func TestCallbackDeadline(t *testing.T) {
 	}
 }
 
-// TestLoginRefusals: each refusal of keyroster login leaves the agent
+// TestLoginRefusals: each refusal of certlease login leaves the agent
 // untouched and writes no file. Fake agents stand in through
 // connectLoginAgent on every OS.
 func TestLoginRefusals(t *testing.T) {
@@ -1238,9 +1238,9 @@ func TestLoginRefusals(t *testing.T) {
 	})
 }
 
-// TestLoginFlowFakeServer runs keyroster login end to end against the fake
+// TestLoginFlowFakeServer runs certlease login end to end against the fake
 // server. happy_path lands the certificate in the platform agent: a real
-// ssh-agent on Linux and macOS, keyroster's own agent (winagent.Serve on a
+// ssh-agent on Linux and macOS, certlease's own agent (winagent.Serve on a
 // test pipe) on Windows. The other cases pin the order of the agent and
 // the issuance (03-02): no usable agent means no begin and no certificate
 // (E-IN-01), and the agent lifetime is computed at the add (E-IN-02).
@@ -1456,7 +1456,7 @@ func requireNoRawControl(t *testing.T, s string) {
 	}
 }
 
-// TestLoginPeerText: text the server chooses never reaches keyroster
+// TestLoginPeerText: text the server chooses never reaches certlease
 // login's stderr raw (T-02-93), and the evaluation-only banner shows under
 // software custody (KEY-06).
 func TestLoginPeerText(t *testing.T) {
@@ -1624,7 +1624,7 @@ func writeSeedState(t *testing.T, st *hostTrustState) {
 	writeTestFile(t, p, data)
 }
 
-// loginHostTrust runs one keyroster login against e with args and returns
+// loginHostTrust runs one certlease login against e with args and returns
 // its result; the login itself must succeed.
 func loginHostTrust(t *testing.T, e *loginServer, args ...string) loginResult {
 	t.Helper()

@@ -2,7 +2,7 @@
 // AGENT-07): the root applier writes Status into its outbox after every
 // apply and every drift check, the unprivileged fetcher posts it with its
 // clock offset as a Heartbeat, and certlease-server stores the newest one
-// per agent for keyroster host status. Both sides decode it strictly and
+// per agent for certlease host status. Both sides decode it strictly and
 // check every field with Validate, and the CLI checks it again before it
 // prints anything: a compromised host can only lie about itself, never
 // place a terminal escape sequence or an oversize field in an admin's
@@ -572,7 +572,7 @@ func (s *Status) KRLDoc() Doc { return Doc{Version: s.KRL.Version, SHA256: s.KRL
 // Committed reports whether s's committed bundle, directory and KRL are
 // exactly bundle, directory and krl, versions and SHA-256 alike, no swap
 // is pending and no part of its unapplied record is lost (UnappliedLost):
-// what keyroster host status and 03-12's rotation gate count as converged
+// what certlease host status and 03-12's rotation gate count as converged
 // (PR #72 review C5: a same-numbered version with other bytes, for
 // example one a signer restore lost, is not).
 func (s *Status) Committed(bundle, directory, krl Doc) bool {

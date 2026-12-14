@@ -19,7 +19,7 @@
 -- keys (a re-keyed host or a re-enrolled agent) clears neither the
 -- removal nor the confirmation; an entry holding the agent's keys again
 -- clears both.
--- keyroster host forget needs the confirmation (or --host-gone) for an
+-- certlease host forget needs the confirmation (or --host-gone) for an
 -- agent approved once, and deletes only while it, the removal version and
 -- the approval still equal what the admin saw. NULL: none recorded.
 -- removal_confirmed_sha256 is the raw 32-byte SHA-256.

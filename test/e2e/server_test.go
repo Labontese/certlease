@@ -222,7 +222,7 @@ func requireSecurityHeaders(t *testing.T, what string, r *response) {
 	}
 }
 
-// cliEnv is a keyroster CLI environment with its own config directory.
+// cliEnv is a certlease CLI environment with its own config directory.
 type cliEnv struct {
 	configHome string // XDG_CONFIG_HOME
 	home       string
@@ -233,12 +233,12 @@ func newCLIEnv(t *testing.T) *cliEnv {
 	return &cliEnv{configHome: t.TempDir(), home: t.TempDir()}
 }
 
-// configFile is where keyroster init saves its config on Linux.
+// configFile is where certlease init saves its config on Linux.
 func (c *cliEnv) configFile() string {
 	return filepath.Join(c.configHome, "certlease", "config.json")
 }
 
-// run runs the keyroster CLI with XDG_CONFIG_HOME and HOME pointing at
+// run runs the certlease CLI with XDG_CONFIG_HOME and HOME pointing at
 // c's directories and returns its exit code, stdout and stderr.
 func (c *cliEnv) run(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
@@ -259,14 +259,14 @@ func (c *cliEnv) run(t *testing.T, args ...string) (int, string, string) {
 	return 0, stdout.String(), stderr.String()
 }
 
-// initArgs are the keyroster init arguments that pin e's server.
+// initArgs are the certlease init arguments that pin e's server.
 func (e *serverEnv) initArgs() []string {
 	return []string{"init", "--server", e.URL, "--tls-root-file", e.CA.RootPEM, "--tls-pin", e.CA.RootPin,
 		"--root-pin", e.Signer.RootFingerprints[0], "--threshold", "1", "--user", "alice"}
 }
 
 // TestServerInitEndToEnd: a software-custody signer behind
-// certlease-server; keyroster init pins the test root and the trust root,
+// certlease-server; certlease init pins the test root and the trust root,
 // verifies the served bundle, prints the evaluation-only banner and saves
 // a 0600 config; every page carries the exact security headers and the
 // banner. Control: an agent-custody signer gives a page and init output

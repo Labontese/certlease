@@ -1,6 +1,6 @@
 //go:build linux
 
-// Package execsite holds every program the keyroster agent runs (D-05,
+// Package execsite holds every program the certlease agent runs (D-05,
 // T-03-31, PR #67 review). It is the only package under internal/agent and
 // cmd/certlease-agent that imports os/exec: each exec site is a
 // constructor with its binary and fixed flags (paths.ExecSites pins every

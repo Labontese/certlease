@@ -49,7 +49,7 @@ func HostKeyDigest(pub ssh.PublicKey) [32]byte { return sha256.Sum256(pub.Marsha
 // name, when it enrolled (EnrolledAtMicros, the server's enrolled_at_us,
 // which binds the request to that one enrollment of the identity), its
 // enrolled host keys by HostKeyDigest (1 to MaxForgetHostKeys, ascending,
-// no digest twice), and the facts the admins saw in keyroster host
+// no digest twice), and the facts the admins saw in certlease host
 // pending: whether the directory approved it once, its removal version
 // (0: none), its recorded removal confirmation (ConfirmedVersion 0 and an
 // all-zero ConfirmedSHA256: none) and whether the admins override a

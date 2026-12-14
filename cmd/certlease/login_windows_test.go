@@ -17,7 +17,7 @@ import (
 	"github.com/Labontese/certlease/internal/winagent"
 )
 
-// useUnusableLoginAgent leaves keyroster login without a usable agent the
+// useUnusableLoginAgent leaves certlease login without a usable agent the
 // Windows way: connectLoginAgent fails as winagent.Ensure does when it
 // cannot verify who serves the pipe. It returns the text the login must
 // print.
@@ -31,12 +31,12 @@ func useUnusableLoginAgent(t *testing.T) string {
 	return winagent.ErrOwnerUnverifiable.Error()
 }
 
-// startLoginTestAgent runs keyroster's own agent (winagent.Serve) in
+// startLoginTestAgent runs certlease's own agent (winagent.Serve) in
 // process on a random test pipe and points connectLoginAgent at it: the
 // replacement dials the pipe and returns the connection only after
 // winagent.VerifyServerOwner accepted it, so the Windows add with a
 // lifetime and the listing check run against a real keyring over a real
-// named pipe. It never dials winagent.PipePath(), so a keyroster agent the
+// named pipe. It never dials winagent.PipePath(), so a certlease agent the
 // account already runs is never touched. The default connectLoginAgent
 // (os.Executable, then winagent.Ensure) is not run here. It returns a
 // function that lists the agent.

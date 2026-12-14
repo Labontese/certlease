@@ -1,4 +1,4 @@
-// Package tlspin holds the pure parts of keyroster's server pinning: the
+// Package tlspin holds the pure parts of certlease's server pinning: the
 // server URL rule, the TLS root SPKI pin and the PEM root parser. It
 // imports neither net/http nor crypto/tls, so the root agent applier
 // (certlease-agent, whose graph has no HTTP or TLS code, D-05) can check a
@@ -92,7 +92,7 @@ func isIPLiteral(host string) bool {
 // 63 letters, digits and hyphens, no label starting or ending with a
 // hyphen. url.Parse also accepts RFC 3986 sub-delimiters such as '!', '$',
 // '(' and ';' in a host; none of them is part of a DNS name, and a server
-// URL keyroster prints (in an invite or a keyroster init line) must carry
+// URL certlease prints (in an invite or a certlease init line) must carry
 // no shell metacharacter.
 func isDNSName(host string) bool {
 	h := strings.TrimSuffix(host, ".")

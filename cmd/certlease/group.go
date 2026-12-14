@@ -54,7 +54,7 @@ func findGroup(d *directory.Directory, name string) (int, error) {
 	return i, nil
 }
 
-// runGroupAdd is keyroster group add NAME [--member U]...
+// runGroupAdd is certlease group add NAME [--member U]...
 func runGroupAdd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("group add", flag.ContinueOnError)
 	fset.SetOutput(stderr)
@@ -84,7 +84,7 @@ func runGroupAdd(ctx context.Context, args []string, stdout, stderr io.Writer) e
 	})
 }
 
-// runGroupRemove is keyroster group remove NAME. It refuses while a role
+// runGroupRemove is certlease group remove NAME. It refuses while a role
 // is granted to the group, naming every granting role (02-11-F6).
 func runGroupRemove(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("group remove", flag.ContinueOnError)
@@ -121,7 +121,7 @@ func runGroupRemove(ctx context.Context, args []string, stdout, stderr io.Writer
 	})
 }
 
-// runGroupMembers is keyroster group add-member|remove-member NAME U...
+// runGroupMembers is certlease group add-member|remove-member NAME U...
 func runGroupMembers(ctx context.Context, verb string, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("group "+verb, flag.ContinueOnError)
 	fset.SetOutput(stderr)

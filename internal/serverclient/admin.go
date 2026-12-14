@@ -19,8 +19,8 @@ import (
 )
 
 // AdminUsersPath is the admin route that creates a pending account and
-// its invite (POST, keyroster user add) and lists the directory's users
-// and the pending accounts (GET, keyroster user list).
+// its invite (POST, certlease user add) and lists the directory's users
+// and the pending accounts (GET, certlease user list).
 const AdminUsersPath = "/api/v1/admin/users"
 
 // The two 409 refusals of AdminUsersPath. The CLI compares a refusal with
@@ -36,7 +36,7 @@ const (
 const AdminErrNotPending = "not pending"
 
 // AdminPendingPath is the admin route that lists the pending credentials
-// of the pending account name (keyroster user pending). name must already
+// of the pending account name (certlease user pending). name must already
 // satisfy directory.ValidUserName, whose alphabet needs no escaping.
 func AdminPendingPath(name string) string { return AdminUsersPath + "/" + name + "/pending" }
 
@@ -114,7 +114,7 @@ type InstallDirectoryAnswer struct {
 	LeafIndex uint64 `json:"leaf_index"`
 }
 
-// AdminRevokePath is the admin route of a revocation (POST, keyroster
+// AdminRevokePath is the admin route of a revocation (POST, certlease
 // revoke): its body is a RevokeBody carrying the admin-signed
 // wire.RevokeRequest, which the server forwards to the signer unchanged.
 // The server holds no revocation authority (REVOKE-01, D-12).
@@ -194,7 +194,7 @@ type KRLDocument struct {
 // DecodeKRLDocument decodes one KRLDocument strictly (03-06b): at most
 // krl.MaxKRLResponse bytes, one JSON object with exactly the three fields,
 // each non-empty, and nothing after it but white space. certlease-server
-// reads its durable copy (krl-served.json) with it, and keyroster revoke
+// reads its durable copy (krl-served.json) with it, and certlease revoke
 // recover every --krl document. Nothing in the result is trusted until
 // krl.VerifyManifest has checked it.
 func DecodeKRLDocument(data []byte) (*KRLDocument, error) {
@@ -237,7 +237,7 @@ const (
 // UsersAnswer is the answer of a GET to AdminUsersPath: the users of the
 // installed directory, as the server mirrors it, and the pending accounts
 // of the server. It is the server's view; the CLI validates every field
-// it prints, and keyroster directory show prints the admin-signed
+// it prints, and certlease directory show prints the admin-signed
 // directory itself.
 type UsersAnswer struct {
 	DirectoryVersion uint64           `json:"directory_version"`

@@ -1,6 +1,6 @@
 //go:build e2e || e2e_pkcs11 || e2e_tpm
 
-// Package e2e runs keyroster end to end against real OpenSSH binaries:
+// Package e2e runs certlease end to end against real OpenSSH binaries:
 // ssh-agent holds the CA keys, certlease-signer runs under a root-signed
 // trust bundle and issues admin-authorized requests through its Unix
 // socket, and a non-root sshd on 127.0.0.1 decides whether the certificate

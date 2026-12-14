@@ -1,6 +1,6 @@
-// Package serverclient is the keyroster CLI's HTTPS client for
+// Package serverclient is the certlease CLI's HTTPS client for
 // certlease-server. It trusts only the TLS root certificates the user
-// pinned with keyroster init (never the system roots), requires every
+// pinned with certlease init (never the system roots), requires every
 // connection to chain to one of those pinned roots, verifies the served
 // trust bundle against the user's root pins, and prints the evaluation-only
 // banner once per Client when the server reports software custody (D-18).
@@ -131,7 +131,7 @@ var ErrTLSRootNotPinned = errors.New("the server's TLS certificate does not chai
 	"in that case fix the server's certificate file and do not re-pin")
 
 // ErrTrustRootNotPinned means the served trust bundle verifies under its
-// own roots but those are not the --root-pin set the user gave keyroster
+// own roots but those are not the --root-pin set the user gave certlease
 // init, for example after a root rotation. The message never names the
 // served roots, so a hostile server cannot hand the user pins to type.
 var ErrTrustRootNotPinned = errors.New("the server's trust bundle is signed by roots that do not match the --root-pin set you gave certlease init. " +
@@ -142,7 +142,7 @@ var ErrTrustRootNotPinned = errors.New("the server's trust bundle is signed by r
 
 // ErrInstallationNotPinned means the saved config pins no installation ID
 // while the server's root-verified trust bundle names one (03-14c, F06,
-// Q-C3 A): the config was saved before keyroster pinned installations,
+// Q-C3 A): the config was saved before certlease pinned installations,
 // or before this installation had an ID. There is no trust on first use;
 // the remedy is a re-init. The user form comes first; the automation-host
 // form extends the remedy for a config made without --user.
@@ -209,7 +209,7 @@ const (
 	maxResponse = 4 << 20
 )
 
-// bannerFrame frames the custody banner on stderr, as keyroster ca issue
+// bannerFrame frames the custody banner on stderr, as certlease ca issue
 // does.
 var bannerFrame = strings.Repeat("!", 76)
 
@@ -748,7 +748,7 @@ func (c *Client) Trust(ctx context.Context, rootPins []string, threshold int, in
 }
 
 // TrustUnpinned is Trust without the installation pin (03-14c, F06). Only
-// keyroster init, which saves the installation ID it returns, may call it.
+// certlease init, which saves the installation ID it returns, may call it.
 func (c *Client) TrustUnpinned(ctx context.Context, rootPins []string, threshold int) (*trust.Bundle, *trust.Policy, error) {
 	return c.verifiedTrust(ctx, rootPins, threshold)
 }

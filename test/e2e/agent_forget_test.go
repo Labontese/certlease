@@ -18,7 +18,7 @@ import (
 // item 7).
 const forgetWait = 2*time.Second + 30*time.Second
 
-// servedAgentRE finds the identity of a served host's line in keyroster
+// servedAgentRE finds the identity of a served host's line in certlease
 // host pending.
 var servedAgentRE = regexp.MustCompile(`Host web1: [a-z_, ]+, served until forget \(agent identity (SHA256:[A-Za-z0-9+/]{43})\)\n  ([^\n]+)`)
 
@@ -27,8 +27,8 @@ var servedAgentRE = regexp.MustCompile(`Host web1: [a-z_, ]+, served until forge
 // c; docs/runbooks/host-setup.md "Running the agent"): agent A of web1 is
 // removed and its removal confirmed from its own heartbeat; agent B, a
 // new host layout, enrolls and is approved under the same name, so A
-// shows host_keys_changed and stays confirmed; keyroster host forget web1
-// is refused forget_name_ambiguous; keyroster host forget --identity A
+// shows host_keys_changed and stays confirmed; certlease host forget web1
+// is refused forget_name_ambiguous; certlease host forget --identity A
 // succeeds without --host-gone; A's fetcher then gets unknown_agent, and
 // B still applies a revocation made after the forget.
 func TestAgentReenrollEndToEnd(t *testing.T) {
@@ -36,7 +36,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 	login := currentUser(t)
 	admin := adminCLI(t, env, env.Signer.AdminFingerprint)
 	// The admin limiter allows a burst of 20 and 60 a minute per address;
-	// every keyroster command spends one to four. A command it refused
+	// every certlease command spends one to four. A command it refused
 	// is retried once the bucket refilled.
 	run := func(args ...string) (int, string, string) {
 		t.Helper()
@@ -174,7 +174,7 @@ func TestAgentReenrollEndToEnd(t *testing.T) {
 	}
 	t.Logf("certlease host forget --identity %s:\n%s", idA, forgot)
 	// 03-08c: the forget is the one host_forget entry of the signer's log,
-	// which keyroster audit verify checks, naming A's identity and the
+	// which certlease audit verify checks, naming A's identity and the
 	// confirmation recorded from A's own heartbeat.
 	entry := checkForgetEntry(t, env.Signer, forgot)
 	confirmedAt := regexp.MustCompile(`^removal confirmed at directory v(\d+)`).FindStringSubmatch(m[2])

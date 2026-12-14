@@ -248,7 +248,7 @@ func sshWithAgent(t *testing.T, agentSock string, opts loginOptions) (int, strin
 	return 0, string(out)
 }
 
-// runCertlease runs the keyroster CLI and returns its exit code and output.
+// runCertlease runs the certlease CLI and returns its exit code and output.
 func runCertlease(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

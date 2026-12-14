@@ -20,7 +20,7 @@ func init() {
 	})
 }
 
-// hostGroupUsage is what keyroster host-group prints for a missing or an
+// hostGroupUsage is what certlease host-group prints for a missing or an
 // unknown subcommand. Its second line states the scope of host groups
 // (D-07, 02-11-R2-F1).
 const hostGroupUsage = "usage: certlease host-group add|remove|map|unmap [arguments]\n" +
@@ -63,7 +63,7 @@ func errAccountName(account string) error {
 		"account names are lowercase, also for Windows hosts", account)
 }
 
-// runHostGroupAdd is keyroster host-group add NAME: an empty host group.
+// runHostGroupAdd is certlease host-group add NAME: an empty host group.
 func runHostGroupAdd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host-group add", flag.ContinueOnError)
 	fset.SetOutput(stderr)
@@ -88,10 +88,10 @@ func runHostGroupAdd(ctx context.Context, args []string, stdout, stderr io.Write
 	})
 }
 
-// runHostGroupRemove is keyroster host-group remove NAME. It refuses while
+// runHostGroupRemove is certlease host-group remove NAME. It refuses while
 // a host names the host group (D-11; Validate refuses that directory too,
 // this is the friendlier message), and while the host group maps an
-// account: once the host group is gone, keyroster
+// account: once the host group is gone, certlease
 // host principals can no longer render the header-only file that replaces
 // an account's old grant (T-02-100). Unmap the accounts and install their
 // re-rendered files first.
@@ -140,7 +140,7 @@ func runHostGroupRemove(ctx context.Context, args []string, stdout, stderr io.Wr
 	})
 }
 
-// runHostGroupMap is keyroster host-group map NAME ACCOUNT ROLE...: sets
+// runHostGroupMap is certlease host-group map NAME ACCOUNT ROLE...: sets
 // the roles ACCOUNT accepts in host group NAME (at least one).
 func runHostGroupMap(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host-group map", flag.ContinueOnError)
@@ -185,7 +185,7 @@ func runHostGroupMap(ctx context.Context, args []string, stdout, stderr io.Write
 	})
 }
 
-// runHostGroupUnmap is keyroster host-group unmap NAME ACCOUNT: removes
+// runHostGroupUnmap is certlease host-group unmap NAME ACCOUNT: removes
 // ACCOUNT's entry, so its re-rendered principals file grants nothing.
 func runHostGroupUnmap(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host-group unmap", flag.ContinueOnError)

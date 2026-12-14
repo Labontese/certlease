@@ -16,7 +16,7 @@ import (
 // TestTrustFlowEndToEnd is the trust tracer: ca-init selects five distinct
 // keys, the offline root signs the genesis bundle and policy, install-bundle
 // verifies them against the pinned root, serve takes every key from the
-// bundle, an admin-signed keyroster ca issue yields a certificate that real
+// bundle, an admin-signed certlease ca issue yields a certificate that real
 // sshd accepts, and the exported log verifies against the pinned root alone
 // (audit verify --pin takes the log key from the root-signed bundle_install
 // entry) and starts with the ca_init and bundle_install entries and the

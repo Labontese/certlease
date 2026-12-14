@@ -618,7 +618,7 @@ func subjectMachine(name string) *wire.RevokeRequest {
 	return &wire.RevokeRequest{Target: wire.TargetSubject, SubjectKind: wire.SubjectMachine, Subject: name}
 }
 
-// issueMachineKR1 logs one kr1 machine certificate with subject (keyroster
+// issueMachineKR1 logs one kr1 machine certificate with subject (certlease
 // ca issue --ca machine --subject S, an hour) and returns it.
 func (mf *machineFixture) issueMachineKR1(subject string) *ssh.Certificate {
 	mf.t.Helper()

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// TestIssueAcceptedBySSHD is the Walking Skeleton: keyroster ca issue ->
+// TestIssueAcceptedBySSHD is the Walking Skeleton: certlease ca issue ->
 // certlease-signer (CA keys in ssh-agent, selected by fingerprint at
 // ca-init and bound to their roles by the root-signed bundle) -> a
 // certificate that real sshd accepts. A decoy key is loaded into the agent

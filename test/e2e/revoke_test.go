@@ -35,7 +35,7 @@ import (
 // TestRevokeSerialEndToEnd is the Phase 3 tracer (03-01, REVOKE-01..03):
 // certificates A and B log in to real sshd whose RevokedKeys points at
 // <dir>/current/revoked.krl (a zero-byte file, which revokes nothing);
-// keyroster revoke serial A goes through certlease-server to the signer,
+// certlease revoke serial A goes through certlease-server to the signer,
 // which publishes the next KRL version (above the empty KRL its first
 // start published, 03-03) written by our own encoder with an ops-signed,
 // installation-bound manifest; the test fetches it through
@@ -43,7 +43,7 @@ import (
 // the root-pinned bundle, checks the candidate file with ssh-keygen -Q
 // (A revoked, B not) and swaps current with rename(2). With no signal sent
 // and the same sshd PID, A is refused with sshd's revoked-key log line and
-// B still logs in. A restarted signer serves the same KRL, and keyroster
+// B still logs in. A restarted signer serves the same KRL, and certlease
 // audit verify accepts the exported log with its revoke and krl_publish
 // entries (03-03). Versions are compared, never pinned: krl_version is
 // max(previous + 1, issued_at) (owner decision 2026-10-25, Q1).
@@ -112,7 +112,7 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 		t.Fatalf("the start-up KRL revokes A (ssh-keygen -Q exited %d):\n%s", code, out)
 	}
 
-	// 4. keyroster revoke serial A through certlease-server.
+	// 4. certlease revoke serial A through certlease-server.
 	admin := newCLIEnv(t)
 	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", env.Signer.AdminFingerprint)...); code != 0 {
 		t.Fatalf("certlease init exited %d:\n%s%s", code, out, errOut)
@@ -207,7 +207,7 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 		t.Fatalf("manifest after the restart = %+v, %v; want version %d again", m2, err, m.KRLVersion)
 	}
 
-	// 9. keyroster audit verify checks the revoke entry and both
+	// 9. certlease audit verify checks the revoke entry and both
 	// krl_publish entries (the start-up publish and the revocation's) of
 	// the exported log; the restart published nothing.
 	code, out = auditVerify(t, env.Signer, env.Signer.exportLog(t), "--json")
@@ -229,14 +229,14 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 // TestRevokeUserEndToEnd (03-03b, D-09, REVOKE-01): alice and bob are
 // enrolled and approved through the CLI and granted role ops; alice gets
 // two passkey login certificates and bob one, and real sshd (the 03-01
-// KRL layout) accepts all three. keyroster revoke user alice (admin quorum
+// KRL layout) accepts all three. certlease revoke user alice (admin quorum
 // 1) revokes, disables alice and sweeps again; each answer reports both of
 // alice's serials (the second sweep re-lists live certificates, and
 // nothing is issued in between here), and the CLI says the KRL it checked
 // lists them. The served KRL lists each serial once under the user CA key
 // and nothing of bob's; after the swap sshd refuses both of alice's
 // certificates and accepts bob's, a new login for alice is refused
-// user_disabled, and keyroster audit verify passes the exported log with
+// user_disabled, and certlease audit verify passes the exported log with
 // exactly two revoke entries of the same two entries, each followed by
 // its krl_publish entry.
 func TestRevokeUserEndToEnd(t *testing.T) {
@@ -297,7 +297,7 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 		}
 	}
 
-	// 4. keyroster revoke user alice. The admin requests before used much
+	// 4. certlease revoke user alice. The admin requests before used much
 	// of the server's admin burst (20 at 60 a minute); a rate-limited step
 	// here would end the command half-way (exit 3), so let it refill.
 	time.Sleep(8 * time.Second)
@@ -412,8 +412,8 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 	t.Logf("certlease audit verify: %s", strings.TrimSpace(vout))
 }
 
-// TestRevokeKeyEndToEnd (03-03b, REVOKE-01): keyroster revoke key with a
-// user's plain key, then keyroster revoke key-id with a third
+// TestRevokeKeyEndToEnd (03-03b, REVOKE-01): certlease revoke key with a
+// user's plain key, then certlease revoke key-id with a third
 // certificate's key ID under the user CA. After the KRL swap sshd refuses
 // a plain authorized_keys login with that key, a certificate for that
 // key and the certificate with that key ID, and still accepts a control
@@ -466,7 +466,7 @@ func TestRevokeKeyEndToEnd(t *testing.T) {
 		}
 	}
 
-	// 3. keyroster revoke key and keyroster revoke key-id.
+	// 3. certlease revoke key and certlease revoke key-id.
 	code, out, errOut := env.certlease(t, admin, "", "revoke", "key", subjects["k"].key+".pub", "--reason", "e2e revoke key")
 	if code != 0 {
 		t.Fatalf("certlease revoke key exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())

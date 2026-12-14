@@ -20,7 +20,7 @@ import (
 // startWait bounds the wait for a freshly started agent's pipe, and each dial.
 const startWait = 5 * time.Second
 
-// Ensure returns a connection to the current user's keyroster agent, starting
+// Ensure returns a connection to the current user's certlease agent, starting
 // `exe agent` detached when no agent serves PipePath(). The connection is
 // returned only after VerifyServerOwner accepted the pipe's server process
 // and the agent answered one List request; from then on the agent counts the
@@ -32,7 +32,7 @@ func Ensure(ctx context.Context, exe string) (net.Conn, error) {
 		return nil, err
 	}
 	start := func() error {
-		cmd := exec.Command(exe, "agent") //nolint:gosec // G204: exe is the running keyroster binary, chosen by the caller
+		cmd := exec.Command(exe, "agent") //nolint:gosec // G204: exe is the running certlease binary, chosen by the caller
 		cmd.SysProcAttr = &syscall.SysProcAttr{
 			CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.DETACHED_PROCESS,
 			HideWindow:    true,

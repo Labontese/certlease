@@ -152,7 +152,7 @@ func (s *Server) agentSlot(w http.ResponseWriter, r *http.Request, ar *agentRequ
 }
 
 // agentFingerprint is the identity as certlease-agent identity and
-// keyroster host approve print it (enroll.IdentityFingerprint).
+// certlease host approve print it (enroll.IdentityFingerprint).
 func agentFingerprint(spki []byte) string { return enroll.IdentityFingerprint(spki) }
 
 // popHostsEnabled reports whether the installed root-signed policy sets
@@ -220,13 +220,13 @@ func (s *Server) requireAgent(next func(http.ResponseWriter, *http.Request, *age
 		// An agent the directory approved once keeps getting signed state
 		// after its host entry is disabled or removed, so the removal
 		// itself and every later revocation reach the host; only an agent
-		// never approved is refused (PR #71 review D-R1). keyroster host
+		// never approved is refused (PR #71 review D-R1). certlease host
 		// forget deletes the row and ends it.
 		//
 		// 03-08: the first directory version an approved-once agent is
 		// served under in which no entry holds any of its keys and no
 		// active entry carries its name (its entry removed, not disabled
-		// or re-keyed) is recorded (removed_dir_version), so keyroster host
+		// or re-keyed) is recorded (removed_dir_version), so certlease host
 		// forget can wait for the host's heartbeat to confirm it applied.
 		// 03-08b: a directory in which an entry holds the agent's keys
 		// again clears the removal and its recorded confirmation. An active
@@ -243,7 +243,7 @@ func (s *Server) requireAgent(next func(http.ResponseWriter, *http.Request, *age
 		//
 		// Every write names the agent's row ID, identity and join token
 		// (serverdb.AgentKey): when the row went after the lookup
-		// (keyroster host forget) and another enrollment took the reused
+		// (certlease host forget) and another enrollment took the reused
 		// ID, the same identity's included, the write finds no row, and
 		// the request is refused 403 unknown_agent (PR #72 review C1,
 		// fix-round carry-over a; PR #74 review finding 8).
@@ -330,7 +330,7 @@ func hostHolds(dv *directoryView, keys []string) bool {
 }
 
 // rekeyed reports whether the directory dv holds an active host entry
-// named name (the agent's expected name, the one keyroster host approve
+// named name (the agent's expected name, the one certlease host approve
 // gave its entry): the caller found no entry holding any of the agent's
 // keys, so that entry was re-keyed. The applier, whose last entry is
 // still active, keeps last-good's principals (host_keys_rotated).
@@ -847,7 +847,7 @@ func (s *Server) handleAgentHeartbeat(w http.ResponseWriter, r *http.Request, ar
 		// 03-08b: a stored heartbeat may confirm the agent's removal, or
 		// clear a recorded confirmation when it shows principals again
 		// (owner decision D-R1). A signer error is logged and skipped, and
-		// the answer never depends on it; keyroster host pending runs the
+		// the answer never depends on it; certlease host pending runs the
 		// rule again.
 		if err := s.reconcileRemoval(ctx, ar.dir, ar.agent, int64(h.Status.Seq), &h.Status); err != nil { //nolint:gosec // G115: at most math.MaxInt64 (heartbeat.Validate)
 			s.log.Warn("removal confirmation skipped", "expected_name", ar.agent.ExpectedName, "agent", fp, "err", err)

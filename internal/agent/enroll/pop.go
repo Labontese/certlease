@@ -227,7 +227,7 @@ func Verify(p PoP, hostKeys []ssh.PublicKey, sigs [][]byte) error {
 }
 
 // IdentityFingerprint is how an agent's TLS identity is shown for the
-// approval comparison, by certlease-agent identity, keyroster host
+// approval comparison, by certlease-agent identity, certlease host
 // approve and the server's log: "SHA256:" and the unpadded standard
 // base64 of the SHA-256 of its SubjectPublicKeyInfo DER (spkiHash), the
 // form of an OpenSSH key fingerprint.

@@ -1,5 +1,5 @@
-// Package paths is the keyroster agent's on-disk layout and the allowlist
-// of everything the root applier may write (D-07): the keyroster tree
+// Package paths is the certlease agent's on-disk layout and the allowlist
+// of everything the root applier may write (D-07): the certlease tree
 // under <root>/etc/ssh/certlease/ (the generations, and since 03-09 the
 // host certificates in <root>/etc/ssh/certlease/host/), the one sshd drop-in
 // <root>/etc/ssh/sshd_config.d/00-certlease.conf and the applier's own
@@ -134,7 +134,7 @@ func within(p, dir string) bool {
 	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
 }
 
-// Allowed returns nil when the applier may write path: the keyroster tree
+// Allowed returns nil when the applier may write path: the certlease tree
 // itself or anything below it, the drop-in file exactly, the state
 // directory or anything below it, exactly one of the four paths install
 // writes outside them (03-07): FetchConfigDir, FetchConfig, FetchDir and

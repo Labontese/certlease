@@ -251,7 +251,7 @@ const (
 	caRotDrain     = caRotTTL + 300*time.Second + caRotAllowance
 )
 
-// loopIssue runs keyroster ca issue against sg's signer as
+// loopIssue runs certlease ca issue against sg's signer as
 // signerEnv.runIssue does (the first admin key, --installation-id), for
 // the public key pub with principal role:ops and --ttl 60s, writing the
 // certificate to out, with a 5 s deadline. It returns the exit code, the

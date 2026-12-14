@@ -9,7 +9,7 @@ import (
 	"github.com/Labontese/certlease/internal/trust"
 )
 
-// TestMachineCommands covers keyroster machine add, remove and list
+// TestMachineCommands covers certlease machine add, remove and list
 // against the fake server, whose policy caps user certificates at 12 h and
 // machine certificates at 24 h.
 func TestMachineCommands(t *testing.T) {

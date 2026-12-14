@@ -24,7 +24,7 @@ func runVersion(_ context.Context, args []string, stdout, _ io.Writer) error {
 	return err
 }
 
-// versionString formats "keyroster <module version> (<revision> <time>) <go version>"
+// versionString formats "certlease <module version> (<revision> <time>) <go version>"
 // from the build information embedded by the Go toolchain.
 func versionString() string {
 	version, revision, vcsTime := "(devel)", "unknown", "unknown"

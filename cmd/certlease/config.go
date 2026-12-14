@@ -12,7 +12,7 @@ import (
 	"github.com/Labontese/certlease/internal/serverclient"
 )
 
-// Config is the keyroster CLI's saved server setup, written by keyroster
+// Config is the certlease CLI's saved server setup, written by certlease
 // init: the server URL, the TLS root certificates and pins the user
 // confirmed out of band, the trust-root pins and threshold the served
 // trust bundle must match, and the user's name and admin key.
@@ -21,7 +21,7 @@ import (
 // is written 0600 in a 0700 directory. On Windows file modes are a no-op:
 // the file inherits the per-user %APPDATA% ACL (the user, SYSTEM and
 // Administrators). That is enough, because anyone who can write the
-// user's profile can also replace the keyroster binary (02-06-F11).
+// user's profile can also replace the certlease binary (02-06-F11).
 type Config struct {
 	Server         string   `json:"server"`
 	TLSRootsPEM    []string `json:"tls_roots_pem"`
@@ -30,7 +30,7 @@ type Config struct {
 	TrustThreshold int      `json:"trust_threshold"`
 	User           string   `json:"user,omitempty"`
 	AdminKey       string   `json:"admin_key,omitempty"`
-	// InstallationID is the installation ID of the trust bundle keyroster
+	// InstallationID is the installation ID of the trust bundle certlease
 	// init verified against the root pins; every command requires the
 	// served bundle to name exactly this one (03-14c, F06). Empty: the
 	// bundle named none.

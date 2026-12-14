@@ -25,7 +25,7 @@ import (
 // a request the applier writes is posted within one poll.
 const hostCertPoll = 5 * time.Second
 
-// hostCertKR is the keyroster CLI as admin of env, retrying while the
+// hostCertKR is the certlease CLI as admin of env, retrying while the
 // server rate-limits (TestAgentEnrollEndToEnd's kr).
 func hostCertKR(t *testing.T, env *serverEnv) func(args ...string) string {
 	t.Helper()
@@ -208,7 +208,7 @@ func strictHostLogin(t *testing.T, h *agentHost, c agentCert, user, knownHosts, 
 	return 0, string(out)
 }
 
-// hostStatusRaw is keyroster host status --json, decoded generically, so
+// hostStatusRaw is certlease host status --json, decoded generically, so
 // fields the CLI may not know yet are read too.
 func hostStatusRaw(t *testing.T, kr func(args ...string) string) map[string]any {
 	t.Helper()

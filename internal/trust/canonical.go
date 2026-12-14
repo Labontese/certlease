@@ -14,7 +14,7 @@ var ErrNotCanonical = errors.New("trust: document is not canonical JSON")
 // CanonicalJSON is the one encoding of a signed document: encoding/json's
 // Marshal of the struct (fields in declaration order, no insignificant
 // whitespace, HTML-safe string escaping, integers only) plus one trailing
-// newline. Every signed JSON document of keyroster (trust bundle, policy,
+// newline. Every signed JSON document of certlease (trust bundle, policy,
 // CA public keys, directory) uses it, so there is one canonical rule.
 func CanonicalJSON(v any) ([]byte, error) {
 	b, err := json.Marshal(v)

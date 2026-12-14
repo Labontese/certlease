@@ -323,7 +323,7 @@ func FuzzParseRevokeRequest(f *testing.F) {
 }
 
 // FuzzParseRevokeSigningBytes (03-03): ParseRevokeSigningBytes, which
-// keyroster audit verify applies to every logged revoke request, never
+// certlease audit verify applies to every logged revoke request, never
 // panics, every error wraps ErrMalformed, and whatever parses re-encodes
 // (SigningBytes) to exactly the input. Seeded with one request per target.
 func FuzzParseRevokeSigningBytes(f *testing.F) {

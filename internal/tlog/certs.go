@@ -12,7 +12,7 @@ import (
 
 // LeafCertificates returns the certificates that leaf l records (03-12e):
 // the one list of the leaf kinds that carry certificates, which the
-// signer's install and keyroster audit verify both read, so the two drain
+// signer's install and certlease audit verify both read, so the two drain
 // scans cannot disagree about which kinds count. A leaf that carries none
 // returns none. A certificate that does not parse, is not a certificate or
 // is not canonically encoded is an error naming the leaf kind, never

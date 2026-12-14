@@ -25,7 +25,7 @@ import (
 	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
 )
 
-// loginProc is a running keyroster login: its process, its stdout and
+// loginProc is a running certlease login: its process, its stdout and
 // stderr as they are written, and its exit.
 type loginProc struct {
 	cmd    *exec.Cmd
@@ -35,7 +35,7 @@ type loginProc struct {
 	code   int
 }
 
-// startLogin starts keyroster login for c with SSH_AUTH_SOCK agentSock and
+// startLogin starts certlease login for c with SSH_AUTH_SOCK agentSock and
 // the extra arguments; the process is killed at cleanup if still running.
 func startLogin(t *testing.T, c *cliEnv, agentSock string, args ...string) *loginProc {
 	t.Helper()
@@ -105,7 +105,7 @@ func (p *loginProc) wait(t *testing.T) int {
 	}
 }
 
-// loginStarted is what keyroster login printed before the approval.
+// loginStarted is what certlease login printed before the approval.
 type loginStarted struct {
 	fingerprint string
 	approvalURL string
@@ -206,7 +206,7 @@ func approve(t *testing.T, env *serverEnv, auth *webauthntest.Authenticator, s l
 }
 
 // followLoopback GETs the loopback redirect as a browser's top-level
-// navigation would, and requires keyroster login's answer page.
+// navigation would, and requires certlease login's answer page.
 func followLoopback(t *testing.T, redirect string) {
 	t.Helper()
 	c := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil}}
@@ -298,7 +298,7 @@ func sshViaAgent(t *testing.T, sock string, port int, user string) (int, string)
 // loginFixture is the shared setup of TestLoginEndToEnd: a signer and
 // server, the admin CLI, alice enrolled and approved with role ops (1 h)
 // granted and mapped for the sshd account in host group web, and alice's
-// own CLI environment pinned with keyroster init.
+// own CLI environment pinned with certlease init.
 type loginFixture struct {
 	env      *serverEnv
 	admin    *cliEnv
@@ -362,13 +362,13 @@ func newLoginFixture(t *testing.T) *loginFixture {
 }
 
 // TestLoginEndToEnd (AUTH-03, AUTH-04, success criteria 2 and 3, D-12 to
-// D-15): keyroster login, run as a process, prints its key fingerprint
+// D-15): certlease login, run as a process, prints its key fingerprint
 // and the approval URL; the approval page (fetched as a browser would)
 // shows that exact fingerprint; a soft authenticator stands in for the
 // passkey and posts the assertion; the test follows the loopback redirect
 // as the browser's top-level navigation would; the CLI redeems, verifies
 // the certificate and adds it to a real ssh-agent with a lifetime; a real
-// sshd fed keyroster's CA line and rendered principals file accepts a
+// sshd fed certlease's CA line and rendered principals file accepts a
 // login through that agent; and the exported log verifies with one login
 // certificate. The page's own script (app.js) is not run: no browser runs
 // in this test.
@@ -506,7 +506,7 @@ func testLoginLifetimeExpiry(t *testing.T, f *loginFixture) {
 	t.Logf("the 2 m entry left the agent; the default-TTL entry remains: %s", listingLine(listing, long.fingerprint, longID))
 }
 
-// testTwoConcurrentLogins (AUTH-04 concurrency): two keyroster login runs
+// testTwoConcurrentLogins (AUTH-04 concurrency): two certlease login runs
 // for alice get their own fingerprints, URLs and pages. Approving A gives
 // A a certificate for key A; A's code on B's redeem endpoint is refused;
 // approving B then gives B a certificate for key B.

@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command certlease-agent-fetch is the keyroster agent's unprivileged
+// Command certlease-agent-fetch is the certlease agent's unprivileged
 // fetcher (03-07, D-05), run as the system user certlease-agent: it
 // enrolls the host with the join token certlease-agent install left, then
 // polls the agent server over pinned mTLS and writes the signed state it

@@ -25,7 +25,7 @@ import (
 // TestAuditLoginAcrossPolicyChange (KEY-02, D-09) adds the WebAuthn RP to
 // a live signer and proves the resulting login certificate from the log:
 // a signer under a genesis policy without an RP refuses a login
-// (no_webauthn_policy); keyroster root successor-policy writes policy v2
+// (no_webauthn_policy); certlease root successor-policy writes policy v2
 // with the RP and the one-way warning; root sign --prev builds successor
 // bundle v2 with it, signed by the same root at the same threshold, and
 // trust verify --prev checks it against the bundle in force; the signer is

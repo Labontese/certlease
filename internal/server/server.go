@@ -52,7 +52,7 @@ type Config struct {
 	AgentPort int
 }
 
-// Server serves keyroster's pages and API.
+// Server serves certlease's pages and API.
 type Server struct {
 	signer  signerAPI
 	rpID    string
@@ -267,7 +267,7 @@ func newServer(cfg Config, sg signerAPI) (*Server, error) {
 	mux.HandleFunc("POST "+signInFinishPath, s.handleSignInFinish)
 	mux.Handle("GET /account", s.withSession(s.handleAccount))
 	mux.HandleFunc("POST /logout", s.handleLogout)
-	// keyroster login (02-12): the options and begin the CLI calls, the
+	// certlease login (02-12): the options and begin the CLI calls, the
 	// approval page and its assertion route, and the redeem, the only
 	// route that asks the signer for a login certificate. Each applies
 	// the login limiters itself.

@@ -22,11 +22,11 @@ import (
 // typing it, and add host group lab, host web1 in it (a generated host
 // key, two typed principals) and machine ci with role ops, which no user
 // or group grants, at 24 h: above the 12 h user CA cap, within the 24 h
-// machine CA cap. keyroster host principals --host web1 renders exactly
+// machine CA cap. certlease host principals --host web1 renders exactly
 // the file RenderPrincipalsFile gives for lab. A directory signed by the
 // same admin key for another installation is refused
 // (directory_installation_mismatch), one that names none is refused
-// (directory_installation_missing), and keyroster audit verify passes the
+// (directory_installation_missing), and certlease audit verify passes the
 // exported log.
 func TestDirectoryHostsEndToEnd(t *testing.T) {
 	env := startServerEnv(t, serverOpts{})

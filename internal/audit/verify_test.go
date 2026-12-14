@@ -4469,7 +4469,7 @@ func subjectHost(name string) *wire.RevokeRequest {
 	return &wire.RevokeRequest{Target: wire.TargetSubject, SubjectKind: wire.SubjectHost, Subject: name}
 }
 
-// issueHostKR1 logs one kr1 host certificate with subject (keyroster ca
+// issueHostKR1 logs one kr1 host certificate with subject (certlease ca
 // issue --ca host --subject S, an hour) and returns it.
 func (rf *revokeFixture) issueHostKR1(subject string) *ssh.Certificate {
 	rf.t.Helper()

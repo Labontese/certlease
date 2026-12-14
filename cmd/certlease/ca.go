@@ -135,7 +135,7 @@ func runCAIssue(ctx context.Context, args []string, _, stderr io.Writer) error {
 	if !bytes.Equal(c.Key.Marshal(), pub.Marshal()) || c.Serial != resp.Serial {
 		return errors.New("signer returned a certificate for another key or serial")
 	}
-	// The key ID is printed below: it must be a keyroster key ID, whose
+	// The key ID is printed below: it must be a certlease key ID, whose
 	// charset carries no control character, space or padding.
 	if _, err := cert.ParseKeyID(c.KeyId); err != nil {
 		return errors.New("signer returned a certificate whose key ID is not a certlease key ID; nothing was written")
@@ -276,7 +276,7 @@ func parseCARole(s string) (wire.CARole, error) {
 }
 
 // readPublicKey reads an OpenSSH public key file. A file that contains a
-// private key is refused before anything is sent (CA-06): keyroster never
+// private key is refused before anything is sent (CA-06): certlease never
 // handles a user's private key.
 func readPublicKey(path string) (ssh.PublicKey, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // G304: the operator names the file

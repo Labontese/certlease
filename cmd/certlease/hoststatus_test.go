@@ -51,7 +51,7 @@ func statusEnv(t *testing.T, ans any) *dirEnv {
 	return e
 }
 
-// TestHostStatus is keyroster host status (03-08, AGENT-07): the
+// TestHostStatus is certlease host status (03-08, AGENT-07): the
 // convergence header, one row per host with its alerts, the removed host
 // shown as served (carry-over a), and the CLI's own checks of what the
 // server sent.
@@ -791,7 +791,7 @@ func TestHostStatusCheckFailed(t *testing.T) {
 	}
 }
 
-// TestHostStatusHostCerts: keyroster host status prints a host's host
+// TestHostStatusHostCerts: certlease host status prints a host's host
 // certificates, skipped key types and host_cert_detail (03-09) through the
 // existing escaping and checks; a host without them prints none.
 func TestHostStatusHostCerts(t *testing.T) {
@@ -842,7 +842,7 @@ func TestHostStatusHostCerts(t *testing.T) {
 	}
 }
 
-// TestHostStatusProbeAlert: keyroster host status prints a host's
+// TestHostStatusProbeAlert: certlease host status prints a host's
 // probe_detail as the alert "probe: <detail>" beside host_cert:; a host
 // without one prints none; a detail outside the grammar, as a hostile
 // heartbeat would send it, never reaches the terminal (03-10b).

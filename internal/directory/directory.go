@@ -137,7 +137,7 @@ var (
 // ValidUserName reports whether s is a valid directory user name: 1 to 64
 // characters from a-z, 0-9, '.', '_' and '-', starting with a letter or a
 // digit. The same rule applies to a name before it enters a directory
-// (keyroster user add), so every user name keyroster prints is free of
+// (certlease user add), so every user name certlease prints is free of
 // shell metacharacters.
 func ValidUserName(s string) bool { return nameRE.MatchString(s) }
 

@@ -571,7 +571,7 @@ func LogDrain(ctx context.Context, db *signerdb.DB, logKey ssh.PublicKey) (*krl.
 // bundle in force is genuine, the chain rule makes every logged bundle
 // before it genuine; a bundle in force that is itself made up, chained to
 // the genuine log before it and naming a log generation the backend opens,
-// passes every signer check. The check that holds is keyroster audit
+// passes every signer check. The check that holds is certlease audit
 // verify --pin.
 func CheckTrust(ctx context.Context, db *signerdb.DB) error {
 	var (
@@ -1089,7 +1089,7 @@ type issuedSummary struct {
 // bundle_install and directory_install entries together with their
 // trust_bundle and directory rows, which brings back the older policy and
 // directory. Only an earlier checkpoint kept outside the database
-// (keyroster audit verify --previous) shows those (C-WR-01, Phase 4).
+// (certlease audit verify --previous) shows those (C-WR-01, Phase 4).
 func checkLogCovers(snap *signerdb.LogSnapshot, size uint64, issued issuedSummary) error {
 	switch {
 	case snap.CAKeys != nil && size == 0:

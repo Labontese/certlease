@@ -16,7 +16,7 @@ import (
 )
 
 // Layout is the agent's on-disk layout (internal/agent/paths): the
-// keyroster tree with gen/<N>, current and last-good, the drop-in and the
+// certlease tree with gen/<N>, current and last-good, the drop-in and the
 // state directory.
 type Layout = paths.Layout
 
@@ -72,7 +72,7 @@ func (e *engine) mkdir(path string, mode os.FileMode) error {
 // mkdirMode is mkdir followed by a chmod to mode, for a directory that
 // must have exactly mode whatever the umask, and whether it was created
 // now or before (PR #67 review: sshd opens AuthorizedPrincipalsFile as the
-// target user, so the keyroster tree must be traversable by everyone).
+// target user, so the certlease tree must be traversable by everyone).
 func (e *engine) mkdirMode(path string, mode os.FileMode) error {
 	if err := paths.Allowed(e.l, path); err != nil {
 		return err
@@ -80,7 +80,7 @@ func (e *engine) mkdirMode(path string, mode os.FileMode) error {
 	if err := os.Mkdir(path, mode); err != nil && !errors.Is(err, os.ErrExist) {
 		return err
 	}
-	return os.Chmod(path, mode) //nolint:gosec // G302: the keyroster tree is world-traversable by design; only root writes it
+	return os.Chmod(path, mode) //nolint:gosec // G302: the certlease tree is world-traversable by design; only root writes it
 }
 
 // writeFile writes data to dir/name atomically (spool.WriteFileAt), after

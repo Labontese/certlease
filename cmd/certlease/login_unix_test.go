@@ -15,7 +15,7 @@ import (
 )
 
 // startLoginTestAgent starts a real OpenSSH ssh-agent on its own socket
-// and points SSH_AUTH_SOCK at it, so keyroster login's default
+// and points SSH_AUTH_SOCK at it, so certlease login's default
 // connectLoginAgent runs unchanged. It returns a function that lists the
 // agent. Like 02-02's TestAgentLifetime (whose lookup this copies), it
 // skips when ssh-agent is not on PATH, unless CERTLEASE_REQUIRE_SSH_AGENT=1
@@ -70,7 +70,7 @@ func startLoginTestAgent(t *testing.T) func(t *testing.T) []*agent.Key {
 	}
 }
 
-// useUnusableLoginAgent leaves keyroster login without a usable agent the
+// useUnusableLoginAgent leaves certlease login without a usable agent the
 // Unix way, SSH_AUTH_SOCK unset with the default connectLoginAgent, and
 // returns the instruction text the login must print.
 func useUnusableLoginAgent(t *testing.T) string {

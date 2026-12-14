@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command certlease-signer is keyroster's signing process. It holds the CA
+// Command certlease-signer is certlease's signing process. It holds the CA
 // keys (through a keystore backend), listens only on a Unix socket, serves
 // only allowlisted local peers, and is the only process that signs
 // certificates.

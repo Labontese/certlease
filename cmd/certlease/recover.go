@@ -29,18 +29,18 @@ import (
 	"github.com/Labontese/certlease/internal/wire"
 )
 
-// nothingToRecover is the line keyroster revoke recover prints when no KRL
+// nothingToRecover is the line certlease revoke recover prints when no KRL
 // was ever published, so no revocation can be lost from one.
 const nothingToRecover = "nothing to recover: neither export's trust bundle has an installation ID and no server KRL copy was given, so no KRL was ever published"
 
-// maxRecoverExport bounds one export file keyroster revoke recover reads.
+// maxRecoverExport bounds one export file certlease revoke recover reads.
 const maxRecoverExport = 1 << 30
 
-// recoverNow is keyroster revoke recover's clock (the request's
+// recoverNow is certlease revoke recover's clock (the request's
 // CreatedAt); tests replace it.
 var recoverNow = time.Now
 
-// recoverRefusal is a refusal of keyroster revoke recover: the name the
+// recoverRefusal is a refusal of certlease revoke recover: the name the
 // runbook quotes, then the reason.
 func recoverRefusal(name, format string, args ...any) error {
 	return fmt.Errorf("refused (%s): %s", name, fmt.Sprintf(format, args...))
@@ -69,7 +69,7 @@ type lostCert struct {
 	probe  bool // a probe certificate (krl.IsProbeKeyID), revoked always (03-10d)
 }
 
-// runRevokeRecover is keyroster revoke recover --restored FILE --saved FILE
+// runRevokeRecover is certlease revoke recover --restored FILE --saved FILE
 // [--krl FILE ...] [--revoke-lost SERIAL ...] [--installation-id ID] [--yes]
 // [--admin-key FP] --out FILE (03-06b). It runs offline, as a policy
 // admin, and prepares and signs the recovery of the revocations a signer
@@ -256,7 +256,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 	// The installation pin (03-14c, F06), on both paths, after
 	// recovery_installation_lost: the saved config's, or, when it pins
 	// none, --installation-id's (owner decision Q-R1, 2026-11-12), because
-	// keyroster init needs the server, which the hold stops. When both are
+	// certlease init needs the server, which the hold stops. When both are
 	// set they must agree. An empty pin under a bundle with an ID is
 	// refused (run again with the flag), any other mismatch is an
 	// escalation. The flag is never written to the config.

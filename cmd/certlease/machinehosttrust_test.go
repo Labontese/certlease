@@ -60,12 +60,12 @@ func mhtSourceKeys(data []byte, cas []trust.CAEntry) map[string]bool {
 	return keys
 }
 
-// TestAddHostCALines pins the line reader of keyroster machine renew's host
+// TestAddHostCALines pins the line reader of certlease machine renew's host
 // trust step (03-12g, T-03-465): it adds the line of each active or next
 // host CA the file lacks, over the names of the file's own lines of trusted
 // host CAs, never a draining or retired one, never over the names of an
 // untrusted line, and refuses lines that disagree or are not in the form
-// keyroster writes.
+// certlease writes.
 func TestAddHostCALines(t *testing.T) {
 	L := hostCALine
 	errForm := "a CA line of a host CA the trust bundle trusts is not in the form certlease writes"
@@ -333,7 +333,7 @@ func mhtFirst(t *testing.T, served, planted uint64) (*mhtEnv, trust.CAEntry) {
 	return m, g2
 }
 
-// run runs keyroster machine renew ci with the fixture's key and --out,
+// run runs certlease machine renew ci with the fixture's key and --out,
 // then args.
 func (m *mhtEnv) run(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
@@ -512,7 +512,7 @@ func mhtHook(t *testing.T, hook func()) {
 	t.Cleanup(func() { machineTrustHook = prev })
 }
 
-// TestMachineHostTrust pins keyroster machine renew's host trust step at
+// TestMachineHostTrust pins certlease machine renew's host trust step at
 // the command level (03-12g, D-14, T-03-465 to T-03-471): it adds the line
 // of each active or next host CA the managed known_hosts lacks over the
 // names its trusted lines carry, moves the bundle floor before it writes

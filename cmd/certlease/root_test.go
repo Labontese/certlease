@@ -58,7 +58,7 @@ type ceremony struct {
 	caKeys                             map[string]*ecdsa.PrivateKey // by ca-pubkeys role
 }
 
-// newCeremony writes a genesis policy (via keyroster root genesis-policy),
+// newCeremony writes a genesis policy (via certlease root genesis-policy),
 // ca-pubkeys.json with fresh P-256 keys, and roots.pub with n fresh
 // Ed25519 software roots.
 func newCeremony(t *testing.T, n int) *ceremony {
@@ -311,7 +311,7 @@ func sshKeygenOracle(t *testing.T) string {
 	return p
 }
 
-// softwareRoot is a root created by keyroster root init.
+// softwareRoot is a root created by certlease root init.
 type softwareRoot struct {
 	path, pub, fingerprint, passphrase string
 }
@@ -334,7 +334,7 @@ func passphraseFD(t *testing.T, pass string) string {
 	return strconv.FormatUint(uint64(r.Fd()), 10)
 }
 
-// initSoftwareRoot runs keyroster root init with pass on a pipe and checks
+// initSoftwareRoot runs certlease root init with pass on a pipe and checks
 // its outputs: an armored age file (mode 0600 outside Windows), a .pub
 // labelled custody=software, the fingerprint on stdout and the SOFTWARE
 // ROOT banner on stderr.
@@ -436,7 +436,7 @@ func (c *ceremony) writeRoots(t *testing.T, roots ...softwareRoot) {
 }
 
 // TestSoftwareRoot runs the homelab ceremony end to end (D-10): two
-// age-encrypted software roots from keyroster root init, root sign --key
+// age-encrypted software roots from certlease root init, root sign --key
 // with root A at threshold 1, and trust verify pinning both roots. The
 // subtests reuse the two roots (each scrypt run costs about a second, many
 // more under the race detector) for the refusals and the 1-of-2 flow.
@@ -1698,7 +1698,7 @@ func TestRootSignSuccessorThreshold1Warning(t *testing.T) {
 	}
 }
 
-// TestRootSuccessorPolicy covers keyroster root successor-policy (D-09):
+// TestRootSuccessorPolicy covers certlease root successor-policy (D-09):
 // the successor of a policy without an RP and of one with another RP
 // (version + 1, prev = SHA-256 of the policy in force, every other field
 // unchanged, the one-way warning on stderr), and its refusals, each of

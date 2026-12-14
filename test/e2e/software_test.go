@@ -30,7 +30,7 @@ const softwareBannerPhrase = "EVALUATION ONLY - SOFTWARE CA KEY"
 // software creates the five online keys as age-encrypted files under the
 // state directory; the root signs a bundle recording custody software; the
 // signer serves on them; Status reports custody software for every key and
-// exactly the installed bundle; keyroster ca issue prints the
+// exactly the installed bundle; certlease ca issue prints the
 // evaluation-only banner and gets a certificate that real sshd accepts;
 // doctor warns software_key. Control: on the default agent backend ca
 // issue prints no banner and Status reports custody agent.

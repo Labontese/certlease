@@ -15,7 +15,7 @@ import (
 )
 
 // issueKR1 issues a kr1 certificate under role for subject through the
-// admin path (keyroster ca issue --ca host --subject S builds the same),
+// admin path (certlease ca issue --ca host --subject S builds the same),
 // valid for validFor seconds.
 func (e *hostEnv) issueKR1(t *testing.T, role wire.CARole, subject string, validFor uint32) *ssh.Certificate {
 	t.Helper()

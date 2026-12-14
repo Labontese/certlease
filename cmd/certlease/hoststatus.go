@@ -19,7 +19,7 @@ import (
 	"github.com/Labontese/certlease/internal/trust"
 )
 
-// statusFooter ends every keyroster host status table: convergence is the
+// statusFooter ends every certlease host status table: convergence is the
 // server's report of what each host said (T-03-51).
 const statusFooter = "Reported by certlease-server; run `certlease-agent check` on a host to verify it there.\n"
 
@@ -99,7 +99,7 @@ func checkHostsStatus(a *serverclient.HostsStatusAnswer) error {
 // becomes '?' (the answer was checked already).
 func safe(s string) string { return heartbeat.Sanitize(s, len(s)) }
 
-// runHostStatus is keyroster host status [--json] [--admin-key FP]
+// runHostStatus is certlease host status [--json] [--admin-key FP]
 // (03-08, AGENT-07): per host the directory approved once, when it was
 // last seen and how old its stored status is (with status_stale), the
 // bundle, directory and KRL versions it applied against the

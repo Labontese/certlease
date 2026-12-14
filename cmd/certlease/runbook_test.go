@@ -98,7 +98,7 @@ func hostSetupSection(t *testing.T, prefix string) string {
 // TestHostSetupHandManagedCAKeyRule (03-12d, T-03-76): step 1 of
 // host-setup.md tells the operator of a host that certlease-agent does not
 // manage to keep its keyroster_user_ca.pub equal to the output of
-// keyroster host ca-key, says when to replace it, and that such a host is
+// certlease host ca-key, says when to replace it, and that such a host is
 // outside the live count of host status.
 func TestHostSetupHandManagedCAKeyRule(t *testing.T) {
 	flat := htrbFlat(hostSetupSection(t, "1."))
@@ -136,7 +136,7 @@ func TestHostSetupLiveCountRemedy(t *testing.T) {
 
 // TestHostSetupSignerCheck: host principals and host ca-key render what
 // the server serves, and a compromised server can serve any older
-// version the admins or roots once signed. keyroster directory show reads
+// version the admins or roots once signed. certlease directory show reads
 // the same server, so the runbook must send the admin to the signer's log
 // (directory installs, trust bundle) before a rendered file is trusted.
 func TestHostSetupSignerCheck(t *testing.T) {
@@ -944,7 +944,7 @@ func TestSignerInstallSwitchPreviousCopy(t *testing.T) {
 }
 
 // TestRunbookAuditVerifyPins (03-12e pre-merge review): trust.MatchPins needs
-// the pinned set to equal the bundle's root set, so every `keyroster audit
+// the pinned set to equal the bundle's root set, so every `certlease audit
 // verify --pin SHA256:` command of the runbooks pins both roots; one pin
 // fails a valid export and sends the operator to escalate as for a fork.
 func TestRunbookAuditVerifyPins(t *testing.T) {
@@ -1253,7 +1253,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"the host asks for no certificate, installs no other and its agent refuses no answer",
 				"is refused with `Host key verification failed` after the renewal",
 				"The test does not wait the gate's time",
-				// keyroster machine renew refreshes an automation account's host CA lines (03-12g).
+				// certlease machine renew refreshes an automation account's host CA lines (03-12g).
 				"a refresh writes one `@cert-authority` line for each host CA the trust bundle trusts at the client's clock, `certlease machine renew` adds the line of an active or next host CA that the file lacks",
 				"An automation account that has the managed files refreshes itself with `certlease machine renew`, run as the account ssh runs as, with `$HOME` its home",
 				"Every run, whether it renews the certificate or finds it not due, adds to the account's `certlease_known_hosts` the line of each active or next host CA of the trust bundle that the file lacks",
@@ -1276,7 +1276,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"Such an account has refreshed once a run after ceremony 1's install has left the new line in its file",
 			}, []string{
 				"UNVERIFIED until",
-				// The wordings before keyroster machine renew refreshed host CA lines (03-12g).
+				// The wordings before certlease machine renew refreshed host CA lines (03-12g).
 				"is never rewritten by a full refresh",
 				"(an automation account, or a host that ssh connects onward from)",
 			}},
@@ -1286,7 +1286,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 			{"ca-rotation.md \"Run in CI\"", caRotationWindow(t, data, "Run in CI"), []string{
 				"`TestHostCARotation` (the same job: what the host CA's gate prevents",
 				"UNVERIFIED: the drain on real hosts of a fleet, the machine CA, the host drain's end on a real host and client (unit-tested only)",
-				// The third client, which keyroster machine renew refreshed (03-12g).
+				// The third client, which certlease machine renew refreshed (03-12g).
 				"a client that refreshed and one that did not across the host's renewal, and one that `certlease machine renew` refreshed",
 			}, []string{"the host CA end to end"}},
 			{"ca-rotation.md \"Before ceremony 2\"", caRotationWindow(t, data, "Before ceremony 2"), []string{
@@ -1299,7 +1299,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"of every account whose ssh reads the managed files holds the new host CA's line",
 				"`certlease ca issue --ca host` lives as long as its `--ttl`, up to the host profile's `max_ttl_seconds`, which the floor of \"Ceremony 2\" covers",
 				"lies past a role's floor only when a certificate was issued under an earlier policy whose cap for its role was larger",
-				// An automation account gets the line from keyroster machine renew run
+				// An automation account gets the line from certlease machine renew run
 				// without --no-known-hosts (03-12g, pre-merge review).
 				"an automation account that runs `certlease machine renew` without `--no-known-hosts` gets the line from it",
 				// Who gets the line from an admin (03-12g, pre-merge review).
@@ -1310,7 +1310,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 			}, nil},
 			{"machine-identities.md \"Renew a machine certificate\"", machine, []string{
 				"after ceremony 1's install and before ceremony 2's install",
-				// keyroster machine renew refreshes the host CA lines, and exits 4 when it cannot (03-12g).
+				// certlease machine renew refreshes the host CA lines, and exits 4 when it cannot (03-12g).
 				"the only other files it changes are the account's host trust files",
 				"keeps an automation account's host CA lines current",
 				"every run, renewed or not due, adds to it the line of each active or next host CA of the root-verified trust bundle that the file lacks",
@@ -1346,7 +1346,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 				"on Windows the home is `%USERPROFILE%` and is compared with no account database",
 			}, []string{
 				"before a host-CA rotation",
-				// The wordings before keyroster machine renew refreshed host CA lines (03-12g).
+				// The wordings before certlease machine renew refreshed host CA lines (03-12g).
 				"`certlease machine renew` does not refresh the host trust files",
 				"It writes only the certificate",
 				"is refreshed only by an admin who runs",

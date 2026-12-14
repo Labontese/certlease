@@ -272,7 +272,7 @@ func requireNothingWritten(t *testing.T, root, state string, keep ...string) {
 
 // TestIdentityCommand: certlease-agent identity prints the fetcher's
 // identity and every Ed25519 or ECDSA host key sshd -T names, as the
-// lines keyroster host pending and host approve print ("agent identity:
+// lines certlease host pending and host approve print ("agent identity:
 // SHA256:..." and "host key: SHA256:... ssh-ed25519"). sshd is a script
 // that prints a dump naming the test's host key.
 func TestIdentityCommand(t *testing.T) {

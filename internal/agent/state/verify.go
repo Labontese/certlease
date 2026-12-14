@@ -110,7 +110,7 @@ func (v *Verified) AsStored() *Stored {
 // state prev (nil when nothing was accepted yet):
 //
 //   - Bundle. With no stored bundle, the newest offered bundle must pass
-//     the rule keyroster's clients apply (serverclient.Trust): its root
+//     the rule certlease's clients apply (serverclient.Trust): its root
 //     set is exactly the pins at the pinned threshold and that many
 //     pinned roots signed it and its policy, it verifies under its own
 //     roots, it names its policy's SHA-256 and no policy admin is a root.

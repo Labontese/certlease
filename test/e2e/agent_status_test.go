@@ -91,7 +91,7 @@ func joinApprovedHeld(t *testing.T, env *serverEnv, kr func(args ...string) stri
 	return eh
 }
 
-// hostsStatusJSON is keyroster host status --json.
+// hostsStatusJSON is certlease host status --json.
 func hostsStatusJSON(t *testing.T, kr func(args ...string) string) serverclient.HostsStatusAnswer {
 	t.Helper()
 	var a serverclient.HostsStatusAnswer
@@ -197,7 +197,7 @@ func (h *agentHost) outboxStatus(t *testing.T) *heartbeat.Status {
 
 // TestAgentStatusEndToEnd is 03-08's tracer (AGENT-07, D-10): the applier
 // writes its status, the fetcher heartbeats it, the server stores it by
-// seq and keyroster host status shows the host on the current KRL; a
+// seq and certlease host status shows the host on the current KRL; a
 // revocation shows up after one poll; a KRL 24 h old raises krl_stale in
 // the applier's log and the heartbeat while a certificate still logs in;
 // a stopped fetcher becomes silent after 180 s on the server's clock.

@@ -1922,7 +1922,7 @@ func copyGen(t *testing.T, from string, edit func(dir string)) string {
 }
 
 // TestGenerationModesUnderUmask (PR #67 review): sshd opens the
-// AuthorizedPrincipalsFile as the target user, so the keyroster tree must
+// AuthorizedPrincipalsFile as the target user, so the certlease tree must
 // be traversable and its files readable by everyone whatever the umask of
 // the process that runs the applier. Not parallel: the umask is
 // process-wide.

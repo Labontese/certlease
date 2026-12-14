@@ -92,7 +92,7 @@ func readEntryKey(path string) (string, error) {
 	return trust.FormatKey(pub), nil
 }
 
-// runHostAdd is keyroster host add NAME --group G --key FILE...
+// runHostAdd is certlease host add NAME --group G --key FILE...
 // --principal P...: registers host NAME in host group G (D-11) with its
 // host public keys and the names its host certificate will carry (D-16).
 // The principals are typed by the admin, each in its canonical spelling
@@ -162,7 +162,7 @@ func addHostEntry(name, group string, keys, principals []string) func(d *directo
 	}
 }
 
-// runHostRemove is keyroster host remove NAME: removes the host entry, so
+// runHostRemove is certlease host remove NAME: removes the host entry, so
 // the signer no longer issues it a host certificate (03-09).
 func runHostRemove(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host remove", flag.ContinueOnError)
@@ -189,7 +189,7 @@ func runHostRemove(ctx context.Context, args []string, stdout, stderr io.Writer)
 	})
 }
 
-// runHostList is keyroster host list [--admin-key FP]: the hosts of the
+// runHostList is certlease host list [--admin-key FP]: the hosts of the
 // admin-signed directory the server serves, its signatures verified
 // against the root-verified policy.
 func runHostList(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -238,7 +238,7 @@ func (e *cliError) Unwrap() error { return e.err }
 // would claim that an installed version grants the account nothing.
 var errNothingToRender = &cliError{text: "no directory is installed on the server; nothing to render", err: directory.ErrNoDirectory}
 
-// runHostPrincipals is keyroster host principals GROUP ACCOUNT, or
+// runHostPrincipals is certlease host principals GROUP ACCOUNT, or
 // --host NAME ACCOUNT, [--admin-key FP]: the AuthorizedPrincipalsFile of
 // ACCOUNT in host group GROUP, or in the one host group of host NAME
 // (directory.HostPrincipals, exactly the file that host's agent writes,
@@ -322,7 +322,7 @@ func caStateText(ca trust.CAEntry, now time.Time) string {
 	return "drained (ended " + ca.TrustedUntil + ")"
 }
 
-// runHostCAKey is keyroster host ca-key: every user CA key the trust
+// runHostCAKey is certlease host ca-key: every user CA key the trust
 // bundle the server serves trusts at the client's clock (03-12d), verified
 // against the saved root pins (verifiedTrust), one authorized_keys line
 // each for TrustedUserCAKeys. It needs the saved config but no admin key.
@@ -454,7 +454,7 @@ func errSwapPending(id string) error {
 		"that is gone for good, run certlease host forget --identity %s --host-gone. Nothing was forgotten", id)
 }
 
-// runHostJoinToken is keyroster host join-token NAME [--ttl D] --out FILE
+// runHostJoinToken is certlease host join-token NAME [--ttl D] --out FILE
 // [--admin-key FP] (AGENT-01): mints a one-time join token for host NAME
 // through the admin API and writes the join string (internal/agent/join)
 // to FILE, mode 0600, never to stdout or a log. The string carries the
@@ -719,7 +719,7 @@ func describePendingHost(b *strings.Builder, v *pendingHostView) {
 		fact(v.Facts.Hostname), fact(v.Facts.OSID), fact(v.Facts.OSVersionID), fact(v.Facts.SSHDVersion))
 }
 
-// runHostPending is keyroster host pending [--admin-key FP]: the enrolled
+// runHostPending is certlease host pending [--admin-key FP]: the enrolled
 // agents waiting for approval, with the fingerprints to compare.
 func runHostPending(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host pending", flag.ContinueOnError)
@@ -764,7 +764,7 @@ func runHostPending(ctx context.Context, args []string, stdout, stderr io.Writer
 	return err
 }
 
-// runHostApprove is keyroster host approve NAME --group G --principal P...
+// runHostApprove is certlease host approve NAME --group G --principal P...
 // [--yes] [--out DIR] [--admin-key FP] (AGENT-01): shows the pending
 // host's key and identity fingerprints and facts for the out-of-band
 // comparison with certlease-agent identity on the host, then signs a
@@ -878,9 +878,9 @@ func sameFingerprints(a, b []string) bool {
 }
 
 // forgetCandidate is an agent host forget can name (03-08b): from
-// keyroster host pending, a pending agent (never approved) or a served one
+// certlease host pending, a pending agent (never approved) or a served one
 // with its state, removal version and recorded confirmation (Listed);
-// from keyroster host status, an agent the directory approves now, which
+// from certlease host status, an agent the directory approves now, which
 // only makes a name ambiguous and cannot be forgotten before its entry is
 // removed.
 type forgetCandidate struct {
@@ -907,7 +907,7 @@ func (c *forgetCandidate) stateLine() string {
 
 // entryClause names the name a host status candidate enrolled as and the
 // directory entry that holds its keys, which can differ (PR #74 review
-// finding 4): `keyroster host remove` takes the entry's name.
+// finding 4): `certlease host remove` takes the entry's name.
 func (c *forgetCandidate) entryClause() string {
 	return "enrolled as " + c.Name + ", directory entry " + c.EntryName
 }
@@ -954,7 +954,7 @@ func identityHex(fp string) string {
 	return hex.EncodeToString(b)
 }
 
-// runHostForget is keyroster host forget [NAME] [--identity SHA256:...]
+// runHostForget is certlease host forget [NAME] [--identity SHA256:...]
 // [--host-gone] [--admin-key FP]... (PR #71 review D-R1, 03-08b, 03-08c):
 // the server deletes one agent, so its identity gets 403 unknown_agent
 // from then on and its host keys can enroll again with a new join token,
@@ -962,8 +962,8 @@ func identityHex(fp string) string {
 // it as a host_forget entry. An agent approved once keeps getting signed
 // state after its host entry is removed, so the removal and later
 // revocations reach the host; forget ends that. In order:
-//  1. it reads keyroster host pending (fetchPendingHosts), the pending and
-//     served agents with the facts it sends, and keyroster host status,
+//  1. it reads certlease host pending (fetchPendingHosts), the pending and
+//     served agents with the facts it sends, and certlease host status,
 //     for the agents the directory approves now; each answer checked;
 //  2. it picks the agent by --identity, or by NAME when exactly one of
 //     those agents has it: a name more than one agent has is refused

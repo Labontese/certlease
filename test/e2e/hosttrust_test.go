@@ -24,7 +24,7 @@ import (
 	"github.com/Labontese/certlease/internal/webauthn"
 )
 
-// The three files keyroster login and keyroster known-hosts sync write in
+// The three files certlease login and certlease known-hosts sync write in
 // ~/.ssh (03-09b), and the state file in the CLI's config directory.
 const (
 	trustKnownHosts = "certlease_known_hosts"
@@ -93,7 +93,7 @@ func requireRealHome(t *testing.T) string {
 	return home
 }
 
-// hostTrustKR is the keyroster CLI as admin, retrying while the server
+// hostTrustKR is the certlease CLI as admin, retrying while the server
 // rate-limits; a failing call is reported with its stdout and stderr. It
 // fails t, so each subtest builds its own.
 func hostTrustKR(t *testing.T, env *serverEnv, admin *cliEnv) func(args ...string) string {
@@ -284,10 +284,10 @@ func heartbeatDirectory(t *testing.T, kr func(args ...string) string, name strin
 }
 
 // TestHostCertNoTOFU is 03-09b's tracer (REVOKE-04): an admin's
-// keyroster known-hosts sync and a user's keyroster login write the
+// certlease known-hosts sync and a user's certlease login write the
 // CLI-managed files in the real ~/.ssh, and real ssh reaches an enrolled
 // host by HostKeyAlias with no prompt; a name outside the managed block
-// keeps the user's configuration; keyroster revoke host exits 0 while the
+// keeps the user's configuration; certlease revoke host exits 0 while the
 // agent is still served, and after a refresh the client refuses the host
 // through the KRL alone and through the missing CA line alone.
 func TestHostCertNoTOFU(t *testing.T) {

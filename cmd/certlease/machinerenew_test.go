@@ -213,7 +213,7 @@ func otherEd(t *testing.T) ssh.Signer {
 	return s
 }
 
-// TestMachineRenew pins keyroster machine renew's first slice (03-11b,
+// TestMachineRenew pins certlease machine renew's first slice (03-11b,
 // D-15): the certificate alone is written, atomically; --out naming the
 // key file is refused; a policy without pop.machines sends nothing.
 func TestMachineRenew(t *testing.T) {

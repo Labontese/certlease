@@ -213,7 +213,7 @@ func printConfirmed(stdout io.Writer, c *confirmedRevoke, listedText string) {
 		c.m.KRLVersion, c.m.LogIndex, c.m.IssuedAt, wire.MaxRequestSkewSeconds, c.m.KRLVersion, listedText)
 }
 
-// runRevokeSerial is keyroster revoke serial SERIAL [--ca user|host|machine]
+// runRevokeSerial is certlease revoke serial SERIAL [--ca user|host|machine]
 // [--reason TEXT] [--admin-key FP] (REVOKE-01, CLI only per D-12): the
 // certificate with that serial issued under that CA role. The command
 // reports the server's answer as the server's, and exits 0 only when the
@@ -275,7 +275,7 @@ func runRevokeSerial(ctx context.Context, args []string, stdout, stderr io.Write
 	return nil
 }
 
-// runRevokeKeyID is keyroster revoke key-id KEY_ID [--ca user|host|machine]
+// runRevokeKeyID is certlease revoke key-id KEY_ID [--ca user|host|machine]
 // [--reason TEXT] [--admin-key FP]: every certificate with that key ID
 // signed by a CA key of the role under which this signer issued one (the
 // signer refuses a key ID it never issued, key_id_not_issued). It exits 0
@@ -337,7 +337,7 @@ func runRevokeKeyID(ctx context.Context, args []string, stdout, stderr io.Writer
 // (wire.MaxSubjectKeyLen in base64) with a comment fits well below it.
 const maxRevokeKeyFile = 64 << 10
 
-// runRevokeKey is keyroster revoke key FILE [--reason TEXT] [--admin-key
+// runRevokeKey is certlease revoke key FILE [--reason TEXT] [--admin-key
 // FP]: the public key in FILE (authorized_keys format, such as a .pub
 // file) as an explicit KRL key, which refuses the plain key and every
 // certificate for it, whichever CA signed it. A certificate file revokes
@@ -445,7 +445,7 @@ var (
 	errUserNotInDirectory  = errors.New("not in the installed directory")
 )
 
-// runRevokeUser is keyroster revoke user NAME [--yes] [--out DIR]
+// runRevokeUser is certlease revoke user NAME [--yes] [--out DIR]
 // [--reason TEXT] [--admin-key FP] (D-09): every live certificate of the
 // user, then the user disabled, then the certificates issued in between.
 // Revocation and the directory change are separate transactions under
@@ -469,7 +469,7 @@ var (
 // (the answer is unsigned, so exactly the reported serials). Exit 3 is a
 // partial result (revoked, but NAME not disabled, or the second sweep
 // failed), exit 4 a disable that is only a proposal; both name the
-// command to finish with, keyroster revoke user NAME again. A first
+// command to finish with, certlease revoke user NAME again. A first
 // revocation that fails still runs step 2, the fail-safe direction, and
 // exits 1 without a second sweep (the re-run it names sweeps again).
 func runRevokeUser(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -624,7 +624,7 @@ type revokeKind struct {
 
 // hostRevokeKind is revoke host (03-09b, D2): every live certificate of the
 // host, the host disabled, its host keys with --keys. The host's agent
-// keeps receiving state until keyroster host forget: nothing here makes the
+// keeps receiving state until certlease host forget: nothing here makes the
 // server refuse it.
 var hostRevokeKind = revokeKind{
 	kind: "host", subject: wire.SubjectHost, role: wire.CARoleHost, keyLabel: "host key",
@@ -718,14 +718,14 @@ var machineRevokeKind = revokeKind{
 	},
 }
 
-// runRevokeHost is keyroster revoke host NAME [--keys] [--yes] [--out DIR]
+// runRevokeHost is certlease revoke host NAME [--keys] [--yes] [--out DIR]
 // [--reason TEXT] [--admin-key FP] (03-09b, D2, REVOKE-01's host
 // subject), runRevokeEntry with the host kind.
 func runRevokeHost(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	return runRevokeEntry(ctx, hostRevokeKind, args, stdout, stderr)
 }
 
-// runRevokeMachine is keyroster revoke machine NAME [--keys] [--yes] [--out
+// runRevokeMachine is certlease revoke machine NAME [--keys] [--yes] [--out
 // DIR] [--reason TEXT] [--admin-key FP] (03-11b, D-09, D-12, REVOKE-01's
 // machine subject), runRevokeEntry with the machine kind.
 func runRevokeMachine(ctx context.Context, args []string, stdout, stderr io.Writer) error {

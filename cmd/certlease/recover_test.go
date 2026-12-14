@@ -644,7 +644,7 @@ func newRecoverScenario(t *testing.T) *recoverScenario {
 	return s
 }
 
-// run runs keyroster revoke recover with the scenario's exports, --out
+// run runs certlease revoke recover with the scenario's exports, --out
 // and extra.
 func (s *recoverScenario) run(t *testing.T, extra ...string) (int, string, string) {
 	t.Helper()
@@ -700,7 +700,7 @@ func noIDBundles(t *testing.T, e *dirEnv) (genesis, successor *tlog.BundleInstal
 	g.InstallationID = ""
 	genesis = sign(&g)
 	// The config pins the restored bundle's (no) installation ID, as
-	// keyroster init saves it under that bundle (03-14c, F06).
+	// certlease init saves it under that bundle (03-14c, F06).
 	e.cfg.InstallationID = ""
 	if _, err := saveConfig(e.cfg, true); err != nil {
 		t.Fatal(err)
@@ -710,7 +710,7 @@ func noIDBundles(t *testing.T, e *dirEnv) (genesis, successor *tlog.BundleInstal
 	return genesis, sign(&next)
 }
 
-// TestRevokeRecover (03-06b): keyroster revoke recover reads every input
+// TestRevokeRecover (03-06b): certlease revoke recover reads every input
 // first, verifies both exports on the saved trust pins, applies the prefix
 // rule, the installation-ID rule and the owner's answer on lost
 // certificates (revoke-users-list-others), and signs one recovery request
@@ -1017,7 +1017,7 @@ func TestRevokeRecover(t *testing.T) {
 		}
 	})
 	// --installation-id (03-14c, owner decision Q-R1, 2026-11-12): under
-	// the hold keyroster init cannot reach the server, so recover takes the
+	// the hold certlease init cannot reach the server, so recover takes the
 	// ID from the ceremony transcript for this run; it never writes the
 	// config.
 	t.Run("flag_pins_unpinned_config", func(t *testing.T) {
@@ -1393,7 +1393,7 @@ func verifyExport(t *testing.T, e *dirEnv, path string) (*audit.Report, error) {
 	return audit.Verify(f, audit.Options{Pins: e.cfg.TrustPins, Threshold: e.cfg.TrustThreshold})
 }
 
-// TestRevokeRecoverLogRotation (03-13b): keyroster revoke recover applies
+// TestRevokeRecoverLogRotation (03-13b): certlease revoke recover applies
 // the prefix rule across a log-key change. A restored export taken before
 // the change, under the old log key, and a saved one after it, under the
 // new key with the change's seal, pass it, and the request carries the

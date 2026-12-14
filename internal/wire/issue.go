@@ -25,7 +25,7 @@ const EvidenceAdminSSHSIG = "admin-sshsig/v1"
 
 // AdminSSHSIGNamespace is the SSHSIG namespace of admin-sshsig/v1 evidence.
 // It equals IssueRequestDomain, so a signature over a request can never be
-// mistaken for a signature under any other keyroster namespace. It is the
+// mistaken for a signature under any other certlease namespace. It is the
 // v1 form, which names no installation: a signer accepts it only while its
 // trust bundle names none (03-14d, F15).
 const AdminSSHSIGNamespace = IssueRequestDomain

@@ -1,9 +1,9 @@
 //go:build windows
 
-// Package winagent is keyroster's own in-memory ssh-agent for Windows (owner
+// Package winagent is certlease's own in-memory ssh-agent for Windows (owner
 // decision D-15 option A). The inbox Win32-OpenSSH agent refuses lifetime
 // constraints and stores every key DPAPI-encrypted in the registry, so login
-// keys never go there. Instead `keyroster agent` serves an x/crypto keyring on
+// keys never go there. Instead `certlease agent` serves an x/crypto keyring on
 // a per-user named pipe, honours each key's lifetime, keeps keys only in
 // memory, and exits once its last key has expired.
 //

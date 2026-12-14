@@ -14,7 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// TestLoginNeverWritesKey: keyroster login never writes its ephemeral
+// TestLoginNeverWritesKey: certlease login never writes its ephemeral
 // private key to disk (the 02-12 prohibition, disk half; 03-02). A complete
 // login runs with HOME, the user config directory, the temporary directory
 // and the working directory all pointed at fresh empty directories (the

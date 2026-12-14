@@ -51,7 +51,7 @@ var machineRenewBeforeRename func() error
 // machineRenewTimeNow is the clock of machine renew (tests replace it).
 var machineRenewTimeNow = time.Now
 
-// runMachineRenew is keyroster machine renew NAME (--agent-key FP | --key
+// runMachineRenew is certlease machine renew NAME (--agent-key FP | --key
 // FILE [--passphrase-fd N]) --out CERTFILE [--expect-principal P]...
 // [--if-due] (03-11b, D-15, D-04): an automation host renews its own
 // machine certificate by proof of possession of its key. It signs the
@@ -62,7 +62,7 @@ var machineRenewTimeNow = time.Now
 // each active or next host CA that ~/.ssh/certlease_known_hosts lacks over
 // the names its lines already trust and moves the bundle floor
 // (machinehosttrust.go, 03-12g). No admin key and no user are needed:
-// keyroster init without --user is enough. Exit 0 when the certificate is
+// certlease init without --user is enough. Exit 0 when the certificate is
 // written or not due, 4 when it is but host trust was not refreshed, 1 on
 // any refusal or failure of the renewal, 2 for usage (b-C8, 03-12g).
 func runMachineRenew(ctx context.Context, args []string, stdout, stderr io.Writer) error {

@@ -1104,7 +1104,7 @@ func TestRecoverRevocations(t *testing.T) {
 		r1.recover(t, r1.recoveryRequest(t, nil, carried, nil))
 		kept := r1.served(t)
 		// A second restore goes back before the first recovery: the request
-		// carries U and H again, as keyroster revoke recover builds it.
+		// carries U and H again, as certlease revoke recover builds it.
 		r2 := e.restored(t, snapshot1)
 		e.tick(time.Second)
 		res := r2.recover(t, r2.recoveryRequest(t, []wire.RecoveryImport{kept}, carried, nil))

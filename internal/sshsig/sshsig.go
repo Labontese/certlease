@@ -2,7 +2,7 @@
 // SSHSIG format (openssh-portable PROTOCOL.sshsig), the format of
 // `ssh-keygen -Y sign` and `ssh-keygen -Y verify`.
 //
-// keyroster uses SSHSIG for every signature by a root or admin key: the
+// certlease uses SSHSIG for every signature by a root or admin key: the
 // trust bundle, the policy and (later) admin request authorizations. Each
 // use has its own namespace, and the signed data starts with the raw bytes
 // "SSHSIG", so a signature made for one purpose cannot be replayed as
@@ -10,7 +10,7 @@
 // start with a uint32 length).
 //
 // Only sha512 is emitted and accepted as the message hash. RSA keys and
-// certificate keys are refused as signers: keyroster's root and admin keys
+// certificate keys are refused as signers: certlease's root and admin keys
 // are Ed25519 or ECDSA, optionally security-key (sk-*) backed (D-09, D-11).
 package sshsig
 
@@ -61,7 +61,7 @@ var (
 	ErrNamespace = errors.New("sshsig: namespace mismatch")
 	// ErrHashAlgorithm reports a hash algorithm other than sha512.
 	ErrHashAlgorithm = errors.New("sshsig: unsupported hash algorithm")
-	// ErrKeyType reports a signer key keyroster does not accept (RSA,
+	// ErrKeyType reports a signer key certlease does not accept (RSA,
 	// certificates, unknown types).
 	ErrKeyType = errors.New("sshsig: unsupported signer key type")
 	// ErrUserPresence reports an sk-* signature without the user-presence
@@ -274,7 +274,7 @@ func parseBlob(blob []byte) (*Signature, error) {
 		!readString(&s, &sigBytes) || !s.Empty() {
 		return nil, fmt.Errorf("%w: truncated or trailing fields", ErrMalformed)
 	}
-	// The reserved field is part of the signed data; keyroster signs it
+	// The reserved field is part of the signed data; certlease signs it
 	// empty, so anything else could not verify. Refusing it here keeps one
 	// blob per signature.
 	if len(reserved) != 0 {

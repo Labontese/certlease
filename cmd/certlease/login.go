@@ -37,7 +37,7 @@ func init() {
 	})
 }
 
-// The server routes keyroster login uses (02-12).
+// The server routes certlease login uses (02-12).
 const (
 	loginOptionsRoute = "/api/v1/login/options"
 	loginBeginRoute   = "/api/v1/login/begin"
@@ -46,12 +46,12 @@ const (
 
 const (
 	// maxLoginSkew is the largest clock difference to the server that
-	// keyroster login accepts (RESEARCH Pitfall 8).
+	// certlease login accepts (RESEARCH Pitfall 8).
 	maxLoginSkew = 60 * time.Second
 	// minLoginRemaining is the least validity a certificate must have
 	// left when it arrives; the agent lifetime is what is left.
 	minLoginRemaining = 60
-	// minLoginTTL is the shortest TTL keyroster login requests, so that
+	// minLoginTTL is the shortest TTL certlease login requests, so that
 	// a certificate, minted at redeem, still has minLoginRemaining seconds
 	// left on the server's clock when it arrives, at any accepted skew.
 	minLoginTTL = 2 * time.Minute
@@ -62,7 +62,7 @@ const (
 	callbackGrace = 5 * time.Second
 )
 
-// loginNow is keyroster login's clock, and loginTimer its timer for the
+// loginNow is certlease login's clock, and loginTimer its timer for the
 // callback wait; tests replace them.
 var (
 	loginNow   = time.Now
@@ -140,7 +140,7 @@ var signerLoginRefusals = []string{
 	"extension_not_allowed", "bad_subject_key", "duplicate_request", "bad_validity",
 }
 
-// runLogin is keyroster login [--role R]... [--ttl DURATION] [--no-browser]:
+// runLogin is certlease login [--role R]... [--ttl DURATION] [--no-browser]:
 // the D-12 browser-loopback login. It connects to the ssh-agent before
 // anything is begun (03-02), makes an ephemeral Ed25519 key in
 // memory, builds the login request from the server's options for the
@@ -223,7 +223,7 @@ func inKeySet(k ssh.PublicKey, keys []ssh.PublicKey) bool {
 	return false
 }
 
-// loginRun is one keyroster login.
+// loginRun is one certlease login.
 type loginRun struct {
 	client *serverclient.Client
 	cfg    *Config
@@ -682,7 +682,7 @@ func probeLoginAgent(ag agent.ExtendedAgent) error {
 }
 
 // addLoginToAgent adds key and its certificate c to ag, the agent client
-// keyroster login connected before the begin, then requires the agent's
+// certlease login connected before the begin, then requires the agent's
 // listing to hold the certificate. The lifetime is computed here, from a
 // fresh loginNow() immediately before the add (03-02, E-IN-02), because
 // the agent counts it from its own add: the certificate's remaining

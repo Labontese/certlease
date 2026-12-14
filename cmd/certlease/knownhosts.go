@@ -24,8 +24,8 @@ import (
 	"github.com/Labontese/certlease/internal/trust"
 )
 
-// Client host trust (03-09b, REVOKE-04, D2): keyroster known-hosts sync
-// (admins) and the keyroster login refresh (everyone) give one writer the
+// Client host trust (03-09b, REVOKE-04, D2): certlease known-hosts sync
+// (admins) and the certlease login refresh (everyone) give one writer the
 // raw bytes the server sent (the root-verified bundle and policy, the
 // signed directory and the KRL). The writer verifies them itself and
 // writes three files in ~/.ssh and a state file in the CLI's config
@@ -41,7 +41,7 @@ import (
 // A name in the block without a CA line is refused, never prompted; a
 // name outside the block keeps the user's own configuration.
 //
-// keyroster machine renew adds the line of a new host CA on its own, over
+// certlease machine renew adds the line of a new host CA on its own, over
 // the names the file already holds (machinehosttrust.go, 03-12g).
 func init() {
 	register(command{
@@ -417,7 +417,7 @@ func verifyHostTrustDirectory(in hostTrustInput, st *hostTrustState) (*verifiedH
 }
 
 // writeHostTrust is the one full writer of the host trust files (03-12g:
-// the narrowing, narrow.go, only removes CA lines, and keyroster machine
+// the narrowing, narrow.go, only removes CA lines, and certlease machine
 // renew, machinehosttrust.go, only adds the line of an active or next host
 // CA over the names the file already holds and moves the bundle floor). It
 // verifies everything first, then writes, in this order, the state, the
@@ -865,7 +865,7 @@ func knownHostsFile(cas []trust.CAEntry, active []string, st *hostTrustState) []
 
 // hostCALine is the managed file's @cert-authority line for ca over names,
 // a comma-joined list (03-12g): knownHostsFile writes every CA line with
-// it, and keyroster machine renew adds its lines with it, so the two cannot
+// it, and certlease machine renew adds its lines with it, so the two cannot
 // disagree on the form.
 func hostCALine(names string, ca trust.CAEntry) string {
 	return fmt.Sprintf("@cert-authority %s %s certlease host CA generation %d\n", names, ca.Key, ca.Generation)
@@ -1035,7 +1035,7 @@ func replaceManagedFile(dir, name string, data []byte, mode fs.FileMode, check f
 
 // refreshHostTrust reads the KRL the server serves and hands it, with the
 // directory the caller got (nil: none; missing names the reason), to
-// writeHostTrust. known-hosts sync and keyroster login both call it.
+// writeHostTrust. known-hosts sync and certlease login both call it.
 func refreshHostTrust(ctx context.Context, c *serverclient.Client, b *trust.Bundle, pol *trust.Policy, dir, sigs []byte, missing string, stdout, stderr io.Writer) hostTrustResult {
 	doc, err := c.GetKRL(ctx)
 	if err != nil {
@@ -1046,7 +1046,7 @@ func refreshHostTrust(ctx context.Context, c *serverclient.Client, b *trust.Bund
 	return writeHostTrust(hostTrustInput{Bundle: b, Policy: pol, CAs: hostTrustCAs(b, now), Dir: dir, DirSigs: sigs, KRL: doc, Now: now, DirMissing: missing}, stdout, stderr)
 }
 
-// runKnownHosts is keyroster known-hosts sync [--admin-key FP] (03-09b):
+// runKnownHosts is certlease known-hosts sync [--admin-key FP] (03-09b):
 // the admin route of the installed directory and the KRL, verified and
 // written by writeHostTrust. Exit 0 refreshed or unchanged, 3 partly
 // refreshed, 1 nothing written.

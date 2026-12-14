@@ -1,6 +1,6 @@
 //go:build linux
 
-// Package apply is the keyroster agent's apply engine, the place where a
+// Package apply is the certlease agent's apply engine, the place where a
 // lockout would happen (AGENT-04, AUTHZ-02, REVOKE-03): signed state from
 // the spool is verified against the applier's own pins, rendered into a
 // generation of trust files, checked with the host's own ssh-keygen,

@@ -31,7 +31,7 @@ import (
 
 // resignBundle serves e's genesis bundle changed by edit, re-signed by
 // the root, as the bundle in force, and re-saves the config pinned to its
-// installation ID, as keyroster init --force would (03-14c, F06), so a
+// installation ID, as certlease init --force would (03-14c, F06), so a
 // case that strips or changes the ID reaches its own downstream check.
 func (e *dirEnv) resignBundle(t *testing.T, edit func(b *trust.Bundle)) {
 	t.Helper()
@@ -146,7 +146,7 @@ func writeEntryKey(t *testing.T, name string) (string, string) {
 }
 
 // hostEnv is roleEnv with host web1 (host group web, principals web1 and
-// web1.lab.example) added through keyroster host add, so the installed
+// web1.lab.example) added through certlease host add, so the installed
 // directory is version 2, bound to the bundle's installation.
 func hostEnv(t *testing.T) (*dirEnv, string) {
 	t.Helper()
@@ -158,7 +158,7 @@ func hostEnv(t *testing.T) (*dirEnv, string) {
 	return e, key
 }
 
-// TestHostCommands covers keyroster host add, remove, list and principals
+// TestHostCommands covers certlease host add, remove, list and principals
 // --host against the fake server.
 func TestHostCommands(t *testing.T) {
 	t.Run("host_add_copies_installation_id", func(t *testing.T) {
@@ -284,7 +284,7 @@ func TestHostCommands(t *testing.T) {
 	})
 }
 
-// TestDirectoryRebind covers keyroster directory rebind: the next version,
+// TestDirectoryRebind covers certlease directory rebind: the next version,
 // identical but for the bundle's installation ID, and its three refusals.
 func TestDirectoryRebind(t *testing.T) {
 	t.Run("rebind_writes_only_installation_id", func(t *testing.T) {
@@ -766,7 +766,7 @@ func TestHostForget(t *testing.T) {
 	})
 	t.Run("name_ambiguous_with_an_approved_not_polled_agent", func(t *testing.T) {
 		// Owner decision D-R2 (03-08b fix round 1): B was approved with
-		// keyroster host approve web1 and has not polled yet; host status
+		// certlease host approve web1 and has not polled yet; host status
 		// lists it, marked not yet polled, and the name is ambiguous.
 		e := forgetEnv(t, nil, web1)
 		b := activeRow("web1", "22")

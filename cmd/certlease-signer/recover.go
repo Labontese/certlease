@@ -31,7 +31,7 @@ func init() {
 
 // runRecoverRevocations is certlease-signer recover-revocations --state-dir
 // DIR [--backend-opt K=V ...] (03-06b): it reads the file form of an
-// admin-signed recovery request (keyroster revoke recover --out) from
+// admin-signed recovery request (certlease revoke recover --out) from
 // standard input, takes the state lock, opens the signer with every
 // start-up check (signer.New) and applies the request in one transaction
 // (Signer.RecoverRevocations). It never serves, so no start-up publish

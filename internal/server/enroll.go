@@ -465,7 +465,7 @@ func isPackedSelfAttestation(att *protocol.AttestationObject) bool {
 // verifier runs. Only a packed self-attestation (isPackedSelfAttestation)
 // is passed in. Its self-signature is NOT verified: verifying it would be
 // cryptography on a key the client chose, at registration, and proves
-// nothing keyroster relies on (attestation is not required, D-05); the
+// nothing certlease relies on (attestation is not required, D-05); the
 // signer checks possession of the private key at every login.
 func asNoneAttestation(parsed *protocol.ParsedCredentialCreationData) (*protocol.ParsedCredentialCreationData, error) {
 	obj, err := webauthncbor.Marshal(map[string]any{

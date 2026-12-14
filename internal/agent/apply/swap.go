@@ -136,7 +136,7 @@ func recordName(n uint64) string { return strconv.FormatUint(n, 10) + ".json" }
 
 // installGeneration writes g as generation g.N: a temporary directory in
 // gen/ (0755, files 0644), the record, then rename to gen/<N> and an
-// fsync of gen/. The keyroster tree and gen/ are set to 0755 whatever the
+// fsync of gen/. The certlease tree and gen/ are set to 0755 whatever the
 // umask (mkdirMode). A generation readGeneration could not read back is
 // refused first (generation_too_large).
 func (e *engine) installGeneration(g *Generation) error {

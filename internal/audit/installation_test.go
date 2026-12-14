@@ -42,7 +42,7 @@ func installationLog(t *testing.T, root ssh.Signer, id string) *fixture {
 // Verify binds the result to the installation the trust bundle in force
 // names, so the export of another installation whose bundle chain has the
 // same root set is refused, naming both installations. Without it, Verify
-// checks nothing and reports the installation (keyroster audit verify then
+// checks nothing and reports the installation (certlease audit verify then
 // refuses an installation-bound log unbound, Q-C7).
 func TestVerifyInstallationBinding(t *testing.T) {
 	x, y := newTestInstallationID(t), newTestInstallationID(t)

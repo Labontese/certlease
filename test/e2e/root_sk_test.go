@@ -25,7 +25,7 @@ import (
 // TestRootSK runs the root ceremony with a FIDO-style hardware root: an
 // sk-ssh-ed25519@openssh.com key served by OpenSSH's test-only security-key
 // provider sk-dummy.so through a real ssh-agent (the CI stand-in for a
-// FIDO token, D-11). keyroster root sign signs through the agent, keyroster
+// FIDO token, D-11). certlease root sign signs through the agent, certlease
 // trust verify accepts the bundle against the pinned fingerprint, and stock
 // ssh-keygen agrees in both directions.
 func TestRootSK(t *testing.T) {
@@ -200,7 +200,7 @@ func (r *rootCeremony) writeRoots(t *testing.T, keys ...rootKey) {
 	}
 }
 
-// sign runs keyroster root sign with key through the agent, confirming the
+// sign runs certlease root sign with key through the agent, confirming the
 // bundle hash prefix (a first run with a wrong prefix creates bundle.json
 // and signs nothing).
 func (r *rootCeremony) sign(t *testing.T, threshold string, key rootKey) {
@@ -221,7 +221,7 @@ func (r *rootCeremony) sign(t *testing.T, threshold string, key rootKey) {
 	}
 }
 
-// verify runs keyroster trust verify with the keys' fingerprints pinned and
+// verify runs certlease trust verify with the keys' fingerprints pinned and
 // requires exit status want.
 func (r *rootCeremony) verify(t *testing.T, want int, threshold string, pins ...rootKey) string {
 	t.Helper()
@@ -270,7 +270,7 @@ func (r *rootCeremony) keygenVerify(t *testing.T, key rootKey, file, namespace s
 	}
 }
 
-// keyroster runs the CLI with the ceremony's agent as SSH_AUTH_SOCK.
+// certlease runs the CLI with the ceremony's agent as SSH_AUTH_SOCK.
 func (r *rootCeremony) certlease(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)

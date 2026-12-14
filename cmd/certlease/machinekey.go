@@ -17,7 +17,7 @@ import (
 	"github.com/Labontese/certlease/internal/rootceremony"
 )
 
-// maxMachineKeyFileBytes bounds the private key file keyroster machine
+// maxMachineKeyFileBytes bounds the private key file certlease machine
 // renew reads (03-11b): an OpenSSH private key file is a few KiB at most.
 const maxMachineKeyFileBytes = 64 << 10
 

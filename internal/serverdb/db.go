@@ -546,7 +546,7 @@ func (d *DB) DeleteBound(ctx context.Context, bound []Binding, nowUS int64) erro
 	return nil
 }
 
-// PendingSummary is one pending account as keyroster user list shows it.
+// PendingSummary is one pending account as certlease user list shows it.
 type PendingSummary struct {
 	Name          string
 	InviteExpires time.Time
@@ -713,7 +713,7 @@ const (
 	LoginRedeemed = "redeemed"
 )
 
-// LoginSession is one keyroster login begun through the browser-loopback
+// LoginSession is one certlease login begun through the browser-loopback
 // flow (02-12). Request is the CLI's LoginIssueRequest without evidence;
 // Created is that request's CreatedAt, from which the handlers derive
 // every deadline. CodeHash, CodeExpires and Assertion are set only once
