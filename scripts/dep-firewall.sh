@@ -2,7 +2,7 @@
 # Dependency firewall per binary (KEY-01, REPO-02, D-05). Each target has
 # its own banned list:
 #
-#   keyroster-signer: no network, template, exec or plugin packages, no
+#   certlease-signer: no network, template, exec or plugin packages, no
 #   TPM simulator, no WebAuthn attestation stack (BANNED, EXCEPTIONS).
 #   certlease-agent (the root applier, 03-05): no HTTP, RPC, TLS, SMTP,
 #   templates, plugins or WebAuthn stack (AGENT_BANNED). os/exec is allowed
@@ -61,7 +61,7 @@ EXCEPTIONS=(
 	# modernc.org/sqlite v1.60.1 never references Xsystem or Xpopen, so the
 	# code is linked but never called. capslock still reports EXEC for
 	# internal/signerdb through an interface-call over-approximation; that
-	# entry is in test/capslock/keyroster-signer.json for the same reason.
+	# entry is in test/capslock/certlease-signer.json for the same reason.
 	# The systemd unit (NoNewPrivileges, empty capability set, read-only
 	# file system, no network) bounds what a spawned process could do.
 	"os/exec modernc.org/libc"
@@ -155,7 +155,7 @@ check_target() {
 }
 
 for tags in "" piv; do
-	check_target keyroster-signer ./cmd/keyroster-signer "$tags" BANNED EXCEPTIONS
+	check_target certlease-signer ./cmd/certlease-signer "$tags" BANNED EXCEPTIONS
 done
 check_target certlease-agent ./cmd/certlease-agent "" AGENT_BANNED AGENT_EXCEPTIONS
 check_target certlease-agent-fetch ./cmd/certlease-agent-fetch "" FETCH_BANNED FETCH_EXCEPTIONS

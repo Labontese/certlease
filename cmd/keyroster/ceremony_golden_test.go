@@ -194,7 +194,7 @@ func (f *goldenFixture) signWith(t *testing.T, policy, out, fp string, extra ...
 }
 
 // caNextFile writes the prepare file of the user CA generation 2 with the
-// key of seed n, as keyroster-signer ca-rotate prepare writes it, and
+// key of seed n, as certlease-signer ca-rotate prepare writes it, and
 // returns its path and the key's fingerprint (03-12b).
 func (f *goldenFixture) caNextFile(t *testing.T, n byte) (string, string) {
 	t.Helper()

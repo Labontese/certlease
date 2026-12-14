@@ -1,6 +1,6 @@
 //go:build e2e_tpm
 
-// TPM 2.0 path (KEY-04, D-07, D-08, D-09): keyroster-signer ca-init
+// TPM 2.0 path (KEY-04, D-07, D-08, D-09): certlease-signer ca-init
 // --backend tpm creates the five online keys as ECDSA P-256 keys inside a
 // TPM; in CI and locally that TPM is swtpm, which reports manufacturer IBM
 // and is therefore recorded as custody vtpm.
@@ -57,7 +57,7 @@ func tpmOpts(t *testing.T) map[string]string {
 	return opts
 }
 
-// tpmSigner is a keyroster-signer serve process that a test can stop and
+// tpmSigner is a certlease-signer serve process that a test can stop and
 // start again.
 type tpmSigner struct {
 	env  *signerEnv
@@ -66,11 +66,11 @@ type tpmSigner struct {
 	log  *syncBuffer
 }
 
-// tpmServe starts keyroster-signer serve on env's state (the same command
+// tpmServe starts certlease-signer serve on env's state (the same command
 // as signerEnv.serve) and keeps the process handle for a restart.
 func tpmServe(t *testing.T, env *signerEnv) *tpmSigner {
 	t.Helper()
-	cmd, log, done := startDaemon(t, "keyroster-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
+	cmd, log, done := startDaemon(t, "certlease-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
 		"serve", "--state-dir", env.StateDir, "--socket", env.Socket, "--allow-uid", strconv.Itoa(os.Getuid()))
 	waitFor(t, "signer socket", done, log, func() bool { return isSocket(env.Socket) })
 	return &tpmSigner{env: env, cmd: cmd.Process, done: done, log: log}
@@ -301,7 +301,7 @@ func TestTPMRestartPersistence(t *testing.T) {
 
 // TestTPMWrongAuthNotRestartable (D-WR-01, D-CR-01): with a corrupt auth
 // file, serve refuses at start, after one test signature, with exit
-// status 78, the status keyroster-signer.service does not restart on.
+// status 78, the status certlease-signer.service does not restart on.
 func TestTPMWrongAuthNotRestartable(t *testing.T) {
 	env := prepareSigner(t, bootstrapOpts{Backend: "tpm", BackendOpts: tpmOpts(t)})
 	if err := os.WriteFile(filepath.Join(env.StateDir, "tpm", "user.auth"), bytes.Repeat([]byte{1}, 32), 0o600); err != nil {

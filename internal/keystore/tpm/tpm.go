@@ -37,7 +37,7 @@
 //
 // Options:
 //
-//	state-dir     the signer's state directory (set by keyroster-signer)
+//	state-dir     the signer's state directory (set by certlease-signer)
 //	device        TPM resource-manager device (default /dev/tpmrm0)
 //	swtpm-socket  test and development only: swtpm unixio socket path;
 //	              always custody vtpm
@@ -110,7 +110,7 @@ func open(opts map[string]string) (keystore.Backend, error) {
 	}
 	stateDir := opts[keystore.OptStateDir]
 	if stateDir == "" || !filepath.IsAbs(stateDir) {
-		return nil, errors.New("keystore tpm: needs the signer's absolute state directory (option state-dir, set by keyroster-signer)")
+		return nil, errors.New("keystore tpm: needs the signer's absolute state directory (option state-dir, set by certlease-signer)")
 	}
 	override := keystore.Custody(opts["custody"])
 	switch override {
@@ -384,7 +384,7 @@ var probeDigest = sha256.Sum256([]byte("certlease tpm key probe"))
 // signer at start instead of failing, and costing a TPM authorisation
 // failure, on every signing request. An authorisation failure, and a TPM
 // already in dictionary-attack lockout, wrap keystore.ErrCredentialRefused:
-// keyroster-signer then exits with a status systemd does not restart on.
+// certlease-signer then exits with a status systemd does not restart on.
 // Keys from Provision and ProvisionGeneration have noDA, so their failures
 // do not count toward lockout; generation 1 keys created before noDA was
 // set still do, and for them this limits the cost to one failure per

@@ -13,7 +13,7 @@ import (
 // the backend derives from it (deriveCustody, the rule open uses): tpm only
 // for an allowlisted physical TPM vendor through device, otherwise vtpm.
 // Unlike opening the backend, it does not refuse a custody=tpm option on a
-// virtual TPM; it reports what the TPM is, so that keyroster-signer doctor
+// virtual TPM; it reports what the TPM is, so that certlease-signer doctor
 // can compare it with the recorded custody. It loads, creates and signs
 // nothing.
 func Inspect(opts map[string]string) (string, keystore.Custody, error) {

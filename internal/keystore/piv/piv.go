@@ -22,7 +22,7 @@
 // PIN it reads the card's retry counter and refuses, without trying, when
 // fewer than two retries are left, so automatic starts never spend the last
 // one. Both refusals wrap keystore.ErrCredentialRefused, on which
-// keyroster-signer exits with a status its systemd unit does not restart
+// certlease-signer exits with a status its systemd unit does not restart
 // on (D-CR-01).
 //
 // CA key generations (03-12f). Generation 1 of a role is the role's slot

@@ -421,7 +421,7 @@ func hostAdminRefusal(err error) error {
 		return errSwapPending("")
 	case he.APIErrorIs(serverclient.AdminErrForgetLoggedNotDeleted):
 		return fmt.Errorf("forget_logged_not_deleted: audit entry %d records an authorization the server did not carry out: the agent changed after "+
-			"keyroster-signer logged the forget, so the server deleted nothing and keeps serving it (keyroster host pending still lists it). "+
+			"certlease-signer logged the forget, so the server deleted nothing and keeps serving it (keyroster host pending still lists it). "+
 			"Run keyroster host pending and forget it again, which logs a second entry", he.Leaf())
 	case he.APIErrorIs(serverclient.AdminErrForgetStateChanged):
 		return errors.New("forget_state_changed: the agent changed since keyroster host pending was read (its approval, removal version or " +
@@ -958,7 +958,7 @@ func identityHex(fp string) string {
 // [--host-gone] [--admin-key FP]... (PR #71 review D-R1, 03-08b, 03-08c):
 // the server deletes one agent, so its identity gets 403 unknown_agent
 // from then on and its host keys can enroll again with a new join token,
-// after keyroster-signer authorized the admins' signed forget and logged
+// after certlease-signer authorized the admins' signed forget and logged
 // it as a host_forget entry. An agent approved once keeps getting signed
 // state after its host entry is removed, so the removal and later
 // revocations reach the host; forget ends that. In order:
@@ -1073,7 +1073,7 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 			"If the host is still running, it gets no more signed state from now on, revocations included, and keeps enforcing what it applied last. The server logs this override.\n", c.Name)
 	}
 	if ph.bundle.InstallationID == "" {
-		return fmt.Errorf("forget_no_installation_id: trust bundle v%d in force has no installation ID, and keyroster-signer forgets nothing without one. Nothing was forgotten",
+		return fmt.Errorf("forget_no_installation_id: trust bundle v%d in force has no installation ID, and certlease-signer forgets nothing without one. Nothing was forgotten",
 			ph.bundle.Version)
 	}
 	req, err := forgetRequestOf(c, ph.bundle.InstallationID, gone)
@@ -1124,7 +1124,7 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return err
 	}
 	if took := now().Sub(created); took > forgetMaxSigning {
-		return fmt.Errorf("request_time_skew: signing took %s, more than %s, so keyroster-signer may no longer accept the request's time; "+
+		return fmt.Errorf("request_time_skew: signing took %s, more than %s, so certlease-signer may no longer accept the request's time; "+
 			"run the command again and confirm each key promptly. Nothing was sent", took.Round(time.Second), forgetMaxSigning)
 	}
 	body, err := req.Marshal()
@@ -1151,7 +1151,7 @@ func runHostForget(ctx context.Context, args []string, stdout, stderr io.Writer)
 	for i, k := range v.Keys {
 		fmt.Fprintf(&b, "  host key: %s %s\n", v.Fingerprint[i], strings.Fields(k)[0])
 	}
-	fmt.Fprintf(&b, "Forget logged as audit entry %d by keyroster-signer (host_forget; keyroster audit verify checks it).\n", ans.Leaf)
+	fmt.Fprintf(&b, "Forget logged as audit entry %d by certlease-signer (host_forget; keyroster audit verify checks it).\n", ans.Leaf)
 	b.WriteString("Its identity gets unknown_agent from now on and receives no more signed state; its host keys can enroll again with a new join token.\n")
 	switch {
 	case gone && c.Confirmed != nil:

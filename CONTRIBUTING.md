@@ -71,8 +71,8 @@ name (with its matrix value) in one of the workflows under
 | `cli-macos` | `ci.yml` | on macOS 15, the tests of seven package trees: `cmd/keyroster`, `internal/winagent` (no package on macOS), `internal/webauthn`, `internal/wire`, `internal/trust`, `internal/sshsig` and `internal/directory`, including `TestAgentLifetime` against a real `ssh-agent` (`CERTLEASE_REQUIRE_SSH_AGENT=1`). The other packages `keyroster` links (`internal/audit`, `internal/tlog`, `internal/cert`, `internal/custodytext`, `internal/rootceremony`, `internal/adminauth`, `internal/serverclient`, `internal/signerclient`) are tested on Linux only; `internal/certprofile` has no tests |
 | `lint` | `ci.yml` | golangci-lint v2.14.0 with `.golangci.yml` |
 | `govulncheck` | `ci.yml` | reachable-vulnerability scan of the default build with the pinned govulncheck in `tools/go.mod` (the `-tags piv` build is scanned in `build-piv`) |
-| `dependency-firewall` | `ci.yml` | `scripts/dep-firewall.sh`: no banned package in keyroster-signer's dependency graph, with and without `-tags piv` |
-| `capslock` | `ci.yml` | `scripts/capslock-check.sh`: no new (package, capability) pair for keyroster-signer compared with `test/capslock/keyroster-signer.json` |
+| `dependency-firewall` | `ci.yml` | `scripts/dep-firewall.sh`: no banned package in certlease-signer's dependency graph, with and without `-tags piv` |
+| `capslock` | `ci.yml` | `scripts/capslock-check.sh`: no new (package, capability) pair for certlease-signer compared with `test/capslock/certlease-signer.json` |
 | `fuzz` | `ci.yml` | `scripts/fuzz.sh`: every native fuzz target for 30 s; fails when any target fails or when zero targets ran |
 | `pr-title` | `pr-title.yml` | Conventional Commits check of the PR title (runs on pull requests only, also when the title is edited) |
 | `e2e (9.5p1)` | `e2e.yml` | the `test/e2e` suite against a non-root sshd built from portable OpenSSH 9.5p1 (`scripts/build-openssh.sh`: SHA-256-pinned, GPG-verified) |
@@ -94,7 +94,7 @@ name (with its matrix value) in one of the workflows under
 | `e2e-pkcs11 (10.5p1-ed25519)` | `e2e-pkcs11.yml` | the PKCS#11 path with Ed25519 keys in SoftHSM2, reached through the OpenSSH 10.5p1 ssh-agent |
 | `e2e-tpm` | `e2e-tpm.yml` | `ca-init --backend tpm` and the TPM keystore tests against swtpm |
 | `build-piv` | `piv.yml` | govulncheck, vet, lint, tests and build of the `-tags piv` YubiKey backend, and proof that default builds link neither piv-go nor cgo; also runs nightly |
-| `systemd-sandbox` | `systemd.yml` | keyroster-signer under its real systemd units: bootstrap, issuance, `lo`-only network namespace, `systemd-analyze security` gate |
+| `systemd-sandbox` | `systemd.yml` | certlease-signer under its real systemd units: bootstrap, issuance, `lo`-only network namespace, `systemd-analyze security` gate |
 | `pinned-actions` | `workflow-lint.yml` | `scripts/check-pinned-actions.sh`: every action is pinned to a commit SHA |
 | `Analyze (go)` | `codeql.yml` | CodeQL analysis of the Go code, built both static and with `-tags piv` (UNVERIFIED: that the extractor picks up the piv files from the second build has not been checked in a CI run) |
 | `Analyze (actions)` | `codeql.yml` | CodeQL analysis of the workflows |

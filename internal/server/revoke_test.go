@@ -914,7 +914,7 @@ func TestKRLServedCopy(t *testing.T) {
 		}
 	})
 	t.Run("new_requires_krl_file", func(t *testing.T) {
-		if _, err := New(Config{SignerSocket: "/run/keyroster-signer/signer.sock", RPID: testRPID, DB: openTestDB(t)}); err == nil || !strings.Contains(err.Error(), "no KRL file") {
+		if _, err := New(Config{SignerSocket: "/run/certlease-signer/signer.sock", RPID: testRPID, DB: openTestDB(t)}); err == nil || !strings.Contains(err.Error(), "no KRL file") {
 			t.Fatalf("New without a KRL file = %v", err)
 		}
 	})

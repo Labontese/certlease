@@ -1,7 +1,7 @@
 //go:build e2e || e2e_pkcs11 || e2e_tpm
 
 // Package e2e runs keyroster end to end against real OpenSSH binaries:
-// ssh-agent holds the CA keys, keyroster-signer runs under a root-signed
+// ssh-agent holds the CA keys, certlease-signer runs under a root-signed
 // trust bundle and issues admin-authorized requests through its Unix
 // socket, and a non-root sshd on 127.0.0.1 decides whether the certificate
 // is accepted. ssh-keygen is used as a test oracle only.
@@ -56,9 +56,9 @@ func runMain(m *testing.M) int {
 		return 1
 	}
 	keyrosterBin = filepath.Join(dir, "keyroster")
-	signerBin = filepath.Join(dir, "keyroster-signer")
+	signerBin = filepath.Join(dir, "certlease-signer")
 	serverBin = filepath.Join(dir, "keyroster-server")
-	for bin, pkg := range map[string]string{keyrosterBin: "./cmd/keyroster", signerBin: "./cmd/keyroster-signer", serverBin: "./cmd/keyroster-server"} {
+	for bin, pkg := range map[string]string{keyrosterBin: "./cmd/keyroster", signerBin: "./cmd/certlease-signer", serverBin: "./cmd/keyroster-server"} {
 		cmd := exec.Command("go", "build", "-trimpath", "-o", bin, pkg)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")

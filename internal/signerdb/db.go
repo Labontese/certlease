@@ -1,4 +1,4 @@
-// Package signerdb is keyroster-signer's state database: the serial
+// Package signerdb is certlease-signer's state database: the serial
 // high-water mark and the issuance index, in one SQLite file that only the
 // signer writes. Later plans add the Merkle log tables through new
 // migrations, so a state change and its audit entry commit together.

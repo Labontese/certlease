@@ -140,7 +140,7 @@ func TestFailures(t *testing.T) {
 		{"state dir 0755", func(f *Facts) { f.StateDirMode = 0o755 }, CodeStateDirPermissions},
 		{"state dir 0750", func(f *Facts) { f.StateDirMode = 0o750 }, CodeStateDirPermissions},
 		{"state dir wrong owner", func(f *Facts) { f.StateDirOwner = 0 }, CodeStateDirPermissions},
-		{"state dir missing", func(f *Facts) { f.StateDirError = "lstat /var/lib/keyroster-signer: no such file or directory" }, CodeStateDirPermissions},
+		{"state dir missing", func(f *Facts) { f.StateDirError = "lstat /var/lib/certlease-signer: no such file or directory" }, CodeStateDirPermissions},
 		{"db 0644", func(f *Facts) { f.DBMode = 0o644 }, CodeDBPermissions},
 		{"db 0660", func(f *Facts) { f.DBMode = 0o660 }, CodeDBPermissions},
 		{"integrity", func(f *Facts) { f.IntegrityOK, f.IntegrityDetail = false, "row 3 missing from index" }, CodeDBIntegrity},
@@ -417,7 +417,7 @@ func TestLevelsAndLines(t *testing.T) {
 func TestDoctorRestoreMarker(t *testing.T) {
 	t.Run("fails_with_path", func(t *testing.T) {
 		f := healthy(t)
-		f.RestoreMarker = "/var/lib/keyroster-signer/restore-recovery-pending"
+		f.RestoreMarker = "/var/lib/certlease-signer/restore-recovery-pending"
 		r := requireOne(t, Run(f), FAIL, CodeRestorePending)
 		if !strings.Contains(r.Message, f.RestoreMarker) {
 			t.Fatalf("the result does not name the marker: %s", r.Line())
@@ -506,7 +506,7 @@ func TestDoctorGenerations(t *testing.T) {
 // be destroyed: only once the restore section of signer-install.md has run
 // to its end, and never where that section stops on a lost generation.
 func TestDoctorGenerationFiles(t *testing.T) {
-	paths := []string{"/var/lib/keyroster-signer/software/user-g3.age", "/var/lib/keyroster-signer/software/host-g2.age"}
+	paths := []string{"/var/lib/certlease-signer/software/user-g3.age", "/var/lib/certlease-signer/software/host-g2.age"}
 	t.Run("warns_for_unrecorded_file", func(t *testing.T) {
 		f := healthy(t)
 		f.UnrecordedGenerationFiles = paths

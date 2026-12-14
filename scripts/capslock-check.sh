@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# capslock capability baselines per binary (REPO-02, T-01-61): keyroster-signer,
+# capslock capability baselines per binary (REPO-02, T-01-61): certlease-signer,
 # certlease-agent since 03-05, and certlease-agent-fetch since 03-07.
 #
 #   bash scripts/capslock-check.sh            # compare with the baseline
 #   bash scripts/capslock-check.sh --update   # rewrite the baseline
 #
-# Runs capslock (pinned in tools/go.mod) on each target (./cmd/keyroster-signer,
+# Runs capslock (pinned in tools/go.mod) on each target (./cmd/certlease-signer,
 # ./cmd/certlease-agent) for GOOS=linux GOARCH=amd64 with CGO_ENABLED=0, in
 # package mode: for every package in the binary's dependency graph, the
 # capabilities (FILES, NETWORK, EXEC, ...) that capslock finds reachable
 # from it. The check fails when any (package, capability) pair is not in
-# the target's committed baseline (test/capslock/keyroster-signer.json,
+# the target's committed baseline (test/capslock/certlease-signer.json,
 # test/capslock/certlease-agent.json), so a dependency bump or a code change
 # that gives any package a new capability fails CI until a reviewed PR
 # updates the baseline. This is finer than comparing capability names only:
@@ -152,7 +152,7 @@ check_no_exec() {
 }
 
 status=0
-check_target "keyroster-signer" ./cmd/keyroster-signer "" 0 test/capslock/keyroster-signer.json
+check_target "certlease-signer" ./cmd/certlease-signer "" 0 test/capslock/certlease-signer.json
 check_target "certlease-agent" ./cmd/certlease-agent "" 0 test/capslock/certlease-agent.json
 check_target "certlease-agent-fetch" ./cmd/certlease-agent-fetch "" 0 test/capslock/certlease-agent-fetch.json
 if [ "$update" = 0 ]; then

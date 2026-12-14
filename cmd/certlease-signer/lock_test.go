@@ -458,7 +458,7 @@ func TestRestoreMarker(t *testing.T) {
 				t.Fatalf("journal datagrams %q, want one", got)
 			}
 			lines := strings.Split(got[0], "\n")
-			if !slices.Contains(lines, "SYSLOG_IDENTIFIER=keyroster-signer") || !slices.Contains(lines, "PRIORITY=4") ||
+			if !slices.Contains(lines, "SYSLOG_IDENTIFIER=certlease-signer") || !slices.Contains(lines, "PRIORITY=4") ||
 				!slices.Contains(lines, "MESSAGE=restore-recovery-pending removed: "+m) {
 				t.Fatalf("journal datagram %q", got[0])
 			}

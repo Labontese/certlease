@@ -1,8 +1,8 @@
-# keyroster-signer: the signing process (KEY-01, D-08).
+# certlease-signer: the signing process (KEY-01, D-08).
 #
-# Install as /etc/systemd/system/keyroster-signer.service, together with
+# Install as /etc/systemd/system/certlease-signer.service, together with
 # deploy/sysusers.d/keyroster.conf. The TPM backend also needs the drop-in
-# keyroster-signer.service.d/tpm.conf. See docs/runbooks/signer-install.md.
+# certlease-signer.service.d/tpm.conf. See docs/runbooks/signer-install.md.
 #
 # The signer is network-less by construction (no network code beyond Unix
 # sockets; scripts/dep-firewall.sh and scripts/capslock-check.sh in CI) and by
@@ -15,7 +15,7 @@ Description=keyroster signer (SSH certificate authority signing process)
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/signer-install.md
 # Ordering only: with the agent or PKCS#11 backend, start after the signer's
 # own ssh-agent. The TPM backend does not need it.
-After=keyroster-signer-agent.service
+After=certlease-signer-agent.service
 # At most 5 starts in 10 minutes; then systemd stops trying until an operator
 # runs `systemctl reset-failed` (D-CR-01). StartLimit* must be in [Unit].
 StartLimitIntervalSec=10min
@@ -23,7 +23,7 @@ StartLimitBurst=5
 
 [Service]
 Type=exec
-ExecStart=/usr/local/bin/keyroster-signer serve --state-dir /var/lib/keyroster-signer --socket /run/keyroster-signer/signer.sock --allow-group keyroster-admin
+ExecStart=/usr/local/bin/certlease-signer serve --state-dir /var/lib/certlease-signer --socket /run/certlease-signer/signer.sock --allow-group certlease-admin
 Restart=on-failure
 RestartSec=5s
 # Exit status 78: the key store refused the PIV PIN or a TPM key's auth
@@ -34,18 +34,18 @@ RestartSec=5s
 # the service by hand (docs/runbooks/signer-install.md).
 RestartPreventExitStatus=78
 
-# Identity. keyroster-admin as a supplementary group lets the signer chgrp
+# Identity. certlease-admin as a supplementary group lets the signer chgrp
 # its socket to that group (mode 0660); it grants nothing else.
-User=keyroster-signer
-Group=keyroster-signer
-SupplementaryGroups=keyroster-admin
+User=certlease-signer
+Group=certlease-signer
+SupplementaryGroups=certlease-admin
 
-# State and socket directories. /var/lib/keyroster-signer holds signer.db
-# (0600); /run/keyroster-signer is traversable so that keyroster-admin
+# State and socket directories. /var/lib/certlease-signer holds signer.db
+# (0600); /run/certlease-signer is traversable so that certlease-admin
 # members can reach the socket.
-StateDirectory=keyroster-signer
+StateDirectory=certlease-signer
 StateDirectoryMode=0700
-RuntimeDirectory=keyroster-signer
+RuntimeDirectory=certlease-signer
 RuntimeDirectoryMode=0755
 UMask=0077
 
@@ -70,7 +70,7 @@ RemoveIPC=yes
 KeyringMode=private
 
 # System calls. @chown is allowed again after the @privileged deny list:
-# the signer chgrps its own socket to keyroster-admin. Without capabilities
+# the signer chgrps its own socket to certlease-admin. Without capabilities
 # chown can only hand a file the caller owns to a group the caller is in.
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources

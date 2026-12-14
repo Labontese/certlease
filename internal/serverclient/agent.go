@@ -152,7 +152,7 @@ const (
 	// entry approves yet; 200 PendingHostsAnswer.
 	AdminPendingHostsPath = "/api/v1/admin/hosts/pending"
 	// AdminForgetHostPath (POST): delete one agent, named by its identity,
-	// so its identity and host keys are free again, after keyroster-signer
+	// so its identity and host keys are free again, after certlease-signer
 	// authorized and logged the admins' signed forget (ForgetHostBody);
 	// 200 ForgetHostAnswer (PR #71 review D-R1, 03-08b, 03-08c).
 	AdminForgetHostPath = "/api/v1/admin/hosts/forget"
@@ -358,7 +358,7 @@ type PendingHost struct {
 // host keys; whether it was approved once, its removal version, its
 // recorded removal confirmation and host_gone). The server deletes it only
 // while every fact still equals its row (forget_state_changed otherwise)
-// and only after keyroster-signer authorized and logged the request.
+// and only after certlease-signer authorized and logged the request.
 type ForgetHostBody struct {
 	Request []byte `json:"request"`
 }

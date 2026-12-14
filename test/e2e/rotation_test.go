@@ -102,7 +102,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 
 	install := []string{"install-bundle", "--state-dir", env.StateDir,
 		"--bundle", filepath.Join(succ, "bundle.json"), "--policy", filepath.Join(succ, "policy.json")}
-	if code, out := env.signerCmd(t, install...); code == 0 || !strings.Contains(out, "in use by another keyroster-signer process") {
+	if code, out := env.signerCmd(t, install...); code == 0 || !strings.Contains(out, "in use by another certlease-signer process") {
 		t.Fatalf("install-bundle while serve runs exited %d, want the state-lock refusal:\n%s", code, out)
 	}
 	stop()
@@ -201,12 +201,12 @@ func TestRootRotationLiveSigner(t *testing.T) {
 	}
 }
 
-// serveStoppable starts keyroster-signer serve on env's state like
+// serveStoppable starts certlease-signer serve on env's state like
 // env.serve and returns a function that stops it with SIGTERM and waits for
 // it to exit.
 func serveStoppable(t *testing.T, env *signerEnv) (stop func()) {
 	t.Helper()
-	cmd, log, done := startDaemon(t, "keyroster-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
+	cmd, log, done := startDaemon(t, "certlease-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
 		"serve", "--state-dir", env.StateDir, "--socket", env.Socket, "--allow-uid", strconv.Itoa(os.Getuid()))
 	waitFor(t, "signer socket", done, log, func() bool { return isSocket(env.Socket) })
 	return func() {

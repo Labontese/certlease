@@ -1,4 +1,4 @@
-// Package keystore defines how keyroster-signer reaches its CA keys. Every
+// Package keystore defines how certlease-signer reaches its CA keys. Every
 // backend (ssh-agent, TPM, PIV, ...) yields keys as ssh.Signer values plus
 // custody metadata, and every key is selected by a pinned SHA-256
 // fingerprint, never by position.
@@ -15,7 +15,7 @@ import (
 // refused to present one because the device has too few attempts left.
 // Each further try uses up one of the device's limited attempts (the card's
 // PIN retry counter, the TPM's dictionary-attack counter for keys without
-// noDA), so keyroster-signer exits with a dedicated status that its systemd
+// noDA), so certlease-signer exits with a dedicated status that its systemd
 // unit never restarts on: an operator must fix the secret first.
 var ErrCredentialRefused = errors.New("keystore: the key store refused the credential (retrying uses up the device's limited attempts)")
 
@@ -63,7 +63,7 @@ type Backend interface {
 	Close() error
 }
 
-// OptStateDir is the reserved backend option through which keyroster-signer
+// OptStateDir is the reserved backend option through which certlease-signer
 // (ca-init, install-bundle and serve) passes its state directory, for
 // backends that keep files there (the TPM backend's key files). Operators
 // cannot set it, it is never stored with the backend configuration, and

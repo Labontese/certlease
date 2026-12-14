@@ -23,7 +23,7 @@ import (
 
 // Config configures a Server.
 type Config struct {
-	// SignerSocket is keyroster-signer's Unix socket.
+	// SignerSocket is certlease-signer's Unix socket.
 	SignerSocket string
 	// RPID is the WebAuthn RP ID the server started with, the one its TLS
 	// certificate was checked against (required). A signer status whose

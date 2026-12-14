@@ -107,7 +107,7 @@ var recoveryRoles = map[string]wire.CARole{
 // KRL versions and the lost certificates the request carries, in ONE
 // transaction that appends one revocation_recovery entry, writes one
 // revocation row per entry, records the request ID and publishes one KRL.
-// keyroster-signer recover-revocations calls it under the state lock,
+// certlease-signer recover-revocations calls it under the state lock,
 // before the restored signer ever serves; on any refusal or failure
 // nothing is written. It only ever adds revocations: every restored row
 // stays, and an entry's ValidBefore comes from a certificate with the same

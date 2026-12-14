@@ -13,7 +13,7 @@ import (
 // RecoveryRequestDomain separates the signing bytes of a RecoveryRequest
 // from every other signed format (03-06b): a request to import the
 // revocations a signer restore lost, which keyroster revoke recover
-// prepares offline and keyroster-signer recover-revocations applies under
+// prepares offline and certlease-signer recover-revocations applies under
 // the state lock.
 const RecoveryRequestDomain = "certlease/revoke-recovery/v1"
 

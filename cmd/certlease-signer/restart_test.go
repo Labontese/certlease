@@ -83,12 +83,12 @@ func unitDirectives(t *testing.T, path string) map[string]map[string][]string {
 	return out
 }
 
-// TestUnitRestartPolicy (D-CR-01): the shipped keyroster-signer.service
+// TestUnitRestartPolicy (D-CR-01): the shipped certlease-signer.service
 // never restarts on exitCredentialRefused, waits between other restarts,
 // and caps how often it restarts, so a wrong PIN or auth value cannot burn
 // the device's attempts in a start loop.
 func TestUnitRestartPolicy(t *testing.T) {
-	u := unitDirectives(t, filepath.Join("..", "..", "deploy", "systemd", "keyroster-signer.service"))
+	u := unitDirectives(t, filepath.Join("..", "..", "deploy", "systemd", "certlease-signer.service"))
 	svc, unit := u["[Service]"], u["[Unit]"]
 	if got := svc["Restart"]; len(got) != 1 || got[0] != "on-failure" {
 		t.Fatalf("Restart = %v, want on-failure", got)

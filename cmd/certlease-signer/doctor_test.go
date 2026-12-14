@@ -99,7 +99,7 @@ func newDoctorState(t *testing.T) doctorState {
 	return doctorState{dir: dir, db: filepath.Join(dir, "signer.db")}
 }
 
-// runSigner runs a keyroster-signer command in process and returns its exit
+// runSigner runs a certlease-signer command in process and returns its exit
 // status and combined output.
 func runSigner(t *testing.T, args ...string) (int, string) {
 	t.Helper()

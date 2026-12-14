@@ -1,4 +1,4 @@
-// Package signer is the core of keyroster-signer: it accepts framed requests
+// Package signer is the core of certlease-signer: it accepts framed requests
 // on a Unix socket from allowlisted peers only, decides whether to issue, and
 // issues every certificate through cert.Build with a serial from the state
 // database. "The server proposes, the signer disposes."

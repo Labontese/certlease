@@ -29,7 +29,7 @@ func init() {
 	})
 }
 
-// runRecoverRevocations is keyroster-signer recover-revocations --state-dir
+// runRecoverRevocations is certlease-signer recover-revocations --state-dir
 // DIR [--backend-opt K=V ...] (03-06b): it reads the file form of an
 // admin-signed recovery request (keyroster revoke recover --out) from
 // standard input, takes the state lock, opens the signer with every
@@ -176,7 +176,7 @@ func releaseRestoreMarker(stateDir string, stderr io.Writer) error {
 		if removed || errors.Is(err, errMarkerByHand) {
 			return err
 		}
-		return fmt.Errorf("the restore marker %s could not be removed (%w): remove it with keyroster-signer recover-revocations --state-dir %s --no-recovery-needed", marker, err, stateDir)
+		return fmt.Errorf("the restore marker %s could not be removed (%w): remove it with certlease-signer recover-revocations --state-dir %s --no-recovery-needed", marker, err, stateDir)
 	}
 	return nil
 }
@@ -293,7 +293,7 @@ func migrateOnlyRun(stateDir string, stdout io.Writer) error {
 var journalSocketPath = "/run/systemd/journal/socket"
 
 // journalNotice sends text to the journal as one native-protocol datagram
-// (PRIORITY=4, SYSLOG_IDENTIFIER=keyroster-signer, MESSAGE=text), best
+// (PRIORITY=4, SYSLOG_IDENTIFIER=certlease-signer, MESSAGE=text), best
 // effort (03-12): the release commands run in a terminal, where the
 // signer's own log reaches no journal. Every error is ignored, and no
 // socket is no error. Any local user can write such an entry, so it is a
@@ -305,6 +305,6 @@ func journalNotice(text string) {
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
-	msg := "PRIORITY=4\nSYSLOG_IDENTIFIER=keyroster-signer\nMESSAGE=" + strings.ReplaceAll(text, "\n", " ") + "\n"
+	msg := "PRIORITY=4\nSYSLOG_IDENTIFIER=certlease-signer\nMESSAGE=" + strings.ReplaceAll(text, "\n", " ") + "\n"
 	_, _ = conn.Write([]byte(msg))
 }

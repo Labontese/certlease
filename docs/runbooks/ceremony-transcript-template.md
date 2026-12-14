@@ -78,7 +78,7 @@ Installation ID (root sign's `installation id:` line): `________________________
 
 | Field | Value |
 |---|---|
-| `keyroster-signer install-bundle` time (UTC) | |
+| `certlease-signer install-bundle` time (UTC) | |
 | Pins used (from paper) | |
 | Signer audit entry for the install | |
 

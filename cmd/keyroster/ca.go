@@ -59,7 +59,7 @@ func runCA(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func runCAIssue(ctx context.Context, args []string, _, stderr io.Writer) error {
 	fs := flag.NewFlagSet("ca issue", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	socket := fs.String("socket", "/run/keyroster-signer/signer.sock", "keyroster-signer Unix socket")
+	socket := fs.String("socket", "/run/certlease-signer/signer.sock", "certlease-signer Unix socket")
 	caName := fs.String("ca", "user", "certificate authority: user, host or machine")
 	pubkeyPath := fs.String("pubkey", "", "OpenSSH public key file of the subject (required)")
 	subject := fs.String("subject", "", "subject recorded in the key ID, e.g. u:alice (required)")

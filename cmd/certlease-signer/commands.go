@@ -15,7 +15,7 @@ import (
 	"github.com/Labontese/certlease/internal/keystore"
 )
 
-// command is one keyroster-signer subcommand. Commands (serve, version,
+// command is one certlease-signer subcommand. Commands (serve, version,
 // and later ca-init, install-bundle, export-log, doctor) live in their own
 // files and add themselves with register from an init function, so main.go
 // never changes when a command is added.
@@ -36,7 +36,7 @@ var errUsage = errors.New("usage error")
 // keystore.ErrCredentialRefused: the key store refused the PIN or auth
 // value, or refused to try one with too few attempts left. Restarting would
 // spend another of the device's limited attempts, so
-// deploy/systemd/keyroster-signer.service lists it in
+// deploy/systemd/certlease-signer.service lists it in
 // RestartPreventExitStatus=. 78 is EX_CONFIG from sysexits.h: the operator
 // must fix a secret file before the next start.
 const exitCredentialRefused = 78
@@ -45,13 +45,13 @@ const exitCredentialRefused = 78
 // duplicate name: all three are programming errors caught at start-up.
 func register(c command) {
 	if c.Name == "" {
-		panic("keyroster-signer: register: empty command name")
+		panic("certlease-signer: register: empty command name")
 	}
 	if c.Run == nil {
-		panic("keyroster-signer: register: command " + c.Name + " has no Run function")
+		panic("certlease-signer: register: command " + c.Name + " has no Run function")
 	}
 	if _, dup := registry[c.Name]; dup {
-		panic("keyroster-signer: register: duplicate command " + c.Name)
+		panic("certlease-signer: register: duplicate command " + c.Name)
 	}
 	registry[c.Name] = c
 }
@@ -69,7 +69,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	if !ok {
 		// A failed write to stderr cannot be reported anywhere; the exit
 		// status still carries the outcome.
-		_, _ = fmt.Fprintf(stderr, "keyroster-signer: unknown command %q\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "certlease-signer: unknown command %q\n", args[0])
 		printUsage(stderr)
 		return 2
 	}
@@ -78,7 +78,7 @@ func dispatch(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 			printUsage(stderr)
 			return 2
 		}
-		_, _ = fmt.Fprintf(stderr, "keyroster-signer %s: %v\n", c.Name, err)
+		_, _ = fmt.Fprintf(stderr, "certlease-signer %s: %v\n", c.Name, err)
 		if errors.Is(err, keystore.ErrCredentialRefused) {
 			return exitCredentialRefused
 		}
@@ -95,7 +95,7 @@ func printUsage(w io.Writer) {
 	}
 	sort.Strings(names)
 	var b strings.Builder
-	b.WriteString("usage: keyroster-signer <command> [arguments]\n\ncommands:\n")
+	b.WriteString("usage: certlease-signer <command> [arguments]\n\ncommands:\n")
 	for _, name := range names {
 		fmt.Fprintf(&b, "  %-12s %s\n", name, registry[name].Summary)
 	}
@@ -105,7 +105,7 @@ func printUsage(w io.Writer) {
 func init() {
 	register(command{
 		Name:    "version",
-		Summary: "print the keyroster-signer version and build information",
+		Summary: "print the certlease-signer version and build information",
 		Run:     runVersion,
 	})
 }
@@ -118,7 +118,7 @@ func runVersion(_ context.Context, args []string, stdout, _ io.Writer) error {
 	return err
 }
 
-// versionString formats "keyroster-signer <module version> (<revision> <time>) <go version>"
+// versionString formats "certlease-signer <module version> (<revision> <time>) <go version>"
 // from the build information embedded by the Go toolchain.
 func versionString() string {
 	version, revision, vcsTime := "(devel)", "unknown", "unknown"
@@ -135,5 +135,5 @@ func versionString() string {
 			}
 		}
 	}
-	return fmt.Sprintf("keyroster-signer %s (%s %s) %s", version, revision, vcsTime, runtime.Version())
+	return fmt.Sprintf("certlease-signer %s (%s %s) %s", version, revision, vcsTime, runtime.Version())
 }

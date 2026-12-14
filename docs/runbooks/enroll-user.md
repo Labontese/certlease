@@ -15,7 +15,7 @@ signer.
 > `user pending`, `user approve` (without `--fingerprint`, and with
 > `--fingerprint ... --yes`, also with `--out`), `user list`,
 > `directory sign` (with `--yes`, and its refusal without a terminal),
-> `directory install`, and on the signer side `keyroster-signer export-log`
+> `directory install`, and on the signer side `certlease-signer export-log`
 > with `keyroster audit verify`. **UNVERIFIED end to end**, tested only
 > against a fake server in the CLI's unit tests: `user disable`,
 > `user enable`, and the interactive `Sign directory version N? [y/N]`
@@ -349,8 +349,8 @@ On the signer host, export the signer's log and verify it against the root
 pins you hold on paper:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /tmp/log.jsonl
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/log.jsonl
 keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
 ```
 

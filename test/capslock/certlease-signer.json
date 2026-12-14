@@ -7,7 +7,7 @@
     "CAPABILITY_NETWORK",
     "CAPABILITY_UNANALYZED"
   ],
-  "github.com/Labontese/certlease/cmd/keyroster-signer": [
+  "github.com/Labontese/certlease/cmd/certlease-signer": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_EXEC",
     "CAPABILITY_FILES",

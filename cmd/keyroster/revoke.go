@@ -171,7 +171,7 @@ func (r *revocation) send(ctx context.Context, req *wire.RevokeRequest, what str
 	if err != nil {
 		// The CLI's own advice stays out of an error that may carry a
 		// PeerError excerpt.
-		_, _ = fmt.Fprintln(stderr, "On the signer host, journalctl -u keyroster-signer shows a \"revoked\" line for this target if the signer revoked it.")
+		_, _ = fmt.Fprintln(stderr, "On the signer host, journalctl -u certlease-signer shows a \"revoked\" line for this target if the signer revoked it.")
 		return nil, fmt.Errorf("the server reports %s revoked, but that could not be confirmed: %w", what, err)
 	}
 	return &confirmedRevoke{ans: ans, m: m, krl: p}, nil
@@ -1129,7 +1129,7 @@ var revokeRefusals = map[string]string{
 	"key_is_ca_of_this_installation": "the key is an active or next CA key, or the ops, log or root key, of this installation's trust bundle, or a CA key prepared on the signer that the bundle does not name retired or draining; such a key is never revoked as a key, and nothing was revoked. " +
 		"A compromised active CA key is first replaced by an emergency CA replacement (docs/runbooks/ca-rotation.md, \"Emergency: a CA key is compromised\"), which retires it; a retired or draining CA key can then be revoked as a key",
 	"subject_kind_unsupported": "this signer does not revoke this kind of subject (subject_kind_unsupported): it is older than this CLI; " +
-		"machine subjects need a signer with machine certificates. Upgrade keyroster-signer, then keyroster-server; nothing was revoked by that request",
+		"machine subjects need a signer with machine certificates. Upgrade certlease-signer, then keyroster-server; nothing was revoked by that request",
 	"subject_reserved": "the signer refuses a subject revocation of a probe. name (subject_reserved); nothing was revoked",
 	"revoke_installation_missing": "the signer received the request without an installation ID (revoke_installation_missing), but this CLI always names one, " +
 		"so the request did not reach the signer unchanged; nothing was revoked",

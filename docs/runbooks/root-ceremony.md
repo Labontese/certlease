@@ -23,7 +23,7 @@ There are two variants:
 > change. The deviation is visible everywhere: `keyroster root init` and
 > `keyroster root sign` print a `SOFTWARE ROOT:` banner, the `.pub` file,
 > `roots.pub`, the bundle and every ceremony summary label the key
-> `custody=software`, and `keyroster-signer doctor` prints `WARN software_root` for a
+> `custody=software`, and `certlease-signer doctor` prints `WARN software_root` for a
 > software-held root (D-11).
 
 ## What you need
@@ -111,7 +111,7 @@ On the signer host, which has a network but no root key:
    agent, for test and development only), use the lines of section 4 of
    signer-install.md with that backend's own `--backend`, `--backend-opt`
    and `--key` arguments in place of `--backend tpm`, and without the
-   group options `-g keyroster-signer -G tss`. Then copy `ca-pubkeys.json`
+   group options `-g certlease-signer -G tss`. Then copy `ca-pubkeys.json`
    to the transfer USB as the signer's user, with the `cat` line of
    section 4 of signer-install.md, in a root shell.
 
@@ -265,7 +265,7 @@ root fingerprints **from the paper**, not from a file on the USB.
 own, so it runs as the signer's user, on copies of the four files that this
 user made: use the block of section 6 of
 [signer-install.md](signer-install.md), in a root shell. Its last command
-carries the group options `-g keyroster-signer -G tss`, which are for the
+carries the group options `-g certlease-signer -G tss`, which are for the
 TPM backend only: leave them out with another backend.
 
 The signer verifies the bundle and policy against the pins and logs the
@@ -475,7 +475,7 @@ apply the same rule (`trust.VerifySuccessor`):
    the paper:
 
    ```
-   keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /tmp/log.jsonl
+   certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/log.jsonl
    keyroster audit verify --pin SHA256:<new root C from paper> --pin SHA256:<new root D from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
    ```
 
@@ -868,7 +868,7 @@ included (run in CI by TestCeremonyGolden and TestRootCeremonyPolicyChecks,
 `libfido2` available, create one key per token:
 
 ```
-ssh-keygen -t ed25519-sk -O resident -O verify-required -O application=ssh:keyroster-root-a -f /tmp/root-a
+ssh-keygen -t ed25519-sk -O resident -O verify-required -O application=ssh:certlease-root-a -f /tmp/root-a
 ```
 
 The key is resident on the token, so a later ceremony recovers its handle

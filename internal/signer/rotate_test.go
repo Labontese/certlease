@@ -921,7 +921,7 @@ func TestServeRefusesWhileBackendHoldsDrainingKey(t *testing.T) {
 		if !errors.Is(err, ErrDrainingKeyUsable) {
 			t.Fatalf("start = %v, want draining_key_still_usable", err)
 		}
-		for _, w := range append(want, "; run keyroster-signer ca-rotate retire-key") {
+		for _, w := range append(want, "; run certlease-signer ca-rotate retire-key") {
 			if !strings.Contains(err.Error(), w) {
 				t.Fatalf("the refusal %q does not hold %q", err, w)
 			}

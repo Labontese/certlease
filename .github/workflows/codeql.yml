@@ -51,7 +51,7 @@ jobs:
         name: Build (static)
         run: CGO_ENABLED=0 go build ./...
       # The static build never compiles internal/keystore/piv or
-      # cmd/keyroster-signer/backends_piv.go (build tag piv), so build the
+      # cmd/certlease-signer/backends_piv.go (build tag piv), so build the
       # shipped piv variant as well for the extractor (E-WR-04).
       - if: matrix.language == 'go'
         name: Build (piv)

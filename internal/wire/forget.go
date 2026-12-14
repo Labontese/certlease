@@ -14,7 +14,7 @@ import (
 
 // ForgetRequestDomain separates the signing bytes of a ForgetRequest from
 // every other signed format (03-08c): a request to forget one enrolled
-// agent, which the admins sign and keyroster-signer decides and logs as a
+// agent, which the admins sign and certlease-signer decides and logs as a
 // host_forget entry before keyroster-server deletes the agent.
 const ForgetRequestDomain = "certlease/host-forget-request/v1"
 
