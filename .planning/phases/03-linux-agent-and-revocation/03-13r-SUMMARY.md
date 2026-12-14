@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server)
-tags: [rename, ci, tracking, module-path, formats, agent, signer, server]
-status: in progress (slices A0, A, B, C1, C2 and C3 of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server, the CLI's directory and files)
+tags: [rename, ci, tracking, module-path, formats, agent, signer, server, cli]
+status: in progress (slices A0, A, B, C1, C2, C3 and C4 of 11)
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1, C2 and C3 are written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1, C2, C3 and C4 are written so far.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -519,3 +519,66 @@ Searched in the base and after, with a positive control for each pattern: the co
 - Nothing under `test/e2e` ran; the restore and recovery tests were compiled and read.
 - That no test in those lanes writes down where `certlease-server` sorts against the other names: by reading, none does.
 - That nothing outside the owner's test hosts holds a server under the old names. There is no released version; a host that installed `/etc/sysusers.d/keyroster.conf` should remove it.
+
+## C4: the CLI's directory and files
+
+Base: origin/main 77bf6a8 (C3 merged, #155). Two commits: 80905c9 (the substitution; tree d38ddf6b789d2f9af42958eb07f333cb85bdfeb2) and the docs commit that carries this section, which changes only this file and STATE. There is no commit 0 and no test-order commit. Every proof ran on 80905c9's tree.
+
+### What C4 does
+
+- Tokens renamed: `cmd/keyroster` not followed by `-` (now `cmd/certlease`, with its `testdata`), `keyroster.exe`, `keyroster_known_hosts`, `keyroster_revoked_hosts.krl` and `keyroster_ssh_config` (with the `Include` line that names the last), `keyroster-tls-root`, `keyroster-directory-v<N>`, `.keyroster-` (the temporary certificate and the OpenSSH build stamp), `.cache/keyroster`, and the config directory in every form: `certlease/config.json` and `certlease/host-trust.json` under the user config directory (Linux, macOS and Windows), including the path-join forms in `config.go` and the tests. Harness names: `runCertlease`, `certleaseBin`, `certleaseExe`, `certleaseWith*`.
+- Where a script builds the binary from its directory: the loop word in `piv.yml` and `smoke.sh`, `"$bin/certlease"` in the install line and the command word of the four calls in `smoke.sh`.
+- Gates that match by path: the forbidigo exception in `.golangci.yml`, `.gitignore`, the package lists of the Windows and macOS jobs in `ci.yml`, `piv.yml`'s `go list -deps` line, and the cache path of 6 steps in `e2e.yml`, `e2e-pkcs11.yml` and `e2e-tpm.yml`.
+- 106 renames (the 22 goldens and 2 corpus files among them); 157 files, 242 lines added and 242 removed (planned 450 to 550 changed lines; 484). The diff of `testdata` is 0 added and 0 removed.
+- Kept for C5: the CLI's name in help, messages and runbook command lines, the `-o keyroster` build lines, the e2e harness's built file name and its `env.keyroster` method, temporary names such as `keyroster-smoke`, `rpDisplayName` and the `# keyroster:` header of the managed files. No production code gained a branch, a list or a comment about the old name.
+- A hand-written Perl substitution, not the checker's apply mode: 267 replacements in 69 files, then `git mv`.
+
+### How the diff was read
+
+242 added and 242 removed lines, 218 distinct each. Before the commit the added list was read cut at 230 characters, the removed lines as their 38 distinct tokens, and a script compared the pairs hunk by hunk (219 hunks, 242 pairs; equal once both names are blanked). After it the whole removed list and the 9 added lines the cut shortened were read uncut; all are substitutions. No file has a carriage return. The full suite ran on the staged tree before the commit; no test failed on the order of the names.
+
+### The checker
+
+Tool: the reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (as in C1 to C3). `-v --step7`, base 77bf6a8, head 80905c9: exit 0, `PASS slice=C4`; steps 1 to 6 ok with no exception; step 7: 5 binaries, 84 help texts, 1,721 `go list -deps` lines and 157 capslock pairs, equal after the reverse map. It was run again on the final HEAD, which the pull request records.
+
+### Proofs on the code commit
+
+| proof | command and result |
+|---|---|
+| plan's verify | no tracked file or directory name outside `.planning` holds the old name; the greps for the CLI's tokens and for the loop word, install line and command words find nothing; `bash -n test/systemd/smoke.sh` exit 0; the full test run, row 1 |
+| 1 | `gofmt -l .` empty, `go mod verify`, `go test -race -count=1 -timeout 15m ./...` exit 0, 36 packages ok (`internal/agent/apply` 595 s, `internal/signer` 511 s, `cmd/certlease` 343 s); no `clock_regression` failure |
+| 2 | `go build` and `go vet` (CGO_ENABLED=0) for linux, windows, darwin, the CLI for freebsd; `go vet` and `go test -run '^$'` for the nine tag sets (`certlease_e2e` included); `e2edistro` through `go vet` and `go test -c -o /dev/null`; `go list -deps -tags piv` and `piv,pivfake`; `bash -n` on both smoke scripts; every build-loop word names a `cmd/` directory: 36 commands, exit 0 each. golangci-lint 2.14.0 for linux, windows, darwin: 0 issues |
+| 3, 4, 5 | the checker; steps 4 and 5 are its step 7 |
+| 6 | no `go install`, `go get` or proxy URL outside `.planning` and `.claude`; `go.mod`, `go.sum` and `tools/` unchanged |
+| firewalls | `testonly-firewall.sh`, `dep-firewall.sh`, `capslock-check.sh`: exit 0 each |
+
+### Gate proofs
+
+- **Forbidigo**: the exception's pattern matches exactly three of the four `browser_*.go` files, the three that call `exec.Command`. golangci-lint on `./cmd/certlease/...` is clean; a scratch file in `cmd/certlease` that calls `exec.Command` fails it with "forbidden ... (forbidigo)", exit 1. It was removed; `git status` shows no trace.
+- **`.gitignore`**: `go build -o certlease ./cmd/certlease` and the same with `GOOS=windows -o certlease.exe`, in the repository root, leave `git status --short` unchanged; `git check-ignore -v` names lines 5 and 6.
+- **Build loops** (both files read whole): the words are `certlease certlease-signer` in `piv.yml` and `smoke.sh` and `certlease-agent certlease-agent-fetch` in `agent-smoke.sh`; each names a `cmd/` directory. In `smoke.sh` the loop builds `$bin/certlease`, the install line puts it in `/usr/local/bin`, and the four calls of the CLI (lines 180, 189, 230, 247) name `certlease`; no other line names the old binary but the temporary directory prefix. `piv.yml`'s echo line still says `default keyroster and certlease-signer`: it names the CLI by its help-text name, true until C5.
+
+### Pairs read by hand
+
+- Config directory: `configPath` and `hostTrustStatePath` against `useConfigDir` in `init_test.go`, `configFile` and the two `host-trust.json` paths in `test/e2e`, `docs/cli-reference.md`, `server-install.md` (Linux, macOS, Windows) and `enroll-user.md`.
+- The three files in `~/.ssh` and the `Include` line: the constants and `hostTrustBlockOptions` in `knownhosts.go` and the files that use them, against `test/e2e/hosttrust_test.go`, the runbooks that name them, `docs/cli-reference.md` and the runbook tests' expected strings.
+- `tlsRootFileName` in `user.go` against `enroll-user.md`, `user_test.go` and `test/e2e/enroll_test.go`; `certlease-directory-v<N>` in `dirpipe.go` against `test/e2e/approve_test.go`.
+- `.cache/certlease/openssh-VERSION` and `CERTLEASE_OPENSSH_PREFIX` in the 6 workflow steps against the default prefix and the `.certlease-build` stamp in `scripts/build-openssh.sh` and `opensshPrefix` in `test/e2e/harness_test.go`.
+- `certleaseBin` and `certleaseExe`: set in `harness_test.go` and `winagent_windows_test.go`; all uses compile.
+
+### Other forms of the old tokens
+
+Searched in the base and on HEAD, each pattern with a positive control: path separators, quoted path elements, concatenations, format verbs, shell variables, globs, escaped dots, file-name and identifier tails, hidden prefixes, `cmd` paths, mixed case. On HEAD none builds one of C4's names; what remains is the bare name.
+
+### Deviations
+
+- None from the plan; the checker's base is origin/main. The removed list and the cut lines were read after the commit, not before.
+- `.gitignore` no longer lists `/keyroster`, so a binary of that name from an older build shows as untracked; the `-o keyroster` build lines write that name until C5.
+
+### What stays UNVERIFIED
+
+- The CI lanes (`cli-windows`, `cli-macos`, the OpenSSH end-to-end lanes with the new cache path, distro, TPM, PKCS#11, piv, systemd): locally compiled, vetted or read; `smoke.sh` ran only through `bash -n`.
+- Nothing under `test/e2e` ran; the Windows-only tests were vetted for windows, not run.
+- That no test in those lanes writes down where `certlease` sorts against the other names: by reading, none does.
+- The config directory on macOS and Windows: the code builds it from `os.UserConfigDir` and a fixed name; neither system ran here.
+- That nothing outside the owner's test hosts holds a CLI config under the old names; there is no released version.
