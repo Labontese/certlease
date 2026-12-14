@@ -582,3 +582,59 @@ Searched in the base and on HEAD, each pattern with a positive control: path sep
 - That no test in those lanes writes down where `certlease` sorts against the other names: by reading, none does.
 - The config directory on macOS and Windows: the code builds it from `os.UserConfigDir` and a fixed name; neither system ran here.
 - That nothing outside the owner's test hosts holds a CLI config under the old names; there is no released version.
+
+## C5: the bare name in code, tests and the docs that tests read
+
+Base: origin/main 2271765 (C4 merged, #156). Two commits: ddce3e9 (the substitution; tree 11b1e8fa6b4f323a81d94886952f63f1291b10ea) and the docs commit that carries this section, which changes only this file and STATE. There is no commit 0 and no test-order commit. Every proof ran on ddce3e9's tree.
+
+### What C5 does
+
+- The bare name becomes `certlease` (all four case forms) in every place outside Go comments, SQL comments and the keep list: Go string literals and identifiers (help, messages and advice; `rpDisplayName`; the key comments `certlease user CA (bundle vN)` and `certlease host CA generation N`; the harness's `env.certlease`, built file name and temporary names); the `# certlease:` header of the managed files, with the code that reads it; the web templates and `app.js` (`kr-*` unchanged); shell, YAML, PowerShell and unit-file text, comments included (workflows, `test/systemd`, the Windows manual script, `deploy/`, `scripts/softhsm-setup.sh`); `docs/runbooks`, `docs/security`, `docs/backends` and `docs/format-registry.md`.
+- 172 files modified, no rename; 1,308 lines added and 1,308 removed (planned 2,650 to 2,800 changed).
+- Not touched: Go and SQL comments (C6); `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/cli-reference.md`, `docs/adr`, `.github/ISSUE_TEMPLATE`, `test/manual/README.md` (D). Kept, with their base counts: `keyroster-bot`, `gh-keyroster-bot`, `KEYROSTER_BOT_GH_CONFIG`, `Labontese/keyroster`, `50-keyroster.conf`, `keyroster_user_ca.pub`, `keyroster-test-p256`, and the `"keyroster"` literal of each `oldname_test.go` (those files are unchanged). No production code gained a branch, a list or a comment about the old name.
+- A Go program (go/scanner finds the comments, so a `//` inside a string literal is substituted, as in `//./pipe/certlease-agent-`), not the checker's apply mode: 1,389 replacements in 172 files.
+- One slice, because the text is pinned in pairs: `cmd/certlease/hoststatus_test.go` (`TestHostForgetHostGone`) reads a runbook and also compares the host command's own refusal text, and `cmd/certlease/probeaccount_runbook_test.go` (`TestProbeAccountRunbook`) expects `certlease audit verify` in a runbook.
+
+### How the diff was read
+
+The 1,204 distinct added and 1,204 distinct removed lines (1,308 each in all) were listed with their counts and both lists read before the commit. A Perl map, written apart from the Go program, applied the substitution to the removed list and compared it with the added list: same lines, same counts, 0 mismatches, so nothing is more than a substitution. No added line is a Go comment line; no file has a carriage return. The full suite ran on the staged tree before the commit (36 packages ok); no test failed on the order of the names.
+
+### The checkers
+
+- Reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (as in C1 to C4). `-v --step7`, base 2271765, head ddce3e9: exit 0, `PASS slice=C5`; steps 1 to 6 ok with no exception; step 7: 5 binaries, 84 help texts, 1,721 `go list -deps` lines and 157 capslock pairs, equal after the reverse map. It was run again on the final HEAD, which the pull request records.
+- Go residue check, sha256 67843b9d52a4346d9e74a65ce8fb860beac1abfd2507f67b6c282e1cd2d63adb, from the repository root in Linux: nothing on HEAD (exit 0); 708 lines on 2271765 (exit 1).
+
+### Proofs on the code commit
+
+| proof | command and result |
+|---|---|
+| plan's verify | run as written with `GO_RESIDUE` exported: `go test -race -count=1 -timeout 15m ./...` exit 0 (36 packages ok; `internal/agent/apply` 654 s); the residue clause exit 0; the last clause exit 1, see Deviations |
+| 1 | `gofmt -l .` empty, `go mod verify`, the full test run on the staged and on the committed tree, exit 0; no `clock_regression` failure |
+| 2 | `go build` and `go vet` (CGO_ENABLED=0) for linux, windows, darwin, the CLI for freebsd; `go vet` and `go test -run '^$'` for the nine tag sets (`certlease_e2e` included); `e2edistro` through `go vet` and `go test -c -o /dev/null ./test/distro/`; `go list -deps -tags piv` and `piv,pivfake`; `bash -n` on both smoke scripts; the 6 build-loop words name `cmd/` directories: 31 steps, exit 0. golangci-lint 2.14.0 (`env -u GOFLAGS`) for linux, windows, darwin: 0 issues |
+| 3, 4, 5 | the checker; steps 4 and 5 are its step 7 |
+| 6 | no `go install`, `go get` or proxy URL outside `.planning` and `.claude`; `go.mod`, `go.sum` and `tools/` unchanged |
+| firewalls | `testonly-firewall.sh` (6 combinations), `dep-firewall.sh`, `capslock-check.sh`: exit 0 each |
+
+### Pairs read by hand
+
+- Managed-file headers: `hostTrustHeader` (written twice in `knownhosts.go`) with `htKnownHostsHead`; `dropInHeader` and `trialHeader` with their writers in `apply.go` and `preflight.go`; `probeFileHeader` and `intermediateHeader`, which `probe.go` reads with `bytes.CutPrefix`; the principals header in `internal/directory/render.go` and in `probe.go`, with `renderHeader` in the tests.
+- Command lines: the runbooks against the tests that compare them (`htrbWant`, the `restore*` constants, `TestProbeAccountRunbook`, the three heading anchors of `revoke.md` against their links in three runbooks), the CLI's refusal and advice texts against `cmd/certlease` and `test/e2e`, the `-o certlease` lines of the runbooks.
+- The key comments: writers in `cmd/certlease` and the runbooks against the CLI, e2e and agent tests. The harness: `certleaseBin` and `certlease-e2e-bin` in `harness_test.go`, `env.certlease` and its callers, the `# certlease-e2e cause` marker in `probe_selftest_test.go`.
+- Web: `rpDisplayName`, the templates and `app.js` read whole once; no sentence breaks (the name takes no article).
+- `test/manual/windows-openssh-9.5p2.ps1` (changed here) and `test/manual/README.md` (changes in D) both hold: the reject principal (`certlease-reject-test` in the script, `keyroster-reject-test` in the README, lines 42 and 73; the script never compares it), the `keyroster ca issue` command line (README line 69), and the prose "keyroster certificates" (README line 8). They disagree until D.
+
+### Other forms of the old name
+
+Searched on 2271765 and HEAD, each pattern matching a seeded control line: the name split by quotes, `+`, spaces or dots; globs; `key`, `-`, `_` or space before `roster`; hex; `key` then `${`, `$`, `%s` or `(` then `roster`; a lone `roster`. No split, glob, hex or variable form occurs on either side. The one hyphen hit, `https://key-roster.example` (`client_test.go:833` of `internal/serverclient`), is a different host name and was left. The plain name left on HEAD is the keep list, trailing Go comments and SQL comments.
+
+### Deviations
+
+- The last clause of the plan's verify exits 1 on four tokens `KEYROSTER_BOT_GH_CONFIG:-`, in `scripts/gh-as-bot.sh` and `scripts/merge-gate.sh`. The pattern's character class takes the `:-` of `${KEYROSTER_BOT_GH_CONFIG:-...}`, so the exclusion of the bare name does not match. The same four tokens are in 2271765 (kept files, unchanged); nothing else is left. The pattern was not changed; D's verify has the same class.
+- A correction to C4's section, which says that the `-o keyroster` build lines write that name until C5: that holds for the runbooks' lines; the one in `README.md` stays until D.
+
+### What stays UNVERIFIED
+
+- The CI lanes (OpenSSH end to end on both builds, rotation, distro, systemd, Windows, macOS, PKCS#11, TPM, PIV): compiled, vetted or read; the smoke scripts ran only through `bash -n`. Nothing under `test/e2e` ran.
+- `test/manual/windows-openssh-9.5p2.ps1` was changed without a run.
+- A Phase 2 host whose principals files an older CLI rendered under the old header: `Adopt` compares each principals file byte for byte with a fresh render, header line included, and the CA file by its key only (`internal/agent/apply/adopt.go`). Such a file now differs in its first line; the diff message already says to re-render with `certlease host principals`. The adopt and distro tests build only new-header hosts, so none shows this.
+- The web pages were read, not rendered in a browser. That no test in those lanes writes down where `certlease` sorts against the other names: by reading, none does.
