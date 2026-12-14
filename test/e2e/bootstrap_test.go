@@ -270,7 +270,7 @@ func (e *signerEnv) signGenesis(t *testing.T, opts bootstrapOpts) {
 	if genesisUserMaxTTL != 0 {
 		args = append(args, "--user-max-ttl", genesisUserMaxTTL.String())
 	}
-	if code, out := keyrosterWithAgent(t, "", args...); code != 0 {
+	if code, out := certleaseWithAgent(t, "", args...); code != 0 {
 		t.Fatalf("root genesis-policy exited %d:\n%s", code, out)
 	}
 	if opts.PoPHosts || opts.PoPMachines {
@@ -311,14 +311,14 @@ func (e *signerEnv) signGenesis(t *testing.T, opts bootstrapOpts) {
 		"--threshold", "1", "--out-dir", e.BundleDir, "--agent-key", rootFP}
 	// A first run with a wrong confirmation writes bundle.json and signs
 	// nothing; the second confirms the real hash prefix.
-	if code, out := keyrosterWithAgent(t, rootSock, append(sign, "--confirm", "00000000")...); code != 1 || !strings.Contains(out, "nothing was signed") {
+	if code, out := certleaseWithAgent(t, rootSock, append(sign, "--confirm", "00000000")...); code != 1 || !strings.Contains(out, "nothing was signed") {
 		t.Fatalf("root sign with a wrong confirmation exited %d:\n%s", code, out)
 	}
 	bundle, err := os.ReadFile(filepath.Join(e.BundleDir, "bundle.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, out := keyrosterWithAgent(t, rootSock, append(sign, "--confirm", trust.SHA256Hex(bundle)[:8])...)
+	code, out := certleaseWithAgent(t, rootSock, append(sign, "--confirm", trust.SHA256Hex(bundle)[:8])...)
 	if code != 0 {
 		t.Fatalf("root sign exited %d:\n%s", code, out)
 	}
@@ -364,7 +364,7 @@ func (e *signerEnv) signerCmd(t *testing.T, args ...string) (int, string) {
 func (e *signerEnv) runIssue(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	full := append([]string{"ca", "issue", "--socket", e.Socket, "--admin-key", e.AdminFingerprint, "--installation-id", e.InstallationID}, args...)
-	return keyrosterWithAgent(t, e.AdminAgent, full...)
+	return certleaseWithAgent(t, e.AdminAgent, full...)
 }
 
 // issue is runIssue that fails the test unless ca issue succeeds.
@@ -388,11 +388,11 @@ func (e *signerEnv) exportLog(t *testing.T) string {
 	return out
 }
 
-// keyrosterWithAgent runs the keyroster CLI with SSH_AUTH_SOCK set to
+// certleaseWithAgent runs the keyroster CLI with SSH_AUTH_SOCK set to
 // agentSock ("" for none).
-func keyrosterWithAgent(t *testing.T, agentSock string, args ...string) (int, string) {
+func certleaseWithAgent(t *testing.T, agentSock string, args ...string) (int, string) {
 	t.Helper()
-	return runBin(t, keyrosterBin, agentSock, args...)
+	return runBin(t, certleaseBin, agentSock, args...)
 }
 
 // runBin runs bin with SSH_AUTH_SOCK set to agentSock ("" for none) and

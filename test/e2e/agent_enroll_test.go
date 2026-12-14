@@ -80,7 +80,7 @@ func fetchBin(t *testing.T) string {
 			fetchBinErr = err
 			return
 		}
-		fetchBinPath = filepath.Join(filepath.Dir(keyrosterBin), "certlease-agent-fetch")
+		fetchBinPath = filepath.Join(filepath.Dir(certleaseBin), "certlease-agent-fetch")
 		cmd := exec.Command("go", "build", "-trimpath", "-o", fetchBinPath, "./cmd/certlease-agent-fetch")
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")

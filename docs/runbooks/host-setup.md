@@ -1831,7 +1831,7 @@ CI e2e (03-09b): `TestHostTrustLongLines`).
   it revokes the host's certificates, disables the entry and sweeps again.
 - The revocation reaches a client at its next `keyroster login` or
   `keyroster known-hosts sync`, which write the verified KRL to
-  `~/.ssh/keyroster_revoked_hosts.krl`.
+  `~/.ssh/certlease_revoked_hosts.krl`.
 - Run in CI at the signer: `TestHostIssue/revoke_serial_of_host_cert` and
   `TestHostIssue/cert_revoked_until_new_directory`. Run in CI (03-09b):
   `TestRevokeHostSubject` and `TestRevokeHost`. Run in CI e2e (03-09b):

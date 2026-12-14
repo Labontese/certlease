@@ -274,24 +274,24 @@ func mustRun(t *testing.T, in hostTrustInput, want hostTrustResult) (string, str
 
 const htKnownHostsHead = "# keyroster: managed file, rewritten by keyroster login and keyroster known-hosts sync. Do not edit.\n"
 
-// htConfig is the exact keyroster_ssh_config over names.
+// htConfig is the exact certlease_ssh_config over names.
 func htConfig(names ...string) string {
 	s := htKnownHostsHead + "# Include it from ~/.ssh/config at top level, before the first Host or Match line.\n"
 	if len(names) == 0 {
 		return s
 	}
 	return s + "IgnoreUnknown KnownHostsCommand\n" + "Host " + strings.Join(names, " ") + "\n" +
-		"\tUserKnownHostsFile ~/.ssh/keyroster_known_hosts\n" +
-		"\tGlobalKnownHostsFile ~/.ssh/keyroster_known_hosts\n" +
+		"\tUserKnownHostsFile ~/.ssh/certlease_known_hosts\n" +
+		"\tGlobalKnownHostsFile ~/.ssh/certlease_known_hosts\n" +
 		"\tKnownHostsCommand none\n" +
 		"\tStrictHostKeyChecking yes\n" +
 		"\tUpdateHostKeys no\n" +
 		"\tVerifyHostKeyDNS no\n" +
-		"\tRevokedHostKeys ~/.ssh/keyroster_revoked_hosts.krl\n"
+		"\tRevokedHostKeys ~/.ssh/certlease_revoked_hosts.krl\n"
 }
 
 // htCALines returns the names of the @cert-authority lines of a
-// keyroster_known_hosts, by CA key.
+// certlease_known_hosts, by CA key.
 func htCALines(t *testing.T, kh string) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
@@ -313,7 +313,7 @@ func htCALines(t *testing.T, kh string) map[string][]string {
 	return out
 }
 
-// htHostLine returns the names of the Host line of a keyroster_ssh_config.
+// htHostLine returns the names of the Host line of a certlease_ssh_config.
 func htHostLine(cfg string) []string {
 	for _, l := range strings.Split(cfg, "\n") {
 		if rest, ok := strings.CutPrefix(l, "Host "); ok {
@@ -553,8 +553,8 @@ func TestKnownHosts(t *testing.T) {
 		lines := strings.Split(strings.TrimSuffix(cfg, "\n"), "\n")
 		// IgnoreUnknown is the first directive, at top level before the
 		// Host block (D-R4).
-		want := []string{"IgnoreUnknown KnownHostsCommand", "Host web1", "\tUserKnownHostsFile ~/.ssh/keyroster_known_hosts", "\tGlobalKnownHostsFile ~/.ssh/keyroster_known_hosts",
-			"\tKnownHostsCommand none", "\tStrictHostKeyChecking yes", "\tUpdateHostKeys no", "\tVerifyHostKeyDNS no", "\tRevokedHostKeys ~/.ssh/keyroster_revoked_hosts.krl"}
+		want := []string{"IgnoreUnknown KnownHostsCommand", "Host web1", "\tUserKnownHostsFile ~/.ssh/certlease_known_hosts", "\tGlobalKnownHostsFile ~/.ssh/certlease_known_hosts",
+			"\tKnownHostsCommand none", "\tStrictHostKeyChecking yes", "\tUpdateHostKeys no", "\tVerifyHostKeyDNS no", "\tRevokedHostKeys ~/.ssh/certlease_revoked_hosts.krl"}
 		if len(lines) != 11 || !slices.Equal(lines[2:], want) {
 			t.Fatalf("config lines %q", lines)
 		}
@@ -1731,7 +1731,7 @@ func knownHostsEdgeCases(t *testing.T) {
 		}
 		return mustRun(t, f.in(t, web(t, f, 1, "web1"), f.krlV(t, 1)), hostTrustFull)
 	}
-	const inc = "Include ~/.ssh/keyroster_ssh_config"
+	const inc = "Include ~/.ssh/certlease_ssh_config"
 	t.Run("include_missing_prints_line_once", func(t *testing.T) {
 		stdout, stderr := withConfig(t, "")
 		if n := strings.Count(stdout+stderr, inc); n != 1 || !strings.Contains(stderr, "before the first Host or Match line") {
@@ -1789,7 +1789,7 @@ func knownHostsEdgeCases(t *testing.T) {
 		}
 	})
 	t.Run("include_keyword_case_and_equals_forms", func(t *testing.T) {
-		for _, cfg := range []string{"INCLUDE=~/.ssh/keyroster_ssh_config\n", "  include   ~/.ssh/keyroster_ssh_config\n", "Include = ~/.ssh/keyroster_ssh_config\n"} {
+		for _, cfg := range []string{"INCLUDE=~/.ssh/certlease_ssh_config\n", "  include   ~/.ssh/certlease_ssh_config\n", "Include = ~/.ssh/certlease_ssh_config\n"} {
 			if _, stderr := withConfig(t, cfg); stderr != "" {
 				t.Fatalf("%q: stderr %q", cfg, stderr)
 			}
@@ -2057,14 +2057,14 @@ func FuzzNarrowKnownHosts(f *testing.F) {
 // nhFix is the narrowing's fixture (03-12d): an htFix whose bundle is
 // version 5, with host g1 draining and ended at now, g2 active and g3
 // next, the fixture's installation and ops key; a planted state of bundle
-// version 4 of the same installation and ops key; a keyroster_known_hosts
+// version 4 of the same installation and ops key; a certlease_known_hosts
 // holding the g1 and g2 lines of an earlier refresh; and sentinel bytes
 // for the KRL and the ssh config.
 type nhFix struct {
 	*htFix
 	now        time.Time
 	g1, g2, g3 string
-	kh         string // the planted keyroster_known_hosts
+	kh         string // the planted certlease_known_hosts
 	g1Line     string
 }
 
@@ -2398,7 +2398,7 @@ func TestNarrowHostTrust(t *testing.T) {
 		prev := userSSHDir
 		userSSHDir = func() (string, error) { return "", mismatch }
 		t.Cleanup(func() { userSSHDir = prev })
-		want := "Warning: host CA lines not narrowed in ~/.ssh/keyroster_known_hosts: " + mismatch.Error() + ".\n"
+		want := "Warning: host CA lines not narrowed in ~/.ssh/certlease_known_hosts: " + mismatch.Error() + ".\n"
 		if got := htNarrow(t, f.bundle, f.now); got != want {
 			t.Fatalf("stderr %q, want %q", got, want)
 		}

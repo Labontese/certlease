@@ -44,4 +44,4 @@ Phase 2 is verified: invites, passkey registration, web sign-in and `keyroster l
 - [.planning/REQUIREMENTS.md](../../.planning/REQUIREMENTS.md): AUTH-01 to AUTH-05
 - [.planning/ROADMAP.md](../../.planning/ROADMAP.md): Phase 2 verification, Phase 4 success criterion 1
 - [internal/server/routes_test.go](../../internal/server/routes_test.go)
-- [internal/signer/directory.go](../../internal/signer/directory.go), [internal/directory/verify.go](../../internal/directory/verify.go), [cmd/keyroster/directory.go](../../cmd/keyroster/directory.go): the quorum check on a directory install and `directory sign`
+- [internal/signer/directory.go](../../internal/signer/directory.go), [internal/directory/verify.go](../../internal/directory/verify.go), [cmd/certlease/directory.go](../../cmd/certlease/directory.go): the quorum check on a directory install and `directory sign`

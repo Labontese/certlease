@@ -39,7 +39,7 @@ type loginProc struct {
 // the extra arguments; the process is killed at cleanup if still running.
 func startLogin(t *testing.T, c *cliEnv, agentSock string, args ...string) *loginProc {
 	t.Helper()
-	cmd := exec.Command(keyrosterBin, append([]string{"login", "--no-browser"}, args...)...) //nolint:gosec // G204: the binary under test
+	cmd := exec.Command(certleaseBin, append([]string{"login", "--no-browser"}, args...)...) //nolint:gosec // G204: the binary under test
 	cmd.Env = append(envWithout("SSH_AUTH_SOCK", "XDG_CONFIG_HOME", "HOME"), "XDG_CONFIG_HOME="+c.configHome, "HOME="+c.home, "SSH_AUTH_SOCK="+agentSock)
 	p := &loginProc{cmd: cmd, stdout: &syncBuffer{}, stderr: &syncBuffer{}, done: make(chan struct{})}
 	cmd.Stdout, cmd.Stderr = p.stdout, p.stderr

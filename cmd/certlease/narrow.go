@@ -8,7 +8,7 @@
 // The narrowing has three properties:
 //   - it is a filter: the file it writes holds a subsequence of the lines
 //     it read, byte for byte, so it never adds a line or changes a name;
-//   - it writes one file, keyroster_known_hosts, atomically, and never
+//   - it writes one file, certlease_known_hosts, atomically, and never
 //     the state, the KRL or the ssh config, and never moves a floor;
 //   - doubt narrows nothing and says so on stderr; it never changes a
 //     command's exit status or stdout.
@@ -73,7 +73,7 @@ var (
 	errNarrowStateChanged = errors.New("another run recorded a newer host trust state meanwhile")
 )
 
-// narrowHostTrust removes from the managed keyroster_known_hosts the CA
+// narrowHostTrust removes from the managed certlease_known_hosts the CA
 // lines of host CAs that b no longer trusts at now (03-12d). It reads the
 // file and the state and writes only the file, never the state, the KRL
 // or the ssh config, and never creates the file (NP-16). Doubt narrows

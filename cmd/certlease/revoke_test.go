@@ -289,7 +289,7 @@ func TestRevokeSerialConfirm(t *testing.T) {
 			"user":    "Hosts enforce it once their keyroster agent applies this KRL.\n",
 			"machine": "Hosts enforce it once their keyroster agent applies this KRL.\n",
 			"host": "A host certificate is checked by SSH clients, not by sshd: clients refuse it once keyroster login or keyroster known-hosts sync " +
-				"has written this KRL to ~/.ssh/keyroster_revoked_hosts.krl.\n",
+				"has written this KRL to ~/.ssh/certlease_revoked_hosts.krl.\n",
 		} {
 			code, stdout, stderr := run(t, "revoke", "serial", "1729", "--ca", ca)
 			if code != 0 || !strings.Contains(stdout, want) || (ca == "host" && strings.Contains(stdout, "Hosts enforce")) {

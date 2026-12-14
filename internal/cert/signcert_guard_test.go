@@ -121,7 +121,7 @@ var signingPath = []string{
 	"internal/cert/",
 	"internal/wire/",
 	"internal/signerclient/",
-	"cmd/keyroster/ca.go",
+	"cmd/certlease/ca.go",
 }
 
 func onSigningPath(rel string) bool {
@@ -180,8 +180,8 @@ func f(c *ssh.Certificate, ca ssh.Signer) {
 		"internal/signer/issue.go":      true,
 		"internal/signerdb/db.go":       false,
 		"internal/signerclient/x.go":    true,
-		"cmd/keyroster/ca.go":           true,
-		"cmd/keyroster/commands.go":     false,
+		"cmd/certlease/ca.go":           true,
+		"cmd/certlease/commands.go":     false,
 		"internal/certificates/zz.go":   false,
 		"internal/cert/builder.go":      true,
 		"cmd/certlease-signer/serve.go": false,

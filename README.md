@@ -22,7 +22,7 @@ There are no releases yet: no binaries, no packages and no signed artifacts are 
 git clone https://github.com/Labontese/keyroster.git
 cd keyroster
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
-CGO_ENABLED=0 go build -trimpath -o keyroster ./cmd/keyroster
+CGO_ENABLED=0 go build -trimpath -o keyroster ./cmd/certlease
 ```
 
 The same form builds the other binaries from `./cmd/certlease-signer`, `./cmd/certlease-server`, `./cmd/certlease-agent` and `./cmd/certlease-agent-fetch`. These four run on Linux only. CI builds everything with `CGO_ENABLED=0 go build ./...` (`.github/workflows/ci.yml`), and the runbooks give the same `go build -trimpath -o ...` lines for the signer, the server and the CLI (`docs/runbooks/signer-install.md`, `docs/runbooks/server-install.md`).

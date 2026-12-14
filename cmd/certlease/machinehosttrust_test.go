@@ -340,7 +340,7 @@ func (m *mhtEnv) run(t *testing.T, args ...string) (int, string, string) {
 	return run(t, append([]string{"machine", "renew", "ci", "--key", m.key, "--out", m.out}, args...)...)
 }
 
-// khPath is the managed keyroster_known_hosts.
+// khPath is the managed certlease_known_hosts.
 func (m *mhtEnv) khPath() string { return filepath.Join(m.sshDir, hostTrustKnownHosts) }
 
 // statePath is host-trust.json.
@@ -1013,7 +1013,7 @@ func TestMachineHostTrust(t *testing.T) {
 	})
 	t.Run("no_home_with_a_relative_account_home_is_0", func(t *testing.T) {
 		m, _ := mhtFirst(t, 3, 2)
-		// The working directory holds .ssh/keyroster_known_hosts, so that
+		// The working directory holds .ssh/certlease_known_hosts, so that
 		// a step which took the empty home as a path would find it there.
 		cwd := t.TempDir()
 		if err := os.Mkdir(filepath.Join(cwd, ".ssh"), 0o700); err != nil {

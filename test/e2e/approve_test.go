@@ -30,7 +30,7 @@ func adminCLI(t *testing.T, env *serverEnv, adminFP string) *cliEnv {
 	admin := newCLIEnv(t)
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1", "--user", "admin", "--admin-key", adminFP}
-	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, initArgs...); code != 0 {
+	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, initArgs...); code != 0 {
 		t.Fatalf("admin keyroster init exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 	return admin
@@ -40,7 +40,7 @@ func adminCLI(t *testing.T, env *serverEnv, adminFP string) *cliEnv {
 // working directory dir ("" for the test's).
 func (e *serverEnv) keyroster(t *testing.T, admin *cliEnv, dir string, args ...string) (int, string, string) {
 	t.Helper()
-	return runCLIIn(t, admin, e.Signer.AdminAgent, dir, keyrosterBin, args...)
+	return runCLIIn(t, admin, e.Signer.AdminAgent, dir, certleaseBin, args...)
 }
 
 // enroll invites name with keyroster user add and registers a passkey of
@@ -294,10 +294,10 @@ func TestApproveQuorumTwo(t *testing.T) {
 	bob, fp := enroll(t, env, admin, "bob", webauthn.AlgES256)
 	work := t.TempDir()
 	code, out, errOut := env.keyroster(t, admin, work, "user", "approve", "bob", "--fingerprint", fp, "--yes")
-	if code != 0 || !strings.Contains(out, "1 of 2 admin signatures") || !strings.Contains(out, "keyroster-directory-v1") {
+	if code != 0 || !strings.Contains(out, "1 of 2 admin signatures") || !strings.Contains(out, "certlease-directory-v1") {
 		t.Fatalf("user approve bob at quorum 2: exit %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	dir := filepath.Join(work, "keyroster-directory-v1")
+	dir := filepath.Join(work, "certlease-directory-v1")
 	sigsFile := filepath.Join(dir, "directory.json.sigs")
 	one := mustRead(t, sigsFile)
 

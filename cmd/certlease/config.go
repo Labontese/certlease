@@ -44,13 +44,13 @@ var userConfigDir = os.UserConfigDir
 // errConfigExists refuses to overwrite a saved config without --force.
 var errConfigExists = errors.New("a keyroster config already exists; re-run with --force to replace it")
 
-// configPath returns <user config dir>/keyroster/config.json.
+// configPath returns <user config dir>/certlease/config.json.
 func configPath() (string, error) {
 	base, err := userConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("user config directory: %w", err)
 	}
-	return filepath.Join(base, "keyroster", "config.json"), nil
+	return filepath.Join(base, "certlease", "config.json"), nil
 }
 
 // configExists reports whether a config file is already saved.

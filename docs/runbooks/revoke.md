@@ -33,8 +33,8 @@ ends the issued ones too, on every host that applies the KRL.
 > to present its own revoked host certificate. Only an SSH client refuses
 > it, once the KRL is in the file its `RevokedHostKeys` (ssh_config)
 > points to. `keyroster login` and `keyroster known-hosts sync` write the
-> verified KRL to `~/.ssh/keyroster_revoked_hosts.krl`, which the strict
-> Host block of `~/.ssh/keyroster_ssh_config` names as `RevokedHostKeys`
+> verified KRL to `~/.ssh/certlease_revoked_hosts.krl`, which the strict
+> Host block of `~/.ssh/certlease_ssh_config` names as `RevokedHostKeys`
 > ([enroll-user.md, "Trusting hosts without TOFU"](enroll-user.md#trusting-hosts-without-tofu)).
 > Run in CI e2e (03-09b): `TestHostCertNoTOFU/refused_after_refresh` and
 > `TestHostCertNoTOFU/refused_through_krl_alone` (real ssh refuses the
@@ -120,7 +120,7 @@ publishes above every version it lost (03-03). Run in CI e2e
 With `--ca host` the last line instead says that a host certificate is
 checked by SSH clients, not by sshd, and that clients refuse it once
 `keyroster login` or `keyroster known-hosts sync` has written this KRL to
-`~/.ssh/keyroster_revoked_hosts.krl` (see the box at the top).
+`~/.ssh/certlease_revoked_hosts.krl` (see the box at the top).
 
 The server's answer is not signed, and a compromised certlease-server
 could drop the request and answer success. So the command reads the
@@ -293,7 +293,7 @@ between), each followed by its krl_publish entry.
 | exit 3 | Partial. Revoked, but the user is NOT disabled (the directory step failed), or disabled (or already disabled or not in the directory) but the second revocation failed. The user may still obtain certificates, or hold one issued in between. | Run `keyroster revoke user NAME` again: it revokes every live certificate again, those issued since included, then disables and sweeps. A bare `keyroster user disable NAME` would leave the certificates issued in between. |
 | exit 4 | Admin quorum above 1, or `--out DIR`: revoked, disable pending. The disable is a proposal, and the user can still obtain certificates until it is installed. | Have it co-signed (at admin quorum above 1) and installed (`keyroster directory sign`, `keyroster directory install`), then run `keyroster revoke user NAME` again. |
 
-The exits ran in CI (cmd/keyroster revoke tests, 03-03b): `TestRevokeUser`
+The exits ran in CI (cmd/certlease revoke tests, 03-03b): `TestRevokeUser`
 against a stub server, which also checks the order revoke, install,
 revoke. Exit 0 at quorum 1 is run in CI e2e (03-03b)
 (`TestRevokeUserEndToEnd`: both of alice's certificates refused by sshd

@@ -59,7 +59,7 @@ var machineRenewTimeNow = time.Now
 // checks the server's answer against the root-verified trust bundle and
 // writes the certificate by temporary file and rename. Right after the
 // bundle verifies, unless --no-known-hosts is given, it adds the line of
-// each active or next host CA that ~/.ssh/keyroster_known_hosts lacks over
+// each active or next host CA that ~/.ssh/certlease_known_hosts lacks over
 // the names its lines already trust and moves the bundle floor
 // (machinehosttrust.go, 03-12g). No admin key and no user are needed:
 // keyroster init without --user is enough. Exit 0 when the certificate is
@@ -75,7 +75,7 @@ func runMachineRenew(ctx context.Context, args []string, stdout, stderr io.Write
 	var expect stringList
 	fset.Var(&expect, "expect-principal", "a principal the certificate must carry (repeatable)")
 	ifDue := fset.Bool("if-due", false, "renew only when CERTFILE is missing, does not verify, is for another key, name or CA, lacks an expected principal, or is due")
-	noKnownHosts := fset.Bool("no-known-hosts", false, "do not add host CA lines to ~/.ssh/keyroster_known_hosts or move its bundle floor; CA lines the trust bundle no longer trusts are still removed from it")
+	noKnownHosts := fset.Bool("no-known-hosts", false, "do not add host CA lines to ~/.ssh/certlease_known_hosts or move its bundle floor; CA lines the trust bundle no longer trusts are still removed from it")
 	pos, err := parseInterspersed(fset, args)
 	if err != nil {
 		return errUsage
@@ -552,7 +552,7 @@ func checkOutNotKey(out, key string) error {
 // the old certificate or the new one, never a partial write. The private
 // key is never written.
 func writeMachineCert(out string, c *ssh.Certificate) (err error) {
-	tmp, err := os.CreateTemp(filepath.Dir(out), ".keyroster-cert-*")
+	tmp, err := os.CreateTemp(filepath.Dir(out), ".certlease-cert-*")
 	if err != nil {
 		return fmt.Errorf("write the certificate: %w", err)
 	}

@@ -112,7 +112,7 @@ one. Log in with the key and the certificate:
 
 `keyroster machine renew` keeps an automation account's host CA lines
 current, for the OS account it runs as: run it as the account whose
-ssh reads the file. When the account's `~/.ssh/keyroster_known_hosts`
+ssh reads the file. When the account's `~/.ssh/certlease_known_hosts`
 exists,
 every run, renewed or not due, adds to it the line of each active or
 next host CA of the root-verified trust bundle that the file lacks,
@@ -125,13 +125,13 @@ does. It makes no request of its own for this, prints one line on
 stderr when it adds a line and nothing when nothing changed, and
 `--no-known-hosts` turns off the adding and the version record, not
 the removal. It never adds a host name, never
-creates the file and never writes `keyroster_revoked_hosts.krl` or
-`keyroster_ssh_config`: the file's first version, new host names and
+creates the file and never writes `certlease_revoked_hosts.krl` or
+`certlease_ssh_config`: the file's first version, new host names and
 revocations reach the account only when an admin runs
 `keyroster known-hosts sync` as that account. In a host-CA rotation
 the account has refreshed once a run after ceremony 1's install and
 before ceremony 2's install has left the new host CA's line in that
-account's `keyroster_known_hosts` ([ca-rotation.md](ca-rotation.md),
+account's `certlease_known_hosts` ([ca-rotation.md](ca-rotation.md),
 "The host CA"). Run in CI: `TestMachineHostTrust`,
 `TestAddHostCALines` and, end to end, `TestHostCARotation`.
 UNVERIFIED: a run by a real cron job or timer, an account whose
@@ -150,7 +150,7 @@ be refreshed (the reason is the `Warning: host trust not refreshed in`
 line on stderr; the certificate is kept); 1 for any refusal or failure
 of the renewal itself, whatever happened to the host CA lines; 2 for a
 usage error. An account whose home holds no
-`~/.ssh/keyroster_known_hosts`, or a run with `--no-known-hosts`, never
+`~/.ssh/certlease_known_hosts`, or a run with `--no-known-hosts`, never
 gets 4; one whose home holds it gets 4 on every run while the server
 serves an older trust bundle than the account verified before, while
 its managed file is damaged or its state is missing, damaged or of

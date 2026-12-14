@@ -34,7 +34,7 @@ import (
 
 // Paths of the binaries built once by TestMain.
 var (
-	keyrosterBin string
+	certleaseBin string
 	signerBin    string
 	serverBin    string
 )
@@ -55,10 +55,10 @@ func runMain(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "e2e:", err)
 		return 1
 	}
-	keyrosterBin = filepath.Join(dir, "keyroster")
+	certleaseBin = filepath.Join(dir, "keyroster")
 	signerBin = filepath.Join(dir, "certlease-signer")
 	serverBin = filepath.Join(dir, "certlease-server")
-	for bin, pkg := range map[string]string{keyrosterBin: "./cmd/keyroster", signerBin: "./cmd/certlease-signer", serverBin: "./cmd/certlease-server"} {
+	for bin, pkg := range map[string]string{certleaseBin: "./cmd/certlease", signerBin: "./cmd/certlease-signer", serverBin: "./cmd/certlease-server"} {
 		cmd := exec.Command("go", "build", "-trimpath", "-o", bin, pkg)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")

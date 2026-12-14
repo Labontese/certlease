@@ -24,7 +24,7 @@ expired.
 > **Run on the homelab in 02-13.** Steps 1 to 5 ran, with Tailscale, on
 > the homelab signer VM (Ubuntu 26.04, systemd 259, vTPM signer, bundle v3
 > signed by a TEST root on a networked workstation), and step 5 ran from
-> the Windows `keyroster.exe`. Two things differed from the text:
+> the Windows `certlease.exe`. Two things differed from the text:
 >
 > - The Tailscale prerequisites in [What you need](#what-you-need) were
 >   met out of band before step 1, not by a step of this runbook.
@@ -506,10 +506,10 @@ a bundle that the pinned roots did not sign.
    custody, and the RP. When any key is in software custody, init prints
    the evaluation-only banner, and so does every later command against
    this server. Last, it saves the config, 0600 in a 0700 directory:
-   - Linux: `$XDG_CONFIG_HOME/keyroster/config.json` (default
-     `~/.config/keyroster/config.json`);
-   - macOS: `~/Library/Application Support/keyroster/config.json`;
-   - Windows: `%AppData%\keyroster\config.json`. File modes do not apply
+   - Linux: `$XDG_CONFIG_HOME/certlease/config.json` (default
+     `~/.config/certlease/config.json`);
+   - macOS: `~/Library/Application Support/certlease/config.json`;
+   - Windows: `%AppData%\certlease\config.json`. File modes do not apply
      there; the file inherits the per-user profile's ACL.
 
    An existing config is replaced only with `--force`.

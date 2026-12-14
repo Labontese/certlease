@@ -180,10 +180,10 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 
 	// 1. The revocation after the saved export, through certlease-server.
 	admin := newCLIEnv(t)
-	if code, out, errOut := runCLIIn(t, admin, "", "", keyrosterBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
+	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
 		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
 	}
-	code, out, errOut := runCLIIn(t, admin, sg.AdminAgent, "", keyrosterBin, "revoke", "serial", serial, "--reason", "e2e recovery tracer")
+	code, out, errOut := runCLIIn(t, admin, sg.AdminAgent, "", certleaseBin, "revoke", "serial", serial, "--reason", "e2e recovery tracer")
 	if code != 0 {
 		t.Fatalf("keyroster revoke serial exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}
@@ -213,7 +213,7 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 
 	// 3. keyroster revoke recover, offline.
 	reqFile := filepath.Join(work, "recovery.req")
-	code, out, errOut = runCLIIn(t, admin, sg.AdminAgent, "", keyrosterBin, "revoke", "recover",
+	code, out, errOut = runCLIIn(t, admin, sg.AdminAgent, "", certleaseBin, "revoke", "recover",
 		"--restored", restored, "--saved", saved, "--krl", serverCopy, "--out", reqFile, "--yes")
 	if code != 0 || !strings.Contains(out, "installation: "+sg.InstallationID+"\n") ||
 		!strings.Contains(out, "import: "+serverCopy+": KRL v"+match[1]+",") ||
@@ -404,7 +404,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "server-state")
 	stopServer := startStoppableServer(t, env, state)
 	admin := newCLIEnv(t)
-	if code, out, errOut := runCLIIn(t, admin, "", "", keyrosterBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
+	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
 		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
 	}
 	kr := func(args ...string) string {
@@ -816,7 +816,7 @@ func TestRestoreRecoveryAfterRecovery(t *testing.T) {
 	state := filepath.Join(t.TempDir(), "server-state")
 	stopServer := startStoppableServer(t, env, state)
 	admin := newCLIEnv(t)
-	if code, out, errOut := runCLIIn(t, admin, "", "", keyrosterBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
+	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", sg.AdminFingerprint)...); code != 0 {
 		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
 	}
 	kr := func(args ...string) string {

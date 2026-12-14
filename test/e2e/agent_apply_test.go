@@ -57,7 +57,7 @@ func agentBin(t *testing.T) string {
 			agentBinErr = err
 			return
 		}
-		agentBinPath = filepath.Join(filepath.Dir(keyrosterBin), "certlease-agent")
+		agentBinPath = filepath.Join(filepath.Dir(certleaseBin), "certlease-agent")
 		// 03-10b: the e2e test build, whose --probe-self-test off the harness
 		// passes for every host but the probe tests' own.
 		cmd := exec.Command("go", "build", "-trimpath", "-tags", "certlease_e2e", "-o", agentBinPath, "./cmd/certlease-agent") //nolint:gosec // G204: the go tool on a test-chosen output path

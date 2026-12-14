@@ -275,7 +275,7 @@ func (r *rootCeremony) keyroster(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, keyrosterBin, args...) //nolint:gosec // G204: the binary under test
+	cmd := exec.CommandContext(ctx, certleaseBin, args...) //nolint:gosec // G204: the binary under test
 	cmd.Env = append(envWithout("SSH_AUTH_SOCK"), "SSH_AUTH_SOCK="+r.sock)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

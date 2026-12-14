@@ -62,7 +62,7 @@ func TestAuditLoginAcrossPolicyChange(t *testing.T) {
 	// 3. The successor policy carries the RP and prints the warning.
 	policyV1 := filepath.Join(env.BundleDir, "policy.json")
 	policyV2 := filepath.Join(keys, "policy-v2.json")
-	code, out := runKeyroster(t, "root", "successor-policy", "--prev", policyV1, "--webauthn-rp-id", loginRPID, "--out", policyV2)
+	code, out := runCertlease(t, "root", "successor-policy", "--prev", policyV1, "--webauthn-rp-id", loginRPID, "--out", policyV2)
 	if code != 0 {
 		t.Fatalf("root successor-policy exited %d:\n%s", code, out)
 	}
@@ -99,7 +99,7 @@ func TestAuditLoginAcrossPolicyChange(t *testing.T) {
 	sign := []string{"root", "sign", "--prev", env.BundleDir, "--prev-sha256", prevSHA,
 		"--roots", filepath.Join(filepath.Dir(env.BundleDir), "roots.pub"), "--threshold", "1",
 		"--policy", policyV2, "--out-dir", succ, "--agent-key", rootFP}
-	code, out = keyrosterWithAgent(t, rootAgent, append(sign, "--confirm", "00000000")...)
+	code, out = certleaseWithAgent(t, rootAgent, append(sign, "--confirm", "00000000")...)
 	if code != 1 || !strings.Contains(out, "nothing was signed") {
 		t.Fatalf("root sign --prev with a wrong confirmation exited %d:\n%s", code, out)
 	}
@@ -124,10 +124,10 @@ func TestAuditLoginAcrossPolicyChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, out := keyrosterWithAgent(t, rootAgent, append(sign, "--confirm", trust.SHA256Hex(succBundle)[:8])...); code != 0 {
+	if code, out := certleaseWithAgent(t, rootAgent, append(sign, "--confirm", trust.SHA256Hex(succBundle)[:8])...); code != 0 {
 		t.Fatalf("root sign --prev exited %d:\n%s", code, out)
 	}
-	code, out = runKeyroster(t, "trust", "verify", "--prev", env.BundleDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
+	code, out = runCertlease(t, "trust", "verify", "--prev", env.BundleDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
 		"--bundle", filepath.Join(succ, "bundle.json"), "--policy", filepath.Join(succ, "policy.json"))
 	if code != 0 || !strings.Contains(out, "OK: successor of trust bundle v1") {
 		t.Fatalf("trust verify --prev exited %d:\n%s", code, out)

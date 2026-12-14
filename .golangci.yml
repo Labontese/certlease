@@ -124,7 +124,7 @@ linters:
         linters:
           - forbidigo
         text: exec\.Command
-      - path: ^cmd/keyroster/browser_(darwin|linux|windows)\.go$
+      - path: ^cmd/certlease/browser_(darwin|linux|windows)\.go$
         linters:
           - forbidigo
         text: exec\.Command

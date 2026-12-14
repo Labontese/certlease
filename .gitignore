@@ -2,8 +2,8 @@
 /bin/
 /dist/
 *.test
-/keyroster
-/keyroster.exe
+/certlease
+/certlease.exe
 coverage.out
 
 # Local caches

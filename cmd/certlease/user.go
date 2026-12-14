@@ -33,7 +33,7 @@ func init() {
 
 // tlsRootFileName is the file name the printed keyroster init line reads
 // the pinned TLS roots from; user add prints those roots to save under it.
-const tlsRootFileName = "keyroster-tls-root.pem"
+const tlsRootFileName = "certlease-tls-root.pem"
 
 // errNoAdminKey refuses an admin command without an admin key.
 var errNoAdminKey = errors.New("no admin key: pass --admin-key SHA256:<fingerprint> of an admin key from the root-signed policy " +

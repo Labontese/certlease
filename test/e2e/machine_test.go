@@ -58,12 +58,12 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 	host := newCLIEnv(t)
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1"}
-	if code, stdout, stderr := runCLIIn(t, host, "", "", keyrosterBin, initArgs...); code != 0 {
+	if code, stdout, stderr := runCLIIn(t, host, "", "", certleaseBin, initArgs...); code != 0 {
 		t.Fatalf("keyroster init without --user exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 	renew := func(args ...string) (int, string, string) {
 		t.Helper()
-		return runCLIIn(t, host, "", "", keyrosterBin, append([]string{"machine", "renew"}, args...)...)
+		return runCLIIn(t, host, "", "", certleaseBin, append([]string{"machine", "renew"}, args...)...)
 	}
 
 	login := currentUser(t)
@@ -226,7 +226,7 @@ func TestMachineIdentityEndToEnd(t *testing.T) {
 		kr("machine", "add", "ci3", "--key", skKey+".pub", "--role", "deploy", "--max-ttl", "24h", "--yes")
 
 		ci3Cert := filepath.Join(t.TempDir(), "ci3-cert.pub")
-		code, stdout, stderr := runCLIIn(t, host, sock, "", keyrosterBin, "machine", "renew", "ci3", "--agent-key", fingerprint(t, skKey+".pub"), "--out", ci3Cert)
+		code, stdout, stderr := runCLIIn(t, host, sock, "", certleaseBin, "machine", "renew", "ci3", "--agent-key", fingerprint(t, skKey+".pub"), "--out", ci3Cert)
 		if code != 0 {
 			t.Fatalf("machine renew ci3 --agent-key exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
 		}

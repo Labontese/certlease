@@ -31,11 +31,11 @@ import (
 // writes three files in ~/.ssh and a state file in the CLI's config
 // directory:
 //
-//   - keyroster_known_hosts: one @cert-authority line per trusted host CA
+//   - certlease_known_hosts: one @cert-authority line per trusted host CA
 //     over the principals of the active host entries;
-//   - keyroster_revoked_hosts.krl: the verified KRL bytes;
-//   - keyroster_ssh_config: one strict Host block over every name the
-//     client ever saw, which trusts only keyroster_known_hosts and always
+//   - certlease_revoked_hosts.krl: the verified KRL bytes;
+//   - certlease_ssh_config: one strict Host block over every name the
+//     client ever saw, which trusts only certlease_known_hosts and always
 //     names the KRL as RevokedHostKeys.
 //
 // A name in the block without a CA line is refused, never prompted; a
@@ -46,17 +46,17 @@ import (
 func init() {
 	register(command{
 		Name: "known-hosts",
-		Summary: "sync: refresh the CLI-managed host trust files in ~/.ssh (keyroster_known_hosts, keyroster_revoked_hosts.krl, " +
-			"keyroster_ssh_config) from the admin-signed directory and the KRL; keyroster login refreshes them too",
+		Summary: "sync: refresh the CLI-managed host trust files in ~/.ssh (certlease_known_hosts, certlease_revoked_hosts.krl, " +
+			"certlease_ssh_config) from the admin-signed directory and the KRL; keyroster login refreshes them too",
 		Run: runKnownHosts,
 	})
 }
 
 // The managed files and their bounds.
 const (
-	hostTrustKnownHosts = "keyroster_known_hosts"
-	hostTrustKRLFile    = "keyroster_revoked_hosts.krl"
-	hostTrustSSHConfig  = "keyroster_ssh_config"
+	hostTrustKnownHosts = "certlease_known_hosts"
+	hostTrustKRLFile    = "certlease_revoked_hosts.krl"
+	hostTrustSSHConfig  = "certlease_ssh_config"
 	hostTrustStateFile  = "host-trust.json"
 	// maxHostTrustState bounds the state file read.
 	maxHostTrustState = 5 << 20
@@ -295,7 +295,7 @@ func (st *hostTrustState) encode() ([]byte, error) {
 	return trust.CanonicalJSON(st)
 }
 
-// hostTrustStatePath returns <user config dir>/keyroster/host-trust.json.
+// hostTrustStatePath returns <user config dir>/certlease/host-trust.json.
 func hostTrustStatePath() (string, error) {
 	p, err := configPath()
 	if err != nil {
@@ -421,7 +421,7 @@ func verifyHostTrustDirectory(in hostTrustInput, st *hostTrustState) (*verifiedH
 // renew, machinehosttrust.go, only adds the line of an active or next host
 // CA over the names the file already holds and moves the bundle floor). It
 // verifies everything first, then writes, in this order, the state, the
-// KRL, keyroster_known_hosts and keyroster_ssh_config, each atomically, and
+// KRL, certlease_known_hosts and certlease_ssh_config, each atomically, and
 // prints its outcome line on stdout (warnings and the Include advice on
 // stderr):
 //
@@ -443,7 +443,7 @@ func verifyHostTrustDirectory(in hostTrustInput, st *hostTrustState) (*verifiedH
 //     one nothing is;
 //   - at the bound (QB-1: 4 MiB of names, measured as the state encodes
 //     them) the Host block is frozen: no name is ever dropped, the KRL,
-//     keyroster_known_hosts and the versions are still written, and every
+//     certlease_known_hosts and the versions are still written, and every
 //     run warns;
 //   - the state is merged with the one on disk just before it is written
 //     (the union of the names, the higher versions); a state on disk newer
@@ -745,7 +745,7 @@ var hostTrustOverrides = map[string]string{
 }
 
 // includeAdvice reads ~/.ssh/config (at most 1 MiB; it is never written)
-// and says, on w, how keyroster_ssh_config is included: the Include line
+// and says, on w, how certlease_ssh_config is included: the Include line
 // to add when there is none, and a warning when it comes after a Host or
 // Match line or after a keyword the managed block sets, and for each
 // IgnoreUnknown after the Include (each one at all when there is no
@@ -846,7 +846,7 @@ func mergeNames(a, b []string) []string {
 	return slices.Compact(out)
 }
 
-// knownHostsFile returns keyroster_known_hosts: the header, the
+// knownHostsFile returns certlease_known_hosts: the header, the
 // informational version line and one @cert-authority line per CA, in the
 // order given, over the active names (none when there are none).
 func knownHostsFile(cas []trust.CAEntry, active []string, st *hostTrustState) []byte {
@@ -871,7 +871,7 @@ func hostCALine(names string, ca trust.CAEntry) string {
 	return fmt.Sprintf("@cert-authority %s %s keyroster host CA generation %d\n", names, ca.Key, ca.Generation)
 }
 
-// sshConfigFile returns keyroster_ssh_config: the header, the Include
+// sshConfigFile returns certlease_ssh_config: the header, the Include
 // advice and, with any names, one Host block over all of them.
 func sshConfigFile(names []string) []byte {
 	var b strings.Builder

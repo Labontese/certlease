@@ -548,7 +548,7 @@ func TestCAStateText(t *testing.T) {
 // plantHostTrust writes the managed files as a refresh of trust bundle
 // version version would have left them (03-12d): a state of e's
 // installation and ops key at that version over names, a
-// keyroster_known_hosts with a line per CA of cas, and sentinel bytes for
+// certlease_known_hosts with a line per CA of cas, and sentinel bytes for
 // the KRL and the ssh config. It returns the ~/.ssh it installed.
 func plantHostTrust(t *testing.T, e *dirEnv, version uint64, cas []trust.CAEntry, names []string) string {
 	t.Helper()

@@ -336,11 +336,11 @@ func printChanges(stdout io.Writer, base *verifiedDirectory, version uint64, doc
 
 // proposalTarget returns the proposal directory an edit writes, checked
 // before anything is signed: out when given (it may exist, but must not
-// hold a proposal already), else keyroster-directory-v<version> in the
+// hold a proposal already), else certlease-directory-v<version> in the
 // working directory, which must not exist.
 func proposalTarget(out string, version uint64) (string, error) {
 	if out == "" {
-		dir := fmt.Sprintf("keyroster-directory-v%d", version)
+		dir := fmt.Sprintf("certlease-directory-v%d", version)
 		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
 			return "", fmt.Errorf("%s already exists; pass --out to name another proposal directory. Nothing was signed", dir)
 		}
