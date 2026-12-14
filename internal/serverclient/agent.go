@@ -580,7 +580,7 @@ const StatusStaleAfterS = 2 * (15*60 + 60)
 // HostsStatusAnswer is the 200 answer of AdminHostsStatusPath: the
 // server's current bundle, directory and KRL versions, and one row per
 // agent the directory approved once. It is the server's word; the host's
-// own proof is keyroster-agent check there.
+// own proof is certlease-agent check there.
 type HostsStatusAnswer struct {
 	Current HostVersions    `json:"current"`
 	Hosts   []HostStatusRow `json:"hosts"`

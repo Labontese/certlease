@@ -117,7 +117,7 @@ func newAgentID(t *testing.T) agentID {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "keyroster-agent"}, NotBefore: t0.Add(-time.Hour), NotAfter: t0.AddDate(100, 0, 0)}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "certlease-agent"}, NotBefore: t0.Add(-time.Hour), NotAfter: t0.AddDate(100, 0, 0)}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, key)
 	if err != nil {
 		t.Fatal(err)
@@ -528,7 +528,7 @@ func TestAgentListenerRequiresClientCert(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "keyroster-agent"}, NotBefore: t0, NotAfter: t0.AddDate(1, 0, 0)}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "certlease-agent"}, NotBefore: t0, NotAfter: t0.AddDate(1, 0, 0)}
 	rder, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &rk.PublicKey, rk)
 	if err != nil {
 		t.Fatal(err)

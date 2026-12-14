@@ -153,14 +153,14 @@ func writeOutbox(l Layout, name string, b []byte) error {
 	return spool.WriteFileAt(fd, name, b, 0o640)
 }
 
-// agentVersion is the binary's module version, as keyroster-agent version
+// agentVersion is the binary's module version, as certlease-agent version
 // prints it.
 func agentVersion() string {
 	v := "(devel)"
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		v = info.Main.Version
 	}
-	return heartbeat.Sanitize("keyroster-agent "+v, heartbeat.MaxText)
+	return heartbeat.Sanitize("certlease-agent "+v, heartbeat.MaxText)
 }
 
 // stampFormat is the status's time format (trust's timestamp format).
@@ -404,7 +404,7 @@ func LogKRLAge(cfg Config, s *heartbeat.Status) {
 	if os.Getenv("JOURNAL_STREAM") != "" {
 		prefix = "<3>"
 	}
-	_, _ = fmt.Fprintf(cfg.Log, "%skeyroster-agent run: ERROR krl_stale: the installed KRL version %d was issued at %s, %s or more ago; it stays installed and refuses no login, but newer revocations may not be reaching this host (check the server and keyroster host status)\n",
+	_, _ = fmt.Fprintf(cfg.Log, "%scertlease-agent run: ERROR krl_stale: the installed KRL version %d was issued at %s, %s or more ago; it stays installed and refuses no login, but newer revocations may not be reaching this host (check the server and keyroster host status)\n",
 		prefix, s.KRL.Version, krlIssuedAt(s), KRLStaleAfter)
 }
 

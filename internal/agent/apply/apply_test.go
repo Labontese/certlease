@@ -975,7 +975,7 @@ func TestApply(t *testing.T) {
 			t.Fatalf("logingracetime 0: %v, want login_grace_unbounded", err)
 		}
 		after, _ := os.ReadDir(h.l.StateDir)
-		if len(after) != len(before) || h.exists(h.l.KeyrosterDir()) {
+		if len(after) != len(before) || h.exists(h.l.CertleaseDir()) {
 			t.Fatalf("the refusal wrote: state %v -> %v", before, after)
 		}
 	})
@@ -1933,7 +1933,7 @@ func TestGenerationModesUnderUmask(t *testing.T) {
 	h.installed("role:ops")
 	gen := h.l.Gen(h.current())
 	for path, want := range map[string]os.FileMode{
-		h.l.KeyrosterDir():                0o755,
+		h.l.CertleaseDir():                0o755,
 		h.l.GenDir():                      0o755,
 		gen:                               0o755,
 		filepath.Join(gen, PrincipalsDir): 0o755,

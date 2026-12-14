@@ -21,7 +21,7 @@ import (
 
 // statusFooter ends every keyroster host status table: convergence is the
 // server's report of what each host said (T-03-51).
-const statusFooter = "Reported by keyroster-server; run `keyroster-agent check` on a host to verify it there.\n"
+const statusFooter = "Reported by keyroster-server; run `certlease-agent check` on a host to verify it there.\n"
 
 // notYetPolled is how the CLI shows an agent the directory approves that
 // has not polled since (03-08b owner decision D-R2).
@@ -29,7 +29,7 @@ const notYetPolled = "approved, not yet polled"
 
 // recoveryCommand is what an operator runs on a host whose status says
 // stuck: pending_state_unknown (03-05).
-const recoveryCommand = "sudo keyroster-agent apply --once --recover-to-last-good"
+const recoveryCommand = "sudo certlease-agent apply --once --recover-to-last-good"
 
 // identityRotationShown is how long host status shows a host's identity
 // rotation: an unexpected one means its identity key may be stolen
@@ -182,7 +182,7 @@ func fetchHostsStatus(ctx context.Context, s *adminSession, pol *trust.Policy) (
 // heartbeat.MaxFiles files and lacks the entry cannot be confirmed from
 // it. M counts every row, as the three header lines above it do (OQ-E).
 // The count is the server's word and each host's own report, not
-// enforcement: the proof on a host is keyroster-agent check.
+// enforcement: the proof on a host is certlease-agent check.
 func userCAKeysLive(a *serverclient.HostsStatusAnswer, b *trust.Bundle, now time.Time) (string, []string) {
 	doc, err := b.Canonical()
 	if err != nil || b.Version != a.Current.Bundle || trust.SHA256Hex(doc) != a.Current.BundleSHA256 {
@@ -213,7 +213,7 @@ func userCAKeysLive(a *serverclient.HostsStatusAnswer, b *trust.Bundle, now time
 		}
 		if !listed {
 			if st.FilesTruncated {
-				notes = append(notes, fmt.Sprintf("%s: user CA keys not confirmable: its status lists only the first %d files (files_truncated); run keyroster-agent check as root on the host", r.Name, heartbeat.MaxFiles))
+				notes = append(notes, fmt.Sprintf("%s: user CA keys not confirmable: its status lists only the first %d files (files_truncated); run certlease-agent check as root on the host", r.Name, heartbeat.MaxFiles))
 			}
 			continue
 		}
@@ -221,10 +221,10 @@ func userCAKeysLive(a *serverclient.HostsStatusAnswer, b *trust.Bundle, now time
 			continue
 		}
 		if reason := liveReportReason(st); reason != "" {
-			// keyroster-agent check writes no status, so only the agent's
+			// certlease-agent check writes no status, so only the agent's
 			// own next check moves the count; a stuck host stays stuck, and
 			// applies nothing, until root runs the manual recovery.
-			remedy := "it is counted after the agent's next clean check; keyroster-agent check as root on the host shows its own report but does not change the count"
+			remedy := "it is counted after the agent's next clean check; certlease-agent check as root on the host shows its own report but does not change the count"
 			if st.Stuck != "" {
 				remedy = fmt.Sprintf("it is counted after root runs `%s` on the host (docs/runbooks/host-setup.md \"Manual recovery\") and the agent's next clean check", recoveryCommand)
 			}
@@ -339,7 +339,7 @@ func renderHostsStatus(a *serverclient.HostsStatusAnswer, bundle *trust.Bundle, 
 		}
 		if r.StatusStale {
 			alerts = append(alerts, "status_stale")
-			notes = append(notes, fmt.Sprintf("%s: status_stale: its status is %s old while the host is still seen: its applier writes none (on the host: systemctl status keyroster-agent)", r.Name, age(statusAge)))
+			notes = append(notes, fmt.Sprintf("%s: status_stale: its status is %s old while the host is still seen: its applier writes none (on the host: systemctl status certlease-agent)", r.Name, age(statusAge)))
 		}
 		bv, dir, krl, gen, drift, last := "v0", "v0", "v0", "0", "-", "never applied"
 		agent, behind := "-", "-"

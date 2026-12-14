@@ -178,8 +178,8 @@ func TestDeliveryDuringHeldSignature(t *testing.T) {
 	time.Sleep(4 * time.Second) // the agent's token bucket refills
 	flog := &syncBuffer{}
 	f, err := fetch.New(fetch.Config{
-		ConfigFile: filepath.Join(h.root, "etc", "keyroster-agent", "fetch.json"),
-		Dir:        filepath.Join(h.root, "var", "lib", "keyroster-agent-fetch"),
+		ConfigFile: filepath.Join(h.root, "etc", "certlease-agent", "fetch.json"),
+		Dir:        filepath.Join(h.root, "var", "lib", "certlease-agent-fetch"),
 		Spool:      filepath.Join(h.state, "spool"),
 		Outbox:     filepath.Join(h.state, "outbox"),
 		Log:        flog,

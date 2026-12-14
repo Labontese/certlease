@@ -113,10 +113,10 @@ func TestInstallLayout(t *testing.T) {
 			filepath.Join(state, "pins.json"):                               0o600,
 			filepath.Join(state, "spool"):                                   0o750,
 			filepath.Join(state, "outbox"):                                  0o2750,
-			filepath.Join(root, "etc/keyroster-agent"):                      0o755,
-			filepath.Join(root, "etc/keyroster-agent/fetch.json"):           0o640,
-			filepath.Join(root, "var/lib/keyroster-agent-fetch"):            0o700,
-			filepath.Join(root, "var/lib/keyroster-agent-fetch/join-token"): 0o600,
+			filepath.Join(root, "etc/certlease-agent"):                      0o755,
+			filepath.Join(root, "etc/certlease-agent/fetch.json"):           0o640,
+			filepath.Join(root, "var/lib/certlease-agent-fetch"):            0o700,
+			filepath.Join(root, "var/lib/certlease-agent-fetch/join-token"): 0o600,
 		}
 	}
 	t.Run("layout", func(t *testing.T) {
@@ -142,11 +142,11 @@ func TestInstallLayout(t *testing.T) {
 		if len(entries) != 4 {
 			t.Errorf("the state directory holds %d entries, want accepted, outbox, pins.json and spool", len(entries))
 		}
-		b, err := os.ReadFile(filepath.Join(root, "etc/keyroster-agent/fetch.json")) //nolint:gosec // G304: the test's own file
+		b, err := os.ReadFile(filepath.Join(root, "etc/certlease-agent/fetch.json")) //nolint:gosec // G304: the test's own file
 		if err != nil || strings.Contains(string(b), j.TrustPins[0]) || strings.Contains(string(b), j.Token) || !strings.Contains(string(b), j.Server) {
 			t.Fatalf("fetch.json %s (%v): the server and TLS pins only", b, err)
 		}
-		tok, err := os.ReadFile(filepath.Join(root, "var/lib/keyroster-agent-fetch/join-token")) //nolint:gosec // G304: the test's own file
+		tok, err := os.ReadFile(filepath.Join(root, "var/lib/certlease-agent-fetch/join-token")) //nolint:gosec // G304: the test's own file
 		if err != nil || !strings.Contains(string(tok), j.Token) {
 			t.Fatalf("join-token: %v", err)
 		}
@@ -207,7 +207,7 @@ func TestInstallLayout(t *testing.T) {
 	})
 	t.Run("fetch_dir_wrong_type_refused", func(t *testing.T) {
 		root, state := installRoot(t)
-		if err := os.WriteFile(filepath.Join(root, "var/lib/keyroster-agent-fetch"), nil, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "var/lib/certlease-agent-fetch"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		jf, _ := joinFile(t)
@@ -238,7 +238,7 @@ func TestInstallLayout(t *testing.T) {
 		}
 		for _, args := range [][]string{
 			{"install", "--root", root, "--state-dir", state, "--join-file", bad, "--fetch-user", who},
-			{"install", "--root", root, "--state-dir", state, "--join-file", jf, "--fetch-user", "keyroster-agent-no-such-user"},
+			{"install", "--root", root, "--state-dir", state, "--join-file", jf, "--fetch-user", "certlease-agent-no-such-user"},
 		} {
 			if code, _, _ := runCmd(t, args...); code == 0 {
 				t.Fatalf("%v succeeded", args)
@@ -263,14 +263,14 @@ func requireNothingWritten(t *testing.T, root, state string, keep ...string) {
 			t.Errorf("install wrote %s", e.Name())
 		}
 	}
-	for _, p := range []string{"etc/keyroster-agent", "var/lib/keyroster-agent-fetch"} {
+	for _, p := range []string{"etc/certlease-agent", "var/lib/certlease-agent-fetch"} {
 		if _, err := os.Lstat(filepath.Join(root, p)); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("install created %s", p)
 		}
 	}
 }
 
-// TestIdentityCommand: keyroster-agent identity prints the fetcher's
+// TestIdentityCommand: certlease-agent identity prints the fetcher's
 // identity and every Ed25519 or ECDSA host key sshd -T names, as the
 // lines keyroster host pending and host approve print ("agent identity:
 // SHA256:..." and "host key: SHA256:... ssh-ed25519"). sshd is a script

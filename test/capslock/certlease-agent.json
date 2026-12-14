@@ -1,5 +1,5 @@
 {
-  "github.com/Labontese/certlease/cmd/keyroster-agent": [
+  "github.com/Labontese/certlease/cmd/certlease-agent": [
     "CAPABILITY_ARBITRARY_EXECUTION",
     "CAPABILITY_EXEC",
     "CAPABILITY_FILES",

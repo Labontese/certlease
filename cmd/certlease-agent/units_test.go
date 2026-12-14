@@ -14,7 +14,7 @@ import (
 
 // TestUnits (03-08, D-05): install writes the two systemd units on a
 // systemd host and the two OpenRC scripts on an OpenRC host, refuses with
-// neither before writing anything, and creates /etc/ssh/keyroster
+// neither before writing anything, and creates /etc/ssh/certlease
 // (root:root 0755 here the test's uid) before the units, since systemd
 // refuses a unit whose ReadWritePaths path does not exist.
 func TestUnits(t *testing.T) {
@@ -38,7 +38,7 @@ func TestUnits(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("install exited %d:\n%s%s", code, out, errOut)
 		}
-		for _, n := range []string{"keyroster-agent.service", "keyroster-agent-fetch.service"} {
+		for _, n := range []string{"certlease-agent.service", "certlease-agent-fetch.service"} {
 			p := filepath.Join(root, "etc/systemd/system", n)
 			b, err := os.ReadFile(p) //nolint:gosec // G304: the test's own file
 			if err != nil || !strings.Contains(string(b), "ProtectSystem=strict") {
@@ -50,14 +50,14 @@ func TestUnits(t *testing.T) {
 		}
 		// The units name the state directory as the host sees it: below
 		// --root without the prefix, or as given when outside it.
-		b, _ := os.ReadFile(filepath.Join(root, "etc/systemd/system/keyroster-agent.service")) //nolint:gosec // G304: the test's own file
-		if !strings.Contains(string(b), "ReadWritePaths=/etc/ssh/keyroster /etc/ssh/sshd_config.d "+state+"\n") {
+		b, _ := os.ReadFile(filepath.Join(root, "etc/systemd/system/certlease-agent.service")) //nolint:gosec // G304: the test's own file
+		if !strings.Contains(string(b), "ReadWritePaths=/etc/ssh/certlease /etc/ssh/sshd_config.d "+state+"\n") {
 			t.Fatalf("the applier unit's ReadWritePaths:\n%s", b)
 		}
 		if _, err := os.Lstat(filepath.Join(root, "etc/init.d")); !errors.Is(err, os.ErrNotExist) {
 			t.Error("install wrote OpenRC scripts on a systemd host")
 		}
-		if !strings.Contains(out, "systemctl daemon-reload && systemctl enable --now keyroster-agent keyroster-agent-fetch") {
+		if !strings.Contains(out, "systemctl daemon-reload && systemctl enable --now certlease-agent certlease-agent-fetch") {
 			t.Errorf("install's next step:\n%s", out)
 		}
 	})
@@ -69,11 +69,11 @@ func TestUnits(t *testing.T) {
 		if code, out, errOut := install(t, root, state); code != 0 {
 			t.Fatalf("install exited %d:\n%s%s", code, out, errOut)
 		}
-		f, err := os.ReadFile(filepath.Join(root, "etc/init.d/keyroster-agent-fetch")) //nolint:gosec // G304: the test's own file
-		if err != nil || !strings.Contains(string(f), "command_user=\"keyroster-agent\"\n") {
+		f, err := os.ReadFile(filepath.Join(root, "etc/init.d/certlease-agent-fetch")) //nolint:gosec // G304: the test's own file
+		if err != nil || !strings.Contains(string(f), "command_user=\"certlease-agent\"\n") {
 			t.Fatalf("the fetcher's script (%v):\n%s", err, f)
 		}
-		if m := mode(t, filepath.Join(root, "etc/init.d/keyroster-agent")); m != 0o755 {
+		if m := mode(t, filepath.Join(root, "etc/init.d/certlease-agent")); m != 0o755 {
 			t.Errorf("the applier's script: mode %04o, want 0755", m)
 		}
 		if _, err := os.Lstat(filepath.Join(root, "etc/systemd")); !errors.Is(err, os.ErrNotExist) {
@@ -89,7 +89,7 @@ func TestUnits(t *testing.T) {
 		if _, err := os.Lstat(state); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal("the state directory was created")
 		}
-		requireNoPath(t, filepath.Join(root, "etc/ssh/keyroster"), filepath.Join(root, "etc/keyroster-agent"))
+		requireNoPath(t, filepath.Join(root, "etc/ssh/certlease"), filepath.Join(root, "etc/certlease-agent"))
 	})
 	t.Run("install_creates_readwrite_dirs", func(t *testing.T) {
 		root, state := installRoot(t)
@@ -98,17 +98,17 @@ func TestUnits(t *testing.T) {
 		}
 		var st unix.Stat_t
 		// Every ReadWritePaths path of both units.
-		for _, p := range []string{filepath.Join(root, "etc/ssh/keyroster"), filepath.Join(root, "etc/ssh/sshd_config.d"), state, filepath.Join(state, "spool"),
-			filepath.Join(root, "var/lib/keyroster-agent-fetch")} {
+		for _, p := range []string{filepath.Join(root, "etc/ssh/certlease"), filepath.Join(root, "etc/ssh/sshd_config.d"), state, filepath.Join(state, "spool"),
+			filepath.Join(root, "var/lib/certlease-agent-fetch")} {
 			if err := unix.Lstat(p, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR {
 				t.Errorf("%s: not a directory (%v): a ReadWritePaths path systemd would refuse", p, err)
 			}
 		}
-		if m := mode(t, filepath.Join(root, "etc/ssh/keyroster")); m != 0o755 {
-			t.Errorf("/etc/ssh/keyroster: mode %04o, want 0755", m)
+		if m := mode(t, filepath.Join(root, "etc/ssh/certlease")); m != 0o755 {
+			t.Errorf("/etc/ssh/certlease: mode %04o, want 0755", m)
 		}
-		if err := unix.Lstat(filepath.Join(root, "etc/ssh/keyroster"), &st); err != nil || int(st.Uid) != os.Geteuid() {
-			t.Errorf("/etc/ssh/keyroster: owner %d, want the installing uid %d", st.Uid, os.Geteuid())
+		if err := unix.Lstat(filepath.Join(root, "etc/ssh/certlease"), &st); err != nil || int(st.Uid) != os.Geteuid() {
+			t.Errorf("/etc/ssh/certlease: owner %d, want the installing uid %d", st.Uid, os.Geteuid())
 		}
 	})
 	t.Run("no_sshd_config_d_refused", func(t *testing.T) {
@@ -120,7 +120,7 @@ func TestUnits(t *testing.T) {
 		if code == 0 || !strings.Contains(errOut, "install_no_sshd_config_d") {
 			t.Fatalf("a systemd host without sshd_config.d: exit %d: %s", code, errOut)
 		}
-		requireNoPath(t, state, filepath.Join(root, "etc/ssh/keyroster"), filepath.Join(root, "etc/systemd/system/keyroster-agent.service"))
+		requireNoPath(t, state, filepath.Join(root, "etc/ssh/certlease"), filepath.Join(root, "etc/systemd/system/certlease-agent.service"))
 	})
 	t.Run("relative_bin_dir_refused", func(t *testing.T) {
 		root, state := installRoot(t)

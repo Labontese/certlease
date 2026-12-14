@@ -284,7 +284,7 @@ of these lines.
 
 ### The agent listener (host agents, 03-07)
 
-Host agents (`keyroster-agent-fetch`) talk to the server on a listener of
+Host agents (`certlease-agent-fetch`) talk to the server on a listener of
 their own, which only `--agent-listen ADDR` starts. Without it the server
 serves no agent, and `keyroster host join-token` is refused
 (`the server has no agent listener`). Add it with a drop-in, for example on

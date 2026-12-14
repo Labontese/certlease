@@ -304,7 +304,7 @@ EOF`
 	// restoreCrossCheckRule makes its line step 2b's gate, and
 	// restoreCrossCheckResidual names what it cannot see.
 	restoreCrossCheckHead     = "**Cross-check the copy against the hosts (T-03-277).**"
-	restoreCrossCheckCommand  = "keyroster-agent krl-version"
+	restoreCrossCheckCommand  = "certlease-agent krl-version"
 	restoreCrossCheckLine     = "It prints one line, `installed KRL version: <N>`, and changes nothing"
 	restoreCrossCheckOpener   = "bash -eu -s <host KRL version> [<host KRL version> ...] <<'EOF'\n"
 	restoreCrossCheckRule     = "Only the last line's `cross-check passed:` lets step 2b run;"
@@ -323,7 +323,7 @@ EOF`
 	// TestAgentEnrollEndToEnd run with KEPT in the environment.
 	restoreCrossCheckScript = `set -o pipefail
 stop() { echo "cross-check: $*" >&2; exit 1; }
-[ "$#" -gt 0 ] || stop "no host's installed KRL version given; run keyroster-agent krl-version on at least one enrolled host"
+[ "$#" -gt 0 ] || stop "no host's installed KRL version given; run certlease-agent krl-version on at least one enrolled host"
 v=0
 if [ -e "$KEPT" ]; then
   [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
@@ -834,7 +834,7 @@ func TestRestoreRunbookChecks(t *testing.T) {
 	crossNote := pos("pointer to the cross-check of the server copy", restoreServerCopyCheck)
 	crossHead := pos("cross-check of the server copy against the hosts", restoreCrossCheckHead)
 	crossCommand := strings.Index(section[crossHead:], squash(restoreCrossCheckCommand)) + crossHead
-	crossLine := pos("pinned line of keyroster-agent krl-version", restoreCrossCheckLine)
+	crossLine := pos("pinned line of certlease-agent krl-version", restoreCrossCheckLine)
 	crossBlock := pos("cross-check block", restoreCrossCheckBlock)
 	crossRule := pos("rule that only cross-check passed: lets step 2b run", restoreCrossCheckRule)
 	pos("rule for a missing server copy in the cross-check", restoreCrossCheckNoCopy)

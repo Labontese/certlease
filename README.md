@@ -25,7 +25,7 @@ export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
 CGO_ENABLED=0 go build -trimpath -o keyroster ./cmd/keyroster
 ```
 
-The same form builds the other binaries from `./cmd/keyroster-signer`, `./cmd/keyroster-server`, `./cmd/keyroster-agent` and `./cmd/keyroster-agent-fetch`. These four run on Linux only. CI builds everything with `CGO_ENABLED=0 go build ./...` (`.github/workflows/ci.yml`), and the runbooks give the same `go build -trimpath -o ...` lines for the signer, the server and the CLI (`docs/runbooks/signer-install.md`, `docs/runbooks/server-install.md`).
+The same form builds the other binaries from `./cmd/keyroster-signer`, `./cmd/keyroster-server`, `./cmd/certlease-agent` and `./cmd/certlease-agent-fetch`. These four run on Linux only. CI builds everything with `CGO_ENABLED=0 go build ./...` (`.github/workflows/ci.yml`), and the runbooks give the same `go build -trimpath -o ...` lines for the signer, the server and the CLI (`docs/runbooks/signer-install.md`, `docs/runbooks/server-install.md`).
 
 Read the [CLI reference](docs/cli-reference.md) for the commands and flags of every binary, and the runbooks in [docs/runbooks](docs/runbooks) for the procedures:
 

@@ -273,10 +273,10 @@ func TestFakeSSHDHostCerts(t *testing.T) {
 func TestDropInSpec(t *testing.T) {
 	l := Layout{Root: "/r", StateDir: "/s"}
 	t.Run("empty_spec_is_todays_bytes", func(t *testing.T) {
-		want := "# keyroster: managed by keyroster-agent; do not edit\n" +
-			"TrustedUserCAKeys /r/etc/ssh/keyroster/current/user_ca_keys\n" +
-			"RevokedKeys /r/etc/ssh/keyroster/current/revoked.krl\n" +
-			"AuthorizedPrincipalsFile /r/etc/ssh/keyroster/current/principals/%u\n"
+		want := "# keyroster: managed by certlease-agent; do not edit\n" +
+			"TrustedUserCAKeys /r/etc/ssh/certlease/current/user_ca_keys\n" +
+			"RevokedKeys /r/etc/ssh/certlease/current/revoked.krl\n" +
+			"AuthorizedPrincipalsFile /r/etc/ssh/certlease/current/principals/%u\n"
 		if got := string(DropIn(l, DropInSpec{})); got != want {
 			t.Fatalf("DropIn with the empty spec:\n%s\nwant:\n%s", got, want)
 		}

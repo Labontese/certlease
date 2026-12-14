@@ -230,7 +230,7 @@ rebuilt from files on the signer box later.
 Each agent adds the new line to its `user_ca_keys` after the widening
 wait: about the sshd `LoginGraceTime` bound plus 30 s, 150 s at the
 default of 120 s. On a host, the live `user_ca_keys` then holds both user
-CA lines, and `keyroster-agent check` passes. `keyroster host status`
+CA lines, and `certlease-agent check` passes. `keyroster host status`
 shows `user CA keys of bundle v<N> live on <X>/<M> hosts`, and the gate is
 M/M.
 
@@ -239,13 +239,13 @@ own `user_ca_keys` file, through the fetcher, in the host's heartbeat: a
 host counts only when that hash is the one the bundle in force gives and
 its own last check is clean ([host-setup.md](host-setup.md), "Running the
 agent"). A host that holds the new line back never counts. Running
-`keyroster-agent check` by hand on a host shows that host's own report but
+`certlease-agent check` by hand on a host shows that host's own report but
 writes no status, so it does not change the count; a held or stuck host
 counts only after root has recovered it with
-`keyroster-agent apply --once --recover-to-last-good`, as host-setup.md
+`certlease-agent apply --once --recover-to-last-good`, as host-setup.md
 says, and the agent's next clean check has reached the server. A host you
 removed from the directory stays in M, and keeps the count below M/M,
-until you run `keyroster host forget` for it. Hosts that keyroster-agent
+until you run `keyroster host forget` for it. Hosts that certlease-agent
 does not manage are not counted: check the current
 `keyroster host ca-key` output on each of them by hand before ceremony 2
 ([host-setup.md](host-setup.md#1-trust-the-user-ca)).
@@ -315,7 +315,7 @@ cannot log in until it is upgraded. `keyroster host status` shows each
 agent's version in its AGENT column; do not go on while one is older.
 
 **The hosts.** The live count of "Wait for the hosts" reads M/M for the
-bundle in force, and every host that keyroster-agent does not manage
+bundle in force, and every host that certlease-agent does not manage
 holds every line of `keyroster host ca-key`.
 
 **The clients, for the host role.** Install ceremony 2 of the host role
@@ -636,12 +636,12 @@ signer issues is signed by generation 2.
 The hosts trust both user CA keys until the old key's `trusted_until`.
 Each agent drops the old key at that time by itself, on its own clock,
 with no new bundle ([host-setup.md](host-setup.md), "CA rotation: what
-the agent does"). A host that keyroster-agent does not manage needs its
+the agent does"). A host that certlease-agent does not manage needs its
 `/etc/ssh/keyroster_user_ca.pub` replaced by hand with the output of
 `keyroster host ca-key` after that time.
 
 **The host-side proof**, after `trusted_until`: on a host, as root,
-`keyroster-agent check` shows no `trust_expired` and no `bundle_behind`,
+`certlease-agent check` shows no `trust_expired` and no `bundle_behind`,
 and the live `user_ca_keys` holds the generation-2 line without the old
 key. Across the fleet, each heartbeat's `user_ca_keys` hash equals the
 SHA-256 of `trust.UserCAKeysFile(B, now)` for B the switch bundle as the
@@ -772,7 +772,7 @@ larger host `max_ttl_seconds` of the two policies, plus 300 s, plus the
 allowance.
 
 **What the hosts do.** After the switch each host whose certificate
-keyroster-agent renews keeps serving its certificate by the old host CA
+certlease-agent renews keeps serving its certificate by the old host CA
 and moves to the new host CA when that certificate is next replaced:
 normally at its own next renewal, at two thirds of its certificate's
 lifetime, up to an hour early, unless the agent replaces it earlier
@@ -782,7 +782,7 @@ A certificate the agent obtains lives the smaller of 30 days and the
 host cap, so at the default cap of 720 h such a host renews about 20
 days after its own last certificate, host by host: at most about 20
 days after the switch, and for many hosts sooner. A host that
-keyroster-agent does not manage, whose certificate an admin issued with
+certlease-agent does not manage, whose certificate an admin issued with
 `keyroster ca issue --ca host`, keeps that certificate for as long as
 its `--ttl`, up to the host cap, and moves to the new host CA only when
 an admin issues it a new one after the switch (UNVERIFIED: no test
@@ -928,7 +928,7 @@ and run, as root:
 
 ```
 sed -n 's/.*"key":"\([^"]*\)".*/\1/p' user-g3.json > new-ca.pub
-ssh-keygen -Q -f /etc/ssh/keyroster/current/revoked.krl new-ca.pub
+ssh-keygen -Q -f /etc/ssh/certlease/current/revoked.krl new-ca.pub
 ```
 
 It must report `ok` and exit 0. `REVOKED` (exit 1) means the KRL revokes
@@ -1066,7 +1066,7 @@ not run).
 ### Older agents
 
 An agent older than this version refuses an emergency successor and keeps
-its last accepted bundle; after 2 hours `keyroster-agent check` and its
+its last accepted bundle; after 2 hours `certlease-agent check` and its
 heartbeat report `bundle_behind` with reason `not_accepted`. It still
 applies the KRL under the ops key of the bundle it holds, so the
 revocation by key reaches it (UNVERIFIED for an older build). For the

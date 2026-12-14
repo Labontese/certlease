@@ -90,7 +90,7 @@ func writeKey(fd int, name string, key ed25519.PrivateKey) error {
 	return spool.WriteFileAt(fd, name, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600)
 }
 
-// RotateIdentity is keyroster-agent-fetch --rotate-identity (03-08,
+// RotateIdentity is certlease-agent-fetch --rotate-identity (03-08,
 // AGENT-02): under the identity flock it makes a new Ed25519 key, writes
 // it to identity.next (0600) before anything is sent, and posts the new
 // SPKI signed by the current key over mTLS with the current certificate.
@@ -269,7 +269,7 @@ func (f *Fetcher) sendHeartbeat(ctx context.Context) error {
 	b, err := spool.ReadFileAt(fd, heartbeat.StatusFile, heartbeat.MaxStatus)
 	_ = unix.Close(fd)
 	if errors.Is(err, unix.ENOENT) {
-		f.logf("no %s in the outbox yet (keyroster-agent run writes it); no heartbeat", heartbeat.StatusFile)
+		f.logf("no %s in the outbox yet (certlease-agent run writes it); no heartbeat", heartbeat.StatusFile)
 		return nil
 	}
 	if err != nil {
@@ -283,7 +283,7 @@ func (f *Fetcher) sendHeartbeat(ctx context.Context) error {
 	if f.haveOffset {
 		h.ClockOffsetS = f.offset
 		if heartbeat.ClockSkew(f.offset) {
-			_, _ = fmt.Fprintf(f.logw(), "%skeyroster-agent-fetch: ERROR clock_skew: the server's clock minus this host's is %+d s, more than %d s either way; fix this host's clock: the agent's swap timing and certificate expiry rely on it\n",
+			_, _ = fmt.Fprintf(f.logw(), "%scertlease-agent-fetch: ERROR clock_skew: the server's clock minus this host's is %+d s, more than %d s either way; fix this host's clock: the agent's swap timing and certificate expiry rely on it\n",
 				journalPrefix(), f.offset, heartbeat.ClockSkewS)
 		}
 	}

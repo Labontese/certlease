@@ -124,7 +124,7 @@ func joinProbeHost(t *testing.T, env *serverEnv, kr func(args ...string) string,
 	h := newEnrolledHostLayout(t, env.Signer)
 	writeProbePasswd(t, h, "/usr/sbin/nologin")
 	if code, out := runBin(t, agentBin(t), "", "install", "--root", h.root, "--state-dir", h.state, "--join-file", joinFile, "--fetch-user", login); code != 0 {
-		t.Fatalf("keyroster-agent install exited %d:\n%s", code, out)
+		t.Fatalf("certlease-agent install exited %d:\n%s", code, out)
 	}
 	h.probeSelfTest = "required"
 	h.probeAccount = login
@@ -139,7 +139,7 @@ func joinProbeHost(t *testing.T, env *serverEnv, kr func(args ...string) string,
 	code, ident := runBin(t, agentBin(t), "", "identity", "--state-dir", h.state, "--root", h.root,
 		"--sshd", filepath.Join(opensshPrefix(t), "sbin", "sshd"), "--sshd-config", h.sshd.cfg)
 	if code != 0 {
-		t.Fatalf("keyroster-agent identity exited %d:\n%s", code, ident)
+		t.Fatalf("certlease-agent identity exited %d:\n%s", code, ident)
 	}
 	args := []string{"host", "approve", name, "--group", "lab", "--principal", name, "--yes"}
 	for _, l := range strings.Split(strings.TrimSpace(ident), "\n") {
@@ -293,7 +293,7 @@ func (s e2eProbeState) negativesInHour() int {
 // currentFile reads a file of the generation current names ("" when
 // absent).
 func currentFile(h *agentHost, name string) string {
-	b, _ := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "keyroster", "current", name)) //nolint:gosec // test fixture
+	b, _ := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "certlease", "current", name)) //nolint:gosec // test fixture
 	return string(b)
 }
 
@@ -342,7 +342,7 @@ func hostDirectoryVersion(t *testing.T, kr func(args ...string) string) (host, c
 // linkTarget is the generation a link of the keyroster directory names.
 func linkTarget(t *testing.T, h *agentHost, name string) string {
 	t.Helper()
-	s, err := os.Readlink(filepath.Join(h.root, "etc", "ssh", "keyroster", name))
+	s, err := os.Readlink(filepath.Join(h.root, "etc", "ssh", "certlease", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,7 +631,7 @@ func TestProbeSelfTestEndToEnd(t *testing.T) {
 		// The settle committed M, the narrowing part, as last-good; 03-05's
 		// plain rollback would have left last-good at the generation that
 		// grants role:dev.
-		lgp, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "keyroster", "last-good", "principals", "krmanaged")) //nolint:gosec // test fixture
+		lgp, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "certlease", "last-good", "principals", "krmanaged")) //nolint:gosec // test fixture
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -741,7 +741,7 @@ func TestProbeSelfTestEndToEnd(t *testing.T) {
 
 	t.Run("private_key_never_on_disk", func(t *testing.T) {
 		noPrivateKey(t, h.state, "")
-		noPrivateKey(t, h.root, filepath.Join(h.root, "var", "lib", "keyroster-agent-fetch"))
+		noPrivateKey(t, h.root, filepath.Join(h.root, "var", "lib", "certlease-agent-fetch"))
 	})
 }
 
@@ -873,6 +873,6 @@ func TestProbePairSpacing(t *testing.T) {
 // currentLink is the generation current names ("" when it does not read),
 // for the watcher goroutine, which must not fail the test itself.
 func currentLink(h *agentHost) string {
-	s, _ := os.Readlink(filepath.Join(h.root, "etc", "ssh", "keyroster", "current"))
+	s, _ := os.Readlink(filepath.Join(h.root, "etc", "ssh", "certlease", "current"))
 	return s
 }

@@ -1,6 +1,6 @@
 //go:build linux
 
-// Command keyroster-agent keeps an enrolled Linux host's sshd trust files
+// Command certlease-agent keeps an enrolled Linux host's sshd trust files
 // in sync with keyroster's signed state. In this version it is the root
 // applier only (03-05): apply --once reads signed documents from a spool
 // directory, verifies them against the pins it alone stores and installs

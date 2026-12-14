@@ -41,9 +41,9 @@ const (
 	CodeLoginGraceUnbounded = "login_grace_unbounded"
 	CodeLoginGraceUnknown   = "login_grace_unknown"
 	// CodeDropInDrift is an installed host (current or last-good exists)
-	// whose 00-keyroster.conf is missing, a preflight trial, or differs
+	// whose 00-certlease.conf is missing, a preflight trial, or differs
 	// from what the agent writes (PR #68 review, F1, F5 and D-R2). Only
-	// keyroster-agent preflight reports it: the apply repairs the file.
+	// certlease-agent preflight reports it: the apply repairs the file.
 	CodeDropInDrift = "dropin_drift"
 	// CodeConfigUnsafe is a file sshd reads that the agent cannot read
 	// safely, or an Include graph it cannot follow (configGraph, PR #68
@@ -91,7 +91,7 @@ var codeErrors = map[string]error{
 // ErrConfigUnsafe is CodeConfigUnsafe's error.
 var ErrConfigUnsafe = errors.New(CodeConfigUnsafe)
 
-// ReportOnly are the codes that never refuse: keyroster-agent preflight
+// ReportOnly are the codes that never refuse: certlease-agent preflight
 // exits 0 with only these (03-16's enrollment gate relies on it).
 var ReportOnly = []string{CodeAccountExcluded, CodePhase2Adoptable, CodeProbeAccount}
 
@@ -107,7 +107,7 @@ type Finding struct {
 	Account string `json:"account,omitempty"`
 }
 
-// PreflightReport is keyroster-agent preflight's output.
+// PreflightReport is certlease-agent preflight's output.
 type PreflightReport struct {
 	SSHD       string    `json:"sshd"`
 	SSHDConfig string    `json:"sshd_config"`
@@ -164,8 +164,8 @@ func (p *PreflightError) Unwrap() []error {
 // agent's own drop-in and reloads (replaceTrial), and the preflight
 // reports it (dropin_drift).
 const (
-	dropInHeader = "# keyroster: managed by keyroster-agent; do not edit\n"
-	trialHeader  = "# keyroster: preflight trial by keyroster-agent; removed when the preflight ends\n"
+	dropInHeader = "# keyroster: managed by certlease-agent; do not edit\n"
+	trialHeader  = "# keyroster: preflight trial by certlease-agent; removed when the preflight ends\n"
 )
 
 // trialDropIn is the trial drop-in: DropIn's TrustedUserCAKeys and
@@ -331,7 +331,7 @@ func dumpFindings(d Dump, r *PreflightReport) {
 // configuration line that sets one of its keywords outside its drop-in,
 // and, with base the sshd -T dump, every keyword whose effective value is
 // neither unset nor the agent's. hits are trustSettingHits. dropIn is the
-// 00-keyroster.conf on disk on an installed host: a keyword it sets is
+// 00-certlease.conf on disk on an installed host: a keyword it sets is
 // not compared with base, because an edited agent drop-in is drift the
 // apply repairs (D-R2), and activateDropIn checks the repaired value.
 // A base value equal to shadowed[keyword] is not a finding either
@@ -367,7 +367,7 @@ func foreignFindings(l Layout, base Dump, hits []settingHit, dropIn []byte, shad
 // (phase2CALine, phase2PrincipalsLine) at the top level of
 // 50-keyroster.conf, which a takeover whose removal is unfinished leaves,
 // and shadowed holds the runbook's two sshd -T values, which
-// foreignFindings then does not report: with 00-keyroster.conf missing or
+// foreignFindings then does not report: with 00-certlease.conf missing or
 // edited, sshd enforces them until the apply rewrites the agent's drop-in.
 // found reports that it dropped any line; when it dropped none, shadowed
 // is nil. With no takeover in progress rest is hits.
@@ -376,7 +376,7 @@ func foreignFindings(l Layout, base Dump, hits []settingHit, dropIn []byte, shad
 // end: writeDropIn reports the change, and activateDropIn's
 // checkDropInEffective refuses, before the reload counts as done, unless
 // sshd -T shows the agent's values in force. At the top level the agent's
-// 00-keyroster.conf, read first, wins over these lines. A line inside a
+// 00-certlease.conf, read first, wins over these lines. A line inside a
 // Match block, or in a 50-keyroster.conf an Include inside one reaches,
 // is never exempt: a Match block overrides the agent's drop-in for the
 // connections it matches. Nor are the lines once no takeover is in
@@ -410,7 +410,7 @@ func dropInKeywords(b []byte) map[string]bool {
 }
 
 // Preflight checks whether this host can be managed safely (03-06,
-// D-07), before enrollment and on every run of keyroster-agent
+// D-07), before enrollment and on every run of certlease-agent
 // preflight. It changes nothing on the host but a trial copy of the
 // drop-in, written only while no drop-in, no current and no last-good
 // exist (PR #68 review, F1) and removed before it returns, with no
@@ -520,18 +520,18 @@ func Preflight(ctx context.Context, cfg Config, l Layout) (*PreflightReport, err
 		case existing == nil:
 			r.add(Finding{Code: CodeDropInDrift, File: l.DropIn(),
 				Message: l.DropIn() + " is missing although the agent's generations are installed (" + l.Current() + "): sshd trusts no keyroster certificate until it is back. The preflight writes no trial drop-in here: it would make sshd trust current's CA keys without its KRL",
-				Fix:     "the next keyroster-agent apply writes it again; keyroster-agent check reports it until then"})
+				Fix:     "the next certlease-agent apply writes it again; certlease-agent check reports it until then"})
 		case bytes.Equal(existing, trialDropIn(l)):
 			r.add(Finding{Code: CodeDropInDrift, File: l.DropIn(),
 				Message: l.DropIn() + " holds a preflight trial drop-in, not the agent's own, on a host where the agent's generations are installed: an sshd that re-reads it trusts current's CA keys without the KRL",
-				Fix:     "run sudo keyroster-agent apply --once: it replaces the trial with the agent's drop-in and reloads sshd, even when the signed state has not changed"})
+				Fix:     "run sudo certlease-agent apply --once: it replaces the trial with the agent's drop-in and reloads sshd, even when the signed state has not changed"})
 		case !bytes.Equal(existing, w.Bytes) && (w.Code == "" || !bytes.Equal(withoutHostCertLines(l, existing), w.Bytes)):
 			// Under a record code (03-09) the drop-in's own HostCertificate
 			// lines are not drift: that is a note above, never a refusal
 			// (T-03-341).
 			r.add(Finding{Code: CodeDropInDrift, File: l.DropIn(),
 				Message: l.DropIn() + " differs from the drop-in the agent writes (edited by hand or by configuration management?)",
-				Fix:     "the next keyroster-agent apply rewrites it (the old file is kept as dropin.prev until that apply commits); keyroster-agent check reports it until then. Manage sshd settings in another file: the agent owns this one"})
+				Fix:     "the next certlease-agent apply rewrites it (the old file is kept as dropin.prev until that apply commits); certlease-agent check reports it until then. Manage sshd settings in another file: the agent owns this one"})
 		}
 		// The Phase 2 runbook's own two lines in 50-keyroster.conf, left by
 		// a takeover whose removal is unfinished, are shadowed by the
@@ -582,7 +582,7 @@ func Preflight(ctx context.Context, cfg Config, l Layout) (*PreflightReport, err
 	return r, nil
 }
 
-// DetectRefusal is keyroster-agent preflight's report for a host whose
+// DetectRefusal is certlease-agent preflight's report for a host whose
 // service Detect refused with ErrSSHDCommand: one sshd_command_unknown
 // refusal, so the preflight exits 3 as for every other refusal.
 func DetectRefusal(err error) *PreflightReport {
@@ -674,7 +674,7 @@ func (e *engine) preflightApply(v *state.Verified, g *Generation) error {
 			foreignFindings(e.l, e.dump, hits, nil, nil, r)
 		}
 	case old == nil || bytes.Equal(old, w.Bytes) || lg.kind != linkNone:
-		// Once a generation of the agent's is last-good, 00-keyroster.conf
+		// Once a generation of the agent's is last-good, 00-certlease.conf
 		// is the agent's own file: bytes that differ from DropIn are drift
 		// writeDropIn repairs (kept as dropin.prev, sshd -t, the sshd -T
 		// checks, reload, self-test), never a refusal that would hold back a
@@ -787,7 +787,7 @@ func (e *engine) removeTrial() error {
 
 // trialFindings writes the trial drop-in, reads sshd -T, and removes it:
 // a keyword the trial does not set although nothing else did (base
-// reports it unset) means sshd does not read sshd_config.d/00-keyroster.conf
+// reports it unset) means sshd does not read sshd_config.d/00-certlease.conf
 // before its other settings (no Include, or one after them):
 // no_dropin_dir. A keyword another file sets first is foreignFindings'.
 func (e *engine) trialFindings(ctx context.Context, base Dump, r *PreflightReport) error {

@@ -11,14 +11,14 @@ import (
 func full() Status {
 	h := strings.Repeat("0f", 32)
 	return Status{
-		AgentVersion: "keyroster-agent v0.3.0",
+		AgentVersion: "certlease-agent v0.3.0",
 		Bundle:       Doc{Version: 2, SHA256: h}, Policy: Doc{Version: 2, SHA256: h}, Directory: Doc{Version: 9, SHA256: h},
 		KRL:          KRL{Version: 1793196839, SHA256: h, IssuedAt: "2026-10-28T12:00:00Z"},
 		Generation:   4,
 		Files:        []File{{Path: "principals/deploy", SHA256: h}, {Path: "revoked.krl", SHA256: h}, {Path: "user_ca_keys", SHA256: h}},
 		DropInSHA256: h, SSHDVersion: "OpenSSH_9.6p1 Ubuntu-3ubuntu13, OpenSSL 3.0.13 30 Jan 2024",
-		Effective: Effective{TrustedUserCAKeys: "/etc/ssh/keyroster/current/user_ca_keys", RevokedKeys: "/etc/ssh/keyroster/current/revoked.krl",
-			AuthorizedPrincipalsFile: "/etc/ssh/keyroster/current/principals/%u", HostCertificate: ""},
+		Effective: Effective{TrustedUserCAKeys: "/etc/ssh/certlease/current/user_ca_keys", RevokedKeys: "/etc/ssh/certlease/current/revoked.krl",
+			AuthorizedPrincipalsFile: "/etc/ssh/certlease/current/principals/%u", HostCertificate: ""},
 		LastApply: &LastApply{At: "2026-10-28T12:00:00Z", Result: ResultOK, Detail: "probe:negative_refused", HostStatus: "host_removed"},
 		LastCheck: &LastCheck{At: "2026-10-28T12:15:00Z", Drift: true},
 		Pending:   &Pending{Step: StepCommit, From: 3, To: 4},
@@ -386,8 +386,9 @@ func TestValidateProbeDetail(t *testing.T) {
 
 // statusSHA256Pre0312c is the SHA-256 of trust.CanonicalJSON(full())
 // as the code before 03-12c encodes it (taken at 99cf4ec): a status
-// without bundle_behind keeps those exact bytes.
-const statusSHA256Pre0312c = "ace03ad4dfd6d96c8b0dded8646a0b815a71cf7108a5382dcb8754827a14a90c"
+// without bundle_behind keeps those exact bytes; 03-13r renamed the fixture's
+// agent version and paths, so the constant is the hash of those bytes with the new names.
+const statusSHA256Pre0312c = "f67cd7043fb92b52558124d6cab4ffad22d84440346b98a49215a71131c25a6c"
 
 // TestBundleBehind (03-12c): the optional bundle_behind field survives the
 // strict parsers, is absent when nil, is validated field by field, and has

@@ -1071,7 +1071,7 @@ host where it is: no new KRL reaches a host until the release.
    you can reach, run as root:
 
    ```
-   keyroster-agent krl-version
+   certlease-agent krl-version
    ```
 
    It prints one line, `installed KRL version: <N>`, and changes nothing
@@ -1086,7 +1086,7 @@ host where it is: no new KRL reaches a host until the release.
    KEPT=/root/recovery/server-krl.json
    set -o pipefail
    stop() { echo "cross-check: $*" >&2; exit 1; }
-   [ "$#" -gt 0 ] || stop "no host's installed KRL version given; run keyroster-agent krl-version on at least one enrolled host"
+   [ "$#" -gt 0 ] || stop "no host's installed KRL version given; run certlease-agent krl-version on at least one enrolled host"
    v=0
    if [ -e "$KEPT" ]; then
      [ "$(wc -l <"$KEPT")" -eq 1 ] || stop "$KEPT is not one line"
@@ -1112,7 +1112,7 @@ revocations after your latest saved export may be lost.
 
 The cross-check cannot help where no host is enrolled, or where every host
 you reach is under the same control as the keyroster-server account (it
-could then set what `keyroster-agent krl-version` prints). Nor can it catch
+could then set what `certlease-agent krl-version` prints). Nor can it catch
 a keyroster-server account that withheld KRLs from the hosts before it
 rolled back its copy (PR #71 review F6): it served the hosts an older KRL,
 or none, while the signer published newer ones, so every host enforces at
@@ -1123,7 +1123,7 @@ host, whatever the cross-check prints.
 
 Run in CI e2e: the block on fixture copies, with hosts above, equal to and
 below the copy and with no copy (`TestRestoreCrossCheck`), and
-`keyroster-agent krl-version` on an enrolled host against the server's own
+`certlease-agent krl-version` on an enrolled host against the server's own
 `krl-served.json`, then against an older genuine copy, which stops the block
 (`TestAgentEnrollEndToEnd`, 03-07). UNVERIFIED on a real host until 03-16.
 
@@ -1894,7 +1894,7 @@ structurally (see the warning above).
      this: a host that saw the lost version accepts the same bytes as a
      no-op.
    - **Which hosts saw a lost version.** On each enrolled host, as root,
-     `/var/lib/keyroster-agent/outbox/accepted.json` names, per kind, the
+     `/var/lib/certlease-agent/outbox/accepted.json` names, per kind, the
      bundle and directory version the agent accepted or, when higher, the
      version it verified but could not apply (its unapplied record,
      03-08j). Either way the host refuses a different version with that
@@ -1908,7 +1908,7 @@ structurally (see the warning above).
      `directory_not_authorized`, or a refusal of the recorded state such as
      `ca_line_rejected`. The directory version the host actually holds is
      then named in `last_apply`'s error text, or is `directory.version` in
-     `/var/lib/keyroster-agent/outbox/status.json` (the DIRECTORY column of
+     `/var/lib/certlease-agent/outbox/status.json` (the DIRECTORY column of
      `keyroster host status`). Use that version, not 0, to decide whether
      the host saw a lost directory. A host that holds a lost directory
      version, and is offered the re-made version with that number as its
@@ -1925,7 +1925,7 @@ structurally (see the warning above).
      time, before anything new was installed. If that bundle is only
      recorded (`accepted.json`'s bundle is above the restored signer's
      bundle version, while `bundle.version` in
-     `/var/lib/keyroster-agent/outbox/status.json`, the accepted one, is
+     `/var/lib/certlease-agent/outbox/status.json`, the accepted one, is
      not), clear the record and the lost bundle together, as root on the
      host. `keyroster host status` flagging the host `diverged` is a second
      signal, not the trigger: it shows while the server's current bundle
@@ -1934,18 +1934,18 @@ structurally (see the warning above).
      judged by the number only, so its flag goes once a re-made version
      reaches the recorded number. The steps:
      1. Read the host's accepted bundle version: `bundle.version` in
-        `/var/lib/keyroster-agent/outbox/status.json` (the BUNDLE column
+        `/var/lib/certlease-agent/outbox/status.json` (the BUNDLE column
         of `keyroster host status`). `accepted.json` is no guide here: it
         names the recorded version.
-     2. List `/var/lib/keyroster-agent/spool/` (`sudo ls`) and remove
+     2. List `/var/lib/certlease-agent/spool/` (`sudo ls`) and remove
         (`sudo rm`) every `bundle-N.json`, `bundle-N.json.sigs` and
         `bundle-N.policy.sigs` whose N is above that accepted version. Leave the other files alone. Do
         this before step 3: an apply that runs between the two steps then
         finds no lost bundle to record again.
-     3. `sudo rm /var/lib/keyroster-agent/unapplied.json`.
+     3. `sudo rm /var/lib/certlease-agent/unapplied.json`.
      4. Wait for the fetcher's next poll (60 s): the running service
         applies the re-made chain it brings from the accepted bundle. Or
-        run `sudo keyroster-agent apply --once` after that poll. An apply
+        run `sudo certlease-agent apply --once` after that poll. An apply
         in between can report `bundle_older`, `bundle_chain_gap` or
         `bundle_not_verified`; its KRL still lands.
 
@@ -1974,7 +1974,7 @@ structurally (see the warning above).
      as root on the host:
 
      ```
-     keyroster-agent reset-directory
+     certlease-agent reset-directory
      ```
 
      It drops the accepted directory and the spool's directory files,
@@ -1984,7 +1984,7 @@ structurally (see the warning above).
      way a first install does: signed by the admin quorum of the policy it
      accepted, for its pinned installation, with no chain to anything it
      held before. So check, after the next poll, that `last_apply` in
-     `/var/lib/keyroster-agent/status.json` names the directory version
+     `/var/lib/certlease-agent/status.json` names the directory version
      that `keyroster directory show` reports on your workstation, and that
      its `errors` are empty; a different version means the server served
      another admin-signed version than the one you installed: escalate.

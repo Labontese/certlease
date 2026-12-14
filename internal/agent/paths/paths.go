@@ -1,8 +1,8 @@
 // Package paths is the keyroster agent's on-disk layout and the allowlist
 // of everything the root applier may write (D-07): the keyroster tree
-// under <root>/etc/ssh/keyroster/ (the generations, and since 03-09 the
-// host certificates in <root>/etc/ssh/keyroster/host/), the one sshd drop-in
-// <root>/etc/ssh/sshd_config.d/00-keyroster.conf and the applier's own
+// under <root>/etc/ssh/certlease/ (the generations, and since 03-09 the
+// host certificates in <root>/etc/ssh/certlease/host/), the one sshd drop-in
+// <root>/etc/ssh/sshd_config.d/00-certlease.conf and the applier's own
 // state directory. Every write in internal/agent goes through Allowed
 // first, and TestPaths checks that statically. ExecSites lists the only
 // programs the applier runs, with their fixed argument shapes.
@@ -20,22 +20,22 @@ import (
 var ErrNotAllowed = errors.New("path_not_allowed")
 
 // DropInName is the file name of the agent's sshd drop-in.
-const DropInName = "00-keyroster.conf"
+const DropInName = "00-certlease.conf"
 
 // Layout is where one agent keeps its files. Root is "/" in production
 // (tests use a temporary directory); StateDir is the applier's state
-// directory, /var/lib/keyroster-agent in production.
+// directory, /var/lib/certlease-agent in production.
 type Layout struct {
 	Root     string
 	StateDir string
 }
 
-// KeyrosterDir is <root>/etc/ssh/keyroster, the tree that holds every
+// CertleaseDir is <root>/etc/ssh/certlease, the tree that holds every
 // generation and the current and last-good links.
-func (l Layout) KeyrosterDir() string { return filepath.Join(l.Root, "etc", "ssh", "keyroster") }
+func (l Layout) CertleaseDir() string { return filepath.Join(l.Root, "etc", "ssh", "certlease") }
 
-// GenDir is <root>/etc/ssh/keyroster/gen.
-func (l Layout) GenDir() string { return filepath.Join(l.KeyrosterDir(), "gen") }
+// GenDir is <root>/etc/ssh/certlease/gen.
+func (l Layout) GenDir() string { return filepath.Join(l.CertleaseDir(), "gen") }
 
 // Gen is the directory of generation n.
 func (l Layout) Gen(n uint64) string { return filepath.Join(l.GenDir(), strconv.FormatUint(n, 10)) }
@@ -60,15 +60,15 @@ func ParseGenLink(target string) (uint64, bool) {
 
 // Current is the link sshd reads through (the drop-in names
 // current/user_ca_keys, current/revoked.krl and current/principals/%u).
-func (l Layout) Current() string { return filepath.Join(l.KeyrosterDir(), "current") }
+func (l Layout) Current() string { return filepath.Join(l.CertleaseDir(), "current") }
 
 // LastGood is the link to the last generation that passed its self-test.
-func (l Layout) LastGood() string { return filepath.Join(l.KeyrosterDir(), "last-good") }
+func (l Layout) LastGood() string { return filepath.Join(l.CertleaseDir(), "last-good") }
 
-// HostCertDir is <root>/etc/ssh/keyroster/host, the host certificates the
+// HostCertDir is <root>/etc/ssh/certlease/host, the host certificates the
 // drop-in's HostCertificate lines name (03-09): immutable files
 // <key sha256>-<serial>-cert.pub, mode 0644 in a 0755 directory.
-func (l Layout) HostCertDir() string { return filepath.Join(l.KeyrosterDir(), "host") }
+func (l Layout) HostCertDir() string { return filepath.Join(l.CertleaseDir(), "host") }
 
 // DropInDir is <root>/etc/ssh/sshd_config.d.
 func (l Layout) DropInDir() string { return filepath.Join(l.Root, "etc", "ssh", "sshd_config.d") }
@@ -82,31 +82,31 @@ func (l Layout) State(name ...string) string {
 }
 
 // Spool is <state>/spool, the one directory the fetcher writes signed
-// documents into (keyroster-agent:root 0750, 03-07).
+// documents into (certlease-agent:root 0750, 03-07).
 func (l Layout) Spool() string { return l.State("spool") }
 
 // Outbox is <state>/outbox, where the applier writes what the fetcher
-// may read (root:keyroster-agent 2750, 03-07): the enrollment proof, and
+// may read (root:certlease-agent 2750, 03-07): the enrollment proof, and
 // 03-08's status.
 func (l Layout) Outbox() string { return l.State("outbox") }
 
-// FetchConfigDir is <root>/etc/keyroster-agent (root:root 0755), and
-// FetchConfig its fetch.json (root:keyroster-agent 0640): the agent
+// FetchConfigDir is <root>/etc/certlease-agent (root:root 0755), and
+// FetchConfig its fetch.json (root:certlease-agent 0640): the agent
 // server's URL and its TLS roots and pins, which install writes and the
 // fetcher reads (03-07).
-func (l Layout) FetchConfigDir() string { return filepath.Join(l.Root, "etc", "keyroster-agent") }
+func (l Layout) FetchConfigDir() string { return filepath.Join(l.Root, "etc", "certlease-agent") }
 
-// FetchConfig is <root>/etc/keyroster-agent/fetch.json.
+// FetchConfig is <root>/etc/certlease-agent/fetch.json.
 func (l Layout) FetchConfig() string { return filepath.Join(l.FetchConfigDir(), "fetch.json") }
 
-// FetchDir is <root>/var/lib/keyroster-agent-fetch, the fetcher's own
-// directory (keyroster-agent 0700): its identity key, and the join token
+// FetchDir is <root>/var/lib/certlease-agent-fetch, the fetcher's own
+// directory (certlease-agent 0700): its identity key, and the join token
 // install writes there (JoinTokenFile, 0600) until enrollment uses it.
 func (l Layout) FetchDir() string {
-	return filepath.Join(l.Root, "var", "lib", "keyroster-agent-fetch")
+	return filepath.Join(l.Root, "var", "lib", "certlease-agent-fetch")
 }
 
-// JoinTokenFile is <root>/var/lib/keyroster-agent-fetch/join-token.
+// JoinTokenFile is <root>/var/lib/certlease-agent-fetch/join-token.
 func (l Layout) JoinTokenFile() string { return filepath.Join(l.FetchDir(), "join-token") }
 
 // SystemdUnitDir is <root>/etc/systemd/system, where install writes the
@@ -118,13 +118,13 @@ func (l Layout) SystemdUnitDir() string { return filepath.Join(l.Root, "etc", "s
 func (l Layout) OpenRCScriptDir() string { return filepath.Join(l.Root, "etc", "init.d") }
 
 // ServiceFiles are the four unit and script paths install writes (03-08):
-// keyroster-agent.service and keyroster-agent-fetch.service in
-// SystemdUnitDir, keyroster-agent and keyroster-agent-fetch in
+// certlease-agent.service and certlease-agent-fetch.service in
+// SystemdUnitDir, certlease-agent and certlease-agent-fetch in
 // OpenRCScriptDir.
 func (l Layout) ServiceFiles() []string {
 	return []string{
-		filepath.Join(l.SystemdUnitDir(), "keyroster-agent.service"), filepath.Join(l.SystemdUnitDir(), "keyroster-agent-fetch.service"),
-		filepath.Join(l.OpenRCScriptDir(), "keyroster-agent"), filepath.Join(l.OpenRCScriptDir(), "keyroster-agent-fetch"),
+		filepath.Join(l.SystemdUnitDir(), "certlease-agent.service"), filepath.Join(l.SystemdUnitDir(), "certlease-agent-fetch.service"),
+		filepath.Join(l.OpenRCScriptDir(), "certlease-agent"), filepath.Join(l.OpenRCScriptDir(), "certlease-agent-fetch"),
 	}
 }
 
@@ -151,7 +151,7 @@ func Allowed(l Layout, path string) error {
 		return fmt.Errorf("%w: the layout's root and state directory must be absolute", ErrNotAllowed)
 	}
 	switch {
-	case within(path, filepath.Clean(l.KeyrosterDir())):
+	case within(path, filepath.Clean(l.CertleaseDir())):
 		return nil
 	case path == filepath.Clean(l.DropIn()):
 		return nil
@@ -166,7 +166,7 @@ func Allowed(l Layout, path string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %s is outside the agent's paths (%s, %s, %s and install's %s, %s)", ErrNotAllowed, path, l.KeyrosterDir(), l.DropIn(), l.StateDir, l.FetchConfig(), l.JoinTokenFile())
+	return fmt.Errorf("%w: %s is outside the agent's paths (%s, %s, %s and install's %s, %s)", ErrNotAllowed, path, l.CertleaseDir(), l.DropIn(), l.StateDir, l.FetchConfig(), l.JoinTokenFile())
 }
 
 // Phase2DropIn is the Phase 2 runbook's drop-in,

@@ -108,7 +108,7 @@ var (
 )
 
 // errNoDirectory is Render's refusal while no directory is accepted (a
-// first install before one arrives, or keyroster-agent reset-directory).
+// first install before one arrives, or certlease-agent reset-directory).
 var errNoDirectory = fmt.Errorf("%w: no directory is accepted yet", ErrHostNotInDirectory)
 
 // Host statuses: why a generation holds no principals of its own for
@@ -217,7 +217,7 @@ func hostsForKeys(d *directory.Directory, hostKeys []ssh.PublicKey) []*directory
 // uncertain: its sshd host keys match no entry while lastHost is still an
 // active entry (its keys were rotated on either side, or lastHost is not
 // known), or they match two entries. With no accepted directory (F08
-// (03-08d): after keyroster-agent reset-directory, until the fetcher spools
+// (03-08d): after certlease-agent reset-directory, until the fetcher spools
 // one), the trust files apply with last-good's principals files unchanged,
 // as current holds them after the reset, for lastHost and with last-good's
 // own host status (lastGood.HostStatus, its record's), so a newer KRL and

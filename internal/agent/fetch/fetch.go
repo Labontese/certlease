@@ -1,7 +1,7 @@
 //go:build linux
 
-// Package fetch is keyroster-agent-fetch (03-07, D-05): the agent's
-// unprivileged half, run as the system user keyroster-agent. It does all
+// Package fetch is certlease-agent-fetch (03-07, D-05): the agent's
+// unprivileged half, run as the system user certlease-agent. It does all
 // of the agent's network I/O, to one server only, and writes only its own
 // directory and the spool; it runs no program and opens no listening
 // socket. It holds no authority: every byte it spools is verified by the
@@ -140,7 +140,7 @@ func (f *Fetcher) useKeyOnly(key ed25519.PrivateKey) error {
 }
 
 // useKey is useKeyOnly, and writes the identity's SPKI to the spool's
-// identity.pub for keyroster-agent identity.
+// identity.pub for certlease-agent identity.
 func (f *Fetcher) useKey(key ed25519.PrivateKey) error {
 	if err := f.useKeyOnly(key); err != nil {
 		return err
@@ -165,11 +165,11 @@ func (f *Fetcher) reloadIdentity() error {
 	return f.useKey(key)
 }
 
-// Fingerprint is the identity as keyroster-agent identity prints it.
+// Fingerprint is the identity as certlease-agent identity prints it.
 func (f *Fetcher) Fingerprint() string { return enroll.IdentityFingerprint(mustHex(f.spkiHex)) }
 
 // New reads fetch.json, loads or creates the identity key in Dir (0600),
-// makes its self-signed certificate (CN keyroster-agent, a random serial,
+// makes its self-signed certificate (CN certlease-agent, a random serial,
 // valid from an hour ago for 100 years: the server ignores validity and
 // pins the key), writes identity.pub into the spool and builds the pinned
 // mTLS client.
@@ -192,7 +192,7 @@ func New(cfg Config) (*Fetcher, error) {
 		return nil, fmt.Errorf("%w: %s: %w", ErrConfig, cfg.Dir, err)
 	}
 	if int(st.Uid) != os.Geteuid() {
-		return nil, fmt.Errorf("%w: %s is owned by uid %d, not this process's %d: run the fetcher as its owner (sudo -u keyroster-agent keyroster-agent-fetch ...)", ErrDirNotOwned, cfg.Dir, st.Uid, os.Geteuid())
+		return nil, fmt.Errorf("%w: %s is owned by uid %d, not this process's %d: run the fetcher as its owner (sudo -u certlease-agent certlease-agent-fetch ...)", ErrDirNotOwned, cfg.Dir, st.Uid, os.Geteuid())
 	}
 	unlock, err := lockIdentity(cfg.Dir)
 	if err != nil {
@@ -217,7 +217,7 @@ func (f *Fetcher) logf(format string, args ...any) {
 		return
 	}
 	f.lastLog = msg
-	_, _ = fmt.Fprintf(f.cfg.Log, "keyroster-agent-fetch: %s\n", msg)
+	_, _ = fmt.Fprintf(f.cfg.Log, "certlease-agent-fetch: %s\n", msg)
 }
 
 // errorf is logf for an error line: "ERROR " and, under journald, the
@@ -228,7 +228,7 @@ func (f *Fetcher) errorf(format string, args ...any) {
 		return
 	}
 	f.lastLog = msg
-	_, _ = fmt.Fprintf(f.cfg.Log, "%skeyroster-agent-fetch: %s\n", journalPrefix(), msg)
+	_, _ = fmt.Fprintf(f.cfg.Log, "%scertlease-agent-fetch: %s\n", journalPrefix(), msg)
 }
 
 // loggedError is an error Once logged already (errorf), which Run does
@@ -357,7 +357,7 @@ func (f *Fetcher) enroll(ctx context.Context, tok *join.FetcherToken) error {
 		return err
 	}
 	if ans == nil {
-		f.logf("waiting for the applier's proof of possession (keyroster-agent run)")
+		f.logf("waiting for the applier's proof of possession (certlease-agent run)")
 		return nil
 	}
 	if ans.PoP.IdentitySPKISHA256 != req.IdentitySPKISHA256 || ans.PoP.TokenSHA256 != req.TokenSHA256 || ans.PoP.InstallationID != req.InstallationID {
@@ -1065,7 +1065,7 @@ func selfSigned(key ed25519.PrivateKey) (tls.Certificate, error) {
 	now := time.Now()
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "keyroster-agent"},
+		Subject:      pkix.Name{CommonName: "certlease-agent"},
 		NotBefore:    now.Add(-time.Hour),
 		NotAfter:     now.AddDate(100, 0, 0),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
@@ -1079,7 +1079,7 @@ func selfSigned(key ed25519.PrivateKey) (tls.Certificate, error) {
 }
 
 // writeIdentityPub writes the identity's SPKI as a PEM PUBLIC KEY block to
-// the spool's identity.pub, for keyroster-agent identity.
+// the spool's identity.pub, for certlease-agent identity.
 func writeIdentityPub(dir string, spki []byte) error {
 	return writeIfChanged(dir, enroll.IdentityFile, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: spki}), 0o644)
 }

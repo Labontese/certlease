@@ -630,7 +630,7 @@ const (
 // keyroster host forget's name resolution sees every agent with a name;
 // host pending lists it in neither of its lists. Convergence is the
 // server's report, the host's own word through its heartbeat; the CLI
-// says so and points to keyroster-agent check on the host.
+// says so and points to certlease-agent check on the host.
 func (s *Server) handleHostsStatus(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v, err := s.currentStatus(ctx)

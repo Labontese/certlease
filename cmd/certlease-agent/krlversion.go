@@ -20,7 +20,7 @@ func init() {
 	})
 }
 
-const krlVersionUsage = `usage: keyroster-agent krl-version [--root DIR] [--state-dir DIR]
+const krlVersionUsage = `usage: certlease-agent krl-version [--root DIR] [--state-dir DIR]
 
 Prints one line, "installed KRL version: N": the KRL version this host
 enforces, the larger of the version in accepted/ and the KRL in the

@@ -125,7 +125,7 @@ type Config struct {
 	RecoverToLastGood bool
 	// AllowAdoption lets this run take over a host set up with the Phase 2
 	// runbook's exact layout (D-08), removing that layout's files in
-	// /etc/ssh. keyroster-agent apply --once sets it; the applier unit's
+	// /etc/ssh. certlease-agent apply --once sets it; the applier unit's
 	// run loop (03-07) does not, because its sandbox cannot remove files
 	// there: it reports phase2_adoption_pending and writes nothing.
 	AllowAdoption bool
@@ -222,7 +222,7 @@ type Report struct {
 	SpoolIgnored      []string `json:"spool_ignored,omitempty"`
 	// SpoolMore is set when the spool holds newer bundle, policy or
 	// directory versions than this run's capture read (more than
-	// spool.MaxVersionsPerKind behind): keyroster-agent run applies again
+	// spool.MaxVersionsPerKind behind): certlease-agent run applies again
 	// at once (PR #71 review F9).
 	SpoolMore bool `json:"spool_more,omitempty"`
 	// Unapplied names the versions of <state>/unapplied.json that are
@@ -231,7 +231,7 @@ type Report struct {
 	Diff      []string   `json:"diff,omitempty"`
 	Errors    []string   `json:"errors"`
 	// TrustDue is the earliest trusted_until of the accepted bundle after
-	// now (03-12c): keyroster-agent run applies again at that time. A run
+	// now (03-12c): certlease-agent run applies again at that time. A run
 	// that failed carries it too (PR #107 review), so a capture that keeps
 	// failing does not keep the next end from its drop (dropDue); it is
 	// always after the run's own clock, so it is due once per end. It is
@@ -316,7 +316,7 @@ func (e *engine) fault(point string) error {
 
 func (e *engine) logf(format string, args ...any) {
 	if e.cfg.Log != nil {
-		_, _ = fmt.Fprintf(e.cfg.Log, "keyroster-agent: "+format+"\n", args...)
+		_, _ = fmt.Fprintf(e.cfg.Log, "certlease-agent: "+format+"\n", args...)
 	}
 }
 
@@ -368,7 +368,7 @@ func Apply(ctx context.Context, cfg Config, l Layout) (*Report, error) {
 	if err != nil {
 		r.Errors = append(r.Errors, err.Error())
 		if errors.Is(err, ErrPendingStateUnknown) {
-			e.logf("ERROR stuck: %v. Inspect %s and run keyroster-agent apply --once --recover-to-last-good", err, l.Current())
+			e.logf("ERROR stuck: %v. Inspect %s and run certlease-agent apply --once --recover-to-last-good", err, l.Current())
 		}
 	}
 	if e.stateFd >= 0 {
@@ -389,7 +389,7 @@ func Apply(ctx context.Context, cfg Config, l Layout) (*Report, error) {
 			}
 		}
 		if e.locked {
-			// 03-12c: the next draining CA's end, for keyroster-agent
+			// 03-12c: the next draining CA's end, for certlease-agent
 			// run's timer; every return path of the run carries it.
 			r.TrustDue = e.storedTrustDue()
 		}
@@ -429,7 +429,7 @@ func (e *engine) apply(ctx context.Context) error {
 	// Everything up to the lock only reads: a refusal here (bad pins, an
 	// unbounded LoginGraceTime) leaves the host exactly as it was. The one
 	// exception is preRepairDropIn, on an installed host whose sshd -T
-	// fails while 00-keyroster.conf is not the agent's own.
+	// fails while 00-certlease.conf is not the agent's own.
 	if e.pins, err = state.LoadPins(e.stateFd); err != nil {
 		return err
 	}
@@ -552,7 +552,7 @@ func (e *engine) apply(ctx context.Context) error {
 
 // preRepairDropIn handles a start-of-run sshd -T that failed (PR #68
 // carry-over): on an installed host (last-good is the agent's), whose
-// 00-keyroster.conf is not the agent's drop-in, it takes the apply lock
+// 00-certlease.conf is not the agent's drop-in, it takes the apply lock
 // and writes DropIn there, so that an edit sshd itself refuses (an
 // unbalanced quote, say) cannot stop every apply, and every revocation,
 // before any repair. The edit is not kept as dropin.prev: nobody vetted
@@ -670,7 +670,7 @@ func (e *engine) replaceTrial(ctx context.Context) error {
 	return err
 }
 
-// repairDropIn writes the agent's drop-in over whatever 00-keyroster.conf
+// repairDropIn writes the agent's drop-in over whatever 00-certlease.conf
 // holds on an installed host (a trial, an edit, nothing), with
 // activateDropIn's sshd -t, sshd -T checks and reload, then the
 // self-test; dropin.prev goes once it passes, and sshd -T is read again.
@@ -1506,7 +1506,7 @@ func (e *engine) storedTrustDue() time.Time {
 }
 
 // acceptedTrustDue is storedTrustDue outside an apply (PR #108 review):
-// keyroster-agent run's check arms its timer with it, whatever the apply
+// certlease-agent run's check arms its timer with it, whatever the apply
 // before it or the check itself returned. It reads accepted/ without the
 // apply lock, as Check does.
 func acceptedTrustDue(cfg Config, l Layout) time.Time {

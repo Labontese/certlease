@@ -35,7 +35,7 @@ func init() {
 	})
 }
 
-const installUsage = `usage: keyroster-agent install --join-file FILE [--root DIR] [--state-dir DIR]
+const installUsage = `usage: certlease-agent install --join-file FILE [--root DIR] [--state-dir DIR]
        [--fetch-user NAME] [--bin-dir DIR]
 
 Reads the join string an admin made with keyroster host join-token (a 0600
@@ -47,32 +47,32 @@ links (F2):
   <state>/accepted                        root:root 0700
   <state>/pins.json                       root 0600 (trust pins, threshold,
                                           installation ID)
-  <state>/spool                           keyroster-agent:root 0750
-  <state>/outbox                          root:keyroster-agent 2750
-  <root>/etc/keyroster-agent              root:root 0755
-  <root>/etc/keyroster-agent/fetch.json   root:keyroster-agent 0640 (agent
+  <state>/spool                           certlease-agent:root 0750
+  <state>/outbox                          root:certlease-agent 2750
+  <root>/etc/certlease-agent              root:root 0755
+  <root>/etc/certlease-agent/fetch.json   root:certlease-agent 0640 (agent
                                           server URL, TLS roots and pins)
-  <root>/var/lib/keyroster-agent-fetch    keyroster-agent 0700
-  .../keyroster-agent-fetch/join-token    keyroster-agent 0600 (the token)
-  <root>/etc/ssh/keyroster                root:root 0755 (before the units:
+  <root>/var/lib/certlease-agent-fetch    certlease-agent 0700
+  .../certlease-agent-fetch/join-token    certlease-agent 0600 (the token)
+  <root>/etc/ssh/certlease                root:root 0755 (before the units:
                                           systemd refuses a unit whose
                                           ReadWritePaths path is missing)
 
 and the two services (03-08), root:root 0644: on a systemd host (a
 directory <root>/run/systemd/system) the units
-<root>/etc/systemd/system/keyroster-agent.service and
-keyroster-agent-fetch.service; on an OpenRC host (<root>/sbin/openrc-run)
-the scripts <root>/etc/init.d/keyroster-agent and keyroster-agent-fetch
+<root>/etc/systemd/system/certlease-agent.service and
+certlease-agent-fetch.service; on an OpenRC host (<root>/sbin/openrc-run)
+the scripts <root>/etc/init.d/certlease-agent and certlease-agent-fetch
 (0755). With neither, install refuses (install_no_service_manager) before
 it writes anything. The units run the binaries in --bin-dir (default
 /usr/local/bin); install does not enable or start them.
 
-The fetcher (keyroster-agent-fetch, user keyroster-agent) can write only
+The fetcher (certlease-agent-fetch, user certlease-agent) can write only
 its own directory and the spool. A path that exists already as a symlink,
 as the wrong type, with another owner or a wider mode is refused
 (install_path_unsafe) before anything is written, and so is a pins.json
 that pins something else (install_pins_differ). The system user
-(--fetch-user, default keyroster-agent) must exist.
+(--fetch-user, default certlease-agent) must exist.
 `
 
 // Install refusals.
@@ -85,7 +85,7 @@ var (
 )
 
 // defaultFetchUser is the fetcher's system user.
-const defaultFetchUser = "keyroster-agent"
+const defaultFetchUser = "certlease-agent"
 
 // maxJoinFile bounds the join file read.
 const maxJoinFile = join.MaxString + 2
@@ -112,7 +112,7 @@ func runInstall(_ context.Context, args []string, stdout, stderr io.Writer) erro
 	root := fset.String("root", "/", "the root of the file system the agent's files are under")
 	stateDir := fset.String("state-dir", defaultStateDir, "the applier's state directory")
 	fetchUser := fset.String("fetch-user", defaultFetchUser, "the fetcher's system user (tests set another)")
-	binDir := fset.String("bin-dir", apply.DefaultBinDir, "the directory the units run keyroster-agent and keyroster-agent-fetch from")
+	binDir := fset.String("bin-dir", apply.DefaultBinDir, "the directory the units run certlease-agent and certlease-agent-fetch from")
 	if err := fset.Parse(args); err != nil || fset.NArg() != 0 || *joinFile == "" {
 		return errUsage
 	}
@@ -147,7 +147,7 @@ func runInstall(_ context.Context, args []string, stdout, stderr io.Writer) erro
 		{path: l.Outbox(), dir: true, uid: ruid, gid: fgid, mode: 0o2750},
 		{path: l.FetchConfigDir(), dir: true, uid: ruid, gid: rgid, mode: 0o755},
 		{path: l.FetchDir(), dir: true, uid: fuid, gid: fgid, mode: 0o700},
-		{path: l.KeyrosterDir(), dir: true, uid: ruid, gid: rgid, mode: 0o755},
+		{path: l.CertleaseDir(), dir: true, uid: ruid, gid: rgid, mode: 0o755},
 	}
 	fc, err := trust.CanonicalJSON(join.FetchConfigOf(j))
 	if err != nil {
@@ -207,13 +207,13 @@ func runInstall(_ context.Context, args []string, stdout, stderr io.Writer) erro
 			return err
 		}
 	}
-	start := "systemctl daemon-reload && systemctl enable --now keyroster-agent keyroster-agent-fetch"
+	start := "systemctl daemon-reload && systemctl enable --now certlease-agent certlease-agent-fetch"
 	if manager == "openrc" {
-		start = "rc-update add keyroster-agent default && rc-update add keyroster-agent-fetch default && rc-service keyroster-agent start && rc-service keyroster-agent-fetch start"
+		start = "rc-update add certlease-agent default && rc-update add certlease-agent-fetch default && rc-service certlease-agent start && rc-service certlease-agent-fetch start"
 	}
 	_, err = fmt.Fprintf(stdout, "Installed the agent for host %s of installation %s (agent server %s, join token expires %s), with its %s services.\n"+
 		"Next: %s (docs/runbooks/host-setup.md \"Running the agent\"),\n"+
-		"then ask an admin to run keyroster host pending and compare with keyroster-agent identity here.\n",
+		"then ask an admin to run keyroster host pending and compare with certlease-agent identity here.\n",
 		j.ExpectedName, j.InstallationID, j.Server, j.ExpiresAt, manager, start)
 	return err
 }

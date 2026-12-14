@@ -151,7 +151,7 @@ func (s *Server) agentSlot(w http.ResponseWriter, r *http.Request, ar *agentRequ
 	}, true
 }
 
-// agentFingerprint is the identity as keyroster-agent identity and
+// agentFingerprint is the identity as certlease-agent identity and
 // keyroster host approve print it (enroll.IdentityFingerprint).
 func agentFingerprint(spki []byte) string { return enroll.IdentityFingerprint(spki) }
 

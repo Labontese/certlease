@@ -1,6 +1,6 @@
 name: E2E distro
 
-# The distro container matrix (03-06, D-17): keyroster-agent against each
+# The distro container matrix (03-06, D-17): certlease-agent against each
 # supported distribution's own OpenSSH server, run as root inside a
 # container of that distribution. test/distro/run.sh builds the agent and
 # the e2edistro test binary here (static, CGO_ENABLED=0) and runs them in

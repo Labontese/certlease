@@ -2,7 +2,7 @@
 
 // Package execsite holds every program the keyroster agent runs (D-05,
 // T-03-31, PR #67 review). It is the only package under internal/agent and
-// cmd/keyroster-agent that imports os/exec: each exec site is a
+// cmd/certlease-agent that imports os/exec: each exec site is a
 // constructor with its binary and fixed flags (paths.ExecSites pins every
 // constructor, its argument shape and its one caller), Cmd's fields are
 // unexported so no other package can build a command, and ExecRunner.Run
