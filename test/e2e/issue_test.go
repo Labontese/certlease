@@ -14,7 +14,7 @@ import (
 )
 
 // TestIssueAcceptedBySSHD is the Walking Skeleton: keyroster ca issue ->
-// keyroster-signer (CA keys in ssh-agent, selected by fingerprint at
+// certlease-signer (CA keys in ssh-agent, selected by fingerprint at
 // ca-init and bound to their roles by the root-signed bundle) -> a
 // certificate that real sshd accepts. A decoy key is loaded into the agent
 // before the role keys, so a signer that picked "the first key" would sign

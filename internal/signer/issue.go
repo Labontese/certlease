@@ -228,7 +228,7 @@ func (s *Signer) Issue(ctx context.Context, peer Peer, req *wire.IssueRequest) (
 
 // errTrustChanged means the installed trust bundle is no longer the one the
 // signer loaded at start: install-bundle ran against this state while the
-// signer was serving (keyroster-signer serve holds a lock on the state
+// signer was serving (certlease-signer serve holds a lock on the state
 // directory that install-bundle respects, so only a process that bypassed
 // it gets here). Until it is restarted and loads the new bundle, the
 // signer refuses its status and every request that issues, logs in,

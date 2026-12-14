@@ -25,21 +25,21 @@ the `piv` build tag:
 
 ```
 sudo apt-get install gcc libpcsclite-dev pkg-config     # Debian/Ubuntu: a C compiler for cgo, the pcsc-lite headers, and pkg-config to find them
-CGO_ENABLED=1 go build -tags piv -o keyroster-signer ./cmd/keyroster-signer
-go version -m keyroster-signer | grep -E 'piv-go|CGO_ENABLED|-tags'
+CGO_ENABLED=1 go build -tags piv -o certlease-signer ./cmd/certlease-signer
+go version -m certlease-signer | grep -E 'piv-go|CGO_ENABLED|-tags'
 ```
 
 The last line should list `github.com/go-piv/piv-go/v2 v2.6.0`,
 `-tags=piv` and `CGO_ENABLED=1`. Install this build on the signer host as
-`/usr/local/bin/keyroster-signer`, in place of the default binary: the
+`/usr/local/bin/certlease-signer`, in place of the default binary: the
 shipped unit runs that path, and the commands of this page call
-`keyroster-signer` by name:
+`certlease-signer` by name:
 
 ```
-sudo install -m 0755 -o root -g root keyroster-signer /usr/local/bin/
+sudo install -m 0755 -o root -g root certlease-signer /usr/local/bin/
 ```
 
-`keyroster-signer ca-init --backend piv` on a default binary fails with
+`certlease-signer ca-init --backend piv` on a default binary fails with
 `unknown backend "piv"`: the build that was found is then not this one.
 
 ## Requirements
@@ -151,7 +151,7 @@ signing request. Three guards keep a restart loop from blocking the PIN:
   and refuses, without trying the PIN, when fewer than **2** retries are
   left. Automatic starts therefore never spend the last retry. An
   unreadable counter is a refusal too.
-- A refused PIN, and the refusal to try one, end `keyroster-signer` with
+- A refused PIN, and the refusal to try one, end `certlease-signer` with
   exit status **78**. The shipped unit sets `RestartPreventExitStatus=78`,
   so systemd does not restart it.
 - For every other failure the unit waits `RestartSec=5s` between restarts
@@ -229,14 +229,14 @@ step 5.
 
 `pcscd` asks polkit before it lets a process use a reader or card. A system
 service user has no active login session, so it needs a rule. Create
-`/etc/polkit-1/rules.d/50-keyroster-pcscd.rules`, with `keyroster-signer`
+`/etc/polkit-1/rules.d/50-certlease-pcscd.rules`, with `certlease-signer`
 being the OS user that runs the signer:
 
 ```
 polkit.addRule(function(action, subject) {
     if ((action.id == "org.debian.pcsc-lite.access_pcsc" ||
          action.id == "org.debian.pcsc-lite.access_card") &&
-        subject.user == "keyroster-signer") {
+        subject.user == "certlease-signer") {
         return polkit.Result.YES;
     }
 });
@@ -257,9 +257,9 @@ in bash), so that a secret that reaches the shell's prompt by mistake is
 not kept in it. Root creates only the directory:
 
 ```
-sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /etc/keyroster-signer/piv
-sudo runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/keyroster-signer/piv/pin
-sudo runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/keyroster-signer/piv/mgmt-key
+sudo install -d -o certlease-signer -g certlease-signer -m 0700 /etc/certlease-signer/piv
+sudo runuser -u certlease-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/certlease-signer/piv/pin
+sudo runuser -u certlease-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/certlease-signer/piv/mgmt-key
 ```
 
 Run the lines one at a time. The second asks for the PIN and the third for
@@ -273,7 +273,7 @@ After `nothing written`, or with neither line, the shell's prompt is back:
 enter nothing more, and run the line again. It refuses a path that already
 exists, whatever it is, before it asks, with `nothing written`: to replace
 a file, remove it first as the signer's user
-(`sudo runuser -u keyroster-signer -- rm -f` and the file's path). Nothing
+(`sudo runuser -u certlease-signer -- rm -f` and the file's path). Nothing
 is written as root below the signer's directory, and no file with the key
 lies in a working directory of the signer host.
 
@@ -300,27 +300,27 @@ directory and nothing below it, and the signer's user, which owns the files
 of step 3 and which step 2 lets use the card, runs `ca-init`:
 
 ```
-sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /var/lib/keyroster-signer
-sudo runuser -u keyroster-signer -- keyroster-signer ca-init --state-dir /var/lib/keyroster-signer \
+sudo install -d -o certlease-signer -g certlease-signer -m 0700 /var/lib/certlease-signer
+sudo runuser -u certlease-signer -- certlease-signer ca-init --state-dir /var/lib/certlease-signer \
   --backend piv \
-  --backend-opt pin-file=/etc/keyroster-signer/piv/pin \
-  --backend-opt mgmt-key-file=/etc/keyroster-signer/piv/mgmt-key
+  --backend-opt pin-file=/etc/certlease-signer/piv/pin \
+  --backend-opt mgmt-key-file=/etc/certlease-signer/piv/mgmt-key
 ```
 
 Without `--key` flags, `ca-init` generates the five keys on the card. It
 prints a line such as `YubiKey PIV firmware 5.7.1 → ssh-ed25519 keys,
 custody piv`, then one line per key with its fingerprint, algorithm and
-custody, and it writes `/var/lib/keyroster-signer/ca-pubkeys.json` (public
+custody, and it writes `/var/lib/certlease-signer/ca-pubkeys.json` (public
 keys only). The state directory is the signer's user's, so copy the file
 out as that user, with the `cat` line of section 4 of
 [signer-install.md](../runbooks/signer-install.md). That runbook is
 written for a root shell (`sudo -i`): run its lines there as written. With
 `sudo` in front instead, the shell that opens the file on the medium is
 yours, not root's. Then continue with the root ceremony (`keyroster root
-sign`) and `keyroster-signer install-bundle` as for any backend.
+sign`) and `certlease-signer install-bundle` as for any backend.
 `install-bundle` also runs as the signer's user, with the block of that
 runbook's section 6 in the same root shell: leave out the group options
-`-g keyroster-signer -G tss` of its last command, which are for the TPM
+`-g certlease-signer -G tss` of its last command, which are for the TPM
 backend only.
 
 `ca-init` runs once per state directory; a second run is refused and
@@ -335,12 +335,12 @@ repeat from step 1.
 
 Signing needs only the PIN. The management key is needed again only to
 generate keys, so move it off the host after `ca-init`.
-`/etc/keyroster-signer/piv` belongs to the signer's user (step 3), so
+`/etc/certlease-signer/piv` belongs to the signer's user (step 3), so
 every command of this step that names it runs as that user, never as
 root below that directory:
 
 ```
-sudo runuser -u keyroster-signer -- shred -u /etc/keyroster-signer/piv/mgmt-key
+sudo runuser -u certlease-signer -- shred -u /etc/certlease-signer/piv/mgmt-key
 ```
 
 Step 3 writes both files the same way: root creates the directory and
@@ -363,11 +363,11 @@ in bash), then run this block of five lines, one at a time, on the signer
 host:
 
 ```
-sudo systemctl stop keyroster-signer.service
-K=/etc/keyroster-signer/piv/mgmt-key
-sudo runuser -u keyroster-signer -- rm -f "$K"
-sudo runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh "$K"
-sudo runuser -u keyroster-signer -- keyroster-signer ca-rotate <arguments> --state-dir /var/lib/keyroster-signer; rc=$?; sudo runuser -u keyroster-signer -- shred -u "$K"; test "$rc" -eq 0 && sudo systemctl start keyroster-signer.service
+sudo systemctl stop certlease-signer.service
+K=/etc/certlease-signer/piv/mgmt-key
+sudo runuser -u certlease-signer -- rm -f "$K"
+sudo runuser -u certlease-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh "$K"
+sudo runuser -u certlease-signer -- certlease-signer ca-rotate <arguments> --state-dir /var/lib/certlease-signer; rc=$?; sudo runuser -u certlease-signer -- shred -u "$K"; test "$rc" -eq 0 && sudo systemctl start certlease-signer.service
 ```
 
 `<arguments>` is `prepare --role <role> --out <file>` or
@@ -386,7 +386,7 @@ leaves the host whatever prepare or retire-key returned. The signer is
 started only after the shred, and only when the command exited 0:
 
 - after a refused prepare the key is already shredded and the signer is
-  still stopped, so run `sudo systemctl start keyroster-signer.service`
+  still stopped, so run `sudo systemctl start certlease-signer.service`
   by hand (the refusal wrote nothing the signer serves), fix the cause,
   and run the block again;
 - after a refused retire-key the signer stays stopped until the block
@@ -394,7 +394,7 @@ started only after the shred, and only when the command exited 0:
 - if the last line did not run to its end (an interrupt such as Ctrl-C,
   which skips the rest of that line, a lost session, or a failed shred),
   or you stopped after placing the key, run
-  `sudo runuser -u keyroster-signer -- shred -u /etc/keyroster-signer/piv/mgmt-key`
+  `sudo runuser -u certlease-signer -- shred -u /etc/certlease-signer/piv/mgmt-key`
   by hand before anything else (the full path, because a new shell has
   no `K`).
 
@@ -433,7 +433,7 @@ public keys in `ca-pubkeys.json` are the slot keys (`ykman piv keys info`)
 and, for full assurance, verify each slot's attestation by hand
 (`ykman piv keys attest`).
 
-`keyroster-signer doctor` therefore never prints the OK hardware-custody
+`certlease-signer doctor` therefore never prints the OK hardware-custody
 line for `piv` keys. It does not read the card either: it reports them as
 `INFO piv_custody_reported`, the custody the card reported at ca-init.
 
@@ -448,11 +448,11 @@ The `PIV` workflow (`.github/workflows/piv.yml`, check `build-piv`):
 - runs the signer's PIV rotation leg (`TestSignerRestartMixedBundle/piv`)
   at command level on the fake card, under `-race`, with the
   management-key file absent except for prepare and retire-key;
-- builds `keyroster-signer` with `-tags piv` and checks that it links piv-go
+- builds `certlease-signer` with `-tags piv` and checks that it links piv-go
   with `CGO_ENABLED=1`, and proves that this release binary holds no fake
   card by its file list, its build info (exactly `-tags=piv`) and its
   symbols (on a stripped `-s -w` build only the first two checks work);
-- checks that the default `keyroster` and `keyroster-signer` builds link
+- checks that the default `keyroster` and `certlease-signer` builds link
   neither piv-go nor cgo.
 
 govulncheck in this workflow and CodeQL build `-tags piv` only, so they

@@ -218,7 +218,7 @@ func sameAgent(a *serverdb.Agent, req *wire.ForgetRequest) bool {
 // agent the admins' signed wire.ForgetRequest names by identity, so that
 // identity gets 403 unknown_agent from then on and its host keys can
 // enroll again with a new join token. The server holds no forget
-// authority: keyroster-signer checks the admins' signatures (one for an
+// authority: certlease-signer checks the admins' signatures (one for an
 // agent never approved, the policy's admin_quorum for every other; owner
 // decision Q3) and logs the forget as a host_forget entry, and the server
 // deletes only after that. In order, each refusal deleting nothing:

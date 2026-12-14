@@ -1,5 +1,5 @@
 // Package wire defines the framed messages exchanged between keyroster
-// clients and keyroster-signer over its Unix socket.
+// clients and certlease-signer over its Unix socket.
 //
 // A frame is a uint32 big-endian length followed by that many bytes: the
 // protocol version byte, a message type byte and the message body, encoded

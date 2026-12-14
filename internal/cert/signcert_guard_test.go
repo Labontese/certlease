@@ -184,7 +184,7 @@ func f(c *ssh.Certificate, ca ssh.Signer) {
 		"cmd/keyroster/commands.go":     false,
 		"internal/certificates/zz.go":   false,
 		"internal/cert/builder.go":      true,
-		"cmd/keyroster-signer/serve.go": false,
+		"cmd/certlease-signer/serve.go": false,
 	} {
 		if got := onSigningPath(rel); got != want {
 			t.Errorf("onSigningPath(%q) = %v, want %v", rel, got, want)

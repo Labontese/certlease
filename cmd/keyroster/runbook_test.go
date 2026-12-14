@@ -27,7 +27,12 @@ func TestRunbookGoToolchain(t *testing.T) {
 	}
 	toolchain := string(m[1])
 	goVersion := regexp.MustCompile(`go1\.[0-9]+\.[0-9]+`)
-	for _, name := range []string{"signer-install.md", "server-install.md"} {
+	// Each runbook names, in its go version line, the binary it builds.
+	for _, rb := range []struct{ name, binary string }{
+		{"signer-install.md", "certlease-signer"},
+		{"server-install.md", "keyroster-server"},
+	} {
+		name := rb.name
 		data, err := os.ReadFile(filepath.Join("..", "..", "docs", "runbooks", name)) //nolint:gosec // G304: a constant runbook name under docs/runbooks
 		if err != nil {
 			t.Fatal(err)
@@ -41,8 +46,8 @@ func TestRunbookGoToolchain(t *testing.T) {
 		if !strings.Contains(doc, `export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)`) {
 			t.Errorf("%s does not set GOTOOLCHAIN from go.mod's toolchain line before building", name)
 		}
-		if !regexp.MustCompile(`(?m)^go version keyroster`).MatchString(doc) {
-			t.Errorf("%s does not check the built binaries with go version", name)
+		if !regexp.MustCompile(`(?m)^go version ` + regexp.QuoteMeta(rb.binary) + `(\s|$)`).MatchString(doc) {
+			t.Errorf("%s does not check the built binaries with go version %s", name, rb.binary)
 		}
 	}
 }
@@ -432,16 +437,16 @@ func TestRootCeremonyPolicyChecks(t *testing.T) {
 	})
 }
 
-// signerStateDir is the signer's state directory, which keyroster-signer
+// signerStateDir is the signer's state directory, which certlease-signer
 // owns (03-12b).
-const signerStateDir = "/var/lib/keyroster-signer"
+const signerStateDir = "/var/lib/certlease-signer"
 
 var (
 	shellBinding = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=("?)` + regexp.QuoteMeta(signerStateDir) + `("?)$`)
 	// runuserScript is the script argument of a runuser segment's sh -c,
 	// which the signer's own shell runs: the only single-quoted text the
 	// checker treats as opaque.
-	runuserScript = regexp.MustCompile(`^(runuser -u keyroster-signer (?:-- )?sh -c )'[^']*'`)
+	runuserScript = regexp.MustCompile(`^(runuser -u certlease-signer (?:-- )?sh -c )'[^']*'`)
 	// shellRedirect is a redirect root's shell opens (>, >>, >|, <, &>,
 	// &>>, with an optional fd), its target quoted or not.
 	shellRedirect = regexp.MustCompile(`(?:&>>?|[0-9]*(?:>>|>\||>|<))\s*['"]?([^\s'"|;&<>]+)`)
@@ -450,12 +455,12 @@ var (
 
 // signerDirLinkSafety checks the shell lines of text's fenced code blocks
 // for a root write below the signer's state directory, which follows any
-// link keyroster-signer planted there (03-12b, the lesson of 03-12's
+// link certlease-signer planted there (03-12b, the lesson of 03-12's
 // restore block). It is an allowlist: after joining backslash-continued
 // lines and splitting each line at its unquoted control operators (;, &&,
 // ||, | and &), every command that names the directory, or a variable
 // bound to it earlier in the block, must start with runuser -u
-// keyroster-signer, be an rm -f of direct children of the state directory
+// certlease-signer, be an rm -f of direct children of the state directory
 // ("$S/<name>", never one below incoming), or a read-only lock open; and
 // no redirect root's shell opens may name the directory or the variable.
 // Only the script argument of a runuser command's sh -c is opaque (the
@@ -636,7 +641,7 @@ func commandLinkSafe(cmd string, vars []string) bool {
 	if stateDirCreate(cmd, vars) {
 		return true
 	}
-	if !strings.HasPrefix(cmd, "runuser -u keyroster-signer ") && !directChildRemoval(cmd, vars) {
+	if !strings.HasPrefix(cmd, "runuser -u certlease-signer ") && !directChildRemoval(cmd, vars) {
 		return false
 	}
 	for _, m := range shellRedirect.FindAllStringSubmatch(visible, -1) {
@@ -658,11 +663,11 @@ func stateDirNames(vars []string) []string {
 }
 
 // stateDirCreate reports whether l is root's creation of the state
-// directory itself, owned by keyroster-signer (signer-install.md step 4):
-// its parent is root's, so no link of keyroster-signer's lies on the path.
+// directory itself, owned by certlease-signer (signer-install.md step 4):
+// its parent is root's, so no link of certlease-signer's lies on the path.
 // Nothing below the directory may be named.
 func stateDirCreate(l string, vars []string) bool {
-	op, ok := strings.CutPrefix(l, "install -d -o keyroster-signer -g keyroster-signer -m 0700 ")
+	op, ok := strings.CutPrefix(l, "install -d -o certlease-signer -g certlease-signer -m 0700 ")
 	if !ok {
 		return false
 	}
@@ -695,40 +700,40 @@ func directChildRemoval(l string, vars []string) bool {
 
 // TestCARotationRunbookLinkSafety (03-12b): in ca-rotation.md root runs
 // nothing below the signer's state directory: the files below incoming/
-// are removed, written and read only as keyroster-signer, in the pinned
+// are removed, written and read only as certlease-signer, in the pinned
 // forms, in the fenced blocks and in the prose's inline code spans. The
 // fixture subtests pin what the checker refuses and accepts.
 func TestCARotationRunbookLinkSafety(t *testing.T) {
 	block := func(lines ...string) string { return "```\n" + strings.Join(lines, "\n") + "\n```\n" }
-	const bind = "S=/var/lib/keyroster-signer"
+	const bind = "S=/var/lib/certlease-signer"
 	for _, c := range []struct {
 		name string
 		text string
 		bad  bool
 	}{
-		{"one_line_root_write_refused", block("install -o keyroster-signer -g keyroster-signer -m 0600 /media/transfer/ceremony/* /var/lib/keyroster-signer/incoming/"), true},
-		{"continuation_line_write_refused", block("install -o keyroster-signer -g keyroster-signer -m 0600 \\", "  /media/transfer/ceremony/* /var/lib/keyroster-signer/incoming/"), true},
-		{"root_redirect_refused", block(bind, `runuser -u keyroster-signer -- cat /media/transfer/x >"$S/incoming/y"`), true},
+		{"one_line_root_write_refused", block("install -o certlease-signer -g certlease-signer -m 0600 /media/transfer/ceremony/* /var/lib/certlease-signer/incoming/"), true},
+		{"continuation_line_write_refused", block("install -o certlease-signer -g certlease-signer -m 0600 \\", "  /media/transfer/ceremony/* /var/lib/certlease-signer/incoming/"), true},
+		{"root_redirect_refused", block(bind, `runuser -u certlease-signer -- cat /media/transfer/x >"$S/incoming/y"`), true},
 		{"root_rm_under_incoming_refused", block(bind, `rm -f "$S/incoming/bundle.json"`), true},
 		// A runuser prefix covers its own command only: root runs what
 		// follows a control operator (03-12b review).
-		{"and_list_after_runuser_refused", block(bind, `runuser -u keyroster-signer -- true && rm -f "$S/incoming/x"`), true},
-		{"semicolon_after_runuser_refused", block(`runuser -u keyroster-signer -- true; chown root /var/lib/keyroster-signer/incoming/x`), true},
-		{"pipe_to_root_tee_refused", block(bind, `runuser -u keyroster-signer -- cat /media/x | tee "$S/incoming/y"`), true},
+		{"and_list_after_runuser_refused", block(bind, `runuser -u certlease-signer -- true && rm -f "$S/incoming/x"`), true},
+		{"semicolon_after_runuser_refused", block(`runuser -u certlease-signer -- true; chown root /var/lib/certlease-signer/incoming/x`), true},
+		{"pipe_to_root_tee_refused", block(bind, `runuser -u certlease-signer -- cat /media/x | tee "$S/incoming/y"`), true},
 		// Root's shell opens a redirect's target, quoted or not.
-		{"single_quoted_redirect_target_refused", block(`runuser -u keyroster-signer -- cat /media/x >'/var/lib/keyroster-signer/incoming/y'`), true},
-		{"noclobber_override_redirect_refused", block(bind, `runuser -u keyroster-signer -- cat /media/x >|"$S/incoming/y"`), true},
-		{"ampersand_redirect_refused", block(bind, `runuser -u keyroster-signer -- cat /media/x &>"$S/incoming/y"`), true},
+		{"single_quoted_redirect_target_refused", block(`runuser -u certlease-signer -- cat /media/x >'/var/lib/certlease-signer/incoming/y'`), true},
+		{"noclobber_override_redirect_refused", block(bind, `runuser -u certlease-signer -- cat /media/x >|"$S/incoming/y"`), true},
+		{"ampersand_redirect_refused", block(bind, `runuser -u certlease-signer -- cat /media/x &>"$S/incoming/y"`), true},
 		{"inline_span_root_write_refused", block(bind, "true") + "Then run `rm -f \"$S/incoming/x\"` as root.\n", true},
-		{"inline_span_literal_dir_refused", "Then run `chown root /var/lib/keyroster-signer/incoming/x`.\n", true},
+		{"inline_span_literal_dir_refused", "Then run `chown root /var/lib/certlease-signer/incoming/x`.\n", true},
 		{"runuser_form_accepted", block(bind,
-			`runuser -u keyroster-signer -- rm -f "$S/incoming/bundle.json" \`, `  "$S/incoming/policy.json"`,
-			`runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/bundle.json" <"/media/transfer/succ/bundle.json"`,
-			`runuser -u keyroster-signer -- cat "$S/incoming/user-g2.json" >/media/transfer/user-g2.json`,
+			`runuser -u certlease-signer -- rm -f "$S/incoming/bundle.json" \`, `  "$S/incoming/policy.json"`,
+			`runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/bundle.json" <"/media/transfer/succ/bundle.json"`,
+			`runuser -u certlease-signer -- cat "$S/incoming/user-g2.json" >/media/transfer/user-g2.json`,
 			`rm -f "$S/restore-recovery-pending"`, `exec 9<"$S/signer.lock"`), false},
-		{"state_dir_create_accepted", block("install -d -o keyroster-signer -g keyroster-signer -m 0700 /var/lib/keyroster-signer"), false},
-		{"incoming_create_by_root_refused", block("install -d -o keyroster-signer -g keyroster-signer -m 0700 /var/lib/keyroster-signer/incoming"), true},
-		{"inline_span_runuser_accepted", block(bind, "true") + "As the signer's user\n(`runuser -u keyroster-signer -- rm -f \"$S/software/user-g2.age\"`), or\nremove it.\n", false},
+		{"state_dir_create_accepted", block("install -d -o certlease-signer -g certlease-signer -m 0700 /var/lib/certlease-signer"), false},
+		{"incoming_create_by_root_refused", block("install -d -o certlease-signer -g certlease-signer -m 0700 /var/lib/certlease-signer/incoming"), true},
+		{"inline_span_runuser_accepted", block(bind, "true") + "As the signer's user\n(`runuser -u certlease-signer -- rm -f \"$S/software/user-g2.age\"`), or\nremove it.\n", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := append(signerDirLinkSafety(c.text), signerDirSpanSafety(c.text)...); (len(got) != 0) != c.bad {
@@ -741,10 +746,10 @@ func TestCARotationRunbookLinkSafety(t *testing.T) {
 		if bad := append(signerDirLinkSafety(data), signerDirSpanSafety(data)...); len(bad) != 0 {
 			t.Fatalf("ca-rotation.md runs, as root, below the signer's state directory:\n%s", strings.Join(bad, "\n"))
 		}
-		for _, want := range []string{`runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"'`, "runuser -u keyroster-signer -- rm -f",
+		for _, want := range []string{`runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"'`, "runuser -u certlease-signer -- rm -f",
 			// The switch (03-12e2): the export comes in as the signer's
 			// user, and retire-key runs behind the pinned runuser form.
-			`"$S/incoming/previous.jsonl"`, switchRunuser + "keyroster-signer ca-rotate retire-key"} {
+			`"$S/incoming/previous.jsonl"`, switchRunuser + "certlease-signer ca-rotate retire-key"} {
 			if !strings.Contains(data, want) {
 				t.Errorf("ca-rotation.md lacks %q", want)
 			}
@@ -791,9 +796,9 @@ func TestSignerInstallGenesisLinkSafety(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"runuser -u keyroster-signer -- cat /var/lib/keyroster-signer/ca-pubkeys.json >/media/transfer/ca-pubkeys.json",
-		`runuser -u keyroster-signer -- sh -c 'umask 077 && mkdir -p "$1"' sh "$S/incoming"`,
-		`runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/$f" <"/media/transfer/ceremony/$f"`,
+		"runuser -u certlease-signer -- cat /var/lib/certlease-signer/ca-pubkeys.json >/media/transfer/ca-pubkeys.json",
+		`runuser -u certlease-signer -- sh -c 'umask 077 && mkdir -p "$1"' sh "$S/incoming"`,
+		`runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/$f" <"/media/transfer/ceremony/$f"`,
 	} {
 		if !strings.Contains(data, want) {
 			t.Errorf("signer-install.md lacks %q", want)
@@ -823,7 +828,7 @@ func TestSectionWindowRefusals(t *testing.T) {
 
 // switchRunuser is the prefix every signer command of the switch sections
 // of signer-install.md runs behind (03-12e).
-const switchRunuser = "runuser -u keyroster-signer -g keyroster-signer -G tss -- "
+const switchRunuser = "runuser -u certlease-signer -g certlease-signer -G tss -- "
 
 // switchSections are the "## " sections of signer-install.md that hold the
 // switch install, the key removal and the restore from before a switch
@@ -856,7 +861,7 @@ func TestSignerInstallSwitchFences(t *testing.T) {
 	previous := false
 	for _, block := range fencedBlocks(data) {
 		for _, cmd := range joinContinued(block) {
-			if strings.Contains(cmd, "keyroster-signer install-bundle ") && strings.Contains(cmd, " --previous ") {
+			if strings.Contains(cmd, "certlease-signer install-bundle ") && strings.Contains(cmd, " --previous ") {
 				previous = true
 			}
 		}
@@ -914,11 +919,11 @@ func TestSignerInstallSwitchPreviousCopy(t *testing.T) {
 	rm, cp, inst := -1, -1, -1
 	for i, l := range lines {
 		switch {
-		case strings.HasPrefix(l, "runuser -u keyroster-signer -- rm -f ") && strings.Contains(l, `"$S/incoming/previous.jsonl"`):
+		case strings.HasPrefix(l, "runuser -u certlease-signer -- rm -f ") && strings.Contains(l, `"$S/incoming/previous.jsonl"`):
 			rm = i
-		case strings.HasPrefix(l, "runuser -u keyroster-signer -- sh -c ") && strings.Contains(l, "set -C") && strings.Contains(l, `"$S/incoming/previous.jsonl"`):
+		case strings.HasPrefix(l, "runuser -u certlease-signer -- sh -c ") && strings.Contains(l, "set -C") && strings.Contains(l, `"$S/incoming/previous.jsonl"`):
 			cp = i
-		case strings.HasPrefix(l, switchRunuser+"keyroster-signer install-bundle"):
+		case strings.HasPrefix(l, switchRunuser+"certlease-signer install-bundle"):
 			inst = i
 		}
 	}
@@ -991,11 +996,11 @@ func TestRunbookAuditVerifyPins(t *testing.T) {
 func TestSwitchRunbookLinkSafety(t *testing.T) {
 	block := func(lines ...string) string { return "```\n" + strings.Join(lines, "\n") + "\n```\n" }
 	const (
-		retire  = "keyroster-signer ca-rotate retire-key --state-dir /var/lib/keyroster-signer --role user"
-		install = "keyroster-signer install-bundle --state-dir /var/lib/keyroster-signer --bundle /var/lib/keyroster-signer/incoming/bundle.json --policy /var/lib/keyroster-signer/incoming/policy.json --previous /root/export.jsonl"
+		retire  = "certlease-signer ca-rotate retire-key --state-dir /var/lib/certlease-signer --role user"
+		install = "certlease-signer install-bundle --state-dir /var/lib/certlease-signer --bundle /var/lib/certlease-signer/incoming/bundle.json --policy /var/lib/certlease-signer/incoming/policy.json --previous /root/export.jsonl"
 		// exempt is the one existing line of the restore section that names
 		// the state directory as root: it only prints its name.
-		exempt = `echo "$S is in use by another keyroster-signer process" >&2`
+		exempt = `echo "$S is in use by another certlease-signer process" >&2`
 	)
 	for _, c := range []struct {
 		name string
@@ -1040,10 +1045,10 @@ func TestSwitchRunbookLinkSafety(t *testing.T) {
 		for _, win := range windows {
 			for _, b := range fencedBlocks(win) {
 				for _, cmd := range joinContinued(b) {
-					if strings.HasPrefix(cmd, switchRunuser+"keyroster-signer ca-rotate retire-key") {
+					if strings.HasPrefix(cmd, switchRunuser+"certlease-signer ca-rotate retire-key") {
 						retireForm = true
 					}
-					if strings.HasPrefix(cmd, switchRunuser+"keyroster-signer install-bundle") && strings.Contains(cmd, "--previous") {
+					if strings.HasPrefix(cmd, switchRunuser+"certlease-signer install-bundle") && strings.Contains(cmd, "--previous") {
 						installForm = true
 					}
 				}
@@ -1391,12 +1396,12 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 	// removed, the audit verify reads the copy on the medium, and the
 	// switch install takes no export of its own.
 	t.Run("exports_leave_the_box", func(t *testing.T) {
-		copyLine := regexp.MustCompile(`^runuser -u keyroster-signer -- cat (/tmp/\S+) >(/media/transfer/\S+) &&$`)
+		copyLine := regexp.MustCompile(`^runuser -u certlease-signer -- cat (/tmp/\S+) >(/media/transfer/\S+) &&$`)
 		n := 0
 		for _, b := range fencedBlocks(data) {
 			lines := joinContinued(b)
 			for i, l := range lines {
-				if !strings.Contains(l, "keyroster-signer export-log ") {
+				if !strings.Contains(l, "certlease-signer export-log ") {
 					continue
 				}
 				n++
@@ -1413,7 +1418,7 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 					t.Errorf("the line after export-log --out %s is not a runuser cat of it onto /media/transfer chained with &&: %s", out, lines[i+1])
 					continue
 				}
-				if lines[i+2] != "runuser -u keyroster-signer -- rm -f "+out {
+				if lines[i+2] != "runuser -u certlease-signer -- rm -f "+out {
 					t.Errorf("the copy of %s is not followed by its removal as the signer's user: %s", out, lines[i+2])
 				}
 				if !strings.HasPrefix(lines[i+3], "keyroster audit verify ") || !strings.HasSuffix(lines[i+3], " "+m[2]) {
@@ -1464,10 +1469,10 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 		if len(blocks) < 2 {
 			t.Fatalf("%d blocks in the Install the switch section, want the install and the start", len(blocks))
 		}
-		if last := blocks[len(blocks)-1]; len(last) != 1 || last[0] != "systemctl start keyroster-signer.service" {
+		if last := blocks[len(blocks)-1]; len(last) != 1 || last[0] != "systemctl start certlease-signer.service" {
 			t.Errorf("the last block of the Install the switch section is not the single start command: %q", last)
 		}
-		if strings.Index(win, "systemctl start keyroster-signer.service") < strings.Index(win, "install_previous_not_extended") {
+		if strings.Index(win, "systemctl start certlease-signer.service") < strings.Index(win, "install_previous_not_extended") {
 			t.Errorf("the start command comes before the refusal list")
 		}
 	})
@@ -1516,7 +1521,7 @@ func TestCARotationScopeIsCurrent(t *testing.T) {
 // installCopy is one copy line of an install block: the signer's user
 // writes target, below $S/incoming, from source, under umask 077 and
 // set -C (03-12e2).
-var installCopy = regexp.MustCompile(`^runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"\$1"' sh ("\$S/incoming/[^"/]+") <"([^"]+)" &&$`)
+var installCopy = regexp.MustCompile(`^runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"\$1"' sh ("\$S/incoming/[^"/]+") <"([^"]+)" &&$`)
 
 // TestCARotationInstallBlocks (03-12e2, the lesson of 03-12e's review of
 // signer-install.md): both install blocks of ca-rotation.md, ceremony 1's
@@ -1549,7 +1554,7 @@ func TestCARotationInstallBlocks(t *testing.T) {
 				t.Fatalf("%d blocks copy into incoming under set -C, want exactly 1", len(blocks))
 			}
 			lines := blocks[0]
-			rm := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "runuser -u keyroster-signer -- rm -f ") })
+			rm := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "runuser -u certlease-signer -- rm -f ") })
 			if rm < 0 {
 				t.Fatalf("the block removes nothing as the signer's user first:\n%s", strings.Join(lines, "\n"))
 			}
@@ -1557,7 +1562,7 @@ func TestCARotationInstallBlocks(t *testing.T) {
 			for _, f := range c.files {
 				want = append(want, `"$S/incoming/`+f+`"`)
 			}
-			removed := strings.Fields(strings.TrimSuffix(strings.TrimPrefix(lines[rm], "runuser -u keyroster-signer -- rm -f "), " &&"))
+			removed := strings.Fields(strings.TrimSuffix(strings.TrimPrefix(lines[rm], "runuser -u certlease-signer -- rm -f "), " &&"))
 			if !strings.HasSuffix(lines[rm], " &&") || !slices.Equal(slices.Sorted(slices.Values(removed)), slices.Sorted(slices.Values(want))) {
 				t.Fatalf("the rm line removes %q and must end in &&; want exactly %q: %q", removed, want, lines[rm])
 			}
@@ -1579,7 +1584,7 @@ func TestCARotationInstallBlocks(t *testing.T) {
 			if !slices.Equal(slices.Sorted(slices.Values(copied)), slices.Sorted(slices.Values(want))) {
 				t.Fatalf("the consecutive copy lines after the rm write %q, want %q (each a runuser copy under umask 077 and set -C ending in &&):\n%s", copied, want, strings.Join(lines, "\n"))
 			}
-			if i >= len(lines) || !strings.HasPrefix(lines[i], switchRunuser+"keyroster-signer install-bundle ") {
+			if i >= len(lines) || !strings.HasPrefix(lines[i], switchRunuser+"certlease-signer install-bundle ") {
 				t.Fatalf("the line after the copies is not install-bundle behind %q:\n%s", switchRunuser, strings.Join(lines, "\n"))
 			}
 			args := strings.Fields(lines[i])
@@ -1643,7 +1648,7 @@ func moveAsideBeforeExports(text string) []string {
 // the sentence above the heading of the block's section.
 func TestMoveAsideSentence(t *testing.T) {
 	const sentence = "First move `/media/transfer/export.jsonl` aside under another name\nand keep it: the block writes the new export under the same name."
-	const block = "```\nrunuser -u keyroster-signer -- cat /tmp/x.jsonl >/media/transfer/export.jsonl &&\nrunuser -u keyroster-signer -- rm -f /tmp/x.jsonl\n```\n"
+	const block = "```\nrunuser -u certlease-signer -- cat /tmp/x.jsonl >/media/transfer/export.jsonl &&\nrunuser -u certlease-signer -- rm -f /tmp/x.jsonl\n```\n"
 	// line is the 1-based line of the opening fence that follows prefix.
 	line := func(prefix string) string { return fmt.Sprintf("line %d ", strings.Count(prefix, "\n")+1) }
 	first := "# T\n\n## One\n\nIntro.\n" + sentence + "\n\n" + block + "\nAfter.\n\n## Two\n\nIntro.\n"
@@ -1673,7 +1678,7 @@ func TestMoveAsideSentence(t *testing.T) {
 
 // pivSecretEntryScript is the script that steps 3 and 5 of
 // docs/backends/piv.md carry word for word, in a `sudo runuser -u
-// keyroster-signer -- sh -c '<script>' sh <path>` line, to write a secret
+// certlease-signer -- sh -c '<script>' sh <path>` line, to write a secret
 // (the PIN, the management key) into a new file as the signer's user. It
 // refuses a path that already exists, whatever it is, before it asks; turns
 // the terminal's echo off and back on again (HUP, INT, QUIT and TERM end it
@@ -1691,21 +1696,21 @@ const pivSecretEntryScript = `umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1
 // pivEntryLine is one of the entry lines of piv.md steps 3 and 5: the script
 // run as the signer's user on path.
 func pivEntryLine(path string) string {
-	return "sudo runuser -u keyroster-signer -- sh -c '" + pivSecretEntryScript + "' sh " + path
+	return "sudo runuser -u certlease-signer -- sh -c '" + pivSecretEntryScript + "' sh " + path
 }
 
 // pivInstallDirLine is the one line of piv.md step 3 that root runs: it
 // creates the signer's directory.
-const pivInstallDirLine = "sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /etc/keyroster-signer/piv"
+const pivInstallDirLine = "sudo install -d -o certlease-signer -g certlease-signer -m 0700 /etc/certlease-signer/piv"
 
 // pivStateDirLine is the one line of piv.md step 4 that root runs: it
 // creates the signer's state directory, which ca-init does not create and
 // refuses unless the calling user owns it with mode 0700.
-const pivStateDirLine = "sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /var/lib/keyroster-signer"
+const pivStateDirLine = "sudo install -d -o certlease-signer -g certlease-signer -m 0700 /var/lib/certlease-signer"
 
 // pkcs11AskpassScript is the script that step 2 of docs/backends/pkcs11.md
 // carries word for word, in the third line of its block, `sudo runuser -u
-// keyroster-signer -- sh -c '<script>' sh /etc/keyroster-signer/askpass.sh`,
+// certlease-signer -- sh -c '<script>' sh /etc/certlease-signer/askpass.sh`,
 // to write the askpass script that ssh-add runs as SSH_ASKPASS. As the
 // signer's user, with umask 077, it refuses a path that already exists,
 // whatever it is (a link to nothing, a FIFO and a link to a FIFO included),
@@ -1713,27 +1718,27 @@ const pivStateDirLine = "sudo install -d -o keyroster-signer -g keyroster-signer
 // opens the path; noclobber (set -C) stays for a path that appears between
 // the tests and the redirection, which no test distinguishes. Otherwise it
 // writes exactly two lines, `#!/bin/sh` and `exec cat
-// /etc/keyroster-signer/token-pin` (the file that the second line of the
+// /etc/certlease-signer/token-pin` (the file that the second line of the
 // block writes), sets mode 0700 and prints `written:` and the path on
 // stderr; a refusal or a failure prints `nothing written` and exits 1. It
 // holds no apostrophe, so that it stays inside the single quotes of that
 // line. TestPKCS11AskpassScript runs it with the system's sh.
-const pkcs11AskpassScript = `umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && printf "%s\n" "#!/bin/sh" "exec cat /etc/keyroster-signer/token-pin" >"$1" && chmod 0700 "$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }` //nolint:gosec // G101: a shell script, not a credential
+const pkcs11AskpassScript = `umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && printf "%s\n" "#!/bin/sh" "exec cat /etc/certlease-signer/token-pin" >"$1" && chmod 0700 "$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }` //nolint:gosec // G101: a shell script, not a credential
 
 // pkcs11InstallDirLine is the one line of pkcs11.md step 2 that root runs: it
 // creates the signer's directory for the PIN file and the askpass script.
-const pkcs11InstallDirLine = "sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /etc/keyroster-signer"
+const pkcs11InstallDirLine = "sudo install -d -o certlease-signer -g certlease-signer -m 0700 /etc/certlease-signer"
 
 // pkcs11AskpassLine is the third line of pkcs11.md step 2: the script that
 // writes the askpass script, run as the signer's user on its path.
 func pkcs11AskpassLine() string {
-	return "sudo runuser -u keyroster-signer -- sh -c '" + pkcs11AskpassScript + "' sh /etc/keyroster-signer/askpass.sh"
+	return "sudo runuser -u certlease-signer -- sh -c '" + pkcs11AskpassScript + "' sh /etc/certlease-signer/askpass.sh"
 }
 
-// signerStateCommand matches a command that begins with keyroster-signer, or
-// sudo keyroster-signer, and one of the subcommands that open the state
+// signerStateCommand matches a command that begins with certlease-signer, or
+// sudo certlease-signer, and one of the subcommands that open the state
 // directory through openState: ca-init, install-bundle and ca-rotate.
-var signerStateCommand = regexp.MustCompile(`^(?:sudo )?keyroster-signer (?:ca-init|install-bundle|ca-rotate)(?: |$)`)
+var signerStateCommand = regexp.MustCompile(`^(?:sudo )?certlease-signer (?:ca-init|install-bundle|ca-rotate)(?: |$)`)
 
 // shellJoinContinued joins the lines of a fenced block as the shell does: a
 // line continues on the next only when its last byte is a backslash, so after
@@ -1759,11 +1764,11 @@ func shellJoinContinued(lines []string) []string {
 
 // bareSignerCommands returns every command of text's fenced blocks (lines
 // joined by shellJoinContinued) that begins, after its leading blanks, with
-// `keyroster-signer ` or `sudo keyroster-signer ` and one of the
+// `certlease-signer ` or `sudo certlease-signer ` and one of the
 // subcommands ca-init, install-bundle and ca-rotate. Those open the state
 // directory through openState, which refuses a directory that the calling
 // user does not own, so such a command fails for an administrator and for
-// root: a guide runs it as the signer's user (`runuser -u keyroster-signer`)
+// root: a guide runs it as the signer's user (`runuser -u certlease-signer`)
 // on a directory that root creates.
 func bareSignerCommands(text string) []string {
 	var out []string
@@ -1784,31 +1789,31 @@ func bareSignerCommands(text string) []string {
 // starts the signer only after the shred and only when the command exited 0
 // (03-12f). The fourth line enters the key twice without echo.
 var pivMgmtKeyBlock = []string{
-	"sudo systemctl stop keyroster-signer.service",
-	"K=/etc/keyroster-signer/piv/mgmt-key",
-	`sudo runuser -u keyroster-signer -- rm -f "$K"`,
+	"sudo systemctl stop certlease-signer.service",
+	"K=/etc/certlease-signer/piv/mgmt-key",
+	`sudo runuser -u certlease-signer -- rm -f "$K"`,
 	pivEntryLine(`"$K"`),
-	`sudo runuser -u keyroster-signer -- keyroster-signer ca-rotate <arguments> --state-dir /var/lib/keyroster-signer; rc=$?; sudo runuser -u keyroster-signer -- shred -u "$K"; test "$rc" -eq 0 && sudo systemctl start keyroster-signer.service`,
+	`sudo runuser -u certlease-signer -- certlease-signer ca-rotate <arguments> --state-dir /var/lib/certlease-signer; rc=$?; sudo runuser -u certlease-signer -- shred -u "$K"; test "$rc" -eq 0 && sudo systemctl start certlease-signer.service`,
 }
 
 // sudoRunuserScript is runuserScript with an optional leading sudo: the
 // script argument of a runuser sh -c that the signer's own shell runs, the
 // only single-quoted text pivMgmtKeyBlockProblems treats as opaque (03-12f).
-var sudoRunuserScript = regexp.MustCompile(`^((?:sudo )?runuser -u keyroster-signer (?:-- )?sh -c )'[^']*'`)
+var sudoRunuserScript = regexp.MustCompile(`^((?:sudo )?runuser -u certlease-signer (?:-- )?sh -c )'[^']*'`)
 
 // pivMgmtKeyBlockProblems applies the block rules of piv.md step 5 to win
 // and returns one problem per broken rule, each starting with the rule's
 // name: "consecutive" when no fenced block holds the lines of
 // pivMgmtKeyBlock as consecutive whole lines in order; and, for every
 // command of win's fenced blocks (continuations joined, each line split at
-// its control operators) that names /etc/keyroster-signer/piv or $K, the
+// its control operators) that names /etc/certlease-signer/piv or $K, the
 // binding of K excepted, "runuser" when it does not start with sudo runuser
-// -u keyroster-signer, and "redirect" when, with its sh -c script masked,
+// -u certlease-signer, and "redirect" when, with its sh -c script masked,
 // a redirect that root's shell opens names the directory or $K. The
 // directory belongs to the signer's user, who could plant a link there
 // (03-12f).
 func pivMgmtKeyBlockProblems(win string) []string {
-	const dir, binding = "/etc/keyroster-signer/piv", "K=/etc/keyroster-signer/piv/mgmt-key"
+	const dir, binding = "/etc/certlease-signer/piv", "K=/etc/certlease-signer/piv/mgmt-key"
 	var problems []string
 	blocks := fencedBlocks(win)
 	found := false
@@ -1838,7 +1843,7 @@ func pivMgmtKeyBlockProblems(win string) []string {
 				if cmd == binding || !names(cmd) {
 					continue
 				}
-				if !strings.HasPrefix(cmd, "sudo runuser -u keyroster-signer ") {
+				if !strings.HasPrefix(cmd, "sudo runuser -u certlease-signer ") {
 					problems = append(problems, "runuser: "+cmd)
 					continue
 				}
@@ -1902,7 +1907,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			section: "4. Create the state directory and the CA keys in the TPM"})
 		cats := 0
 		for _, l := range strings.Split(sec4, "\n") {
-			if strings.Contains(l, "cat /var/lib/keyroster-signer/ca-pubkeys.json >") {
+			if strings.Contains(l, "cat /var/lib/certlease-signer/ca-pubkeys.json >") {
 				cats++
 			}
 		}
@@ -1914,7 +1919,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			t.Errorf("%s points to the block of signer-install.md's section 6, which now holds %d fenced blocks, want 1", who, len(blocks6))
 		} else {
 			block6 := strings.Join(blocks6[0], "\n")
-			for _, want := range []string{"-g keyroster-signer -G tss", "keyroster-signer install-bundle"} {
+			for _, want := range []string{"-g certlease-signer -G tss", "certlease-signer install-bundle"} {
 				if !strings.Contains(block6, want) {
 					t.Errorf("%s points to the block of signer-install.md's section 6, which no longer holds %q", who, want)
 				}
@@ -1972,7 +1977,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			}
 		}
 		holds(t, `signer-install.md "### Restore from before the last switch"`, strings.Join(restore, "\n"), []string{
-			"ls -la /var/lib/keyroster-signer/tpm/", "a restore from before a prepare",
+			"ls -la /var/lib/certlease-signer/tpm/", "a restore from before a prepare",
 		})
 	})
 	t.Run("piv_mgmt_key_round_trip", func(t *testing.T) {
@@ -1989,9 +1994,9 @@ func TestCARotationBackendSteps(t *testing.T) {
 			rule string // the one rule that refuses it; "" for accepted
 		}{
 			{"the five lines as written", fixture(b...), ""},
-			{"a start between the fourth and the fifth line", fixture(b[0], b[1], b[2], b[3], "sudo systemctl start keyroster-signer.service", b[4]), "consecutive"},
-			{"the fifth line without its shred", fixture(b[0], b[1], b[2], b[3], strings.Replace(b[4], `sudo runuser -u keyroster-signer -- shred -u "$K"; `, "", 1)), "consecutive"},
-			{"a sixth line with a root redirect to $K", fixture(append(slices.Clone(b), `sudo runuser -u keyroster-signer -- true >"$K"`)...), "redirect"},
+			{"a start between the fourth and the fifth line", fixture(b[0], b[1], b[2], b[3], "sudo systemctl start certlease-signer.service", b[4]), "consecutive"},
+			{"the fifth line without its shred", fixture(b[0], b[1], b[2], b[3], strings.Replace(b[4], `sudo runuser -u certlease-signer -- shred -u "$K"; `, "", 1)), "consecutive"},
+			{"a sixth line with a root redirect to $K", fixture(append(slices.Clone(b), `sudo runuser -u certlease-signer -- true >"$K"`)...), "redirect"},
 			{"a sixth line that removes $K as root", fixture(append(slices.Clone(b), `sudo rm -f "$K"`)...), "runuser"},
 		} {
 			got := pivMgmtKeyBlockProblems(c.text)
@@ -2013,7 +2018,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			t.Errorf("piv.md step 5: %s", p)
 		}
 		for _, l := range strings.Split(win, "\n") {
-			if strings.TrimSpace(l) == "sudo shred -u /etc/keyroster-signer/piv/mgmt-key" {
+			if strings.TrimSpace(l) == "sudo shred -u /etc/certlease-signer/piv/mgmt-key" {
 				t.Errorf("piv.md step 5 shreds the management key as root, below a directory of the signer's user: %s", l)
 			}
 		}
@@ -2041,7 +2046,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			}
 		}
 		// The history advice comes before the block it is for.
-		history, blockStart := strings.Index(flat, "Turn the shell's history off first, as in step 3"), strings.Index(flat, "K=/etc/keyroster-signer/piv/mgmt-key")
+		history, blockStart := strings.Index(flat, "Turn the shell's history off first, as in step 3"), strings.Index(flat, "K=/etc/certlease-signer/piv/mgmt-key")
 		if history < 0 || blockStart < 0 || history > blockStart {
 			t.Error("piv.md step 5 gives the history advice after the block (or not at all): `Turn the shell's history off first, as in step 3` must come before the block")
 		}
@@ -2051,7 +2056,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 		// the signer, and the commands of the guide call it by name.
 		data := string(readTestFile(t, filepath.Join("..", "..", "docs", "backends", "piv.md")))
 		build := window(t, data, &signingSection{id: "build", file: "piv.md", section: "Default binaries do not include PIV"})
-		const installLine = "sudo install -m 0755 -o root -g root keyroster-signer /usr/local/bin/"
+		const installLine = "sudo install -m 0755 -o root -g root certlease-signer /usr/local/bin/"
 		hasInstall := false
 		for _, b := range fencedBlocks(build) {
 			for _, l := range b {
@@ -2064,19 +2069,19 @@ func TestCARotationBackendSteps(t *testing.T) {
 			t.Errorf("piv.md's build section lacks the line %q in a fenced block", installLine)
 		}
 		holds(t, "piv.md's build section", build, []string{
-			"Install this build on the signer host as `/usr/local/bin/keyroster-signer`",
+			"Install this build on the signer host as `/usr/local/bin/certlease-signer`",
 			"the shipped unit runs that path",
-			"call `keyroster-signer` by name",
+			"call `certlease-signer` by name",
 		})
-		unit := string(readTestFile(t, filepath.Join("..", "..", "deploy", "systemd", "keyroster-signer.service")))
+		unit := string(readTestFile(t, filepath.Join("..", "..", "deploy", "systemd", "certlease-signer.service")))
 		var execs []string
 		for _, l := range strings.Split(unit, "\n") {
 			if strings.HasPrefix(l, "ExecStart=") {
 				execs = append(execs, l)
 			}
 		}
-		if len(execs) != 1 || !strings.HasPrefix(execs[0], "ExecStart=/usr/local/bin/keyroster-signer ") {
-			t.Errorf("the guide installs the PIV build at /usr/local/bin/keyroster-signer, and the unit's ExecStart lines are %q: the unit must run that path", execs)
+		if len(execs) != 1 || !strings.HasPrefix(execs[0], "ExecStart=/usr/local/bin/certlease-signer ") {
+			t.Errorf("the guide installs the PIV build at /usr/local/bin/certlease-signer, and the unit's ExecStart lines are %q: the unit must run that path", execs)
 		}
 	})
 	t.Run("piv_step_3_files", func(t *testing.T) {
@@ -2103,8 +2108,8 @@ func TestCARotationBackendSteps(t *testing.T) {
 			start: "### 3. Store the PIN and management key for the signer", end: "### 4. Initialise the CA"})
 		wantBlock := []string{
 			pivInstallDirLine,
-			pivEntryLine("/etc/keyroster-signer/piv/pin"),
-			pivEntryLine("/etc/keyroster-signer/piv/mgmt-key"),
+			pivEntryLine("/etc/certlease-signer/piv/pin"),
+			pivEntryLine("/etc/certlease-signer/piv/mgmt-key"),
 		}
 		blocks := fencedBlocks(step3)
 		if len(blocks) != 1 {
@@ -2166,10 +2171,10 @@ func TestCARotationBackendSteps(t *testing.T) {
 			start: "### 4. Initialise the CA", end: "### 5. Remove the management key from the signer host"})
 		wantBlock := []string{
 			pivStateDirLine,
-			"sudo runuser -u keyroster-signer -- keyroster-signer ca-init --state-dir /var/lib/keyroster-signer \\",
+			"sudo runuser -u certlease-signer -- certlease-signer ca-init --state-dir /var/lib/certlease-signer \\",
 			"--backend piv \\",
-			"--backend-opt pin-file=/etc/keyroster-signer/piv/pin \\",
-			"--backend-opt mgmt-key-file=/etc/keyroster-signer/piv/mgmt-key",
+			"--backend-opt pin-file=/etc/certlease-signer/piv/pin \\",
+			"--backend-opt mgmt-key-file=/etc/certlease-signer/piv/mgmt-key",
 		}
 		blocks := fencedBlocks(step4)
 		if len(blocks) != 1 {
@@ -2189,18 +2194,18 @@ func TestCARotationBackendSteps(t *testing.T) {
 		}
 		for _, l := range strings.Split(step4, "\n") {
 			l = strings.TrimSpace(l)
-			if strings.HasPrefix(l, "keyroster-signer ca-init") {
+			if strings.HasPrefix(l, "certlease-signer ca-init") {
 				t.Errorf("piv.md step 4 runs ca-init as the calling user, who does not own the state directory: %s", l)
 			}
-			if strings.HasPrefix(l, "sudo keyroster-signer") {
-				t.Errorf("piv.md step 4 runs keyroster-signer as root, which does not own the state directory: %s", l)
+			if strings.HasPrefix(l, "sudo certlease-signer") {
+				t.Errorf("piv.md step 4 runs certlease-signer as root, which does not own the state directory: %s", l)
 			}
 		}
 		holds(t, "piv.md step 4", step4, []string{
 			"refuses a state directory that the calling user does not own or whose mode is not 0700",
 			"it does not create one",
 			"Root creates the directory and nothing below it",
-			"it writes `/var/lib/keyroster-signer/ca-pubkeys.json`",
+			"it writes `/var/lib/certlease-signer/ca-pubkeys.json`",
 			"copy the file out as that user, with the `cat` line of section 4",
 			"is written for a root shell (`sudo -i`)",
 			"the shell that opens the file on the medium is yours, not root's",
@@ -2219,19 +2224,19 @@ func TestCARotationBackendSteps(t *testing.T) {
 		data := string(readTestFile(t, filepath.Join("..", "..", "docs", "backends", "pkcs11.md")))
 		intro := window(t, data, &signingSection{id: "setup", file: "pkcs11.md", section: "Setup", start: "## Setup", end: "### 1. Prepare the token"})
 		holds(t, "the introduction to pkcs11.md's Setup", intro, []string{
-			"The OS user that runs `keyroster-signer` is `keyroster-signer`, the user of the shipped units",
+			"The OS user that runs `certlease-signer` is `certlease-signer`, the user of the shipped units",
 			"which `deploy/sysusers.d/keyroster.conf` creates",
 			"install the binary and that user",
 			"written for an administrator's shell, with `sudo` in front",
 		})
 		if strings.Contains(normalizeSpace(data), "`signer` is the OS user") {
-			t.Error("pkcs11.md still calls the OS user `signer` (a placeholder) instead of `keyroster-signer`, the user of the shipped units")
+			t.Error("pkcs11.md still calls the OS user `signer` (a placeholder) instead of `certlease-signer`, the user of the shipped units")
 		}
 		for _, b := range fencedBlocks(data) {
 			for _, l := range b {
 				for _, old := range []string{"-o signer", "-g signer", "signer:signer"} {
 					if strings.Contains(l, old) {
-						t.Errorf("pkcs11.md shows the placeholder user `signer` in a command (%q), not `keyroster-signer`: %s", old, strings.TrimSpace(l))
+						t.Errorf("pkcs11.md shows the placeholder user `signer` in a command (%q), not `certlease-signer`: %s", old, strings.TrimSpace(l))
 					}
 				}
 			}
@@ -2239,34 +2244,34 @@ func TestCARotationBackendSteps(t *testing.T) {
 		sysusers := string(readTestFile(t, filepath.Join("..", "..", "deploy", "sysusers.d", "keyroster.conf")))
 		hasUser := false
 		for _, l := range strings.Split(strings.ReplaceAll(sysusers, "\r\n", "\n"), "\n") {
-			if strings.HasPrefix(l, "u keyroster-signer ") {
+			if strings.HasPrefix(l, "u certlease-signer ") {
 				hasUser = true
 			}
 		}
 		if !hasUser {
-			t.Error("deploy/sysusers.d/keyroster.conf has no line `u keyroster-signer `, so pkcs11.md's sentence that it creates the user of the shipped units is no longer true")
+			t.Error("deploy/sysusers.d/keyroster.conf has no line `u certlease-signer `, so pkcs11.md's sentence that it creates the user of the shipped units is no longer true")
 		}
 		step3 := window(t, data, &signingSection{id: "step_3", file: "pkcs11.md", section: "Setup",
 			start: "### 3. Run a dedicated agent for the signer", end: "### 4. Load the token"})
 		holds(t, "pkcs11.md step 3", step3, []string{
-			"The repository ships a unit for this agent, `deploy/systemd/keyroster-signer-agent.service`",
-			"it runs the agent as `keyroster-signer` on this socket and creates the socket directory",
+			"The repository ships a unit for this agent, `deploy/systemd/certlease-signer-agent.service`",
+			"it runs the agent as `certlease-signer` on this socket and creates the socket directory",
 			"Its `-P` list names three modules: set it to the one module in use",
 			"The unit sets no `YUBIHSM_PKCS11_CONF`",
 			"No run has loaded a PKCS#11 module through this unit yet (UNVERIFIED",
-			"ssh-agent -D -a /run/keyroster-signer-agent/agent.sock -P MODULE",
+			"ssh-agent -D -a /run/certlease-signer-agent/agent.sock -P MODULE",
 		})
 		if strings.Contains(step3, "Plan 01-13") {
 			t.Error("pkcs11.md step 3 still says that plan 01-13 ships the systemd units, although the agent's unit is in deploy/systemd")
 		}
-		unit := strings.ReplaceAll(string(readTestFile(t, filepath.Join("..", "..", "deploy", "systemd", "keyroster-signer-agent.service"))), "\r\n", "\n")
+		unit := strings.ReplaceAll(string(readTestFile(t, filepath.Join("..", "..", "deploy", "systemd", "certlease-signer-agent.service"))), "\r\n", "\n")
 		var execs []string
 		hasUnitUser, hasRuntimeDir := false, false
 		for _, l := range strings.Split(unit, "\n") {
 			switch {
-			case l == "User=keyroster-signer":
+			case l == "User=certlease-signer":
 				hasUnitUser = true
-			case l == "RuntimeDirectory=keyroster-signer-agent":
+			case l == "RuntimeDirectory=certlease-signer-agent":
 				hasRuntimeDir = true
 			case strings.HasPrefix(l, "ExecStart="):
 				execs = append(execs, l)
@@ -2276,16 +2281,16 @@ func TestCARotationBackendSteps(t *testing.T) {
 			}
 		}
 		if !hasUnitUser {
-			t.Error("the agent unit has no line `User=keyroster-signer`, but pkcs11.md step 3 says that it runs the agent as `keyroster-signer`")
+			t.Error("the agent unit has no line `User=certlease-signer`, but pkcs11.md step 3 says that it runs the agent as `certlease-signer`")
 		}
 		if !hasRuntimeDir {
-			t.Error("the agent unit has no line `RuntimeDirectory=keyroster-signer-agent`, but pkcs11.md step 3 says that it creates the socket directory")
+			t.Error("the agent unit has no line `RuntimeDirectory=certlease-signer-agent`, but pkcs11.md step 3 says that it creates the socket directory")
 		}
 		if len(execs) != 1 {
 			t.Errorf("the agent unit has %d ExecStart= lines, want 1: %q", len(execs), execs)
 		} else {
-			if !strings.Contains(execs[0], " -a /run/keyroster-signer-agent/agent.sock ") {
-				t.Errorf("the agent unit's ExecStart= line does not run the agent on /run/keyroster-signer-agent/agent.sock, the socket that pkcs11.md step 3 names: %s", execs[0])
+			if !strings.Contains(execs[0], " -a /run/certlease-signer-agent/agent.sock ") {
+				t.Errorf("the agent unit's ExecStart= line does not run the agent on /run/certlease-signer-agent/agent.sock, the socket that pkcs11.md step 3 names: %s", execs[0])
 			}
 			_, list, found := strings.Cut(execs[0], " -P ")
 			if !found || len(strings.Split(list, ",")) != 3 {
@@ -2307,7 +2312,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			start: "### 2. Store the PIN for ssh-add", end: "### 3. Run a dedicated agent for the signer"})
 		wantBlock := []string{
 			pkcs11InstallDirLine,
-			pivEntryLine("/etc/keyroster-signer/token-pin"),
+			pivEntryLine("/etc/certlease-signer/token-pin"),
 			pkcs11AskpassLine(),
 		}
 		blocks := fencedBlocks(step2)
@@ -2337,8 +2342,8 @@ func TestCARotationBackendSteps(t *testing.T) {
 				t.Errorf("pkcs11.md step 2 edits a file as root below the signer's directory: %s", l)
 			}
 		}
-		if !strings.Contains(pkcs11AskpassScript, "exec cat /etc/keyroster-signer/token-pin") {
-			t.Error("the askpass script of step 2's third line no longer prints /etc/keyroster-signer/token-pin, the file that the second line writes")
+		if !strings.Contains(pkcs11AskpassScript, "exec cat /etc/certlease-signer/token-pin") {
+			t.Error("the askpass script of step 2's third line no longer prints /etc/certlease-signer/token-pin, the file that the second line writes")
 		}
 		if !strings.Contains(pkcs11AskpassScript, `[ ! -e "$1" ] && [ ! -L "$1" ] && printf`) {
 			t.Error("the askpass script of step 2's third line no longer tests `[ ! -e \"$1\" ] && [ ! -L \"$1\" ]` before the redirection, so the guide's sentence that it refuses a path that already exists, whatever it is, before it opens it is no longer true")
@@ -2370,10 +2375,10 @@ func TestCARotationBackendSteps(t *testing.T) {
 		step4 := window(t, data, &signingSection{id: "step_4", file: "pkcs11.md", section: "Setup",
 			start: "### 4. Load the token", end: "### 5. Initialise the CA"})
 		wantBlock := []string{
-			"sudo runuser -u keyroster-signer -- env SSH_AUTH_SOCK=/run/keyroster-signer-agent/agent.sock \\",
-			"SSH_ASKPASS=/etc/keyroster-signer/askpass.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 \\",
+			"sudo runuser -u certlease-signer -- env SSH_AUTH_SOCK=/run/certlease-signer-agent/agent.sock \\",
+			"SSH_ASKPASS=/etc/certlease-signer/askpass.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 \\",
 			"ssh-add -s MODULE </dev/null",
-			"sudo runuser -u keyroster-signer -- env SSH_AUTH_SOCK=/run/keyroster-signer-agent/agent.sock ssh-add -l -E sha256",
+			"sudo runuser -u certlease-signer -- env SSH_AUTH_SOCK=/run/certlease-signer-agent/agent.sock ssh-add -l -E sha256",
 		}
 		blocks := fencedBlocks(step4)
 		if len(blocks) != 1 {
@@ -2413,9 +2418,9 @@ func TestCARotationBackendSteps(t *testing.T) {
 		step5 := window(t, data, &signingSection{id: "step_5", file: "pkcs11.md", section: "Setup", start: "### 5. Initialise the CA"})
 		wantBlock := []string{
 			pivStateDirLine,
-			"sudo runuser -u keyroster-signer -- keyroster-signer ca-init --state-dir /var/lib/keyroster-signer \\",
+			"sudo runuser -u certlease-signer -- certlease-signer ca-init --state-dir /var/lib/certlease-signer \\",
 			"--backend agent \\",
-			"--backend-opt socket=/run/keyroster-signer-agent/agent.sock \\",
+			"--backend-opt socket=/run/certlease-signer-agent/agent.sock \\",
 			"--backend-opt custody=pkcs11-agent \\",
 			"--key user=SHA256:... --key host=SHA256:... --key machine=SHA256:... \\",
 			"--key ops=SHA256:... --key log=SHA256:...",
@@ -2437,18 +2442,18 @@ func TestCARotationBackendSteps(t *testing.T) {
 		}
 		for _, l := range strings.Split(step5, "\n") {
 			l = strings.TrimSpace(l)
-			if strings.HasPrefix(l, "keyroster-signer ca-init") {
+			if strings.HasPrefix(l, "certlease-signer ca-init") {
 				t.Errorf("pkcs11.md step 5 runs ca-init as the calling user, who does not own the state directory: %s", l)
 			}
-			if strings.HasPrefix(l, "sudo keyroster-signer") {
-				t.Errorf("pkcs11.md step 5 runs keyroster-signer as root, which does not own the state directory: %s", l)
+			if strings.HasPrefix(l, "sudo certlease-signer") {
+				t.Errorf("pkcs11.md step 5 runs certlease-signer as root, which does not own the state directory: %s", l)
 			}
 		}
 		holds(t, "pkcs11.md step 5", step5, []string{
 			"refuses a state directory that the calling user does not own or whose mode is not 0700",
 			"it does not create one",
 			"Root creates the directory and nothing below it",
-			"It writes `/var/lib/keyroster-signer/ca-pubkeys.json`",
+			"It writes `/var/lib/certlease-signer/ca-pubkeys.json`",
 			"copy the file out as that user, with the `cat` line of section 4",
 			"is written for a root shell (`sudo -i`)",
 			"the shell that opens the file on the medium is yours, not root's",
@@ -2482,14 +2487,14 @@ func TestCARotationBackendSteps(t *testing.T) {
 			"with the `cat` line of section 4 of signer-install.md, in a root shell",
 			"With another backend (a software key, see [custody.md](../security/custody.md), or plain keys in the signer's agent, for test and development only)",
 			"use the lines of section 4 of signer-install.md with that backend's own `--backend`, `--backend-opt` and `--key` arguments in place of `--backend tpm`",
-			"and without the group options `-g keyroster-signer -G tss`",
+			"and without the group options `-g certlease-signer -G tss`",
 		})
 		if strings.Contains(two, "arrive with plan") {
 			t.Error("root-ceremony.md section 2 still says that the signer's commands `arrive with plan` 01-07, although they exist")
 		}
 		for _, b := range fencedBlocks(two) {
 			for _, l := range b {
-				if strings.Contains(l, "keyroster-signer") {
+				if strings.Contains(l, "certlease-signer") {
 					t.Errorf("root-ceremony.md section 2 shows a signer command in a block: %s", strings.TrimSpace(l))
 				}
 			}
@@ -2559,10 +2564,10 @@ func TestCARotationBackendSteps(t *testing.T) {
 			text string
 			want int
 		}{
-			{"ca-rotate with its arguments", fence("keyroster-signer ca-rotate prepare --state-dir /var/lib/keyroster-signer --role user"), 1},
-			{"install-bundle under sudo", fence("sudo keyroster-signer install-bundle --state-dir X"), 1},
-			{"ca-init on a continued line after runuser", fence(`runuser -u keyroster-signer -- \`, "  keyroster-signer ca-init --state-dir X --backend tpm"), 0},
-			{"ca-init on the line after a backslash and a blank", fence("runuser -u keyroster-signer -- \\ ", "  keyroster-signer ca-init --state-dir X --backend tpm"), 1},
+			{"ca-rotate with its arguments", fence("certlease-signer ca-rotate prepare --state-dir /var/lib/certlease-signer --role user"), 1},
+			{"install-bundle under sudo", fence("sudo certlease-signer install-bundle --state-dir X"), 1},
+			{"ca-init on a continued line after runuser", fence(`runuser -u certlease-signer -- \`, "  certlease-signer ca-init --state-dir X --backend tpm"), 0},
+			{"ca-init on the line after a backslash and a blank", fence("runuser -u certlease-signer -- \\ ", "  certlease-signer ca-init --state-dir X --backend tpm"), 1},
 		} {
 			if got := bareSignerCommands(c.text); len(got) != c.want {
 				t.Errorf("bareSignerCommands on %s returns %q, want %d result(s)", c.name, got, c.want)
@@ -2580,7 +2585,7 @@ func TestCARotationBackendSteps(t *testing.T) {
 			files++
 			rel, _ := filepath.Rel(root, path)
 			for _, c := range bareSignerCommands(string(readTestFile(t, path))) {
-				t.Errorf("docs/%s shows `%s`, which runs as the calling user, who does not own the state directory: run it as `runuser -u keyroster-signer`, on a state directory that root creates", filepath.ToSlash(rel), c)
+				t.Errorf("docs/%s shows `%s`, which runs as the calling user, who does not own the state directory: run it as `runuser -u certlease-signer`, on a state directory that root creates", filepath.ToSlash(rel), c)
 			}
 			return nil
 		})
@@ -2604,8 +2609,8 @@ func TestCARotationBackendSteps(t *testing.T) {
 		// name the state directory itself.
 		win := window(t, caRotationRunbook(t), &signingSection{id: "abort", file: "ca-rotation.md", section: "Abort"})
 		holds(t, `ca-rotation.md "Abort: withdraw the next CA key"`, win, []string{
-			"/var/lib/keyroster-signer/software/user-g2.age", "/var/lib/keyroster-signer/tpm/user-g2.tpmkey",
-			"/var/lib/keyroster-signer/tpm/user-g2.auth",
+			"/var/lib/certlease-signer/software/user-g2.age", "/var/lib/certlease-signer/tpm/user-g2.tpmkey",
+			"/var/lib/certlease-signer/tpm/user-g2.auth",
 		})
 		if strings.Contains(win, "$S") {
 			t.Errorf(`ca-rotation.md "Abort: withdraw the next CA key" uses $S, which no block of that section binds`)

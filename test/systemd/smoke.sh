@@ -5,34 +5,34 @@
 #
 # Runs as root and changes the host: it installs both binaries in
 # /usr/local/bin, the sysusers file and both units, creates the users
-# keyroster-signer, kradmin and outsider, and starts the units. Run it only on
+# certlease-signer, kradmin and outsider, and starts the units. Run it only on
 # a throwaway host; CI runs it in the systemd-sandbox job
 # (.github/workflows/systemd.yml).
 #
 # It replays the e2e bootstrap (test/e2e/bootstrap_test.go) against the
 # installed units: the signer's own ssh-agent unit holds five generated role
-# keys (agent backend), ca-init and install-bundle run as keyroster-signer,
+# keys (agent backend), ca-init and install-bundle run as certlease-signer,
 # a software root in a temporary agent signs the genesis bundle, and then
-# keyroster-signer.service starts. It checks that
-#   - kradmin (member of keyroster-admin) issues a certificate over the socket,
+# certlease-signer.service starts. It checks that
+#   - kradmin (member of certlease-admin) issues a certificate over the socket,
 #     signed by the user CA, and outsider (not a member) cannot connect;
 #   - the running signer's network namespace contains only lo;
 #   - systemd reports the core sandbox settings and the process runs as
-#     keyroster-signer with no capabilities, no_new_privs and seccomp;
-#   - keyroster-signer doctor passes as keyroster-signer and states the
+#     certlease-signer with no capabilities, no_new_privs and seccomp;
+#   - certlease-signer doctor passes as certlease-signer and states the
 #     weaker custody of this test setup (SOFTWARE ROOT, plain keys in
 #     ssh-agent), and fails when run as root;
 #   - systemd parsed the signer's restart policy: no restart on exit 78,
 #     restarts spaced and capped;
 #   - the signer's ssh-agent unit, which holds the CA keys, runs as
-#     keyroster-signer with no capabilities, no_new_privs and seccomp, and
+#     certlease-signer with no capabilities, no_new_privs and seccomp, and
 #     systemd reports its sandbox settings (MemoryDenyWriteExecute,
 #     localhost-only IP, address families);
 #   - systemd-analyze security rates the signer unit at or below THRESHOLD
 #     and the agent unit at or below AGENT_THRESHOLD (exposure x10; 20 = 2.0);
 #   - signer-install.md's restore hold refuses every start of the signer and
 #     server units, its file restore refuses while signer.lock is held, puts
-#     signer.db and the backup's -wal back as keyroster-signer 0600 and
+#     signer.db and the backup's -wal back as certlease-signer 0600 and
 #     removes a stale -shm the backup does not have, and after its release
 #     the signer starts and doctor passes, also
 #     when it had crash-looped into its start limit before the hold;
@@ -67,9 +67,9 @@ set -euo pipefail
 THRESHOLD=${CERTLEASE_SECURITY_THRESHOLD:-20}
 AGENT_THRESHOLD=${CERTLEASE_AGENT_SECURITY_THRESHOLD:-14}
 
-SIGNER_SOCK=/run/keyroster-signer/signer.sock
-AGENT_SOCK=/run/keyroster-signer-agent/agent.sock
-STATE=/var/lib/keyroster-signer
+SIGNER_SOCK=/run/certlease-signer/signer.sock
+AGENT_SOCK=/run/certlease-signer-agent/agent.sock
+STATE=/var/lib/certlease-signer
 
 step() { printf '\n=== %s\n' "$*"; }
 fail() {
@@ -97,7 +97,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-as_signer() { runuser -u keyroster-signer -- env -i PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
+as_signer() { runuser -u certlease-signer -- env -i PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
 as_user() {
 	local u=$1
 	shift
@@ -131,32 +131,32 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
 else
 	build=(env)
 fi
-for cmd in keyroster keyroster-signer; do
+for cmd in keyroster certlease-signer; do
 	"${build[@]}" CGO_ENABLED=0 go -C "$repo" build -trimpath -o "$bin/$cmd" "./cmd/$cmd"
 done
-install -m 0755 -o root -g root "$bin/keyroster" "$bin/keyroster-signer" /usr/local/bin/
-keyroster-signer version
+install -m 0755 -o root -g root "$bin/keyroster" "$bin/certlease-signer" /usr/local/bin/
+certlease-signer version
 
 step "Install sysusers and units"
 install -D -m 0644 "$repo/deploy/sysusers.d/keyroster.conf" /etc/sysusers.d/keyroster.conf
 systemd-sysusers /etc/sysusers.d/keyroster.conf
-getent passwd keyroster-signer
-getent group keyroster-admin
-install -m 0644 "$repo/deploy/systemd/keyroster-signer.service" "$repo/deploy/systemd/keyroster-signer-agent.service" /etc/systemd/system/
+getent passwd certlease-signer
+getent group certlease-admin
+install -m 0644 "$repo/deploy/systemd/certlease-signer.service" "$repo/deploy/systemd/certlease-signer-agent.service" /etc/systemd/system/
 systemctl daemon-reload
-useradd --create-home --shell /bin/bash --groups keyroster-admin kradmin
+useradd --create-home --shell /bin/bash --groups certlease-admin kradmin
 useradd --create-home --shell /bin/bash outsider
 id kradmin
 id outsider
 # ca-init and install-bundle run before the unit first starts, so the state
 # directory is created here with the mode and owner StateDirectory= keeps.
-install -d -o keyroster-signer -g keyroster-signer -m 0700 "$STATE"
+install -d -o certlease-signer -g certlease-signer -m 0700 "$STATE"
 
 step "Start the signer's ssh-agent unit and load five role keys"
-systemctl start keyroster-signer-agent.service
+systemctl start certlease-signer-agent.service
 wait_socket "$AGENT_SOCK"
 keys=$work/role-keys
-install -d -o keyroster-signer -g keyroster-signer -m 0700 "$keys"
+install -d -o certlease-signer -g certlease-signer -m 0700 "$keys"
 keyargs=()
 for role in user host machine ops log; do
 	as_signer ssh-keygen -q -t ed25519 -N '' -C "$role-key" -f "$keys/$role"
@@ -165,8 +165,8 @@ for role in user host machine ops log; do
 done
 as_signer env SSH_AUTH_SOCK="$AGENT_SOCK" ssh-add -l
 
-step "ca-init as keyroster-signer (agent backend)"
-as_signer keyroster-signer ca-init --state-dir "$STATE" --backend agent \
+step "ca-init as certlease-signer (agent backend)"
+as_signer certlease-signer ca-init --state-dir "$STATE" --backend agent \
 	--backend-opt "socket=$AGENT_SOCK" "${keyargs[@]}"
 
 step "Root ceremony: genesis policy with kradmin's admin key, software root in a temporary agent"
@@ -205,25 +205,25 @@ kill "$root_agent_pid"
 installation_id=$(sed -n 's/.*"installation_id": *"\([0-9a-f]\{32\}\)".*/\1/p' "$cer/bundle/bundle.json")
 [ -n "$installation_id" ] || fail "the genesis bundle names no installation ID"
 
-step "install-bundle as keyroster-signer"
+step "install-bundle as certlease-signer"
 in=$work/bundle-in
-install -d -o keyroster-signer -g keyroster-signer -m 0700 "$in"
-# keyroster-signer owns $in, so the files are written as that user, as in
+install -d -o certlease-signer -g certlease-signer -m 0700 "$in"
+# certlease-signer owns $in, so the files are written as that user, as in
 # signer-install.md step 6; root's shell opens only the ceremony's files.
 for f in bundle.json bundle.json.sigs policy.json policy.json.sigs; do
 	as_signer sh -c 'umask 077 && set -C && cat >"$1"' sh "$in/$f" <"$cer/bundle/$f"
 done
-as_signer keyroster-signer install-bundle --state-dir "$STATE" --threshold 1 --pin "$root_fp" \
+as_signer certlease-signer install-bundle --state-dir "$STATE" --threshold 1 --pin "$root_fp" \
 	--bundle "$in/bundle.json" --policy "$in/policy.json"
 
-step "Start keyroster-signer.service"
-systemctl start keyroster-signer.service
+step "Start certlease-signer.service"
+systemctl start certlease-signer.service
 wait_socket "$SIGNER_SOCK"
-systemctl --no-pager status keyroster-signer.service || true
+systemctl --no-pager status certlease-signer.service || true
 ls -l "$SIGNER_SOCK"
-[ "$(stat -c '%a %G' "$SIGNER_SOCK")" = "660 keyroster-admin" ] || fail "socket mode/group is $(stat -c '%a %G' "$SIGNER_SOCK"), want 660 keyroster-admin"
+[ "$(stat -c '%a %G' "$SIGNER_SOCK")" = "660 certlease-admin" ] || fail "socket mode/group is $(stat -c '%a %G' "$SIGNER_SOCK"), want 660 certlease-admin"
 
-step "kradmin (keyroster-admin) issues a user certificate over the socket"
+step "kradmin (certlease-admin) issues a user certificate over the socket"
 start_agent kradmin /home/kradmin/agent.sock
 as_user kradmin env SSH_AUTH_SOCK=/home/kradmin/agent.sock ssh-add -q /home/kradmin/admin
 as_user kradmin ssh-keygen -q -t ed25519 -N '' -C alice -f /home/kradmin/alice
@@ -237,7 +237,7 @@ user_ca_fp=$(fp_of "$keys/user.pub")
 ssh-keygen -L -f "$cert" | grep -q "Signing CA: ED25519 $user_ca_fp" || fail "certificate not signed by the user CA $user_ca_fp"
 echo "certificate issued by kradmin, signed by user CA $user_ca_fp"
 
-step "outsider (not in keyroster-admin) cannot reach the signer, even holding the admin key"
+step "outsider (not in certlease-admin) cannot reach the signer, even holding the admin key"
 # outsider gets a copy of kradmin's admin key, so the request carries valid
 # admin evidence; only the socket's group permission stops it.
 install -o outsider -g outsider -m 0600 /home/kradmin/admin /home/outsider/admin
@@ -254,34 +254,34 @@ grep -qi 'permission denied' "$work/outsider.log" || fail "outsider was refused 
 [ ! -e /home/outsider/bob-cert.pub ] || fail "outsider got a certificate file"
 
 step "The signer's network namespace contains only lo"
-pid=$(systemctl show -p MainPID --value keyroster-signer.service)
-[ -n "$pid" ] && [ "$pid" != 0 ] || fail "keyroster-signer has no main pid"
+pid=$(systemctl show -p MainPID --value certlease-signer.service)
+[ -n "$pid" ] && [ "$pid" != 0 ] || fail "certlease-signer has no main pid"
 nsenter -t "$pid" -n ip -br link
 links=$(nsenter -t "$pid" -n ip -br link | awk '{print $1}' | sort | tr '\n' ' ')
 [ "$links" = "lo " ] || fail "signer network namespace has links: $links"
 nsenter -t "$pid" -n ip -br addr
 
 step "Sandbox properties of the running unit"
-props=$(systemctl show -p PrivateNetwork,NoNewPrivileges,RestrictAddressFamilies,User,UMask,LimitCORE keyroster-signer.service)
+props=$(systemctl show -p PrivateNetwork,NoNewPrivileges,RestrictAddressFamilies,User,UMask,LimitCORE certlease-signer.service)
 echo "$props"
-for want in PrivateNetwork=yes NoNewPrivileges=yes RestrictAddressFamilies=AF_UNIX User=keyroster-signer UMask=0077 LimitCORE=0; do
+for want in PrivateNetwork=yes NoNewPrivileges=yes RestrictAddressFamilies=AF_UNIX User=certlease-signer UMask=0077 LimitCORE=0; do
 	grep -qx "$want" <<<"$props" || fail "systemctl show: want $want"
 done
 ps -o user=,group=,supgrp=,cmd= -p "$pid"
-[ "$(ps -o user= -p "$pid" | tr -d ' ')" = keyroster-signer ] || fail "signer does not run as keyroster-signer"
+[ "$(ps -o user= -p "$pid" | tr -d ' ')" = certlease-signer ] || fail "signer does not run as certlease-signer"
 grep -E '^(CapInh|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs|Seccomp):' "/proc/$pid/status"
 grep -qx $'CapEff:\t0000000000000000' "/proc/$pid/status" || fail "signer has effective capabilities"
 grep -qx $'CapBnd:\t0000000000000000' "/proc/$pid/status" || fail "signer has a non-empty bounding set"
 grep -qx $'NoNewPrivs:\t1' "/proc/$pid/status" || fail "no_new_privs not set"
 grep -qx $'Seccomp:\t2' "/proc/$pid/status" || fail "no seccomp filter"
 
-step "Restart policy of keyroster-signer.service"
+step "Restart policy of certlease-signer.service"
 # D-CR-01: exit status 78 (a refused PIV PIN or TPM auth value) must not be
 # restarted, and restarts are spaced and capped, so a wrong secret cannot
 # spend the device's limited attempts in a loop. This checks that systemd
 # parsed the unit as intended (StartLimit* is ignored outside [Unit]); a run
 # that really exits 78 needs a PIV card or a TPM and is not part of CI.
-props=$(systemctl show -p Restart,RestartUSec,RestartPreventExitStatus,StartLimitBurst,StartLimitIntervalUSec keyroster-signer.service)
+props=$(systemctl show -p Restart,RestartUSec,RestartPreventExitStatus,StartLimitBurst,StartLimitIntervalUSec certlease-signer.service)
 echo "$props"
 for want in Restart=on-failure RestartUSec=5s RestartPreventExitStatus=78 StartLimitBurst=5 StartLimitIntervalUSec=10min; do
 	grep -qx "$want" <<<"$props" || fail "systemctl show: want $want"
@@ -292,11 +292,11 @@ step "Sandbox properties of the running ssh-agent unit (holds the CA keys)"
 # modules, so a weakened agent unit must fail CI as the signer's would.
 # systemd-analyze below misses some regressions (MemoryDenyWriteExecute
 # removed, IPAddressAllow widened), so they are asserted here.
-agent_pid=$(systemctl show -p MainPID --value keyroster-signer-agent.service)
-[ -n "$agent_pid" ] && [ "$agent_pid" != 0 ] || fail "keyroster-signer-agent has no main pid"
-props=$(systemctl show -p NoNewPrivileges,ProtectSystem,ProtectHome,PrivateTmp,MemoryDenyWriteExecute,User,UMask,LimitCORE keyroster-signer-agent.service)
+agent_pid=$(systemctl show -p MainPID --value certlease-signer-agent.service)
+[ -n "$agent_pid" ] && [ "$agent_pid" != 0 ] || fail "certlease-signer-agent has no main pid"
+props=$(systemctl show -p NoNewPrivileges,ProtectSystem,ProtectHome,PrivateTmp,MemoryDenyWriteExecute,User,UMask,LimitCORE certlease-signer-agent.service)
 echo "$props"
-for want in NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes MemoryDenyWriteExecute=yes User=keyroster-signer UMask=0077 LimitCORE=0; do
+for want in NoNewPrivileges=yes ProtectSystem=strict ProtectHome=yes PrivateTmp=yes MemoryDenyWriteExecute=yes User=certlease-signer UMask=0077 LimitCORE=0; do
 	grep -qx "$want" <<<"$props" || fail "agent unit, systemctl show: want $want"
 done
 # List properties are compared as sorted word sets, independent of the order
@@ -304,20 +304,20 @@ done
 # 0.0.0.0/0 and ::/0.
 words() { systemctl show -p "$2" --value "$1" | tr ' ' '\n' | sed '/^$/d' | LC_ALL=C sort | paste -sd' ' -; }
 for want in "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX" "IPAddressAllow=127.0.0.0/8 ::1/128" "IPAddressDeny=0.0.0.0/0 ::/0"; do
-	got=$(words keyroster-signer-agent.service "${want%%=*}")
+	got=$(words certlease-signer-agent.service "${want%%=*}")
 	echo "${want%%=*}=$got"
 	[ "$got" = "${want#*=}" ] || fail "agent unit, systemctl show: want $want"
 done
 ps -o user=,group=,cmd= -p "$agent_pid"
-[ "$(ps -o user= -p "$agent_pid" | tr -d ' ')" = keyroster-signer ] || fail "agent does not run as keyroster-signer"
+[ "$(ps -o user= -p "$agent_pid" | tr -d ' ')" = certlease-signer ] || fail "agent does not run as certlease-signer"
 grep -E '^(CapInh|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs|Seccomp):' "/proc/$agent_pid/status"
 grep -qx $'CapEff:\t0000000000000000' "/proc/$agent_pid/status" || fail "agent has effective capabilities"
 grep -qx $'CapBnd:\t0000000000000000' "/proc/$agent_pid/status" || fail "agent has a non-empty bounding set"
 grep -qx $'NoNewPrivs:\t1' "/proc/$agent_pid/status" || fail "agent: no_new_privs not set"
 grep -qx $'Seccomp:\t2' "/proc/$agent_pid/status" || fail "agent: no seccomp filter"
 
-step "keyroster-signer doctor on the live state (expects WARNs for this test custody)"
-if as_signer keyroster-signer doctor --state-dir "$STATE" >"$work/doctor.log" 2>&1; then
+step "certlease-signer doctor on the live state (expects WARNs for this test custody)"
+if as_signer certlease-signer doctor --state-dir "$STATE" >"$work/doctor.log" 2>&1; then
 	doctor_rc=0
 else
 	doctor_rc=$?
@@ -329,8 +329,8 @@ grep -q '^WARN software_key_in_agent:' "$work/doctor.log" || fail "doctor did no
 if grep -q '^OK custody:' "$work/doctor.log"; then
 	fail "doctor reported hardware custody for agent-held keys"
 fi
-# Run as root, doctor fails: the signer's state belongs to keyroster-signer.
-if keyroster-signer doctor --state-dir "$STATE" >"$work/doctor-root.log" 2>&1; then
+# Run as root, doctor fails: the signer's state belongs to certlease-signer.
+if certlease-signer doctor --state-dir "$STATE" >"$work/doctor-root.log" 2>&1; then
 	cat "$work/doctor-root.log"
 	fail "doctor passed when run as root"
 fi
@@ -340,10 +340,10 @@ grep -q '^FAIL running_as_root:' "$work/doctor-root.log" || {
 }
 
 step "systemd-analyze security, agent unit (threshold $AGENT_THRESHOLD = exposure $((AGENT_THRESHOLD / 10)).$((AGENT_THRESHOLD % 10)))"
-systemd-analyze security --no-pager --threshold="$AGENT_THRESHOLD" keyroster-signer-agent.service
+systemd-analyze security --no-pager --threshold="$AGENT_THRESHOLD" certlease-signer-agent.service
 
 step "systemd-analyze security, signer unit (threshold $THRESHOLD = exposure $((THRESHOLD / 10)).$((THRESHOLD % 10)))"
-systemd-analyze security --no-pager --threshold="$THRESHOLD" keyroster-signer.service
+systemd-analyze security --no-pager --threshold="$THRESHOLD" certlease-signer.service
 
 step "Restore hold, file restore and release (docs/runbooks/signer-install.md, verbatim)"
 # The three blocks below are the runbook's, as TestRestoreRunbookChecks
@@ -355,20 +355,20 @@ systemctl daemon-reload
 # start limit stopped it. A temporary drop-in makes it fail at once and
 # restart quickly; it is removed before the hold. The release must reset
 # the unit, or the start after it is refused.
-crash=/etc/systemd/system/keyroster-signer.service.d/smoke-crash.conf
-install -d -m 0755 /etc/systemd/system/keyroster-signer.service.d
+crash=/etc/systemd/system/certlease-signer.service.d/smoke-crash.conf
+install -d -m 0755 /etc/systemd/system/certlease-signer.service.d
 printf '[Service]\nExecStart=\nExecStart=/bin/false\nRestartSec=100ms\n' >"$crash"
 systemctl daemon-reload
-systemctl restart keyroster-signer.service || true
+systemctl restart certlease-signer.service || true
 for _ in $(seq 1 100); do
-	[ "$(systemctl show -p ActiveState --value keyroster-signer.service)" = failed ] && break
+	[ "$(systemctl show -p ActiveState --value certlease-signer.service)" = failed ] && break
 	sleep 0.1
 done
-systemctl show -p ActiveState,Result,NRestarts keyroster-signer.service
-[ "$(systemctl show -p ActiveState --value keyroster-signer.service)" = failed ] || fail "the crash-looping signer did not stop at its start limit"
+systemctl show -p ActiveState,Result,NRestarts certlease-signer.service
+[ "$(systemctl show -p ActiveState --value certlease-signer.service)" = failed ] || fail "the crash-looping signer did not stop at its start limit"
 rm "$crash"
 systemctl daemon-reload
-bash -eu -s keyroster-server keyroster-signer <<'EOF'
+bash -eu -s keyroster-server certlease-signer <<'EOF'
 test "$#" -gt 0
 for u in "$@"; do
   install -d -m 0755 "/etc/systemd/system/$u.service.d"
@@ -390,14 +390,14 @@ done
 echo "held: $*"
 EOF
 # The refusal is the assertion, not another failure.
-for u in keyroster-server keyroster-signer; do
+for u in keyroster-server certlease-signer; do
 	if systemctl start "$u.service" 2>"$work/hold-$u.log"; then
 		fail "$u.service started under the hold"
 	fi
 	cat "$work/hold-$u.log"
 	grep -q "Assertion failed on job for $u.service" "$work/hold-$u.log" || fail "$u.service was refused for another reason than the hold"
 done
-systemctl is-active --quiet keyroster-signer.service && fail "keyroster-signer.service is active under the hold"
+systemctl is-active --quiet certlease-signer.service && fail "certlease-signer.service is active under the hold"
 
 step "Restore: keep keyroster-server's KRL copy, right after the hold (docs/runbooks/signer-install.md, verbatim)"
 # The capture block reads the server's file as keyroster-server and prints
@@ -531,37 +531,37 @@ done
 rm -f "$backup/signer.db-shm"
 for f in signer.db-wal signer.db-shm; do
 	printf 'stale %s\n' "$f" >"$STATE/$f"
-	chown keyroster-signer:keyroster-signer "$STATE/$f"
+	chown certlease-signer:certlease-signer "$STATE/$f"
 	chmod 0600 "$STATE/$f"
 done
 ls -l "$backup" "$STATE"
 file_restore() {
 	bash -eu -s "$1" <<'EOF'
-S=/var/lib/keyroster-signer
-test -e /etc/systemd/system/keyroster-signer.service.d/restore-hold.conf
-st=$(systemctl show -p ActiveState --value keyroster-signer.service)
+S=/var/lib/certlease-signer
+test -e /etc/systemd/system/certlease-signer.service.d/restore-hold.conf
+st=$(systemctl show -p ActiveState --value certlease-signer.service)
 if [ "$st" != inactive ] && [ "$st" != failed ]; then
-  echo "keyroster-signer.service is $st: hold it first" >&2
+  echo "certlease-signer.service is $st: hold it first" >&2
   exit 1
 fi
 exec 9<"$S/signer.lock"
 if ! flock -n 9; then
-  echo "$S is in use by another keyroster-signer process" >&2
+  echo "$S is in use by another certlease-signer process" >&2
   exit 1
 fi
 test -s "$1/signer.db"
 rm -f "$S/restore-recovery-pending"
-runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && : >"$1"' sh "$S/restore-recovery-pending"
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && : >"$1"' sh "$S/restore-recovery-pending"
 rm -f "$S/signer.db" "$S/signer.db-wal" "$S/signer.db-shm"
 for f in signer.db signer.db-wal signer.db-shm; do
   if [ -e "$1/$f" ]; then
-    runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/$f" <"$1/$f"
+    runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/$f" <"$1/$f"
   fi
 done
 echo "restored signer.db from $1"
 EOF
 }
-# Another keyroster-signer process (here a stand-in that holds the lock, as
+# Another certlease-signer process (here a stand-in that holds the lock, as
 # serve, ca-init and install-bundle do) makes the file restore refuse before
 # it removes anything.
 flock -o "$STATE/signer.lock" sleep 300 &
@@ -577,13 +577,13 @@ if file_restore "$backup" >"$work/restore-locked.log" 2>&1; then
 	fail "the file restore ran while the signer's lock was held"
 fi
 cat "$work/restore-locked.log"
-grep -q 'is in use by another keyroster-signer process' "$work/restore-locked.log" || fail "the file restore refused for another reason than the lock"
+grep -q 'is in use by another certlease-signer process' "$work/restore-locked.log" || fail "the file restore refused for another reason than the lock"
 [ ! -e "$STATE/restore-recovery-pending" ] || fail "the refused file restore wrote the restore marker"
 [ "$(sha256sum "$STATE/signer.db")" = "$db_before" ] || fail "the refused file restore changed signer.db"
 grep -qx 'stale signer.db-shm' "$STATE/signer.db-shm" || fail "the refused file restore changed signer.db-shm"
 pkill -P "$locker" sleep || true
 wait "$locker" || true
-# keyroster-signer owns the state directory and plants the restore marker
+# certlease-signer owns the state directory and plants the restore marker
 # as a link to a root-owned file (PR #102 review, I1): the block must not
 # write, change or hand over that file, and must leave a regular marker.
 canary=$work/marker-canary
@@ -591,23 +591,23 @@ printf 'canary\n' >"$canary"
 chmod 0644 "$canary"
 touch -d @946684800 "$canary"
 canary_before=$(stat -c '%a %U %G %Y %s' "$canary")
-runuser -u keyroster-signer -- ln -s "$canary" "$STATE/restore-recovery-pending"
+runuser -u certlease-signer -- ln -s "$canary" "$STATE/restore-recovery-pending"
 file_restore "$backup"
 [ "$(stat -c '%a %U %G %Y %s' "$canary")" = "$canary_before" ] || fail "the file restore followed the planted marker link: $(stat -c '%a %U %G %Y %s' "$canary"), was $canary_before"
 grep -qx canary "$canary" || fail "the file restore wrote through the planted marker link"
 if [ -L "$STATE/restore-recovery-pending" ] || [ ! -f "$STATE/restore-recovery-pending" ]; then
 	fail "the restore marker is not a regular file"
 fi
-[ "$(stat -c '%a %U %G' "$STATE/restore-recovery-pending")" = "600 keyroster-signer keyroster-signer" ] || fail "the restore marker is $(stat -c '%a %U %G' "$STATE/restore-recovery-pending")"
+[ "$(stat -c '%a %U %G' "$STATE/restore-recovery-pending")" = "600 certlease-signer certlease-signer" ] || fail "the restore marker is $(stat -c '%a %U %G' "$STATE/restore-recovery-pending")"
 ls -l "$STATE"
 for f in signer.db signer.db-wal; do
-	[ "$(stat -c '%a %U %G' "$STATE/$f")" = "600 keyroster-signer keyroster-signer" ] || fail "restored $f is $(stat -c '%a %U %G' "$STATE/$f")"
+	[ "$(stat -c '%a %U %G' "$STATE/$f")" = "600 certlease-signer certlease-signer" ] || fail "restored $f is $(stat -c '%a %U %G' "$STATE/$f")"
 	cmp "$backup/$f" "$STATE/$f" || fail "restored $f differs from the backup's"
 done
 [ ! -e "$STATE/signer.db-shm" ] || fail "the stale signer.db-shm, which the backup does not have, is still there"
 # The file-restore block wrote the restore marker (03-12), owned by the
 # signer's user.
-[ "$(stat -c '%U %G' "$STATE/restore-recovery-pending")" = "keyroster-signer keyroster-signer" ] || fail "the restore marker is missing or not owned by keyroster-signer"
+[ "$(stat -c '%U %G' "$STATE/restore-recovery-pending")" = "certlease-signer certlease-signer" ] || fail "the restore marker is missing or not owned by certlease-signer"
 
 step "Restore step 2b: copy, read-back and recovery line, under the hold (docs/runbooks/signer-install.md, verbatim)"
 # The runbook's runuser -G tss needs the group, which the TPM packages
@@ -719,8 +719,8 @@ read_back | tee "$work/read-back.log"
 grep -qx 'read the recovery request back to /root/recovery/recovery.bin' "$work/read-back.log" || fail "the read-back block did not report the copy"
 cmp /home/kradmin/recovery-in/recovery.bin /root/recovery/recovery.bin || fail "the read-back copy differs from the admin's file"
 recover_line() {
-	runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-	  keyroster-signer recover-revocations --state-dir /var/lib/keyroster-signer < /root/recovery/recovery.bin
+	runuser -u certlease-signer -g certlease-signer -G tss -- \
+	  certlease-signer recover-revocations --state-dir /var/lib/certlease-signer < /root/recovery/recovery.bin
 }
 # recover_refused LOG: the recovery line refuses recovery_malformed and
 # leaves signer.db as it was.
@@ -737,7 +737,7 @@ recover_refused() {
 	[ -e "$STATE/restore-recovery-pending" ] || fail "the refused recovery removed the restore marker"
 }
 recover_refused "$work/recover.log"
-systemctl is-active --quiet keyroster-signer.service && fail "keyroster-signer.service is active under the hold"
+systemctl is-active --quiet certlease-signer.service && fail "certlease-signer.service is active under the hold"
 # After the refusal, a new request (PR #70 review, F6): the read-back
 # stops over the refused one and says why; the refused request is moved
 # aside inside /root/recovery, the admin moves theirs aside and writes a
@@ -857,20 +857,20 @@ rm -r /root/recovery /home/kradmin/recovery-in /tmp/restored.jsonl /tmp/recovere
 # exempt lock of --migrate-only keeps it (the restored database is already
 # current here), doctor fails on it, and --no-recovery-needed clears it
 # before the hold is released, since serve refuses under it.
-as_signer keyroster-signer recover-revocations --state-dir "$STATE" --migrate-only >"$work/migrate-only.log" 2>&1 || {
+as_signer certlease-signer recover-revocations --state-dir "$STATE" --migrate-only >"$work/migrate-only.log" 2>&1 || {
 	cat "$work/migrate-only.log"
 	fail "recover-revocations --migrate-only failed under the marker"
 }
 cat "$work/migrate-only.log"
 grep -q 'restore-recovery-pending kept: ' "$work/migrate-only.log" || fail "--migrate-only did not report the kept marker"
 [ -e "$STATE/restore-recovery-pending" ] || fail "--migrate-only removed the restore marker"
-if as_signer keyroster-signer doctor --state-dir "$STATE" >"$work/doctor-marker.log" 2>&1; then
+if as_signer certlease-signer doctor --state-dir "$STATE" >"$work/doctor-marker.log" 2>&1; then
 	cat "$work/doctor-marker.log"
 	fail "doctor passed under the restore marker"
 fi
 cat "$work/doctor-marker.log"
 grep -q '^FAIL restore_recovery_pending: ' "$work/doctor-marker.log" || fail "doctor did not report the restore marker"
-as_signer keyroster-signer recover-revocations --state-dir "$STATE" --no-recovery-needed </dev/null >"$work/release-marker.log" 2>&1 || {
+as_signer certlease-signer recover-revocations --state-dir "$STATE" --no-recovery-needed </dev/null >"$work/release-marker.log" 2>&1 || {
 	cat "$work/release-marker.log"
 	fail "recover-revocations --no-recovery-needed failed"
 }
@@ -878,7 +878,7 @@ cat "$work/release-marker.log"
 grep -q 'restore-recovery-pending removed: ' "$work/release-marker.log" || fail "--no-recovery-needed did not report the removal"
 [ ! -e "$STATE/restore-recovery-pending" ] || fail "--no-recovery-needed left the restore marker"
 echo "restore marker lifecycle: ok"
-bash -eu -s keyroster-server keyroster-signer <<'EOF'
+bash -eu -s keyroster-server certlease-signer <<'EOF'
 test "$#" -gt 0
 for u in "$@"; do
   rm "/etc/systemd/system/$u.service.d/restore-hold.conf"
@@ -889,10 +889,10 @@ for u in "$@"; do
 done
 echo "released: $*"
 EOF
-systemctl start keyroster-signer.service
+systemctl start certlease-signer.service
 wait_socket "$SIGNER_SOCK"
-systemctl is-active keyroster-signer.service
-as_signer keyroster-signer doctor --state-dir "$STATE" >"$work/doctor-restore.log" 2>&1 || {
+systemctl is-active certlease-signer.service
+as_signer certlease-signer doctor --state-dir "$STATE" >"$work/doctor-restore.log" 2>&1 || {
 	cat "$work/doctor-restore.log"
 	fail "doctor failed after the restore"
 }

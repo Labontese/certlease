@@ -1,6 +1,6 @@
 # Key custody
 
-Every online key of `keyroster-signer` (the user, host and machine CAs, the
+Every online key of `certlease-signer` (the user, host and machine CAs, the
 ops key and the log key) records a **custody**: where the private key lives.
 ca-init writes the custody into `ca-pubkeys.json`, the offline root signs it
 into the trust bundle, and the `ca_init` audit log entry records it. A
@@ -24,7 +24,7 @@ sign while they are present.
 
 ## TPM and vTPM (KEY-04, D-07, D-08, D-09)
 
-`keyroster-signer ca-init --backend tpm` creates the five online keys as
+`certlease-signer ca-init --backend tpm` creates the five online keys as
 **ECDSA P-256** keys inside the TPM (TPMs practically never implement
 Ed25519). For each role the signer keeps two files in
 `{state-dir}/tpm/`, mode 0600 in a 0700 directory:
@@ -38,7 +38,7 @@ Ed25519). For each role the signer keeps two files in
 
 From the second generation a role also has `{role}-g<N>.tpmkey` and
 `{role}-g<N>.auth` in the same directory, mode 0600, created inside the TPM
-with `noDA` by `keyroster-signer ca-rotate prepare`, opened only by
+with `noDA` by `certlease-signer ca-rotate prepare`, opened only by
 generation, and removed by `ca-rotate retire-key` right after the switch
 that makes the generation draining (run in CI on swtpm:
 TestTPMGenerationFiles, TestTPMKeyAtExact, TestTPMRemoveGeneration and
@@ -129,14 +129,14 @@ not a copy of the keys. `doctor` reports custody `vtpm` as a warning (plan
 
 ## Software CA keys (KEY-06)
 
-keyroster runs without any hardware. `keyroster-signer ca-init --backend
+keyroster runs without any hardware. `certlease-signer ca-init --backend
 software --backend-opt passphrase-file=FILE` creates the five online keys
 (user, host and machine CA, ops key, log key) as **Ed25519** keys. Each is
 stored as an armored age file encrypted to the passphrase, with one scrypt
 recipient at age's default work factor: `{state-dir}/software/{role}.age`,
 mode 0600 in a 0700 directory. From the second generation a role also
 has `<role>-g<N>.age` in the same directory, mode 0600, created by
-`keyroster-signer ca-rotate prepare` and opened only through generation
+`certlease-signer ca-rotate prepare` and opened only through generation
 addressing (03-12); one that no generation row names is, when no prepare
 is running and unless you placed it for a `--key` prepare, a key from a
 lost prepare, to be destroyed and not recorded again, but after a restore
@@ -179,8 +179,8 @@ and keyroster never logs or prints it:
   `LoadCredentialEncrypted=` to the unit afterwards changes nothing: the
   signer still reads the plaintext file. To use a systemd credential,
   run ca-init without this option.
-- Without that option, `$CREDENTIALS_DIRECTORY/keyroster-software-passphrase`,
-  as systemd provides it with `LoadCredential=keyroster-software-passphrase:PATH`
+- Without that option, `$CREDENTIALS_DIRECTORY/certlease-software-passphrase`,
+  as systemd provides it with `LoadCredential=certlease-software-passphrase:PATH`
   or `LoadCredentialEncrypted=`. ca-init, and every later
   `install-bundle` run outside the unit, then need `CREDENTIALS_DIRECTORY`
   set to a private directory that holds the same passphrase. The

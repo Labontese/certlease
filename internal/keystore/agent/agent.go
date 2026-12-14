@@ -13,7 +13,7 @@
 // does not say where a key lives: a key from a PKCS#11 token, from a
 // SoftHSM token, and a plain key added with ssh-add look the same, and the
 // entry's comment is whatever the loader chose. So the backend cannot
-// verify the claim; Describe (printed by ca-init) and keyroster-signer
+// verify the claim; Describe (printed by ca-init) and certlease-signer
 // doctor say that it is declared, not verified (D-WR-03).
 package agent
 
@@ -101,7 +101,7 @@ func (b *backend) drop() error {
 // connection's deadline. Any failure discards the connection: after an I/O
 // error or an expired deadline its state is unknown, and a late reply must
 // never answer a later request. f is then tried once more on a new
-// connection, so a restarted agent (keyroster-signer-agent.service, or its
+// connection, so a restarted agent (certlease-signer-agent.service, or its
 // ssh-pkcs11-helper) does not leave a running signer unable to sign. The
 // second error, if any, is returned. The caller's key is still chosen by
 // its public key, so a new connection cannot substitute another key.

@@ -15,9 +15,9 @@ import (
 // its whole lifetime; ca-init and install-bundle hold it while they run.
 const lockFileName = "signer.lock"
 
-// errStateLocked means another keyroster-signer process holds the state
+// errStateLocked means another certlease-signer process holds the state
 // directory's lock.
-var errStateLocked = errors.New("the state directory is in use by another keyroster-signer process (serve, ca-init or install-bundle)")
+var errStateLocked = errors.New("the state directory is in use by another certlease-signer process (serve, ca-init or install-bundle)")
 
 // lockStateDir takes an exclusive, non-blocking flock on
 // {stateDir}/signer.lock, so that at most one of serve, ca-init and
@@ -66,7 +66,7 @@ func lockState(stateDir string, gate bool) (func(), error) {
 	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { //nolint:gosec // G115: a file descriptor fits int
 		_ = f.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, fmt.Errorf("%w: %s; stop the service first (systemctl stop keyroster-signer.service)", errStateLocked, stateDir)
+			return nil, fmt.Errorf("%w: %s; stop the service first (systemctl stop certlease-signer.service)", errStateLocked, stateDir)
 		}
 		return nil, fmt.Errorf("state dir lock %s: %w", path, err)
 	}
@@ -75,7 +75,7 @@ func lockState(stateDir string, gate bool) (func(), error) {
 		switch _, err := os.Lstat(marker); {
 		case err == nil:
 			_ = f.Close()
-			return nil, fmt.Errorf("%w: %s exists: this state directory was restored and no recovery has been applied or ruled out; run keyroster-signer recover-revocations (docs/runbooks/signer-install.md, restore step 2b)", errRestorePending, marker)
+			return nil, fmt.Errorf("%w: %s exists: this state directory was restored and no recovery has been applied or ruled out; run certlease-signer recover-revocations (docs/runbooks/signer-install.md, restore step 2b)", errRestorePending, marker)
 		case !errors.Is(err, fs.ErrNotExist):
 			_ = f.Close()
 			return nil, fmt.Errorf("%w: cannot read %s: %w", errRestorePending, marker, err)

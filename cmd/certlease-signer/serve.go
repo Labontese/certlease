@@ -48,7 +48,7 @@ func runServe(ctx context.Context, args []string, _, stderr io.Writer) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	stateDir := fs.String("state-dir", "", "state directory (required; owned by this user, mode 0700); holds signer.db")
-	socket := fs.String("socket", "/run/keyroster-signer/signer.sock", "Unix socket path")
+	socket := fs.String("socket", "/run/certlease-signer/signer.sock", "Unix socket path")
 	refusalPerMinute := fs.Int("refusal-log-per-minute", signer.DefaultRefusalLogPerMinute, "refused requests logged individually in the audit log per minute; the rest are counted in summary entries")
 	refusalBurst := fs.Int("refusal-log-burst", signer.DefaultRefusalLogBurst, "refused requests that may be logged individually at once")
 	var allowUIDs, allowGroups, backendOpts listFlag

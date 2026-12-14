@@ -118,11 +118,11 @@ var restoreAdminPathWrite = regexp.MustCompile(`(?m)^[ \t]*(?:install|chown|chmo
 
 // restoreSignerPathWrite is a command of root's that creates, changes or
 // writes a path in the signer's state directory ("$S/" in the file-restore
-// block). keyroster-signer owns that directory and can plant a link there:
+// block). certlease-signer owns that directory and can plant a link there:
 // the block's touch and chown of the restore marker followed one as root
-// and handed its target to keyroster-signer (PR #102 review, I1), and
+// and handed its target to certlease-signer (PR #102 review, I1), and
 // install's chmod follows a link swapped in after its create. The block
-// writes there as keyroster-signer only (runuser), and root only removes
+// writes there as certlease-signer only (runuser), and root only removes
 // entries (rm -f, which does not follow a link). TestRestoreRunbookChecks
 // refuses any match in the runbook and in test/systemd/smoke.sh.
 var restoreSignerPathWrite = regexp.MustCompile(`(?m)^[ \t]*(?:install|chown|chmod|cp|mv|mkdir|ln|tee|touch)\b[^\n]*"\$S/[^\n]*`)
@@ -158,14 +158,14 @@ const (
 )
 
 // The restore hold (owner decision 2026-10-25, PR #59 review round 4): a
-// drop-in that makes every start of keyroster-signer and keyroster-server
+// drop-in that makes every start of certlease-signer and keyroster-server
 // fail, written before the restored signer.db is copied in and before
 // step 1, and removed at the end of step 2, before step 3 starts the
 // signer. The hold, file restore and release blocks are the runbook's and
 // test/systemd/smoke.sh's (the systemd-sandbox CI job runs them on the
 // repository's units); TestRestoreRunbookChecks requires each in both.
 const (
-	restoreHoldUnits = "bash -eu -s keyroster-server keyroster-signer <<'EOF'\n"
+	restoreHoldUnits = "bash -eu -s keyroster-server certlease-signer <<'EOF'\n"
 	restoreHoldBlock = restoreHoldUnits +
 		`test "$#" -gt 0
 for u in "$@"; do
@@ -189,25 +189,25 @@ echo "held: $*"
 EOF`
 	// restoreFilesScript is the file restore after its heredoc line, which
 	// names the backup directory (<backup> in the runbook).
-	restoreFilesScript = `S=/var/lib/keyroster-signer
-test -e /etc/systemd/system/keyroster-signer.service.d/restore-hold.conf
-st=$(systemctl show -p ActiveState --value keyroster-signer.service)
+	restoreFilesScript = `S=/var/lib/certlease-signer
+test -e /etc/systemd/system/certlease-signer.service.d/restore-hold.conf
+st=$(systemctl show -p ActiveState --value certlease-signer.service)
 if [ "$st" != inactive ] && [ "$st" != failed ]; then
-  echo "keyroster-signer.service is $st: hold it first" >&2
+  echo "certlease-signer.service is $st: hold it first" >&2
   exit 1
 fi
 exec 9<"$S/signer.lock"
 if ! flock -n 9; then
-  echo "$S is in use by another keyroster-signer process" >&2
+  echo "$S is in use by another certlease-signer process" >&2
   exit 1
 fi
 test -s "$1/signer.db"
 rm -f "$S/restore-recovery-pending"
-runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && : >"$1"' sh "$S/restore-recovery-pending"
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && : >"$1"' sh "$S/restore-recovery-pending"
 rm -f "$S/signer.db" "$S/signer.db-wal" "$S/signer.db-shm"
 for f in signer.db signer.db-wal signer.db-shm; do
   if [ -e "$1/$f" ]; then
-    runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/$f" <"$1/$f"
+    runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/$f" <"$1/$f"
   fi
 done
 echo "restored signer.db from $1"
@@ -348,8 +348,8 @@ echo "cross-check passed: the kept server copy's KRL v$v is at least every host'
 	// rule (PR #70 review, F11).
 	restoreClockCheck    = "Check the clock, under the hold, before the recovery."
 	restoreClockCommands = `timedatectl                                  # "System clock synchronized: yes"
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-keyroster-signer doctor --state-dir /var/lib/keyroster-signer`
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+certlease-signer doctor --state-dir /var/lib/certlease-signer`
 	restoreClockRule = "Go on only when `timedatectl` reports a synchronized clock and `doctor` shows `OK clock`"
 	// restoreAdminOpener and restoreSmokeAdminOpener open the copy-in and
 	// read-back blocks in the runbook (<admin>) and in smoke.sh (kradmin):
@@ -411,8 +411,8 @@ test "$(stat -c %s /root/recovery/recovery.bin)" -le 9470226
 echo "read the recovery request back to /root/recovery/recovery.bin"
 EOF`
 	// restoreRecoverLine applies the request under the hold.
-	restoreRecoverLine = `runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-keyroster-signer recover-revocations --state-dir /var/lib/keyroster-signer < /root/recovery/recovery.bin`
+	restoreRecoverLine = `runuser -u certlease-signer -g certlease-signer -G tss -- \
+certlease-signer recover-revocations --state-dir /var/lib/certlease-signer < /root/recovery/recovery.bin`
 	// restoreReleaseCheckScript is part 5's release check after its
 	// heredoc line and its three assignments (restoreReleaseCheckBlock),
 	// which TestRestoreRecoversLostRevocations and
@@ -479,7 +479,7 @@ EOF`
 // out with its own pins and paths, in this order; the release check
 // (restoreReleaseCheckBlock) follows them.
 var restoreRecoveryChecks = []string{
-	"keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /tmp/recovered.jsonl",
+	"certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/recovered.jsonl",
 	restoreVerify + "\n/tmp/recovered.jsonl",
 	restoreVerify + "\n--previous /tmp/restored.jsonl /tmp/recovered.jsonl",
 }
@@ -741,7 +741,7 @@ func TestRestoreRunbookChecks(t *testing.T) {
 	}
 	for name, text := range map[string]string{"signer-install.md": runbook, "test/systemd/smoke.sh": smoke} {
 		for _, m := range restoreSignerPathWrite.FindAllString(text, -1) {
-			t.Errorf("%s has root create, change or write a path in the signer's state directory, following any link keyroster-signer planted: %q", name, strings.TrimSpace(m))
+			t.Errorf("%s has root create, change or write a path in the signer's state directory, following any link certlease-signer planted: %q", name, strings.TrimSpace(m))
 		}
 	}
 

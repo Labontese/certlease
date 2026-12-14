@@ -13,12 +13,12 @@
 Description=keyroster server (web UI and API in front of the signer)
 Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/server-install.md
 # The server asks the signer for its Status at start (and retries for 30 s).
-After=keyroster-signer.service
-Wants=keyroster-signer.service
+After=certlease-signer.service
+Wants=certlease-signer.service
 
 [Service]
 Type=exec
-ExecStart=/usr/local/bin/keyroster-server serve --listen :443 --tls-cert /etc/keyroster/tls/fullchain.pem --tls-key /etc/keyroster/tls/key.pem --signer-socket /run/keyroster-signer/signer.sock --state-dir /var/lib/keyroster-server
+ExecStart=/usr/local/bin/keyroster-server serve --listen :443 --tls-cert /etc/keyroster/tls/fullchain.pem --tls-key /etc/keyroster/tls/key.pem --signer-socket /run/certlease-signer/signer.sock --state-dir /var/lib/keyroster-server
 # SIGHUP reloads the certificate files (the server also checks them every
 # 60 s). The server registers SIGHUP before anything else, so a reload sent
 # while it still waits for the signer does not end it.
@@ -26,12 +26,12 @@ ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
 RestartSec=5s
 
-# Identity. keyroster-admin is the signer socket's group (mode 0660): the
+# Identity. certlease-admin is the signer socket's group (mode 0660): the
 # membership lets the server connect, and the signer still requires admin
 # or passkey evidence for everything it signs.
 User=keyroster-server
 Group=keyroster-server
-SupplementaryGroups=keyroster-admin
+SupplementaryGroups=certlease-admin
 UMask=0077
 
 # Capabilities: binding port 443 only.

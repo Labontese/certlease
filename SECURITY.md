@@ -8,7 +8,7 @@ attacker.
 ## Scope
 
 This policy covers the keyroster code in this repository: the `keyroster` CLI,
-the `keyroster-signer` process, their wire formats, trust bundles and audit
+the `certlease-signer` process, their wire formats, trust bundles and audit
 log, the build and release scripts, and the GitHub workflows. Bugs in
 OpenSSH, Go or a dependency belong with that project; if keyroster uses one
 in a way that makes it exploitable, that part is in scope here.

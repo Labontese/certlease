@@ -28,9 +28,9 @@ var (
 	// ErrAlreadyInitialised means ca-init already ran on this state.
 	ErrAlreadyInitialised = errors.New("signer: CA keys already initialised")
 	// ErrNotInitialised means ca-init has not run.
-	ErrNotInitialised = errors.New("signer: CA keys not initialised (run keyroster-signer ca-init)")
+	ErrNotInitialised = errors.New("signer: CA keys not initialised (run certlease-signer ca-init)")
 	// ErrNoTrustBundle means install-bundle has not run.
-	ErrNoTrustBundle = errors.New("signer: no trust bundle installed (run keyroster-signer install-bundle)")
+	ErrNoTrustBundle = errors.New("signer: no trust bundle installed (run certlease-signer install-bundle)")
 	// ErrKeySelection means the role keys are missing, repeated or not
 	// usable as CA keys.
 	ErrKeySelection = errors.New("signer: CA key selection refused")
@@ -802,10 +802,10 @@ func checkDrainingNotHeld(be keystore.Backend, b *trust.Bundle, gens []signerdb.
 		held, err := keystore.Holds(be, keystore.Role(ca.Role), ca.Generation, fp, location)
 		switch {
 		case err != nil:
-			return fmt.Errorf("%w: generation %d of the %s CA (%s), which the installed bundle drains: cannot tell whether the backend holds it: %w; run keyroster-signer ca-rotate retire-key",
+			return fmt.Errorf("%w: generation %d of the %s CA (%s), which the installed bundle drains: cannot tell whether the backend holds it: %w; run certlease-signer ca-rotate retire-key",
 				ErrDrainingKeyUsable, ca.Generation, ca.Role, fp, err)
 		case held:
-			return fmt.Errorf("%w: the backend still holds generation %d of the %s CA (%s), which the installed bundle drains; run keyroster-signer ca-rotate retire-key",
+			return fmt.Errorf("%w: the backend still holds generation %d of the %s CA (%s), which the installed bundle drains; run certlease-signer ca-rotate retire-key",
 				ErrDrainingKeyUsable, ca.Generation, ca.Role, fp)
 		}
 	}

@@ -104,7 +104,7 @@ func withGenesisUserMaxTTL(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { genesisUserMaxTTL = 0 })
 }
 
-// signerEnv is a running keyroster-signer under a root-signed genesis
+// signerEnv is a running certlease-signer under a root-signed genesis
 // bundle, and everything a test needs to use and check it.
 type signerEnv struct {
 	Socket    string // signer socket
@@ -154,8 +154,8 @@ func newRoleKeys(t *testing.T, agentSock, dir string) (fps, files map[string]str
 }
 
 // bootstrapSigner runs the full trust setup and starts the signer:
-// keyroster-signer ca-init, keyroster root genesis-policy, keyroster root
-// sign, keyroster-signer install-bundle --pin, and keyroster-signer serve.
+// certlease-signer ca-init, keyroster root genesis-policy, keyroster root
+// sign, certlease-signer install-bundle --pin, and certlease-signer serve.
 func bootstrapSigner(t *testing.T, opts bootstrapOpts) *signerEnv {
 	t.Helper()
 	env := prepareSigner(t, opts)
@@ -342,16 +342,16 @@ func (e *signerEnv) installArgs() []string {
 	return args
 }
 
-// serve starts keyroster-signer serve on env's state and waits for its
+// serve starts certlease-signer serve on env's state and waits for its
 // socket. The test's uid is the only allowed peer.
 func (e *signerEnv) serve(t *testing.T) {
 	t.Helper()
-	_, log, done := startDaemon(t, "keyroster-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
+	_, log, done := startDaemon(t, "certlease-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
 		"serve", "--state-dir", e.StateDir, "--socket", e.Socket, "--allow-uid", strconv.Itoa(os.Getuid()))
 	waitFor(t, "signer socket", done, log, func() bool { return isSocket(e.Socket) })
 }
 
-// signerCmd runs keyroster-signer once and returns its exit code and
+// signerCmd runs certlease-signer once and returns its exit code and
 // combined output.
 func (e *signerEnv) signerCmd(t *testing.T, args ...string) (int, string) {
 	t.Helper()
@@ -377,13 +377,13 @@ func (e *signerEnv) issue(t *testing.T, args ...string) string {
 	return out
 }
 
-// exportLog runs keyroster-signer export-log on env's state and returns
+// exportLog runs certlease-signer export-log on env's state and returns
 // the export file.
 func (e *signerEnv) exportLog(t *testing.T) string {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "log.jsonl")
 	if code, b := e.signerCmd(t, "export-log", "--state-dir", e.StateDir, "--out", out); code != 0 {
-		t.Fatalf("keyroster-signer export-log exited %d:\n%s", code, b)
+		t.Fatalf("certlease-signer export-log exited %d:\n%s", code, b)
 	}
 	return out
 }

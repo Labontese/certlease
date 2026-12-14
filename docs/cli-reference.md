@@ -9,7 +9,7 @@ Binaries:
 | Binary | Runs on | What it is |
 |---|---|---|
 | [`keyroster`](#keyroster) | Linux, macOS, Windows (the `agent` command: Windows only) | the admin and user command line |
-| [`keyroster-signer`](#keyroster-signer) | Linux | the signing process that holds the CA keys |
+| [`certlease-signer`](#certlease-signer) | Linux | the signing process that holds the CA keys |
 | [`keyroster-server`](#keyroster-server) | Linux | the HTTPS front |
 | [`certlease-agent`](#certlease-agent) | Linux | the root applier on an enrolled host |
 | [`certlease-agent-fetch`](#certlease-agent-fetch) | Linux | the unprivileged fetcher on an enrolled host |
@@ -67,7 +67,7 @@ Windows only. `keyroster agent` serves an in-memory ssh-agent on a named pipe of
 keyroster audit verify --pin SHA256:... [--pin ...] --threshold N [--installation-id ID | --any-installation] [--previous FILE] [--json] EXPORT.jsonl
 ```
 
-Verifies an audit log export from `keyroster-signer export-log`, offline. Reads the export file (exactly one). Prints a summary to standard output, or the result as JSON with `--json`. Exits 0 when the export verifies, 1 when it does not, 2 for a usage error. When the trust bundle in force names an installation, it refuses to verify unless `--installation-id` or `--any-installation` is given.
+Verifies an audit log export from `certlease-signer export-log`, offline. Reads the export file (exactly one). Prints a summary to standard output, or the result as JSON with `--json`. Exits 0 when the export verifies, 1 when it does not, 2 for a usage error. When the trust bundle in force names an installation, it refuses to verify unless `--installation-id` or `--any-installation` is given.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -86,11 +86,11 @@ Verifies an audit log export from `keyroster-signer export-log`, offline. Reads 
 keyroster ca issue --pubkey FILE --subject NAME --principal P [--principal ...] --admin-key FP [--admin-key ...] [flags]
 ```
 
-Asks `keyroster-signer` for a certificate. Signs the request with each `--admin-key` from `ssh-agent`, sends it over the signer's Unix socket, and writes the certificate to `--out`. It asks the signer for its custody first and refuses to issue when that fails. When any CA key is held in software, it prints a framed evaluation-only banner to standard error; no flag suppresses it. No positional arguments.
+Asks `certlease-signer` for a certificate. Signs the request with each `--admin-key` from `ssh-agent`, sends it over the signer's Unix socket, and writes the certificate to `--out`. It asks the signer for its custody first and refuses to issue when that fails. When any CA key is held in software, it prints a framed evaluation-only banner to standard error; no flag suppresses it. No positional arguments.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
-| `--socket` | string | /run/keyroster-signer/signer.sock | keyroster-signer Unix socket |
+| `--socket` | string | /run/certlease-signer/signer.sock | certlease-signer Unix socket |
 | `--ca` | string | user | certificate authority: user, host or machine |
 | `--pubkey` | string | empty | OpenSSH public key file of the subject (required) |
 | `--subject` | string | empty | subject recorded in the key ID, e.g. u:alice (required) |
@@ -479,7 +479,7 @@ The same as `revoke host`, for a machine, with the same exit statuses.
 keyroster revoke recover --restored FILE --saved FILE --out FILE [--krl FILE]... [--revoke-lost SERIAL]... [--yes] [--admin-key FP]
 ```
 
-Offline. Recovers the revocations that a signer restore lost. It compares the export of the restored signer with the latest export saved before the restore, imports the KRL documents given with `--krl`, prints a summary, asks for confirmation unless `--yes`, signs the request with the admin key in `ssh-agent`, and writes it to `--out` (mode 0600, never over an existing file). Every lost user certificate is revoked; a lost host or machine certificate only when `--revoke-lost` names its serial. `keyroster-signer recover-revocations` applies the file. No positional arguments.
+Offline. Recovers the revocations that a signer restore lost. It compares the export of the restored signer with the latest export saved before the restore, imports the KRL documents given with `--krl`, prints a summary, asks for confirmation unless `--yes`, signs the request with the admin key in `ssh-agent`, and writes it to `--out` (mode 0600, never over an existing file). Every lost user certificate is revoked; a lost host or machine certificate only when `--revoke-lost` names its serial. `certlease-signer recover-revocations` applies the file. No positional arguments.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -624,13 +624,13 @@ Builds the trust bundle and signs the bundle and the policy with one root key. P
 | `--passphrase-fd` | int | -1 | with --key: read the passphrase from this inherited file descriptor instead of the terminal |
 | `--confirm` | string | empty | first 8 hex digits of the bundle hash (default: prompt on stdin) |
 | `--installation-id` | string | empty | with --prev: the literal "new" adds a fresh installation ID to a successor whose previous bundle has none (a genesis bundle always gets one) |
-| `--ca-next` | string, repeatable | none | with --prev, repeatable: ROLE=FILE adds the CA key of the prepare file FILE (keyroster-signer ca-rotate prepare) as the role's next CA; ROLE is user, host or machine |
+| `--ca-next` | string, repeatable | none | with --prev, repeatable: ROLE=FILE adds the CA key of the prepare file FILE (certlease-signer ca-rotate prepare) as the role's next CA; ROLE is user, host or machine |
 | `--ca-next-fingerprint` | string, repeatable | none | with --ca-next, repeatable: ROLE=SHA256:... is the next key's fingerprint as read from the signer console; required for every --ca-next role |
 | `--ca-retire` | string, repeatable | none | with --prev, repeatable: ROLE:GEN aborts the role's next CA entry of generation GEN (it becomes retired) |
 | `--ca-switch` | string, repeatable | none | with --prev, repeatable: ROLE switches the role's CA (ceremony 2): its next entry becomes active and its active entry draining until the floor plus --drain-allowance. A switch bundle the signer refuses is burned: it never leaves the signer host, every copy is destroyed, and the ceremony is repeated in a fresh --out-dir |
 | `--ca-emergency` | string, repeatable | none | replace a compromised CA key of ROLE in one ceremony: ROLE promotes its next key, ROLE=FILE makes the prepare file's key active (needs --ca-emergency-fingerprint) |
 | `--ca-emergency-fingerprint` | string, repeatable | none | the fingerprint of the --ca-emergency file's key, as read from the signer console |
-| `--log-rotate` | string | empty | with --prev: FILE is the log key's prepare file (keyroster-signer ca-rotate prepare --role log), whose key becomes the successor's log key (needs --log-rotate-fingerprint) |
+| `--log-rotate` | string | empty | with --prev: FILE is the log key's prepare file (certlease-signer ca-rotate prepare --role log), whose key becomes the successor's log key (needs --log-rotate-fingerprint) |
 | `--log-rotate-fingerprint` | string | empty | with --log-rotate: SHA256:... is the new log key's fingerprint as read from the signer console |
 | `--drain-allowance` | duration | 24h | with --ca-switch: what the switch adds to the floor of the draining key's trusted_until, a whole number of seconds from 0 to 168h0m0s; the printed "install by" is the issued_at plus this, the time by which the signer must stop issuing with the old key (advice) |
 
@@ -718,27 +718,27 @@ keyroster version
 
 Prints `keyroster <module version> (<revision> <time>) <go version>`. No flags, no arguments.
 
-# keyroster-signer
+# certlease-signer
 
 Linux only. The signing process: it holds the CA keys through a keystore backend, listens only on a Unix socket and is the only process that signs certificates.
 
 ```
-keyroster-signer <command> [arguments]
+certlease-signer <command> [arguments]
 ```
 
 Run with no command, an unknown command or a usage error, it prints the command list and exits with status 2. Exit status 78 means the key store refused the PIN or auth value (restarting would spend another attempt on the device). Any other error exits with status 1. Every file it creates starts private (umask 0077).
 
 Commands: `ca-init`, `ca-rotate`, `doctor`, `export-log`, `install-bundle`, `recover-revocations`, `serve`, `version`. The commands take no positional arguments.
 
-The commands `ca-init`, `ca-rotate`, `install-bundle`, `recover-revocations` and `serve` open the state directory and refuse one that the calling user does not own or whose mode is not 0700. Run them as the user that owns it, for example with `runuser -u keyroster-signer --`, as the runbooks do ([signer-install](runbooks/signer-install.md) shows the form). `doctor` and `export-log` open the database read-only. The synopses of `ca-init`, `ca-rotate` and `install-bundle` show the `runuser` prefix; the other synopses are shown without it.
+The commands `ca-init`, `ca-rotate`, `install-bundle`, `recover-revocations` and `serve` open the state directory and refuse one that the calling user does not own or whose mode is not 0700. Run them as the user that owns it, for example with `runuser -u certlease-signer --`, as the runbooks do ([signer-install](runbooks/signer-install.md) shows the form). `doctor` and `export-log` open the database read-only. The synopses of `ca-init`, `ca-rotate` and `install-bundle` show the `runuser` prefix; the other synopses are shown without it.
 
 Backends named by the source: `agent`, `software`, `tpm`, and `piv` (only in a build with `-tags piv`).
 
 ### ca-init
 
 ```
-runuser -u keyroster-signer -- \
-  keyroster-signer ca-init --state-dir DIR --backend NAME [--key ROLE=SHA256:...]... [--backend-opt K=V]... [--out FILE]
+runuser -u certlease-signer -- \
+  certlease-signer ca-init --state-dir DIR --backend NAME [--key ROLE=SHA256:...]... [--backend-opt K=V]... [--out FILE]
 ```
 
 Selects or creates the user, host and machine CA keys, the ops key and the log key; writes `ca-pubkeys.json` for the root ceremony; prints each key's role, fingerprint, algorithm and custody. Refuses to overwrite an existing output file.
@@ -754,10 +754,10 @@ Selects or creates the user, host and machine CA keys, the ops key and the log k
 ### ca-rotate
 
 ```
-runuser -u keyroster-signer -- \
-  keyroster-signer ca-rotate prepare --state-dir DIR --role ROLE --out FILE [--key SHA256:...] [--backend-opt K=V]...
-runuser -u keyroster-signer -- \
-  keyroster-signer ca-rotate retire-key --state-dir DIR --role ROLE [--backend-opt K=V]...
+runuser -u certlease-signer -- \
+  certlease-signer ca-rotate prepare --state-dir DIR --role ROLE --out FILE [--key SHA256:...] [--backend-opt K=V]...
+runuser -u certlease-signer -- \
+  certlease-signer ca-rotate retire-key --state-dir DIR --role ROLE [--backend-opt K=V]...
 ```
 
 `prepare` records the next key generation of a CA role (user, host or machine) or of the log key (role log) and writes the prepare file that a later root ceremony reads. It refuses an existing `--out`, and refuses role ops with `rotation_role_not_supported` (the ops key rotates in 03-13c). `retire-key` removes the draining CA keys of a role after a CA switch, with the signer stopped, and prints one line per draining generation. It exits 0 only when no draining key of the role is held. It takes the CA roles only: role log or ops is refused with `rotation_role_not_supported` (removing an earlier log key is 03-13d's).
@@ -774,7 +774,7 @@ runuser -u keyroster-signer -- \
 ### doctor
 
 ```
-keyroster-signer doctor --state-dir DIR [--backend-opt K=V]...
+certlease-signer doctor --state-dir DIR [--backend-opt K=V]...
 ```
 
 Checks the state directory, the database, the audit log, the clock and the key custody. It only reads: the database is opened read-only. Prints one line per check, `LEVEL code: message`, to standard output. Exits 1 when any check is `FAIL`.
@@ -787,7 +787,7 @@ Checks the state directory, the database, the audit log, the clock and the key c
 ### export-log
 
 ```
-keyroster-signer export-log --state-dir DIR [--out FILE]
+certlease-signer export-log --state-dir DIR [--out FILE]
 ```
 
 Exports the audit log as JSON lines, for `keyroster audit verify`. Reads `signer.db` in the state directory, read-only. Writes to standard output, or to `--out` through a temporary file and a rename. Prints the number of exported entries to standard error.
@@ -800,8 +800,8 @@ Exports the audit log as JSON lines, for `keyroster audit verify`. Reads `signer
 ### install-bundle
 
 ```
-runuser -u keyroster-signer -- \
-  keyroster-signer install-bundle --state-dir DIR --bundle FILE --policy FILE [--pin FP]... [--threshold N] [--previous FILE] [--backend-opt K=V]...
+runuser -u certlease-signer -- \
+  certlease-signer install-bundle --state-dir DIR --bundle FILE --policy FILE [--pin FP]... [--threshold N] [--previous FILE] [--backend-opt K=V]...
 ```
 
 Verifies a root-signed trust bundle and policy and installs them. Reads `FILE`, `FILE.sigs` for both documents. Prints the installed version, the roots, the CA, ops and log keys and the policy hash. When `--pin` is given without `--threshold`, the threshold is the number of pins.
@@ -819,9 +819,9 @@ Verifies a root-signed trust bundle and policy and installs them. Reads `FILE`, 
 ### recover-revocations
 
 ```
-keyroster-signer recover-revocations --state-dir DIR [--backend-opt K=V]...
-keyroster-signer recover-revocations --state-dir DIR --no-recovery-needed
-keyroster-signer recover-revocations --state-dir DIR --migrate-only
+certlease-signer recover-revocations --state-dir DIR [--backend-opt K=V]...
+certlease-signer recover-revocations --state-dir DIR --no-recovery-needed
+certlease-signer recover-revocations --state-dir DIR --migrate-only
 ```
 
 Applies the signed recovery request that `keyroster revoke recover --out` wrote, read from standard input, in one transaction. The signer must not be running. A refusal exits 1 with its name and reason, and nothing is written. A successful recovery removes the restore-recovery-pending marker. The two flags exclude each other and read no standard input.
@@ -836,7 +836,7 @@ Applies the signed recovery request that `keyroster revoke recover --out` wrote,
 ### serve
 
 ```
-keyroster-signer serve --state-dir DIR [--socket PATH] (--allow-uid UID | --allow-group GROUP)... [flags]
+certlease-signer serve --state-dir DIR [--socket PATH] (--allow-uid UID | --allow-group GROUP)... [flags]
 ```
 
 Serves signing requests on the Unix socket until it receives SIGINT or SIGTERM. Holds the state directory's lock for the whole run, so `ca-init` and `install-bundle` refuse while it runs. An empty list of allowed peers is refused. `--refusal-log-per-minute` and `--refusal-log-burst` must be at least 1.
@@ -844,7 +844,7 @@ Serves signing requests on the Unix socket until it receives SIGINT or SIGTERM. 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--state-dir` | string | empty | state directory (required; owned by this user, mode 0700); holds signer.db |
-| `--socket` | string | /run/keyroster-signer/signer.sock | Unix socket path |
+| `--socket` | string | /run/certlease-signer/signer.sock | Unix socket path |
 | `--refusal-log-per-minute` | int | 10 | refused requests logged individually in the audit log per minute; the rest are counted in summary entries |
 | `--refusal-log-burst` | int | 10 | refused requests that may be logged individually at once |
 | `--allow-uid` | string, repeatable | none | uid allowed to connect (repeatable) |
@@ -854,10 +854,10 @@ Serves signing requests on the Unix socket until it receives SIGINT or SIGTERM. 
 ### version
 
 ```
-keyroster-signer version
+certlease-signer version
 ```
 
-Prints `keyroster-signer <module version> (<revision> <time>) <go version>`.
+Prints `certlease-signer <module version> (<revision> <time>) <go version>`.
 
 # keyroster-server
 
@@ -874,7 +874,7 @@ keyroster-server serve --tls-cert FILE --tls-key FILE [--listen ADDR] [--agent-l
 | `--listen` | string | :443 | TCP address to serve HTTPS on |
 | `--tls-cert` | string | empty | TLS certificate chain file, leaf first (required) |
 | `--tls-key` | string | empty | TLS private key file (required) |
-| `--signer-socket` | string | /run/keyroster-signer/signer.sock | keyroster-signer Unix socket |
+| `--signer-socket` | string | /run/certlease-signer/signer.sock | certlease-signer Unix socket |
 | `--state-dir` | string | /var/lib/keyroster-server | directory of the server's state database (created 0700); nothing in it is authority |
 | `--agent-listen` | string | empty | TCP address of the agent listener: the agent routes only, a client certificate required; empty: no agent listener |
 

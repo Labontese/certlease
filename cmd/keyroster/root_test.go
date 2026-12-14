@@ -1382,7 +1382,7 @@ func TestRootSignSuccessor(t *testing.T) {
 	})
 
 	// The CA changes of a successor (03-12b). prepareFile writes a
-	// prepare file, as keyroster-signer ca-rotate prepare does, for role
+	// prepare file, as certlease-signer ca-rotate prepare does, for role
 	// at generation gen with a fresh Ed25519 key, and returns its path,
 	// the key and its fingerprint.
 	prepareFile := func(t *testing.T, role string, gen uint32) (string, string, string) {
@@ -2199,7 +2199,7 @@ func TestRootSuccessorPolicyPoP(t *testing.T) {
 }
 
 // caPrepareFile writes the prepare file of role's CA generation gen with
-// the key of seed n, as keyroster-signer ca-rotate prepare writes it, and
+// the key of seed n, as certlease-signer ca-rotate prepare writes it, and
 // returns its path and the key's fingerprint (03-12e2).
 func (f *goldenFixture) caPrepareFile(t *testing.T, role string, gen uint32, n byte) (string, string) {
 	t.Helper()
@@ -2510,7 +2510,7 @@ func TestRootSignSwitchFlags(t *testing.T) {
 
 // TestRootSignLogRotate (03-13b): root sign --log-rotate on the golden
 // fixture, whose roots are agent keys. The flag takes the log prepare file
-// that keyroster-signer ca-rotate prepare --role log writes, with the key's
+// that certlease-signer ca-rotate prepare --role log writes, with the key's
 // fingerprint as read from the signer console. A usage refusal is exit 2,
 // a wrong fingerprint or a prepare file of another role exit 1, each before
 // anything is written; the flag combines with the CA flags.

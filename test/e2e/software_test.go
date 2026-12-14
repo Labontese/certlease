@@ -26,7 +26,7 @@ import (
 // for exactly this phrase.
 const softwareBannerPhrase = "EVALUATION ONLY - SOFTWARE CA KEY"
 
-// TestSoftwareCAEndToEnd (KEY-06): keyroster-signer ca-init --backend
+// TestSoftwareCAEndToEnd (KEY-06): certlease-signer ca-init --backend
 // software creates the five online keys as age-encrypted files under the
 // state directory; the root signs a bundle recording custody software; the
 // signer serves on them; Status reports custody software for every key and

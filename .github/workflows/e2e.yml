@@ -1,6 +1,6 @@
 name: E2E
 
-# End-to-end tests against real OpenSSH: keyroster ca issue -> keyroster-signer
+# End-to-end tests against real OpenSSH: keyroster ca issue -> certlease-signer
 # (CA key in ssh-agent) -> a certificate that a non-root sshd on 127.0.0.1
 # accepts or rejects.
 #

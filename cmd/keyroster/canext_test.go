@@ -13,7 +13,7 @@ import (
 )
 
 // pinnedPrepareFile is the prepare file of
-// cmd/keyroster-signer/rotate_test.go's prepare_file_bytes_pinned: the
+// cmd/certlease-signer/rotate_test.go's prepare_file_bytes_pinned: the
 // user CA generation 2 with the Ed25519 key of seed 0x00..0x1f in software
 // custody. Both files pin the same bytes and change together (03-12b).
 const pinnedPrepareFile = `{"role":"user","generation":2,"key":"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAOhB7/zzhC+HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4","alg":"ssh-ed25519","custody":"software"}` + "\n"
@@ -136,7 +136,7 @@ func FuzzParseCANextFile(f *testing.F) {
 		if err != nil || trust.FormatKey(pub) != e.Key || pub.Type() != e.Alg {
 			t.Fatalf("accepted key %q alg %q (%v)", e.Key, e.Alg, err)
 		}
-		// The writer's field order (cmd/keyroster-signer/rotate.go).
+		// The writer's field order (cmd/certlease-signer/rotate.go).
 		re, err := trust.CanonicalJSON(struct {
 			Role       string `json:"role"`
 			Generation uint32 `json:"generation"`

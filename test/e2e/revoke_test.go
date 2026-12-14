@@ -670,7 +670,7 @@ type exportEntry struct {
 	Serial    uint64 `json:"serial"`
 }
 
-// exportLines reads the leaf lines of a keyroster-signer export, in
+// exportLines reads the leaf lines of a certlease-signer export, in
 // order (the closing checkpoint line carries no index and is skipped).
 func exportLines(t *testing.T, export string) []exportLine {
 	t.Helper()

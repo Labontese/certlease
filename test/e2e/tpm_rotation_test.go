@@ -16,7 +16,7 @@ import (
 )
 
 // tpmRotPrepareFile is the prepare file that ca-rotate prepare writes
-// (cmd/keyroster-signer/rotate.go), read strictly (03-12f).
+// (cmd/certlease-signer/rotate.go), read strictly (03-12f).
 type tpmRotPrepareFile struct {
 	Role       string `json:"role"`
 	Generation uint32 `json:"generation"`

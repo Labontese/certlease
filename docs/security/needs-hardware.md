@@ -26,16 +26,16 @@ as is; run the same flow by hand.
       `ssh-agent` with `-P` allowing only `yubihsm_pkcs11.so`, and
       `ssh-add -s`.
 - [ ] The lines of pkcs11.md steps 2, 4 and 5 as written, through `sudo
-      runuser -u keyroster-signer`: the PIN entered into its file with the
+      runuser -u certlease-signer`: the PIN entered into its file with the
       echo off, the askpass script, `ssh-add -s` against the signer's
       agent, and `ca-init` on the state directory that root creates.
 - [ ] Repeat with P-256 keys, and with Ed25519 keys in an `ssh-agent` 10.1 or
       newer.
 - [ ] Run the steps that `test/e2e/pkcs11_test.go` automates, in order:
-      `keyroster-signer ca-init --backend agent --backend-opt
+      `certlease-signer ca-init --backend agent --backend-opt
       custody=pkcs11-agent` with the five pinned fingerprints; a root-signed
-      bundle (`keyroster root sign`); `keyroster-signer install-bundle`;
-      `keyroster-signer serve`; an admin-signed `keyroster ca issue`; a
+      bundle (`keyroster root sign`); `certlease-signer install-bundle`;
+      `certlease-signer serve`; an admin-signed `keyroster ca issue`; a
       login on a real sshd with the certificate; `keyroster audit verify
       --pin`.
 - [ ] Check the refusals: a second `ca-init` is refused and changes nothing;
@@ -75,7 +75,7 @@ firmware **5.3 to 5.6** (P-256). For each:
       the backend treats it as empty (piv-go maps the card's status word
       0x6A88 to `ErrNotFound`; unverified).
 - [ ] The two lines of piv.md step 4 as written: `sudo install -d` of the
-      state directory, then `keyroster-signer ca-init --backend piv
+      state directory, then `certlease-signer ca-init --backend piv
       --backend-opt pin-file=... --backend-opt mgmt-key-file=...` as the
       signer's user through `sudo runuser`, reaching the card by the polkit
       rule of step 2. Record the printed firmware and algorithm line:
@@ -94,7 +94,7 @@ firmware **5.3 to 5.6** (P-256). For each:
       (PIN policy once over a long-lived session: the backend verifies the
       PIN once at open and every later signature must succeed without
       another PIN check).
-- [ ] `keyroster-signer doctor` prints `INFO piv_custody_reported` naming
+- [ ] `certlease-signer doctor` prints `INFO piv_custody_reported` naming
       all five keys and no `OK custody` line (doctor does not read the card).
 - [ ] While the signer runs, try `ykman piv info` from another process:
       expected to fail because piv-go holds the card's PC/SC transaction.

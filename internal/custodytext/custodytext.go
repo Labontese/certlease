@@ -2,7 +2,7 @@
 // keyroster CLI (and, from 02-06, keyroster-server) print from the custody
 // the signer reports over Status (D-18). The text lives here once, and
 // docs/security/custody.md quotes it verbatim (custodytext_test.go checks
-// that). keyroster-signer never imports this package: the signer reports
+// that). certlease-signer never imports this package: the signer reports
 // custody, it does not carry UI text.
 package custodytext
 
