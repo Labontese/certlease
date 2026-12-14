@@ -78,16 +78,16 @@ func TestUserAddInvite(t *testing.T) {
 	admin := newCLIEnv(t)
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1", "--user", "admin", "--admin-key", env.Signer.AdminFingerprint}
-	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, initArgs...); code != 0 {
+	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, initArgs...); code != 0 {
 		t.Fatalf("admin keyroster init exited %d:\n%s\n%s", code, stdout, stderr)
 	}
 
-	code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, "user", "add", "alice")
+	code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "add", "alice")
 	if code != 0 {
 		t.Fatalf("keyroster user add alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
 	}
 	t.Logf("keyroster user add alice:\n%s", stdout)
-	for _, want := range []string{"/enroll/", "--user alice", "--tls-root-file keyroster-tls-root.pem"} {
+	for _, want := range []string{"/enroll/", "--user alice", "--tls-root-file certlease-tls-root.pem"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("user add output lacks %q:\n%s", want, stdout)
 		}
@@ -125,12 +125,12 @@ func TestUserAddInvite(t *testing.T) {
 		if roots.Len() == 0 {
 			t.Fatalf("no PEM block in the user add output:\n%s", stdout)
 		}
-		if err := os.WriteFile(filepath.Join(work, "keyroster-tls-root.pem"), roots.Bytes(), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(work, "certlease-tls-root.pem"), roots.Bytes(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		fields := strings.Fields(initLine)
 		user := newCLIEnv(t)
-		code, out, errOut := runCLIIn(t, user, "", work, keyrosterBin, fields[1:]...)
+		code, out, errOut := runCLIIn(t, user, "", work, certleaseBin, fields[1:]...)
 		if code != 0 {
 			t.Fatalf("the printed line %q exited %d:\nstdout:\n%s\nstderr:\n%s", initLine, code, out, errOut)
 		}
@@ -165,7 +165,7 @@ func TestUserAddInvite(t *testing.T) {
 	})
 
 	t.Run("second_add_refused", func(t *testing.T) {
-		code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, "user", "add", "alice")
+		code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "add", "alice")
 		if code == 0 || !strings.Contains(errOut, "already pending") {
 			t.Fatalf("second user add alice: exit %d, want non-zero with \"already pending\":\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
@@ -176,14 +176,14 @@ func TestUserAddInvite(t *testing.T) {
 		key := filepath.Join(t.TempDir(), "notadmin")
 		sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", "not-an-admin", "-f", key)
 		sshAdd(t, agentSock, key)
-		code, out, errOut := runCLIIn(t, admin, agentSock, "", keyrosterBin, "user", "add", "bob", "--admin-key", fingerprint(t, key+".pub"))
+		code, out, errOut := runCLIIn(t, admin, agentSock, "", certleaseBin, "user", "add", "bob", "--admin-key", fingerprint(t, key+".pub"))
 		if code == 0 || !strings.Contains(errOut, "admin authentication failed") {
 			t.Fatalf("user add bob with a non-admin key: exit %d, want non-zero with \"admin authentication failed\":\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
 		if !strings.Contains(env.Stderr.String(), "signer is not a policy admin") {
 			t.Fatalf("the server log does not name the refusal:\n%s", env.Stderr.String())
 		}
-		code, out, errOut = runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, "user", "add", "bob")
+		code, out, errOut = runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "add", "bob")
 		if code != 0 || !strings.Contains(out, "--user bob") {
 			t.Fatalf("control: the admin's user add bob exited %d:\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 		}
@@ -209,10 +209,10 @@ func TestRegisterPasskeyPending(t *testing.T) {
 	admin := newCLIEnv(t)
 	initArgs := []string{"init", "--server", env.URL, "--tls-root-file", env.CA.RootPEM, "--tls-pin", env.CA.RootPin,
 		"--root-pin", env.Signer.RootFingerprints[0], "--threshold", "1", "--user", "admin", "--admin-key", env.Signer.AdminFingerprint}
-	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, initArgs...); code != 0 {
+	if code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, initArgs...); code != 0 {
 		t.Fatalf("admin keyroster init exited %d:\n%s\n%s", code, stdout, stderr)
 	}
-	code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, "user", "add", "alice")
+	code, stdout, stderr := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "add", "alice")
 	if code != 0 {
 		t.Fatalf("keyroster user add alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, stdout, stderr, env.Stderr.String())
 	}
@@ -274,7 +274,7 @@ func TestRegisterPasskeyPending(t *testing.T) {
 	}
 
 	t.Run("user_pending_same_fingerprint", func(t *testing.T) {
-		code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, "user", "pending", "alice")
+		code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "user", "pending", "alice")
 		if code != 0 {
 			t.Fatalf("keyroster user pending alice exited %d:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 		}

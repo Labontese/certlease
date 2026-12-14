@@ -25,7 +25,7 @@ import (
 
 const inboxOpenSSH = `C:\Windows\System32\OpenSSH\`
 
-// TestInboxSSHOffersAgentCert runs the real keyroster.exe agent on the
+// TestInboxSSHOffersAgentCert runs the real certlease.exe agent on the
 // account's own pipe, loads a key and certificate with the inbox ssh-add.exe
 // and a 4 s lifetime, checks that the inbox ssh.exe offers the certificate to
 // an SSH server, and that key, certificate and agent are gone afterwards.
@@ -42,7 +42,7 @@ func TestInboxSSHOffersAgentCert(t *testing.T) {
 	path := requireAccountPipeFree(t)
 	sockPath := OpenSSHSpelling(path)
 	var agentOut lockedBuffer
-	cmd := exec.Command(keyrosterExe, "agent")
+	cmd := exec.Command(certleaseExe, "agent")
 	cmd.Stdout, cmd.Stderr = &agentOut, &agentOut
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

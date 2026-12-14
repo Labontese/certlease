@@ -35,7 +35,7 @@ jobs:
       - name: Cross-compile the CLI
         run: |
           for goos in windows darwin freebsd; do
-            CGO_ENABLED=0 GOOS="$goos" GOARCH=amd64 go build -o /dev/null ./cmd/keyroster
+            CGO_ENABLED=0 GOOS="$goos" GOARCH=amd64 go build -o /dev/null ./cmd/certlease
           done
       - name: Vet
         run: go vet ./...
@@ -83,7 +83,7 @@ jobs:
         shell: bash
         env:
           CERTLEASE_REQUIRE_INBOX_SSH: "1"
-        run: go test -count=1 ./cmd/keyroster/... ./internal/winagent/... ./internal/webauthn/... ./internal/wire/... ./internal/trust/... ./internal/sshsig/... ./internal/directory/...
+        run: go test -count=1 ./cmd/certlease/... ./internal/winagent/... ./internal/webauthn/... ./internal/wire/... ./internal/trust/... ./internal/sshsig/... ./internal/directory/...
 
   cli-macos:
     name: cli-macos
@@ -101,7 +101,7 @@ jobs:
       - name: Test
         env:
           CERTLEASE_REQUIRE_SSH_AGENT: "1"
-        run: go test -count=1 ./cmd/keyroster/... ./internal/winagent/... ./internal/webauthn/... ./internal/wire/... ./internal/trust/... ./internal/sshsig/... ./internal/directory/...
+        run: go test -count=1 ./cmd/certlease/... ./internal/winagent/... ./internal/webauthn/... ./internal/wire/... ./internal/trust/... ./internal/sshsig/... ./internal/directory/...
 
   lint:
     name: lint

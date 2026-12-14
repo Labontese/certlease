@@ -28,9 +28,9 @@ import (
 	"github.com/Labontese/certlease/internal/cert"
 )
 
-// keyrosterExe is a keyroster.exe built from this tree by TestMain, for the
+// certleaseExe is a certlease.exe built from this tree by TestMain, for the
 // two tests that run the real binary on the account's own agent pipe.
-var keyrosterExe string
+var certleaseExe string
 
 func TestMain(m *testing.M) {
 	// The test binary run as a squatter child (see startSquatter).
@@ -42,10 +42,10 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	keyrosterExe = filepath.Join(dir, "keyroster.exe")
-	out, err := exec.Command("go", "build", "-trimpath", "-o", keyrosterExe, "github.com/Labontese/certlease/cmd/keyroster").CombinedOutput() //nolint:gosec // G204: builds this tree's keyroster.exe into the test's temp dir
+	certleaseExe = filepath.Join(dir, "certlease.exe")
+	out, err := exec.Command("go", "build", "-trimpath", "-o", certleaseExe, "github.com/Labontese/certlease/cmd/certlease").CombinedOutput() //nolint:gosec // G204: builds this tree's certlease.exe into the test's temp dir
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "build keyroster.exe: %v\n%s", err, out)
+		fmt.Fprintf(os.Stderr, "build certlease.exe: %v\n%s", err, out)
 		_ = os.RemoveAll(dir)
 		os.Exit(1)
 	}
@@ -837,7 +837,7 @@ func TestAgent(t *testing.T) {
 
 	t.Run("ensure_starts_real_agent", func(t *testing.T) {
 		path := requireAccountPipeFree(t)
-		conn, err := Ensure(context.Background(), keyrosterExe)
+		conn, err := Ensure(context.Background(), certleaseExe)
 		if err != nil {
 			t.Fatalf("Ensure: %v", err)
 		}

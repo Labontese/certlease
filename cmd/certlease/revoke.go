@@ -1057,7 +1057,7 @@ func (r *revocation) sweepSubject(ctx context.Context, req *wire.RevokeRequest, 
 func revokeEnforcement(role wire.CARole) string {
 	if role == wire.CARoleHost {
 		return "A host certificate is checked by SSH clients, not by sshd: clients refuse it once keyroster login or " +
-			"keyroster known-hosts sync has written this KRL to ~/.ssh/keyroster_revoked_hosts.krl."
+			"keyroster known-hosts sync has written this KRL to ~/.ssh/certlease_revoked_hosts.krl."
 	}
 	return "Hosts enforce it once their keyroster agent applies this KRL."
 }

@@ -52,7 +52,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 	rootFiles := map[string]string{}
 	for _, name := range []string{"c", "d"} {
 		path := filepath.Join(keys, name+".age")
-		if code, out := keyrosterWithPassphrase(t, "", "root", "init", "--out", path, "--passphrase-fd", "3"); code != 0 {
+		if code, out := certleaseWithPassphrase(t, "", "root", "init", "--out", path, "--passphrase-fd", "3"); code != 0 {
 			t.Fatalf("root init %s exited %d:\n%s", name, code, out)
 		}
 		pub, err := os.ReadFile(path + ".pub") //nolint:gosec // test file
@@ -82,7 +82,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 	sign := []string{"root", "sign", "--prev", env.BundleDir, "--prev-sha256", prevSHA, "--roots", rootsPub, "--threshold", "1",
 		"--policy", filepath.Join(env.BundleDir, "policy.json"), "--out-dir", succ}
 	signC := append(append([]string{}, sign...), "--key", rootFiles["c"], "--passphrase-fd", "3")
-	if code, out := keyrosterWithPassphrase(t, "", append(signC, "--confirm", "00000000")...); code != 1 || !strings.Contains(out, "nothing was signed") {
+	if code, out := certleaseWithPassphrase(t, "", append(signC, "--confirm", "00000000")...); code != 1 || !strings.Contains(out, "nothing was signed") {
 		t.Fatalf("root sign --prev with a wrong confirmation exited %d:\n%s", code, out)
 	}
 	succBundle, err := os.ReadFile(filepath.Join(succ, "bundle.json")) //nolint:gosec // test file
@@ -90,7 +90,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 		t.Fatal(err)
 	}
 	prefix := trust.SHA256Hex(succBundle)[:8]
-	code, out := keyrosterWithPassphrase(t, "", append(signC, "--confirm", prefix)...)
+	code, out := certleaseWithPassphrase(t, "", append(signC, "--confirm", prefix)...)
 	if code != 0 {
 		t.Fatalf("root sign --prev with the new root C exited %d:\n%s", code, out)
 	}
@@ -112,7 +112,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 
 	// The previous root R1 co-signs from its agent; v2 now installs without
 	// --pin.
-	if code, out := keyrosterWithAgent(t, r1Agent, append(sign, "--agent-key", r1FP, "--confirm", prefix)...); code != 0 {
+	if code, out := certleaseWithAgent(t, r1Agent, append(sign, "--agent-key", r1FP, "--confirm", prefix)...); code != 0 {
 		t.Fatalf("root sign --prev with the previous root R1 exited %d:\n%s", code, out)
 	}
 
@@ -125,7 +125,7 @@ func TestRootRotationLiveSigner(t *testing.T) {
 		for _, p := range pins {
 			args = append(args, "--pin", p)
 		}
-		return runKeyroster(t, args...)
+		return runCertlease(t, args...)
 	}
 	if code, out := verifyPrev(cFP, dFP); code != 0 || !strings.Contains(out, "OK: successor of trust bundle v1") ||
 		!strings.Contains(out, "signed by previous root "+r1FP) || !strings.Contains(out, "signed by new root "+cFP) {
@@ -137,13 +137,13 @@ func TestRootRotationLiveSigner(t *testing.T) {
 	// G-CR-01: a --prev-sha256 that is not the bundle in force's is refused
 	// by both commands, and root sign writes nothing.
 	wrongSHA := trust.SHA256Hex([]byte("not the bundle in force"))
-	if code, out := runKeyroster(t, "trust", "verify", "--prev", env.BundleDir, "--prev-sha256", wrongSHA, "--threshold", "1",
+	if code, out := runCertlease(t, "trust", "verify", "--prev", env.BundleDir, "--prev-sha256", wrongSHA, "--threshold", "1",
 		"--pin", cFP, "--pin", dFP, "--bundle", filepath.Join(succ, "bundle.json"), "--policy", filepath.Join(succ, "policy.json")); code == 0 ||
 		!strings.Contains(out, "not the recorded --prev-sha256") || strings.Contains(out, "OK:") {
 		t.Fatalf("trust verify --prev with a wrong --prev-sha256 exited %d, want the hash refusal:\n%s", code, out)
 	}
 	refusedDir := filepath.Join(keys, "succ-refused")
-	if code, out := keyrosterWithAgent(t, r1Agent, "root", "sign", "--prev", env.BundleDir, "--prev-sha256", wrongSHA,
+	if code, out := certleaseWithAgent(t, r1Agent, "root", "sign", "--prev", env.BundleDir, "--prev-sha256", wrongSHA,
 		"--roots", rootsPub, "--threshold", "1", "--policy", filepath.Join(env.BundleDir, "policy.json"),
 		"--out-dir", refusedDir, "--agent-key", r1FP, "--confirm", prefix); code == 0 ||
 		!strings.Contains(out, "not the recorded --prev-sha256") || !strings.Contains(out, "nothing was written or signed") {
@@ -222,10 +222,10 @@ func serveStoppable(t *testing.T, env *signerEnv) (stop func()) {
 	}
 }
 
-// keyrosterWithPassphrase runs the keyroster CLI with rotationPassphrase on
+// certleaseWithPassphrase runs the keyroster CLI with rotationPassphrase on
 // the inherited descriptor 3 and SSH_AUTH_SOCK set to agentSock ("" for
 // none), and returns its exit code and combined output.
-func keyrosterWithPassphrase(t *testing.T, agentSock string, args ...string) (int, string) {
+func certleaseWithPassphrase(t *testing.T, agentSock string, args ...string) (int, string) {
 	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -240,7 +240,7 @@ func keyrosterWithPassphrase(t *testing.T, agentSock string, args ...string) (in
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, keyrosterBin, args...) //nolint:gosec // G204: the binary under test
+	cmd := exec.CommandContext(ctx, certleaseBin, args...) //nolint:gosec // G204: the binary under test
 	cmd.Env = envWithout("SSH_AUTH_SOCK")
 	if agentSock != "" {
 		cmd.Env = append(cmd.Env, "SSH_AUTH_SOCK="+agentSock)

@@ -54,7 +54,7 @@ tests).
 
    ```
    git rev-parse HEAD
-   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/keyroster
+   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/certlease
    sha256sum keyroster
    ```
 

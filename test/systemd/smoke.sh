@@ -131,10 +131,10 @@ if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
 else
 	build=(env)
 fi
-for cmd in keyroster certlease-signer; do
+for cmd in certlease certlease-signer; do
 	"${build[@]}" CGO_ENABLED=0 go -C "$repo" build -trimpath -o "$bin/$cmd" "./cmd/$cmd"
 done
-install -m 0755 -o root -g root "$bin/keyroster" "$bin/certlease-signer" /usr/local/bin/
+install -m 0755 -o root -g root "$bin/certlease" "$bin/certlease-signer" /usr/local/bin/
 certlease-signer version
 
 step "Install sysusers and units"
@@ -177,7 +177,7 @@ chmod 0600 /home/kradmin/admin
 admin_fp=$(fp_of /home/kradmin/admin.pub)
 cer=$work/ceremony
 install -d -m 0700 "$cer"
-keyroster root genesis-policy --admin "kradmin=/home/kradmin/admin.pub" --out "$cer/genesis-policy.json"
+certlease root genesis-policy --admin "kradmin=/home/kradmin/admin.pub" --out "$cer/genesis-policy.json"
 ssh-keygen -q -t ed25519 -N '' -C root -f "$cer/root"
 root_fp=$(fp_of "$cer/root.pub")
 printf '%s custody=software\n' "$(cut -d' ' -f1,2 "$cer/root.pub")" >"$cer/roots.pub"
@@ -186,7 +186,7 @@ root_agent_pid=$(sed -n 's/^SSH_AGENT_PID=\([0-9]*\);.*/\1/p' <<<"$root_out")
 agent_pids+=("$root_agent_pid")
 wait_socket "$cer/root-agent.sock"
 SSH_AUTH_SOCK="$cer/root-agent.sock" ssh-add -q "$cer/root"
-sign=(keyroster root sign --ca-pubkeys "$STATE/ca-pubkeys.json" --policy "$cer/genesis-policy.json"
+sign=(certlease root sign --ca-pubkeys "$STATE/ca-pubkeys.json" --policy "$cer/genesis-policy.json"
 	--roots "$cer/roots.pub" --threshold 1 --out-dir "$cer/bundle" --agent-key "$root_fp")
 # A wrong confirmation writes bundle.json and signs nothing; the second run
 # confirms the real hash prefix.
@@ -227,7 +227,7 @@ step "kradmin (certlease-admin) issues a user certificate over the socket"
 start_agent kradmin /home/kradmin/agent.sock
 as_user kradmin env SSH_AUTH_SOCK=/home/kradmin/agent.sock ssh-add -q /home/kradmin/admin
 as_user kradmin ssh-keygen -q -t ed25519 -N '' -C alice -f /home/kradmin/alice
-as_user kradmin env SSH_AUTH_SOCK=/home/kradmin/agent.sock keyroster ca issue \
+as_user kradmin env SSH_AUTH_SOCK=/home/kradmin/agent.sock certlease ca issue \
 	--socket "$SIGNER_SOCK" --admin-key "$admin_fp" --installation-id "$installation_id" \
 	--pubkey /home/kradmin/alice.pub --principal alice --subject u:alice --ttl 10m
 cert=/home/kradmin/alice-cert.pub
@@ -244,7 +244,7 @@ install -o outsider -g outsider -m 0600 /home/kradmin/admin /home/outsider/admin
 start_agent outsider /home/outsider/agent.sock
 as_user outsider env SSH_AUTH_SOCK=/home/outsider/agent.sock ssh-add -q /home/outsider/admin
 as_user outsider ssh-keygen -q -t ed25519 -N '' -C bob -f /home/outsider/bob
-if as_user outsider env SSH_AUTH_SOCK=/home/outsider/agent.sock keyroster ca issue --socket "$SIGNER_SOCK" --admin-key "$admin_fp" --installation-id "$installation_id" \
+if as_user outsider env SSH_AUTH_SOCK=/home/outsider/agent.sock certlease ca issue --socket "$SIGNER_SOCK" --admin-key "$admin_fp" --installation-id "$installation_id" \
 	--pubkey /home/outsider/bob.pub --principal bob --subject u:bob --ttl 10m >"$work/outsider.log" 2>&1; then
 	cat "$work/outsider.log"
 	fail "outsider issued a certificate"

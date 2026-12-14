@@ -60,7 +60,7 @@ jobs:
       - name: Restore the OpenSSH build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/keyroster/openssh-${{ env.OPENSSH_VERSION }}
+          path: ~/.cache/certlease/openssh-${{ env.OPENSSH_VERSION }}
           key: openssh-${{ runner.os }}-${{ env.OPENSSH_VERSION }}-${{ hashFiles('scripts/build-openssh.sh') }}
       - name: Build OpenSSH (verified tarball)
         run: bash scripts/build-openssh.sh "$OPENSSH_VERSION"
@@ -90,7 +90,7 @@ jobs:
         run: |
           mkdir -p e2e-logs
           echo "CERTLEASE_TPM_OPTS=$CERTLEASE_TPM_OPTS"
-          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$OPENSSH_VERSION" \
+          CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/certlease/openssh-$OPENSSH_VERSION" \
             go test -tags e2e_tpm -count=1 -v ./test/e2e/... 2>&1 | tee e2e-logs/go-test-tpm.log
       # The suite runs every e2e_tpm test with no -run; a rotation test that
       # skipped or did not run fails here (03-12f).

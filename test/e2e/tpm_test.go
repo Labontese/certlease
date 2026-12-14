@@ -180,7 +180,7 @@ func tpmAuditVerify(t *testing.T, env *signerEnv, entries, issued int) {
 	for _, fp := range env.RootFingerprints {
 		args = append(args, "--pin", fp)
 	}
-	code, out := keyrosterWithAgent(t, "", append(args, export)...)
+	code, out := certleaseWithAgent(t, "", append(args, export)...)
 	wantPrefix := "OK: " + strconv.Itoa(entries) + " entries,"
 	if code != 0 || !strings.HasPrefix(out, wantPrefix) || !strings.Contains(out, "issued "+strconv.Itoa(issued)) {
 		t.Fatalf("keyroster audit verify exited %d, want %q and issued %d:\n%s", code, wantPrefix, issued, out)

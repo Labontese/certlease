@@ -1752,7 +1752,7 @@ func loginHostTrustCases(t *testing.T) {
 		doc, sigs := e.trustDir(t, 1)
 		e.setHostTrust(t, doc, sigs, e.trustKRL(t, 1))
 		r := loginHostTrust(t, e)
-		if n := strings.Count(r.stdout+r.stderr, "Include ~/.ssh/keyroster_ssh_config"); n != 1 {
+		if n := strings.Count(r.stdout+r.stderr, "Include ~/.ssh/certlease_ssh_config"); n != 1 {
 			t.Fatalf("the Include line is printed %d times:\nstdout:\n%s\nstderr:\n%s", n, r.stdout, r.stderr)
 		}
 	})

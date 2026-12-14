@@ -114,10 +114,10 @@ func TestRevokeSerialEndToEnd(t *testing.T) {
 
 	// 4. keyroster revoke serial A through certlease-server.
 	admin := newCLIEnv(t)
-	if code, out, errOut := runCLIIn(t, admin, "", "", keyrosterBin, append(env.initArgs(), "--admin-key", env.Signer.AdminFingerprint)...); code != 0 {
+	if code, out, errOut := runCLIIn(t, admin, "", "", certleaseBin, append(env.initArgs(), "--admin-key", env.Signer.AdminFingerprint)...); code != 0 {
 		t.Fatalf("keyroster init exited %d:\n%s%s", code, out, errOut)
 	}
-	code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", keyrosterBin, "revoke", "serial", a.serial, "--reason", "e2e tracer")
+	code, out, errOut := runCLIIn(t, admin, env.Signer.AdminAgent, "", certleaseBin, "revoke", "serial", a.serial, "--reason", "e2e tracer")
 	if code != 0 {
 		t.Fatalf("keyroster revoke serial exited %d:\n%s%s\nserver log:\n%s", code, out, errOut, env.Stderr.String())
 	}

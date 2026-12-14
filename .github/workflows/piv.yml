@@ -116,12 +116,12 @@ jobs:
       - name: Default builds exclude piv-go and cgo
         run: |
           CGO_ENABLED=0 go build ./...
-          deps=$(CGO_ENABLED=0 go list -deps ./cmd/certlease-signer ./cmd/keyroster)
+          deps=$(CGO_ENABLED=0 go list -deps ./cmd/certlease-signer ./cmd/certlease)
           if grep -q 'github.com/go-piv/piv-go' <<<"$deps"; then
             echo "a default build links piv-go" >&2
             exit 1
           fi
-          for cmd in keyroster certlease-signer; do
+          for cmd in certlease certlease-signer; do
             CGO_ENABLED=0 go build -o "$RUNNER_TEMP/$cmd" "./cmd/$cmd"
             go version -m "$RUNNER_TEMP/$cmd" >"$RUNNER_TEMP/$cmd-buildinfo.txt"
             grep -q 'CGO_ENABLED=0' "$RUNNER_TEMP/$cmd-buildinfo.txt"

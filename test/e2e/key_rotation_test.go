@@ -73,7 +73,7 @@ func keyRotCeremony(t *testing.T, rootAgent, rootFP, rootsPub, prevDir, prevSHA,
 	t.Helper()
 	sign := append([]string{"root", "sign", "--prev", prevDir, "--prev-sha256", prevSHA, "--roots", rootsPub, "--threshold", "1",
 		"--policy", filepath.Join(prevDir, "policy.json"), "--out-dir", out, "--agent-key", rootFP}, ca...)
-	code, display := keyrosterWithAgent(t, rootAgent, append(sign, "--confirm", "00000000")...)
+	code, display := certleaseWithAgent(t, rootAgent, append(sign, "--confirm", "00000000")...)
 	if code != 1 || !strings.Contains(display, "nothing was signed") {
 		t.Fatalf("root sign --prev %v with a wrong confirmation exited %d:\n%s", ca, code, display)
 	}
@@ -81,10 +81,10 @@ func keyRotCeremony(t *testing.T, rootAgent, rootFP, rootsPub, prevDir, prevSHA,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, msg := keyrosterWithAgent(t, rootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
+	if code, msg := certleaseWithAgent(t, rootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
 		t.Fatalf("root sign --prev %v exited %d:\n%s", ca, code, msg)
 	}
-	code, verified := runKeyroster(t, "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
+	code, verified := runCertlease(t, "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
 		"--bundle", filepath.Join(out, "bundle.json"), "--policy", filepath.Join(out, "policy.json"))
 	if code != 0 || !strings.Contains(verified, "OK: successor of trust bundle") {
 		t.Fatalf("trust verify --prev of %s exited %d:\n%s", out, code, verified)
@@ -240,7 +240,7 @@ func TestEmergencyCARotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := filepath.Join(keys, "succ-wrong-fp")
-	if code, out := keyrosterWithAgent(t, rootAgent, "root", "sign", "--prev", sg.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
+	if code, out := certleaseWithAgent(t, rootAgent, "root", "sign", "--prev", sg.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
 		"--roots", rootsPub, "--threshold", "1", "--policy", filepath.Join(sg.BundleDir, "policy.json"), "--out-dir", wrong,
 		"--agent-key", rootFP, "--ca-emergency", "user="+prepared2, "--ca-emergency-fingerprint", "user="+rootFP, "--confirm", "00000000"); code != 1 ||
 		!strings.Contains(out, "ca_emergency_fingerprint_mismatch") {
@@ -545,7 +545,7 @@ func TestLogKeyRotation(t *testing.T) {
 	// written; the right one signs, and root sign and trust verify each
 	// print the log key's change and the unchanged ops key.
 	wrong := filepath.Join(keys, "succ-wrong-fp")
-	if code, out := keyrosterWithAgent(t, sg.RootAgent, "root", "sign", "--prev", sg.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
+	if code, out := certleaseWithAgent(t, sg.RootAgent, "root", "sign", "--prev", sg.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
 		"--roots", rootsPub, "--threshold", "1", "--policy", filepath.Join(sg.BundleDir, "policy.json"), "--out-dir", wrong,
 		"--agent-key", rootFP, "--log-rotate", prepared, "--log-rotate-fingerprint", rootFP, "--confirm", "00000000"); code != 1 ||
 		!strings.Contains(out, "log_rotate_fingerprint_mismatch") {

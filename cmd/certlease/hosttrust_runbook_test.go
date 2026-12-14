@@ -108,8 +108,8 @@ func TestHostTrustRunbooks(t *testing.T) {
 	t.Run("enroll_user_trusting_hosts", func(t *testing.T) {
 		doc := htrbDoc(t, "enroll-user.md")
 		sec := htrbSection(doc, "## Trusting hosts without TOFU")
-		htrbWant(t, "item 1, the files", sec, "keyroster_known_hosts", "keyroster_revoked_hosts.krl", "keyroster_ssh_config", "host-trust.json",
-			"before the first Host or Match line", "Include ~/.ssh/keyroster_ssh_config", "never falls back to `~/.ssh/known_hosts`")
+		htrbWant(t, "item 1, the files", sec, "certlease_known_hosts", "certlease_revoked_hosts.krl", "certlease_ssh_config", "host-trust.json",
+			"before the first Host or Match line", "Include ~/.ssh/certlease_ssh_config", "never falls back to `~/.ssh/known_hosts`")
 		htrbWant(t, "item 2, refreshing", sec, "keyroster known-hosts sync", "--no-known-hosts", "Host trust refreshed (directory vN, KRL vK, M names).",
 			"Host trust partly refreshed: revocations only", "Host trust not refreshed:", "exits 0 when refreshed or unchanged, 3 when partly refreshed, and 1 when nothing was written")
 		htrbWant(t, "item 3, T-03-100", sec, "T-03-100", "whole admin-signed directory", "no secrets", "one installation serves one organisation")
@@ -141,7 +141,7 @@ func TestHostTrustRunbooks(t *testing.T) {
 		}
 		htrbWant(t, "item 4a, host-CA rotation", htrbBetween(sec, "**4a. ", "**5. The costs.**"),
 			"T-03-417", "only through a refresh", "a `keyroster login` without `--no-known-hosts` or an admin's `keyroster known-hosts sync` writes its `@cert-authority` line",
-			"an account has refreshed once its managed `keyroster_known_hosts` holds the new host CA's line", "narrowing never adds one", "Each host whose certificate certlease-agent renews",
+			"an account has refreshed once its managed `certlease_known_hosts` holds the new host CA's line", "narrowing never adds one", "Each host whose certificate certlease-agent renews",
 			"at most about 20 days after the switch", "moves only when an admin issues it a new certificate", "refuses each host from that host's move on", "cannot be rotated safely",
 			"unless an admin runs `keyroster known-hosts sync` as that account",
 			"after ceremony 1's install and before ceremony 2's install", "and the file then holds the new host CA's line", "so a refresh that wrote only the old line is repeated", "`TestHostCARotation`",

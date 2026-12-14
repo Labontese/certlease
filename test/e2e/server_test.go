@@ -235,7 +235,7 @@ func newCLIEnv(t *testing.T) *cliEnv {
 
 // configFile is where keyroster init saves its config on Linux.
 func (c *cliEnv) configFile() string {
-	return filepath.Join(c.configHome, "keyroster", "config.json")
+	return filepath.Join(c.configHome, "certlease", "config.json")
 }
 
 // run runs the keyroster CLI with XDG_CONFIG_HOME and HOME pointing at
@@ -244,7 +244,7 @@ func (c *cliEnv) run(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, keyrosterBin, args...) //nolint:gosec // G204: the binary under test
+	cmd := exec.CommandContext(ctx, certleaseBin, args...) //nolint:gosec // G204: the binary under test
 	cmd.Env = append(envWithout("SSH_AUTH_SOCK", "XDG_CONFIG_HOME", "HOME"), "XDG_CONFIG_HOME="+c.configHome, "HOME="+c.home)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr

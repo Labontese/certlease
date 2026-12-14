@@ -71,7 +71,7 @@ REPO-05). Investigate any difference before installing:
 ```
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-signer ./cmd/certlease-signer
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/keyroster
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/certlease
 go version certlease-signer keyroster      # both must print the toolchain line's version
 sha256sum certlease-signer keyroster
 ```

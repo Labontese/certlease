@@ -75,7 +75,7 @@ func caRotCeremony(t *testing.T, rootAgent, rootFP, rootsPub, prevDir, prevSHA, 
 	t.Helper()
 	sign := append([]string{"root", "sign", "--prev", prevDir, "--prev-sha256", prevSHA, "--roots", rootsPub, "--threshold", "1",
 		"--policy", filepath.Join(prevDir, "policy.json"), "--out-dir", out, "--agent-key", rootFP}, ca...)
-	code, display := keyrosterWithAgent(t, rootAgent, append(sign, "--confirm", "00000000")...)
+	code, display := certleaseWithAgent(t, rootAgent, append(sign, "--confirm", "00000000")...)
 	if code != 1 || !strings.Contains(display, "nothing was signed") {
 		t.Fatalf("root sign --prev %v with a wrong confirmation exited %d:\n%s", ca, code, display)
 	}
@@ -83,10 +83,10 @@ func caRotCeremony(t *testing.T, rootAgent, rootFP, rootsPub, prevDir, prevSHA, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, msg := keyrosterWithAgent(t, rootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
+	if code, msg := certleaseWithAgent(t, rootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
 		t.Fatalf("root sign --prev %v exited %d:\n%s", ca, code, msg)
 	}
-	code, verified := runKeyroster(t, "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
+	code, verified := runCertlease(t, "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
 		"--bundle", filepath.Join(out, "bundle.json"), "--policy", filepath.Join(out, "policy.json"))
 	if code != 0 || !strings.Contains(verified, "OK: successor of trust bundle") {
 		t.Fatalf("trust verify --prev of %s exited %d:\n%s", out, code, verified)
@@ -158,7 +158,7 @@ func TestCANextAndAbort(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrong := filepath.Join(keys, "succ-wrong-fp")
-	if code, out := keyrosterWithAgent(t, rAgent, "root", "sign", "--prev", env.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
+	if code, out := certleaseWithAgent(t, rAgent, "root", "sign", "--prev", env.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
 		"--roots", rootsPub, "--threshold", "1", "--policy", filepath.Join(env.BundleDir, "policy.json"), "--out-dir", wrong,
 		"--agent-key", rFP, "--ca-next", "user="+prepared, "--ca-next-fingerprint", "user="+rFP, "--confirm", "00000000"); code != 1 ||
 		!strings.Contains(out, "ca_next_fingerprint_mismatch") {
@@ -260,7 +260,7 @@ const (
 func loopIssue(sg *signerEnv, pub, subject, out string) (int, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, keyrosterBin, "ca", "issue", "--socket", sg.Socket, "--admin-key", sg.AdminFingerprint, //nolint:gosec // G204: the binary under test
+	cmd := exec.CommandContext(ctx, certleaseBin, "ca", "issue", "--socket", sg.Socket, "--admin-key", sg.AdminFingerprint, //nolint:gosec // G204: the binary under test
 		"--installation-id", sg.InstallationID, "--pubkey", pub, "--principal", "role:ops", "--subject", subject,
 		"--ttl", caRotTTL.String(), "--out", out)
 	cmd.Env = append(envWithout("SSH_AUTH_SOCK"), "SSH_AUTH_SOCK="+sg.AdminAgent)

@@ -290,7 +290,7 @@ var pinnedBundleTypes = map[reflect.Type][]string{
 // bundleReflectExempt are the bundle fields Summary does not print, each
 // with the reason. It holds exactly one name.
 var bundleReflectExempt = map[string]string{
-	"Bundle.InstallationID": "installationLine (cmd/keyroster/root.go) prints it after the summary, and 03-14c's ceremony goldens pin it",
+	"Bundle.InstallationID": "installationLine (cmd/certlease/root.go) prints it after the summary, and 03-14c's ceremony goldens pin it",
 }
 
 // TestBundleReflectGate (03-12b): Summary's output, without its

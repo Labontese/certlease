@@ -200,7 +200,7 @@ func useConfigDir(t *testing.T) string {
 	prev := userConfigDir
 	userConfigDir = func() (string, error) { return dir, nil }
 	t.Cleanup(func() { userConfigDir = prev })
-	return filepath.Join(dir, "keyroster", "config.json")
+	return filepath.Join(dir, "certlease", "config.json")
 }
 
 func (s *initServer) args(extra ...string) []string {

@@ -406,7 +406,7 @@ func pkcs11AuditVerify(t *testing.T, env *signerEnv, entries, issued int) string
 	for _, fp := range env.RootFingerprints {
 		args = append(args, "--pin", fp)
 	}
-	code, out := keyrosterWithAgent(t, "", append(args, export)...)
+	code, out := certleaseWithAgent(t, "", append(args, export)...)
 	want := "OK: " + strconv.Itoa(entries) + " entries,"
 	if code != 0 || !strings.HasPrefix(out, want) || !strings.Contains(out, "issued "+strconv.Itoa(issued)) {
 		t.Fatalf("keyroster audit verify exited %d, want %q and issued %d:\n%s", code, want, issued, out)
@@ -627,7 +627,7 @@ func TestPKCS11ConcurrentIssue(t *testing.T) {
 			// No t.Fatal off the test goroutine: collect, then check below.
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 			defer cancel()
-			cmd := exec.CommandContext(ctx, keyrosterBin, "ca", "issue", "--socket", env.Socket, //nolint:gosec // G204: the binary under test
+			cmd := exec.CommandContext(ctx, certleaseBin, "ca", "issue", "--socket", env.Socket, //nolint:gosec // G204: the binary under test
 				"--admin-key", env.AdminFingerprint, "--installation-id", env.InstallationID, // (03-14d, F15)
 				"--pubkey", keys[i]+".pub",
 				"--principal", login, "--subject", "u:"+login, "--ttl", "10m")

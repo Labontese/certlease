@@ -9,8 +9,8 @@
 # upstream 9.5p2: "OpenSSH_for_Windows_9.5p2" is Microsoft's own build, which
 # plan 01-15 checks manually on Windows.
 #
-# PREFIX defaults to $HOME/.cache/keyroster/openssh-VERSION. A stamp file
-# ($PREFIX/.keyroster-build) records version, SHA-256 and the build layout;
+# PREFIX defaults to $HOME/.cache/certlease/openssh-VERSION. A stamp file
+# ($PREFIX/.certlease-build) records version, SHA-256 and the build layout;
 # when it matches, the cached build is reused.
 #
 # Besides the install, the build puts OpenSSH's test-only FIDO security-key
@@ -44,8 +44,8 @@ VERSION=$1
 if ! SHA256=$(pinned_sha256 "$VERSION"); then
 	die "version $VERSION is not pinned (pinned: 9.5p1, 10.5p1). OpenSSH 9.5p2 has no upstream release; the Windows OpenSSH 9.5p2 check is the manual step in plan 01-15."
 fi
-PREFIX=${2:-$HOME/.cache/keyroster/openssh-$VERSION}
-STAMP="$PREFIX/.keyroster-build"
+PREFIX=${2:-$HOME/.cache/certlease/openssh-$VERSION}
+STAMP="$PREFIX/.certlease-build"
 # The "+sk-dummy" layout tag makes prefixes cached before sk-dummy.so was
 # installed rebuild.
 STAMP_LINE="$VERSION $SHA256 +sk-dummy"

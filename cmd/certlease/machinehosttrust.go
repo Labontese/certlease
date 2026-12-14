@@ -1,6 +1,6 @@
 // machinehosttrust.go is keyroster machine renew's refresh of the host CA
 // lines (03-12g, D-14, REVOKE-04, KEY-08): right after the trust bundle
-// verifies, it adds to the managed keyroster_known_hosts the line of each
+// verifies, it adds to the managed certlease_known_hosts the line of each
 // active or next host CA the file lacks, over the host names the file's own
 // lines of host CAs the bundle trusts already carry, and moves the bundle
 // floor of host-trust.json to that bundle. It makes no request of its own.

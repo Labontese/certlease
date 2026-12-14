@@ -248,12 +248,12 @@ func sshWithAgent(t *testing.T, agentSock string, opts loginOptions) (int, strin
 	return 0, string(out)
 }
 
-// runKeyroster runs the keyroster CLI and returns its exit code and output.
-func runKeyroster(t *testing.T, args ...string) (int, string) {
+// runCertlease runs the keyroster CLI and returns its exit code and output.
+func runCertlease(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, keyrosterBin, args...)
+	cmd := exec.CommandContext(ctx, certleaseBin, args...)
 	cmd.Env = envWithout("SSH_AUTH_SOCK")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -400,7 +400,7 @@ func TestTrustRefuses(t *testing.T) {
 		}
 	}
 	t.Run("ca_issue_without_admin_key", func(t *testing.T) {
-		code, out := keyrosterWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket,
+		code, out := certleaseWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket,
 			"--installation-id", env.InstallationID, // (03-14d, F15)
 			"--pubkey", key+".pub", "--principal", login, "--subject", "u:"+login, "--ttl", "10m")
 		if code != 2 || !strings.Contains(out, "--admin-key") {
@@ -411,7 +411,7 @@ func TestTrustRefuses(t *testing.T) {
 	t.Run("ca_issue_with_non_admin_key", func(t *testing.T) {
 		outsider := newUserKey(t, "outsider")
 		sshAdd(t, env.AdminAgent, outsider)
-		code, out := keyrosterWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket,
+		code, out := certleaseWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket,
 			"--installation-id", env.InstallationID, // (03-14d, F15)
 			"--admin-key", fingerprint(t, outsider+".pub"),
 			"--pubkey", key+".pub", "--principal", login, "--subject", "u:"+login, "--ttl", "10m")
@@ -440,7 +440,7 @@ func TestTrustRefuses(t *testing.T) {
 			}
 		}
 		t.Run("without_flag_refused", func(t *testing.T) {
-			code, out := keyrosterWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket, "--admin-key", env.AdminFingerprint, // no --installation-id on purpose (03-14d)
+			code, out := certleaseWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket, "--admin-key", env.AdminFingerprint, // no --installation-id on purpose (03-14d)
 				"--pubkey", key+".pub", "--principal", login, "--subject", "u:"+login, "--ttl", "10m")
 			if code != 1 || !strings.Contains(out, "issue_installation_missing: the signer's trust bundle names an installation ID, so the request must name it: pass --installation-id; nothing was issued") {
 				t.Fatalf("ca issue without --installation-id exited %d, want 1 with issue_installation_missing and its hint:\n%s", code, out)
@@ -448,7 +448,7 @@ func TestTrustRefuses(t *testing.T) {
 			noCert(t)
 		})
 		t.Run("other_installation_refused", func(t *testing.T) {
-			code, out := keyrosterWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket, "--admin-key", env.AdminFingerprint,
+			code, out := certleaseWithAgent(t, env.AdminAgent, "ca", "issue", "--socket", env.Socket, "--admin-key", env.AdminFingerprint,
 				"--installation-id", "ffffffffffffffffffffffffffffffff",
 				"--pubkey", key+".pub", "--principal", login, "--subject", "u:"+login, "--ttl", "10m")
 			if code != 1 || !strings.Contains(out, "issue_installation_mismatch: --installation-id names another installation than the signer at --socket serves; nothing was issued") {

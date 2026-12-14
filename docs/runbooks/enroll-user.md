@@ -22,7 +22,7 @@ signer.
 > prompt.
 >
 > **Run on the homelab in 02-13**, for the first admin (D-04): the
-> Windows `keyroster.exe` against certlease-server and the vTPM signer
+> Windows `certlease.exe` against certlease-server and the vTPM signer
 > under trust bundle v3.
 >
 > - The owner ran `user add`, `user approve`, `role add`, `role grant`,
@@ -60,7 +60,7 @@ keyroster user add NAME
 
 It prints the invite URL, a `keyroster init` line for the user and the
 pinned TLS root PEM. Send all three to the user **through a channel you
-trust**. The user saves the PEM as `keyroster-tls-root.pem`, the file name
+trust**. The user saves the PEM as `certlease-tls-root.pem`, the file name
 the init line reads. The PEM is public; the `--tls-pin` in the line is
 what protects it.
 
@@ -501,12 +501,12 @@ client. The Windows client's use of these files is UNVERIFIED.
 **1. The files.** Three in `~/.ssh` and a state file in the CLI's config
 directory:
 
-- `~/.ssh/keyroster_known_hosts`: one `@cert-authority` line per trusted
+- `~/.ssh/certlease_known_hosts`: one `@cert-authority` line per trusted
   host CA, over the principals of the active host entries;
-- `~/.ssh/keyroster_revoked_hosts.krl`: the verified KRL;
-- `~/.ssh/keyroster_ssh_config`: one strict `Host` block over every name
+- `~/.ssh/certlease_revoked_hosts.krl`: the verified KRL;
+- `~/.ssh/certlease_ssh_config`: one strict `Host` block over every name
   the client ever saw (active, disabled, removed), which trusts only
-  `keyroster_known_hosts` (`UserKnownHostsFile` and
+  `certlease_known_hosts` (`UserKnownHostsFile` and
   `GlobalKnownHostsFile`), sets `KnownHostsCommand none` (so a
   `KnownHostsCommand` later in your configuration adds no host key for a
   managed name; run in CI e2e (03-09b), `TestHostTrustLongLines` part
@@ -522,7 +522,7 @@ conditional on that block. The CLI prints the line when it is missing and
 warns when it is misplaced:
 
 ```
-Include ~/.ssh/keyroster_ssh_config
+Include ~/.ssh/certlease_ssh_config
 ```
 
 The managed config's first directive, at top level before its Host block,
@@ -595,7 +595,7 @@ this race). Run in CI (03-09b):
 itself is UNVERIFIED (no test can time it).
 
 **Narrowing (03-12d).** Every keyroster command that verifies the trust
-bundle removes from `keyroster_known_hosts` the CA lines of host CAs the
+bundle removes from `certlease_known_hosts` the CA lines of host CAs the
 bundle no longer trusts at your computer's clock: a host CA whose drain
 has ended, a retired one, and an `@cert-authority` line whose key the
 bundle does not trust at all. It runs right after the bundle verifies,
@@ -607,7 +607,7 @@ output. `keyroster login --no-known-hosts` still narrows, and so does
 `keyroster init` when it runs again against a saved installation,
 through the same installation check. Narrowing only removes lines: a CA line
 the file lacks is added by the next refresh, never by the narrowing. It
-writes only `keyroster_known_hosts`, never creates it, and moves no floor
+writes only `certlease_known_hosts`, never creates it, and moves no floor
 in `host-trust.json`. It declines, with
 one `Warning: host CA lines not narrowed in <path>: <reason>.` line,
 when the host trust state is missing, damaged or of another installation,
@@ -658,7 +658,7 @@ until an admin's next sync as that account. Run in CI e2e (03-09b):
 only through a refresh: a `keyroster login` without `--no-known-hosts`
 or an admin's `keyroster known-hosts sync` writes its `@cert-authority`
 line (for the rotation's gate, an account has refreshed once its
-managed `keyroster_known_hosts` holds the new host CA's line, the one
+managed `certlease_known_hosts` holds the new host CA's line, the one
 that ends `keyroster host CA generation <g>`), an automation
 account's `keyroster machine renew` adds it for the host names the
 account's file already trusts (an admin's sync as that account writes
@@ -674,7 +674,7 @@ default host cap and for many hosts sooner, or earlier when its
 certificate is replaced for another reason; a host that certlease-agent
 does not manage moves only when an admin issues it a new certificate
 with `keyroster ca issue --ca host`. A client whose managed
-`keyroster_known_hosts` has not been refreshed since the new host CA
+`certlease_known_hosts` has not been refreshed since the new host CA
 was added (ceremony 1 of the rotation) holds only the old host CA's
 line, so it refuses each host from that host's move on, with
 `Host key verification failed`, until it refreshes. A client whose
@@ -704,7 +704,7 @@ port, add after the Include a block for the exact managed name with `Port
 <n>` and `HostKeyAlias <that same name>`, and nothing else:
 
 ```
-Include ~/.ssh/keyroster_ssh_config
+Include ~/.ssh/certlease_ssh_config
 
 Host web1
 	Port 2222
@@ -737,8 +737,8 @@ of names: the Host block is frozen, no name is dropped, and `sync` exits
 3), delete the three files and the state file, then refresh:
 
 ```
-rm ~/.ssh/keyroster_known_hosts ~/.ssh/keyroster_revoked_hosts.krl ~/.ssh/keyroster_ssh_config
-rm ~/.config/keyroster/host-trust.json   # Linux; the refusal prints the path
+rm ~/.ssh/certlease_known_hosts ~/.ssh/certlease_revoked_hosts.krl ~/.ssh/certlease_ssh_config
+rm ~/.config/certlease/host-trust.json   # Linux; the refusal prints the path
 ```
 
 Run in CI (03-09b): `TestKnownHosts/missing_state_with_managed_files_refuses_all_writes`,

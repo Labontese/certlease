@@ -44,7 +44,7 @@ func auditVerifyPins(t *testing.T, pins []string, export string, extra ...string
 		args = append(args, "--any-installation")
 	}
 	args = append(args, extra...)
-	return runKeyroster(t, append(args, export)...)
+	return runCertlease(t, append(args, export)...)
 }
 
 // TestAuditVerifiesIssuance completes the Walking Skeleton: three
@@ -103,7 +103,7 @@ func TestAuditVerifiesIssuance(t *testing.T) {
 			for _, p := range env.RootFingerprints {
 				args = append(args, "--pin", p)
 			}
-			return runKeyroster(t, append(append(args, extra...), export)...)
+			return runCertlease(t, append(append(args, extra...), export)...)
 		}
 		if code, out := verify(); code != 1 || !strings.Contains(out, "names installation "+id+": pass --installation-id") {
 			t.Fatalf("audit verify without a flag exited %d, want 1 naming installation %s:\n%s", code, id, out)

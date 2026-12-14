@@ -27,9 +27,9 @@ import (
 // The three files keyroster login and keyroster known-hosts sync write in
 // ~/.ssh (03-09b), and the state file in the CLI's config directory.
 const (
-	trustKnownHosts = "keyroster_known_hosts"
-	trustKRL        = "keyroster_revoked_hosts.krl"
-	trustSSHConfig  = "keyroster_ssh_config"
+	trustKnownHosts = "certlease_known_hosts"
+	trustKRL        = "certlease_revoked_hosts.krl"
+	trustSSHConfig  = "certlease_ssh_config"
 	trustStateFile  = "host-trust.json"
 )
 
@@ -44,7 +44,7 @@ var trustManaged = []string{trustKnownHosts, trustKRL, trustSSHConfig}
 const trustCertAlgs = "ssh-ed25519-cert-v01@openssh.com,ssh-ed25519"
 
 // revokedWord finds OpenSSH calling a key or certificate revoked; the
-// managed file name keyroster_revoked_hosts.krl does not match it.
+// managed file name certlease_revoked_hosts.krl does not match it.
 var revokedWord = regexp.MustCompile(`(?i)\brevoked\b`)
 
 // requireRealHome returns the runner's real home (03-09b, QB-5): ssh
@@ -121,7 +121,7 @@ func hostTrustKR(t *testing.T, env *serverEnv, admin *cliEnv) func(args ...strin
 }
 
 // writeTrustConfig writes a client configuration whose first line
-// includes managed (the managed keyroster_ssh_config, or a copy of it),
+// includes managed (the managed certlease_ssh_config, or a copy of it),
 // followed by the per-name blocks of D7 (QB-6: after the Include): web1
 // and the unmanaged web2 at the host's sshd by HostKeyAlias; web2 brings
 // its own strict trust options with an empty known_hosts file.
@@ -203,7 +203,7 @@ func caLines(t *testing.T, path string) (hosts [][]string, keys []ssh.PublicKey)
 }
 
 // configNames returns the names of the Host line of a managed
-// keyroster_ssh_config.
+// certlease_ssh_config.
 func configNames(t *testing.T, path string) []string {
 	t.Helper()
 	for _, l := range strings.Split(string(readFile(t, path)), "\n") {
@@ -232,7 +232,7 @@ func snapshot(t *testing.T, path string) fileSnapshot {
 	return fileSnapshot{exists: true, data: string(data)}
 }
 
-// copyManagedConfig writes a copy of the managed keyroster_ssh_config
+// copyManagedConfig writes a copy of the managed certlease_ssh_config
 // with its known-hosts paths (both) replaced by knownHosts and its
 // RevokedHostKeys path by krlFile ("" keeps a path as it is).
 func copyManagedConfig(t *testing.T, sshDir, knownHosts, krlFile string) string {
@@ -335,7 +335,7 @@ func TestHostCertNoTOFU(t *testing.T) {
 				t.Fatalf("after sync: %v", err)
 			}
 		}
-		if _, err := os.Stat(filepath.Join(admin.configHome, "keyroster", trustStateFile)); err != nil {
+		if _, err := os.Stat(filepath.Join(admin.configHome, "certlease", trustStateFile)); err != nil {
 			t.Fatalf("after sync, the state file: %v", err)
 		}
 		hosts, keys := caLines(t, filepath.Join(sshDir, trustKnownHosts))
@@ -389,7 +389,7 @@ func TestHostCertNoTOFU(t *testing.T) {
 				t.Fatalf("after alice's login: %v", err)
 			}
 		}
-		if _, err := os.Stat(filepath.Join(alice.configHome, "keyroster", trustStateFile)); err != nil {
+		if _, err := os.Stat(filepath.Join(alice.configHome, "certlease", trustStateFile)); err != nil {
 			t.Fatalf("after alice's login, her state file: %v", err)
 		}
 		code, sshOut := trustedHostLogin(t, cfg, login, "web1", "127.0.0.1", []string{"-o", "IdentityAgent=" + sock}, certOnly...)
@@ -543,7 +543,7 @@ func hostTrustLongLines(t *testing.T, env *serverEnv, admin *cliEnv, home string
 	if len(state) >= 5<<20 {
 		t.Fatalf("the state is %d bytes, not below the 5 MiB read cap", len(state))
 	}
-	statePath := filepath.Join(admin.configHome, "keyroster", trustStateFile)
+	statePath := filepath.Join(admin.configHome, "certlease", trustStateFile)
 	if err := os.WriteFile(statePath, state, 0o600); err != nil {
 		t.Fatal(err)
 	}

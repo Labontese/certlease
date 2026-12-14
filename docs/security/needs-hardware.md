@@ -247,7 +247,7 @@ What these rows do not cover:
 - **Web sign-in on Linux.** Only the approval page was used on the laptop.
 - **Windows expiry timing.** Timed on 2026-10-23, after the 02-14 logins
   (02-VERIFICATION.md, "Owner decisions and resolution"). The owner stopped
-  the keyroster agent (a cold start), ran `keyroster.exe login --ttl 5m`
+  the keyroster agent (a cold start), ran `certlease.exe login --ttl 5m`
   with 02-13's Windows build, and listed the keyroster agent with the inbox
   `ssh-add -l` every 5 s. The key left the keyroster agent between 3.9 s
   before and 1.1 s after valid_before. The limits of that run:
@@ -291,7 +291,7 @@ What these rows do not cover:
   such file or directory", because OpenSSH reads the backslashes as escapes.
   `SSH_AUTH_SOCK` accepts both spellings. The evidence:
   `TestInboxSSHOffersAgentCert` and the `ensure_starts_real_agent` case each
-  ran a freshly built `keyroster.exe` on the account's own per-SID pipe,
+  ran a freshly built `certlease.exe` on the account's own per-SID pipe,
   `\\.\pipe\certlease-agent-<SID>`, with no other keyroster agent running.
   `ssh-add.exe -t 4` loaded the key and certificate, `ssh.exe` offered the
   certificate, both were gone after the lifetime, and the agent exited by

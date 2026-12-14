@@ -459,7 +459,7 @@ func hcrCommitted(t *testing.T, eh *enrolledHost, kr func(args ...string) string
 // e2e-rotation lane, 9.5p1 and 10.5p1).
 func TestHostCARotation(t *testing.T) {
 	// The real home first: known-hosts sync refuses a $HOME that is not the
-	// account's home (cmd/keyroster/knownhosts.go:139).
+	// account's home (cmd/certlease/knownhosts.go:139).
 	home := requireRealHome(t)
 	sshDir := filepath.Join(home, ".ssh")
 	withGenesisHostMaxTTL(t, hcrCap)
@@ -479,7 +479,7 @@ func TestHostCARotation(t *testing.T) {
 	mCert := filepath.Join(t.TempDir(), "ci-cert.pub")
 	renew := func(args ...string) (string, string) {
 		t.Helper()
-		code, stdout, stderr := runCLIIn(t, admin, "", "", keyrosterBin, append([]string{"machine", "renew", "ci", "--key", mKey, "--out", mCert}, args...)...)
+		code, stdout, stderr := runCLIIn(t, admin, "", "", certleaseBin, append([]string{"machine", "renew", "ci", "--key", mKey, "--out", mCert}, args...)...)
 		if code != 0 {
 			t.Fatalf("machine renew %s exited %d, want 0:\nstdout:\n%s\nstderr:\n%s\nserver log:\n%s", strings.Join(args, " "), code, stdout, stderr, env.Stderr.String())
 		}
@@ -581,7 +581,7 @@ func TestHostCARotation(t *testing.T) {
 	if got := readFile(t, kh); !bytes.Equal(got, f1) {
 		t.Fatalf("step 3: the managed file is not client B's copy before machine renew:\n%s\nB's copy:\n%s", got, f1)
 	}
-	statePath := filepath.Join(admin.configHome, "keyroster", "host-trust.json")
+	statePath := filepath.Join(admin.configHome, "certlease", "host-trust.json")
 	st0 := readFile(t, statePath)
 	renewAt := time.Now()
 	nkOut, nkErr := renew("--if-due", "--no-known-hosts")

@@ -304,7 +304,7 @@ A host group maps local accounts to the roles they accept. All subcommands take 
 keyroster init --server https://HOST[:PORT] [--tls-pin PIN]... [--root-pin FP]... --threshold N [--user NAME] [--admin-key FP] [flags]
 ```
 
-Probes the server's TLS chain, pins the TLS roots and the trust roots, verifies the trust bundle against the root pins, and saves the client config to `keyroster/config.json` in the user's config directory. Without `--tls-pin` it only prints the roots it sees and exits with status 2. It refuses to replace a saved config without `--force`. No positional arguments.
+Probes the server's TLS chain, pins the TLS roots and the trust roots, verifies the trust bundle against the root pins, and saves the client config to `certlease/config.json` in the user's config directory. Without `--tls-pin` it only prints the roots it sees and exits with status 2. It refuses to replace a saved config without `--force`. No positional arguments.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -325,7 +325,7 @@ Probes the server's TLS chain, pins the TLS roots and the trust roots, verifies 
 keyroster known-hosts sync [--admin-key FP]
 ```
 
-Refreshes the files `keyroster_known_hosts`, `keyroster_revoked_hosts.krl` and `keyroster_ssh_config` in `~/.ssh` from the admin-signed directory and the KRL, both verified. `keyroster login` refreshes them too. Exit status: 0 refreshed or unchanged, 3 partly refreshed, 1 the refresh failed. The trust check that runs first can already have removed CA lines that the trust bundle no longer trusts from `keyroster_known_hosts`, so files are not guaranteed to be unchanged after a failure. Flags: `--admin-key`. No positional arguments.
+Refreshes the files `certlease_known_hosts`, `certlease_revoked_hosts.krl` and `certlease_ssh_config` in `~/.ssh` from the admin-signed directory and the KRL, both verified. `keyroster login` refreshes them too. Exit status: 0 refreshed or unchanged, 3 partly refreshed, 1 the refresh failed. The trust check that runs first can already have removed CA lines that the trust bundle no longer trusts from `certlease_known_hosts`, so files are not guaranteed to be unchanged after a failure. Flags: `--admin-key`. No positional arguments.
 
 ## login
 
@@ -340,7 +340,7 @@ Gets a short-lived SSH certificate into your `ssh-agent`. It makes an ephemeral 
 | `--role` | string, repeatable | all your roles | log in with only this role (repeatable; default: all your roles) |
 | `--ttl` | duration | 0 | certificate lifetime, at least 2m (default and maximum: the smallest cap of the selected roles) |
 | `--no-browser` | bool | false | print the approval URL instead of opening a browser |
-| `--no-known-hosts` | bool | false | do not refresh the host trust files in ~/.ssh (keyroster_known_hosts, keyroster_revoked_hosts.krl, keyroster_ssh_config); CA lines the trust bundle no longer trusts are still removed from keyroster_known_hosts |
+| `--no-known-hosts` | bool | false | do not refresh the host trust files in ~/.ssh (certlease_known_hosts, certlease_revoked_hosts.krl, certlease_ssh_config); CA lines the trust bundle no longer trusts are still removed from certlease_known_hosts |
 
 ## machine
 
@@ -384,7 +384,7 @@ Lists the machines of the verified directory. Flags: `--admin-key`. No positiona
 keyroster machine renew NAME (--agent-key FP | --key FILE [--passphrase-fd N]) --out CERTFILE [--expect-principal P]... [--if-due] [--no-known-hosts]
 ```
 
-An automation host renews its own machine certificate by proof of possession of its key. It signs the request locally (the private key is never sent), checks the server's answer against the root-verified trust bundle, and writes the certificate to `CERTFILE` by temporary file and rename. It needs no admin key. Unless `--no-known-hosts` is given, it also adds the host CA lines that `~/.ssh/keyroster_known_hosts` lacks. Exit status: 0 certificate written or not due, 4 certificate in place but host trust not refreshed, 1 refusal or failure, 2 usage.
+An automation host renews its own machine certificate by proof of possession of its key. It signs the request locally (the private key is never sent), checks the server's answer against the root-verified trust bundle, and writes the certificate to `CERTFILE` by temporary file and rename. It needs no admin key. Unless `--no-known-hosts` is given, it also adds the host CA lines that `~/.ssh/certlease_known_hosts` lacks. Exit status: 0 certificate written or not due, 4 certificate in place but host trust not refreshed, 1 refusal or failure, 2 usage.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -394,11 +394,11 @@ An automation host renews its own machine certificate by proof of possession of 
 | `--out` | string | empty | where to write the certificate (required) |
 | `--expect-principal` | string, repeatable | none | a principal the certificate must carry (repeatable) |
 | `--if-due` | bool | false | renew only when CERTFILE is missing, does not verify, is for another key, name or CA, lacks an expected principal, or is due |
-| `--no-known-hosts` | bool | false | do not add host CA lines to ~/.ssh/keyroster_known_hosts or move its bundle floor; CA lines the trust bundle no longer trusts are still removed from it |
+| `--no-known-hosts` | bool | false | do not add host CA lines to ~/.ssh/certlease_known_hosts or move its bundle floor; CA lines the trust bundle no longer trusts are still removed from it |
 
 ## revoke
 
-Revokes certificates, keys, users, hosts and machines. `serial`, `key-id` and `key` report the server's answer as the server's, and exit 0 only when the KRL the server then serves verifies against the root-pinned bundle and lists the revocation. Who enforces a revocation, and when, depends on the certificate. A host's sshd refuses a revoked user or machine certificate once the host's keyroster agent has applied the new KRL. A revoked host certificate is refused by SSH clients, once `keyroster login` or `keyroster known-hosts sync` has written the KRL to `~/.ssh/keyroster_revoked_hosts.krl`. All subcommands except `recover` take the revoke flags; `recover` has its own flags. Subcommands: `serial`, `key-id`, `key`, `user`, `host`, `machine`, `recover`.
+Revokes certificates, keys, users, hosts and machines. `serial`, `key-id` and `key` report the server's answer as the server's, and exit 0 only when the KRL the server then serves verifies against the root-pinned bundle and lists the revocation. Who enforces a revocation, and when, depends on the certificate. A host's sshd refuses a revoked user or machine certificate once the host's keyroster agent has applied the new KRL. A revoked host certificate is refused by SSH clients, once `keyroster login` or `keyroster known-hosts sync` has written the KRL to `~/.ssh/certlease_revoked_hosts.krl`. All subcommands except `recover` take the revoke flags; `recover` has its own flags. Subcommands: `serial`, `key-id`, `key`, `user`, `host`, `machine`, `recover`.
 
 ### revoke serial
 

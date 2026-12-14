@@ -321,7 +321,7 @@ holds every line of `keyroster host ca-key`.
 **The clients, for the host role.** Install ceremony 2 of the host role
 no earlier than the gate of "The host CA" allows: at least the user
 profile's max TTL after ceremony 1's install, once the managed
-`keyroster_known_hosts` of every account whose ssh reads the managed
+`certlease_known_hosts` of every account whose ssh reads the managed
 files holds the new host CA's line (a user who always passes
 `--no-known-hosts` included; an automation account that runs
 `keyroster machine renew` without `--no-known-hosts` gets the line
@@ -659,7 +659,7 @@ host role is below.
 keyroster's managed trust files for the enrolled hosts. `keyroster login`
 and `keyroster known-hosts sync` write them into the `~/.ssh` of the
 account they run as, and ssh reads them through the
-`Include ~/.ssh/keyroster_ssh_config` line at top level of
+`Include ~/.ssh/certlease_ssh_config` line at top level of
 `~/.ssh/config`, before its first Host or Match line
 ([enroll-user.md](enroll-user.md#trusting-hosts-without-tofu), item 1).
 Such an account gains a host CA line only when it refreshes: a refresh
@@ -683,7 +683,7 @@ from a login or from an admin. The wait does not show that a login
 refreshed. Before ceremony 2's install, every account whose ssh reads
 the managed files has refreshed, a user who always passes
 `--no-known-hosts` included. An account has refreshed when its managed
-`~/.ssh/keyroster_known_hosts` holds the new host CA's line: the
+`~/.ssh/certlease_known_hosts` holds the new host CA's line: the
 `@cert-authority` line that ends `keyroster host CA generation <g>`, g
 being the host generation that ceremony 1 added (its CA-change line
 `CA host gen <g> SHA256:...: none -> next`). An account that runs ssh
@@ -704,7 +704,7 @@ holds the line. The ways to refresh:
   with `keyroster machine renew`, run as the account ssh runs as, with
   `$HOME` its home, and without `--no-known-hosts`. Every run, whether
   it renews the certificate or finds it not due, adds to the account's
-  `keyroster_known_hosts` the line of each active or next host CA of
+  `certlease_known_hosts` the line of each active or next host CA of
   the trust bundle that the file lacks, over the host names that the
   file's lines for the host CAs the bundle trusts already name, in the
   form a refresh writes. It adds no host name, writes no revocation and
@@ -796,7 +796,7 @@ CA's line: it reaches each host until that host moves, and refuses it
 with `Host key verification failed` from then on, possibly weeks after
 the switch, until it refreshes. Watching for failures right after the
 switch shows little, because most hosts move only at their renewals. A
-client whose managed `keyroster_known_hosts` never gains the new host
+client whose managed `certlease_known_hosts` never gains the new host
 CA's line, from a refresh or from `keyroster machine renew`, cannot be
 rotated safely.
 
@@ -805,7 +805,7 @@ CA drains in the agents and on the clients: each agent stops accepting
 answers signed by it at its `trusted_until` (an agent's answer set is
 the host CAs the bundle trusts at the agent's clock), and every
 keyroster command that verifies the trust bundle removes its line from
-`keyroster_known_hosts` once its `trusted_until` has passed on the
+`certlease_known_hosts` once its `trusted_until` has passed on the
 client's clock (enroll-user.md, "Narrowing"). For the host role the
 guarantee of "What this guarantees and what it does not" reads against
 the clients: every certificate the signer issued with the old host CA

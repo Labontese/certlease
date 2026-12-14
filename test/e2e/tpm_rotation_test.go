@@ -63,7 +63,7 @@ func tpmRotCeremony(t *testing.T, env *signerEnv, prevDir, out string, ca ...str
 	rootsPub := filepath.Join(filepath.Dir(env.BundleDir), "roots.pub")
 	sign := append([]string{"root", "sign", "--prev", prevDir, "--prev-sha256", prevSHA, "--roots", rootsPub, "--threshold", "1",
 		"--policy", filepath.Join(prevDir, "policy.json"), "--out-dir", out, "--agent-key", rootFP}, ca...)
-	code, display := keyrosterWithAgent(t, env.RootAgent, append(sign, "--confirm", "00000000")...)
+	code, display := certleaseWithAgent(t, env.RootAgent, append(sign, "--confirm", "00000000")...)
 	if code != 1 || !strings.Contains(display, "nothing was signed") {
 		t.Fatalf("root sign --prev %v with a wrong confirmation exited %d:\n%s", ca, code, display)
 	}
@@ -71,10 +71,10 @@ func tpmRotCeremony(t *testing.T, env *signerEnv, prevDir, out string, ca ...str
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, msg := keyrosterWithAgent(t, env.RootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
+	if code, msg := certleaseWithAgent(t, env.RootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
 		t.Fatalf("root sign --prev %v exited %d:\n%s", ca, code, msg)
 	}
-	code, verified := keyrosterWithAgent(t, "", "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
+	code, verified := certleaseWithAgent(t, "", "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
 		"--bundle", filepath.Join(out, "bundle.json"), "--policy", filepath.Join(out, "policy.json"))
 	if code != 0 || !strings.Contains(verified, "OK: successor of trust bundle") {
 		t.Fatalf("trust verify --prev of %s exited %d:\n%s", out, code, verified)
