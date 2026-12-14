@@ -17,7 +17,7 @@ import (
 // TestPKCS11AskpassScript runs the script of docs/backends/pkcs11.md step 2
 // that writes the askpass script (pkcs11AskpassScript) with the system's sh.
 // It proves that the script parses; that on a new path it writes exactly two
-// lines (`#!/bin/sh` and `exec cat /etc/keyroster-signer/token-pin`) into a
+// lines (`#!/bin/sh` and `exec cat /etc/certlease-signer/token-pin`) into a
 // regular file with mode 0700, prints `written:` and the path on stderr and
 // nothing on stdout; and that on a path that already exists, whatever it is
 // (a regular file, a link to nothing, a FIFO, a link to a FIFO), it exits 1
@@ -109,7 +109,7 @@ func TestPKCS11AskpassScript(t *testing.T) {
 		if !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o700 {
 			t.Errorf("the file's mode is %v, want a regular file with mode 0700", fi.Mode())
 		}
-		const want = "#!/bin/sh\nexec cat /etc/keyroster-signer/token-pin\n"
+		const want = "#!/bin/sh\nexec cat /etc/certlease-signer/token-pin\n"
 		if got, err := os.ReadFile(path); err != nil || string(got) != want { //nolint:gosec // G304: a path in this test's own temporary directory
 			t.Errorf("the file holds %q (%v), want %q", got, err, want)
 		}

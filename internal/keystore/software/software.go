@@ -18,14 +18,14 @@
 // (docs/security/custody.md).
 //
 // The passphrase comes only from a file: the passphrase-file option, or
-// else $CREDENTIALS_DIRECTORY/keyroster-software-passphrase (systemd
+// else $CREDENTIALS_DIRECTORY/certlease-software-passphrase (systemd
 // LoadCredential= or LoadCredentialEncrypted=). It never comes from argv or
 // the environment, is never logged, and is read again for every Provision
 // and Key call; the backend keeps no copy of it.
 //
 // Options:
 //
-//	state-dir        the signer's state directory (set by keyroster-signer)
+//	state-dir        the signer's state directory (set by certlease-signer)
 //	passphrase-file  absolute path of the file holding the passphrase (no
 //	                 group or other permissions; one trailing newline is
 //	                 ignored)
@@ -69,7 +69,7 @@ const (
 	// optPassphraseFile names the passphrase file.
 	optPassphraseFile = "passphrase-file"
 	// credentialName is the systemd credential that holds the passphrase.
-	credentialName = "keyroster-software-passphrase" //nolint:gosec // G101: the name of a systemd credential, not the passphrase
+	credentialName = "certlease-software-passphrase" //nolint:gosec // G101: the name of a systemd credential, not the passphrase
 	// minPassphraseRunes is the shortest passphrase accepted (as for
 	// software roots, STATE.md 01-09). It is a length floor, not a
 	// strength check (docs/security/custody.md).
@@ -118,7 +118,7 @@ func open(opts map[string]string) (keystore.Backend, error) {
 	}
 	stateDir := opts[keystore.OptStateDir]
 	if stateDir == "" || !filepath.IsAbs(stateDir) {
-		return nil, errors.New("keystore software: needs the signer's absolute state directory (option state-dir, set by keyroster-signer)")
+		return nil, errors.New("keystore software: needs the signer's absolute state directory (option state-dir, set by certlease-signer)")
 	}
 	passFile, set := opts[optPassphraseFile]
 	if set && passFile == "" {
@@ -145,7 +145,7 @@ func (b *backend) Describe() string {
 }
 
 // readPassphrase reads the passphrase from the passphrase-file option or,
-// without it, from $CREDENTIALS_DIRECTORY/keyroster-software-passphrase.
+// without it, from $CREDENTIALS_DIRECTORY/certlease-software-passphrase.
 // An operator's passphrase file must be a regular file without group or
 // other permissions, the credential a regular file without other
 // permissions. Exactly one trailing newline is removed, and the

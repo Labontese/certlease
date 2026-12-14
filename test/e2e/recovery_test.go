@@ -141,7 +141,7 @@ func TestKeygenVerdict(t *testing.T) {
 //     exported while the signer is stopped;
 //  3. keyroster revoke recover --yes, offline, with the server's copy as
 //     --krl, writes the admin-signed request;
-//  4. keyroster-signer recover-revocations applies it under the state
+//  4. certlease-signer recover-revocations applies it under the state
 //     lock, before the restored signer ever starts;
 //  5. with both started again, the KRL the server serves makes ssh-keygen
 //     -Q refuse the certificate (exit 1, ": REVOKED") and accept a control
@@ -223,7 +223,7 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 	}
 	t.Logf("keyroster revoke recover:\n%s", out)
 
-	// 4. keyroster-signer recover-revocations, the signer stopped. Its
+	// 4. certlease-signer recover-revocations, the signer stopped. Its
 	// publish must be above every imported version, and versions are
 	// time-derived in whole seconds (max(prev + 1, issued_at)): this test
 	// runs within a second or two of the revocation, so it waits for the
@@ -244,9 +244,9 @@ func TestRestoreRecoveryTracer(t *testing.T) {
 	_ = in.Close()
 	rm := regexp.MustCompile(`(?m)^recovered: [0-9]+ entries from 2 imported KRLs, 0 lost certificates revoked, 0 kept; KRL v([0-9]+) \(log entries [0-9]+, [0-9]+\)$`).FindSubmatch(recOut)
 	if err != nil || rm == nil {
-		t.Fatalf("keyroster-signer recover-revocations: %v\n%s", err, recOut)
+		t.Fatalf("certlease-signer recover-revocations: %v\n%s", err, recOut)
 	}
-	t.Logf("keyroster-signer recover-revocations: %s", strings.TrimSpace(string(recOut)))
+	t.Logf("certlease-signer recover-revocations: %s", strings.TrimSpace(string(recOut)))
 	recovered, err := strconv.ParseUint(string(rm[1]), 10, 64)
 	if err != nil || recovered <= revoked {
 		t.Fatalf("the recovery published KRL v%s, want above v%d", rm[1], revoked)
@@ -304,7 +304,7 @@ func drillIssue(t *testing.T, sg *signerEnv, name, subject string, args ...strin
 	return c
 }
 
-// runRecoverRevocations runs keyroster-signer recover-revocations on sg's
+// runRecoverRevocations runs certlease-signer recover-revocations on sg's
 // state directory with reqFile on standard input, as the runbook's
 // recovery line does, and returns its exit code and combined output.
 func runRecoverRevocations(t *testing.T, sg *signerEnv, reqFile string) (int, string) {
@@ -322,7 +322,7 @@ func runRecoverRevocations(t *testing.T, sg *signerEnv, reqFile string) (int, st
 	if err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
-			t.Fatalf("keyroster-signer recover-revocations: %v\n%s", err, out)
+			t.Fatalf("certlease-signer recover-revocations: %v\n%s", err, out)
 		}
 		return ee.ExitCode(), string(out)
 	}
@@ -330,7 +330,7 @@ func runRecoverRevocations(t *testing.T, sg *signerEnv, reqFile string) (int, st
 }
 
 // exportKinds returns the decoded kind of every leaf line of a
-// keyroster-signer export, in order (the closing checkpoint line carries
+// certlease-signer export, in order (the closing checkpoint line carries
 // no index and is skipped). Unlike exportLines it reads nothing else, so
 // it also reads revocation_recovery lines, whose "entries" is a count.
 func exportKinds(t *testing.T, export string) []string {
@@ -377,7 +377,7 @@ func exportKinds(t *testing.T, export string) []string {
 // its own and with --previous set to the restored one) and step 2b:
 // keyroster revoke recover with --krl, whose summary lists the server
 // copy, revokes the lost user certificate D and keeps the lost host
-// certificates H and H2 with their public keys; and keyroster-signer
+// certificates H and H2 with their public keys; and certlease-signer
 // recover-revocations, which is refused while another process holds
 // signer.lock and with the evidence of a key that is no admin, each
 // writing nothing, then applies the genuine file once, and refuses a
@@ -563,7 +563,7 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	}
 	code, recOut := runRecoverRevocations(t, sg, reqFile)
 	_ = lock.Close()
-	if code == 0 || !strings.Contains(recOut, "is in use by another keyroster-signer process") {
+	if code == 0 || !strings.Contains(recOut, "is in use by another certlease-signer process") {
 		t.Fatalf("recover-revocations while another process holds signer.lock exited %d, want the lock refusal:\n%s", code, recOut)
 	}
 	unchanged("recover-revocations refused for the lock")
@@ -607,9 +607,9 @@ func TestRestoreRecoversLostRevocations(t *testing.T) {
 	rm := regexp.MustCompile(`(?m)^recovered: [0-9]+ entries from 2 imported KRLs, 1 lost certificates revoked, 2 kept; KRL v([0-9]+) \(log entries ` +
 		strconv.Itoa(size) + `, ` + strconv.Itoa(size+1) + `\)$`).FindStringSubmatch(recOut)
 	if code != 0 || rm == nil {
-		t.Fatalf("keyroster-signer recover-revocations exited %d:\n%s", code, recOut)
+		t.Fatalf("certlease-signer recover-revocations exited %d:\n%s", code, recOut)
 	}
-	t.Logf("keyroster-signer recover-revocations: %s", strings.TrimSpace(recOut))
+	t.Logf("certlease-signer recover-revocations: %s", strings.TrimSpace(recOut))
 	// A successful recovery removes the marker and says so (03-12); the
 	// signer started below would refuse under it.
 	if !strings.Contains(recOut, "restore-recovery-pending removed: "+marker) {

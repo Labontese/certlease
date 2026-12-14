@@ -451,7 +451,7 @@ func TestAllowed(t *testing.T) {
 		t.Errorf("ServiceFiles = %q, want exactly four paths", got)
 	}
 	for _, p := range []string{"/r/etc/systemd/system", "/r/etc/systemd/system/ssh.service", "/r/etc/systemd/system/certlease-agent.service.d/x.conf",
-		"/r/etc/init.d", "/r/etc/init.d/sshd", "/r/etc/init.d/certlease-agent.bak", "/r/etc/systemd/system/keyroster-signer.service"} {
+		"/r/etc/init.d", "/r/etc/init.d/sshd", "/r/etc/init.d/certlease-agent.bak", "/r/etc/systemd/system/certlease-signer.service"} {
 		if err := Allowed(l, p); !errors.Is(err, ErrNotAllowed) {
 			t.Errorf("Allowed(%s) = %v, want path_not_allowed", p, err)
 		}

@@ -336,7 +336,7 @@ func TestPIVRefusals(t *testing.T) {
 
 // TestPIVPINRetriesGuard (D-CR-01): a signer restarted again and again with
 // a wrong PIN in pin-file never spends the card's last PIN retries. Every
-// refusal wraps keystore.ErrCredentialRefused, which keyroster-signer turns
+// refusal wraps keystore.ErrCredentialRefused, which certlease-signer turns
 // into the exit status its systemd unit does not restart on.
 func TestPIVPINRetriesGuard(t *testing.T) {
 	t.Run("restart_loop_keeps_last_retry", func(t *testing.T) {

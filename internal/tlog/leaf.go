@@ -55,7 +55,7 @@ type Kind uint8
 // v1 in Phase 3 (03-11): MachineIssue records a machine certificate issued
 // by proof of possession of the machine's key. Kind 14 joined format v1 in
 // Phase 3 (03-12), taking its reserved number: CAGeneration records a CA
-// key generation that keyroster-signer ca-rotate prepare created. Kind 17
+// key generation that certlease-signer ca-rotate prepare created. Kind 17
 // joined format v1 in Phase 3 (03-13b), next after 16: LogKeyHandover is
 // the new log key's first entry, right after the bundle_install entry that
 // changes the log key.

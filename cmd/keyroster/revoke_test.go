@@ -331,7 +331,7 @@ func TestRevokeSerialConfirm(t *testing.T) {
 			e.serveRevoke(tc.ans, tc.doc(e))
 			code, stdout, stderr := run(t, "revoke", "serial", "1729")
 			if code == 0 || stdout != "" || !strings.Contains(stderr, "the server reports serial 1729 revoked, but that could not be confirmed") ||
-				!strings.Contains(stderr, tc.want) || !strings.Contains(stderr, "journalctl -u keyroster-signer") {
+				!strings.Contains(stderr, tc.want) || !strings.Contains(stderr, "journalctl -u certlease-signer") {
 				t.Fatalf("exit %d, stdout %q, stderr %q; want a refusal naming %q", code, stdout, stderr, tc.want)
 			}
 		})
@@ -704,7 +704,7 @@ func TestRevokeKRLCheck(t *testing.T) {
 		if code == 0 || strings.Contains(stdout, "Checked: KRL v3 lists") || !strings.Contains(stderr, "could not be confirmed") ||
 			!strings.Contains(stderr, "does not list "+what) || !strings.Contains(stderr, "(not listed)") ||
 			!strings.Contains(stderr, "the revocation is not effective") || !strings.Contains(stderr, "the entry was pruned") ||
-			!strings.Contains(stderr, "journalctl -u keyroster-signer") {
+			!strings.Contains(stderr, "journalctl -u certlease-signer") {
 			t.Fatalf("exit %d, stdout %q, stderr %q; want a refusal: %s not listed, either cause named", code, stdout, stderr, what)
 		}
 	}
@@ -1674,7 +1674,7 @@ func TestRevokeMachine(t *testing.T) {
 		e.serveRevokes(e.machineKRLDoc(t, 3, 9, nil), revokeRefusedAs(http.StatusForbidden, "subject_kind_unsupported"))
 		code, _, stderr := run(t, "revoke", "machine", "ci", "--yes")
 		if code != 1 || !strings.Contains(stderr, "this signer does not revoke this kind of subject (subject_kind_unsupported): it is older than this CLI; "+
-			"machine subjects need a signer with machine certificates. Upgrade keyroster-signer, then keyroster-server; nothing was revoked by that request") {
+			"machine subjects need a signer with machine certificates. Upgrade certlease-signer, then keyroster-server; nothing was revoked by that request") {
 			t.Fatalf("exit %d, stderr %q", code, stderr)
 		}
 	})

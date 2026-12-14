@@ -394,7 +394,7 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	confirm := fset.String("confirm", "", "first 8 hex digits of the bundle hash (default: prompt on stdin)")
 	installID := fset.String("installation-id", "", `with --prev: the literal "new" adds a fresh installation ID to a successor whose previous bundle has none (a genesis bundle always gets one)`)
 	var caNext, caNextFP, caRetire repeated
-	fset.Var(&caNext, "ca-next", "with --prev, repeatable: ROLE=FILE adds the CA key of the prepare file FILE (keyroster-signer ca-rotate prepare) as the role's next CA; ROLE is user, host or machine")
+	fset.Var(&caNext, "ca-next", "with --prev, repeatable: ROLE=FILE adds the CA key of the prepare file FILE (certlease-signer ca-rotate prepare) as the role's next CA; ROLE is user, host or machine")
 	fset.Var(&caNextFP, "ca-next-fingerprint", "with --ca-next, repeatable: ROLE=SHA256:... is the next key's fingerprint as read from the signer console; required for every --ca-next role")
 	fset.Var(&caRetire, "ca-retire", "with --prev, repeatable: ROLE:GEN aborts the role's next CA entry of generation GEN (it becomes retired)")
 	var caSwitch repeated
@@ -402,7 +402,7 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	var caEmergency, caEmergencyFP repeated
 	fset.Var(&caEmergency, "ca-emergency", "replace a compromised CA key of ROLE in one ceremony: ROLE promotes its next key, ROLE=FILE makes the prepare file's key active (needs --ca-emergency-fingerprint)")
 	fset.Var(&caEmergencyFP, "ca-emergency-fingerprint", "the fingerprint of the --ca-emergency file's key, as read from the signer console")
-	logRotate := fset.String("log-rotate", "", "with --prev: FILE is the log key's prepare file (keyroster-signer ca-rotate prepare --role log), whose key becomes the successor's log key (needs --log-rotate-fingerprint)")
+	logRotate := fset.String("log-rotate", "", "with --prev: FILE is the log key's prepare file (certlease-signer ca-rotate prepare --role log), whose key becomes the successor's log key (needs --log-rotate-fingerprint)")
 	logRotateFP := fset.String("log-rotate-fingerprint", "", "with --log-rotate: SHA256:... is the new log key's fingerprint as read from the signer console")
 	drainAllowance := fset.Duration("drain-allowance", 24*time.Hour, "with --ca-switch: what the switch adds to the floor of the draining key's trusted_until, a whole number of seconds from 0 to 168h0m0s; the printed \"install by\" is the issued_at plus this, the time by which the signer must stop issuing with the old key (advice)")
 	if err := fset.Parse(args); err != nil {

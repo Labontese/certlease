@@ -73,7 +73,7 @@ type lostCert struct {
 // [--krl FILE ...] [--revoke-lost SERIAL ...] [--installation-id ID] [--yes]
 // [--admin-key FP] --out FILE (03-06b). It runs offline, as a policy
 // admin, and prepares and signs the recovery of the revocations a signer
-// restore lost, which keyroster-signer recover-revocations applies under
+// restore lost, which certlease-signer recover-revocations applies under
 // the hold. Every input is read before anything is decided:
 //
 //  1. the restored and the saved export, and every --krl document (a
@@ -468,7 +468,7 @@ func runRevokeRecover(_ context.Context, args []string, stdout, stderr io.Writer
 	if err := writeExclusive(*outPath, data, 0o600); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "wrote the signed recovery request to %s; apply it on the signer host, under the hold, with: keyroster-signer recover-revocations --state-dir DIR < %s\n",
+	_, err = fmt.Fprintf(stdout, "wrote the signed recovery request to %s; apply it on the signer host, under the hold, with: certlease-signer recover-revocations --state-dir DIR < %s\n",
 		*outPath, *outPath)
 	return err
 }

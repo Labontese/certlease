@@ -45,7 +45,7 @@ linters:
             - "**/internal/serial/**"
             - "**/internal/signerdb/**"
             - "**/internal/wire/**"
-            - "**/cmd/keyroster-signer/**"
+            - "**/cmd/certlease-signer/**"
             - "**/internal/doctor/**"
             - "**/internal/webauthn/**"
             - "**/internal/directory/**"

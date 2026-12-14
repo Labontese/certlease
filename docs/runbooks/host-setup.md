@@ -393,7 +393,7 @@ Once set, `pop.hosts`
 cannot be turned off again (owner decision 2026-10-24): `root
 successor-policy` prints `note: pop.hosts cannot be removed once set
 (pop_hosts_removed)`, and `root sign --prev`, `trust verify --prev`,
-`keyroster-signer install-bundle` and `keyroster audit verify` refuse a
+`certlease-signer install-bundle` and `keyroster audit verify` refuse a
 successor that clears it with `pop_hosts_removed`. A host agent that could
 not get its probe certificates could not confirm a new KRL, so revocations
 would stall.
@@ -1810,7 +1810,7 @@ hold.
 The agent retries every 60 s in the last stretch of a certificate's life. A
 lagging agent bundle does not matter: the signer chooses the lifetime.
 
-**Upgrade order:** keyroster-signer, then keyroster-server, then the agents.
+**Upgrade order:** certlease-signer, then keyroster-server, then the agents.
 An older server refuses heartbeats with the new fields, and an older signer
 answers the new request as malformed.
 
@@ -2260,7 +2260,7 @@ enrolled host can (D-03); that is the leak this order accepts.
    again and confirm promptly.
 
    **What happens.** The server checks the request against its row and
-   asks keyroster-signer, stating on its own whether its row was approved
+   asks certlease-signer, stating on its own whether its row was approved
    once. The signer checks the signatures under the rule above and refuses
    too few (`admin_quorum_not_met`), a signed approved-once that differs
    from the server's statement (`forget_facts_mismatch`), a host key that

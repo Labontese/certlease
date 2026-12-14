@@ -77,7 +77,7 @@ type signerAPI interface {
 	MachineIssue(ctx context.Context, req *wire.MachineIssueRequest) (*wire.IssueResponse, error)
 }
 
-// socketSigner reaches keyroster-signer over its Unix socket. Every call
+// socketSigner reaches certlease-signer over its Unix socket. Every call
 // goes through s.client(), a signerclient.Client with AwaitClose, so it
 // returns only after the signer has closed the connection, F16 (03-08h):
 // budgetSigner frees a token when the method returns, and the signer

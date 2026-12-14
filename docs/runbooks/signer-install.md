@@ -1,13 +1,13 @@
 # Runbook: install the sandboxed signer (TPM backend)
 
 This runbook takes an admin from a fresh Debian 13 or Ubuntu 24.04 VM with a
-TPM 2.0 device to a running, sandboxed `keyroster-signer` whose CA keys live
-in the TPM. It ends with `keyroster-signer doctor` reporting no FAIL.
+TPM 2.0 device to a running, sandboxed `certlease-signer` whose CA keys live
+in the TPM. It ends with `certlease-signer doctor` reporting no FAIL.
 
 > **What CI covers and what it does not.** The `systemd-sandbox` check runs
 > the same units on an Ubuntu 24.04 runner (`test/systemd/smoke.sh`): it
 > installs them, bootstraps the signer, issues a certificate as a
-> `keyroster-admin` member, checks that the signer's network namespace holds
+> `certlease-admin` member, checks that the signer's network namespace holds
 > only `lo`, checks the sandbox of the signer and of its ssh-agent unit, runs
 > `doctor`, and gates `systemd-analyze security` at exposure 2.0 for the
 > signer unit and 1.4 for the agent unit. That run uses the **agent**
@@ -15,7 +15,7 @@ in the TPM. It ends with `keyroster-signer doctor` reporting no FAIL.
 > The TPM backend itself is tested in CI against swtpm over a Unix socket
 > (`e2e-tpm`), not through `/dev/tpmrm0`. **This runbook's TPM path (the
 > `tpm.conf` drop-in, `/dev/tpmrm0`, group `tss`, and the
-> `runuser -g keyroster-signer -G tss` commands below) has not run in CI.**
+> `runuser -g certlease-signer -G tss` commands below) has not run in CI.**
 > It was run by hand, steps 1 to 9 except the issuance example in step 8, on
 > the homelab VM in plan 01-14 (Ubuntu 26.04 guest, Proxmox vTPM, custody
 > `vtpm`). The agent unit's PKCS#11 path (`-P` loading a module through
@@ -29,7 +29,7 @@ in the TPM. It ends with `keyroster-signer doctor` reporting no FAIL.
   add a **TPM State** (v2.0) to the VM before first boot, so that the guest
   has `/dev/tpmrm0`.
 - Root on that VM.
-- The two binaries `keyroster-signer` and `keyroster` for linux/amd64.
+- The two binaries `certlease-signer` and `keyroster` for linux/amd64.
 - This repository at the same reviewed commit (for `deploy/`).
 - For the root ceremony: the offline ceremony machine and transfer USB from
   [root-ceremony.md](root-ceremony.md).
@@ -70,19 +70,19 @@ REPO-05). Investigate any difference before installing:
 
 ```
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster-signer ./cmd/keyroster-signer
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-signer ./cmd/certlease-signer
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o keyroster ./cmd/keyroster
-go version keyroster-signer keyroster      # both must print the toolchain line's version
-sha256sum keyroster-signer keyroster
+go version certlease-signer keyroster      # both must print the toolchain line's version
+sha256sum certlease-signer keyroster
 ```
 
 Record both SHA-256 values. Copy the binaries to the VM, check the hashes
 there again, and install them:
 
 ```
-sha256sum keyroster-signer keyroster      # must equal the recorded values
-install -m 0755 -o root -g root keyroster-signer keyroster /usr/local/bin/
-keyroster-signer version
+sha256sum certlease-signer keyroster      # must equal the recorded values
+install -m 0755 -o root -g root certlease-signer keyroster /usr/local/bin/
+certlease-signer version
 ```
 
 **Upgrading to a build with CA key generations (03-12).** The first
@@ -113,15 +113,15 @@ From the repository checkout:
 ```
 install -D -m 0644 deploy/sysusers.d/keyroster.conf /etc/sysusers.d/keyroster.conf
 systemd-sysusers /etc/sysusers.d/keyroster.conf
-install -m 0644 deploy/systemd/keyroster-signer.service /etc/systemd/system/
-install -D -m 0644 deploy/systemd/keyroster-signer.service.d/tpm.conf \
-  /etc/systemd/system/keyroster-signer.service.d/tpm.conf
+install -m 0644 deploy/systemd/certlease-signer.service /etc/systemd/system/
+install -D -m 0644 deploy/systemd/certlease-signer.service.d/tpm.conf \
+  /etc/systemd/system/certlease-signer.service.d/tpm.conf
 systemctl daemon-reload
 ```
 
-- `keyroster.conf` creates the system user `keyroster-signer` (no login
-  shell) and the group `keyroster-admin`.
-- `keyroster-signer.service` runs the signer as `keyroster-signer` with no
+- `keyroster.conf` creates the system user `certlease-signer` (no login
+  shell) and the group `certlease-admin`.
+- `certlease-signer.service` runs the signer as `certlease-signer` with no
   network namespace access (`PrivateNetwork=yes`, `AF_UNIX` sockets only,
   `IPAddressDeny=any`), no capabilities, a system-call filter, a read-only
   file system apart from its state and runtime directories, and no core
@@ -130,19 +130,19 @@ systemctl daemon-reload
   `SupplementaryGroups=tss` and `DeviceAllow=/dev/tpmrm0 rw`. Install it only
   for the TPM backend: without group `tss` on the host the unit does not
   start.
-- `keyroster-signer-agent.service` (the signer's own ssh-agent) is for the
+- `certlease-signer-agent.service` (the signer's own ssh-agent) is for the
   agent and PKCS#11 backends only. The TPM backend does not need it. **Never
   forward that agent.**
 
 Check the unit before it holds any key:
 
 ```
-systemd-analyze security keyroster-signer.service
+systemd-analyze security certlease-signer.service
 ```
 
 CI measured an overall exposure of **0.7 (SAFE)** for the unit without the
 drop-in; CI fails above 2.0. If you use the agent or PKCS#11 backend, check
-`keyroster-signer-agent.service` the same way: CI fails above 1.4. Its
+`certlease-signer-agent.service` the same way: CI fails above 1.4. Its
 exposure of **1.3 (OK)** was measured offline (`systemd-analyze security
 --offline=yes`, systemd 255.4), not yet on a CI runner (UNVERIFIED).
 
@@ -153,15 +153,15 @@ signer's user. Outside the unit that user is not in group `tss`, so give it
 the group for these commands only:
 
 ```
-install -d -o keyroster-signer -g keyroster-signer -m 0700 /var/lib/keyroster-signer
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer ca-init --state-dir /var/lib/keyroster-signer --backend tpm
+install -d -o certlease-signer -g certlease-signer -m 0700 /var/lib/certlease-signer
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer ca-init --state-dir /var/lib/certlease-signer --backend tpm
 ```
 
 `ca-init` creates the user, host, machine, ops and log keys as ECDSA P-256
 keys inside the TPM and prints the manufacturer and custody, for example
 `TPM manufacturer: IBM → custody vtpm`. It writes
-`/var/lib/keyroster-signer/ca-pubkeys.json`. Copy that file (public keys
+`/var/lib/certlease-signer/ca-pubkeys.json`. Copy that file (public keys
 only) to the transfer USB. Read it as the signer's user, which owns the
 state directory and could replace the file by a link to a file only root
 may read:
@@ -169,7 +169,7 @@ may read:
 ```
 # The signer's user opens the file; root's shell opens only the target
 # on the medium, which is root's.
-runuser -u keyroster-signer -- cat /var/lib/keyroster-signer/ca-pubkeys.json >/media/transfer/ca-pubkeys.json
+runuser -u certlease-signer -- cat /var/lib/certlease-signer/ca-pubkeys.json >/media/transfer/ca-pubkeys.json
 sha256sum /media/transfer/ca-pubkeys.json   # record in the transcript
 ```
 
@@ -190,26 +190,26 @@ user, a stale file of an earlier attempt is removed as that user first,
 and root's shell only opens the files on the medium:
 
 ```
-S=/var/lib/keyroster-signer
-runuser -u keyroster-signer -- sh -c 'umask 077 && mkdir -p "$1"' sh "$S/incoming"
-runuser -u keyroster-signer -- rm -f "$S/incoming/bundle.json" "$S/incoming/bundle.json.sigs" \
+S=/var/lib/certlease-signer
+runuser -u certlease-signer -- sh -c 'umask 077 && mkdir -p "$1"' sh "$S/incoming"
+runuser -u certlease-signer -- rm -f "$S/incoming/bundle.json" "$S/incoming/bundle.json.sigs" \
   "$S/incoming/policy.json" "$S/incoming/policy.json.sigs"
 for f in bundle.json bundle.json.sigs policy.json policy.json.sigs; do
-  runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/$f" <"/media/transfer/ceremony/$f"
+  runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/$f" <"/media/transfer/ceremony/$f"
 done
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer install-bundle --state-dir /var/lib/keyroster-signer \
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer install-bundle --state-dir /var/lib/certlease-signer \
   --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 \
-  --bundle /var/lib/keyroster-signer/incoming/bundle.json \
-  --policy /var/lib/keyroster-signer/incoming/policy.json
+  --bundle /var/lib/certlease-signer/incoming/bundle.json \
+  --policy /var/lib/certlease-signer/incoming/policy.json
 ```
 
 ## 7. Start the signer
 
 ```
-systemctl enable --now keyroster-signer.service
-systemctl status keyroster-signer.service
-ls -l /run/keyroster-signer/signer.sock    # srw-rw---- keyroster-signer keyroster-admin
+systemctl enable --now certlease-signer.service
+systemctl status certlease-signer.service
+ls -l /run/certlease-signer/signer.sock    # srw-rw---- certlease-signer certlease-admin
 ```
 
 The unit restarts a failed signer after 5 seconds, at most 5 times in 10
@@ -222,25 +222,25 @@ or the PIV backend refused to try the PIN with fewer than 2 retries left.
 Each restart would spend another of the device's limited attempts.
 `systemctl status` then shows `status=78`. Fix the PIN file or restore
 the `{role}.auth` and `{role}-g<N>.auth` files from backup, check the device by hand ([piv.md](../backends/piv.md)), then run `systemctl
-reset-failed keyroster-signer.service` and start it again.
+reset-failed certlease-signer.service` and start it again.
 
 Check the sandbox on the running process:
 
 ```
-pid=$(systemctl show -p MainPID --value keyroster-signer.service)
+pid=$(systemctl show -p MainPID --value certlease-signer.service)
 nsenter -t "$pid" -n ip -br link            # only lo
 grep -E '^(CapEff|NoNewPrivs|Seccomp):' /proc/$pid/status   # 0, 1, 2
 ```
 
 ## 8. Add admins
 
-An admin is a local account in group `keyroster-admin` whose SSH key is an
+An admin is a local account in group `certlease-admin` whose SSH key is an
 admin in the genesis policy. Group membership lets them reach the socket;
 the signer still checks each peer's credentials and requires the admin's
 signature (D-13) on every request:
 
 ```
-usermod -aG keyroster-admin alice
+usermod -aG certlease-admin alice
 ```
 
 Alice logs in again (for the new group), loads her admin key into her own
@@ -268,9 +268,9 @@ flag. If ca issue says the signer's bundle names no installation ID,
 leave out the flag only after `keyroster trust verify` shows
 `installation id: none` for the installation you mean to approve.
 
-**Upgrade order:** upgrade keyroster-signer and keyroster together before
+**Upgrade order:** upgrade certlease-signer and keyroster together before
 admins pass `--installation-id` (section 2 installs both from one build).
-An older keyroster-signer refuses a request with the flag as
+An older certlease-signer refuses a request with the flag as
 `malformed_request`, and ca issue then says so (reasoned from the parser
 and TestSignerFraming's trailing_byte case). A keyroster CLI older than
 the signer cannot send the flag: where the signer's bundle names an
@@ -334,8 +334,8 @@ Run `doctor` as the signer's user (as root it fails with
 manufacturer:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer doctor --state-dir /var/lib/keyroster-signer
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer doctor --state-dir /var/lib/certlease-signer
 ```
 
 It prints one line per check, `LEVEL code: message`, and exits 1 on any
@@ -345,9 +345,9 @@ asks the agent's own Unix socket whether it still lists the draining key.
 
 | Result | Meaning | What to do |
 |---|---|---|
-| `FAIL running_as_root` | doctor ran as root | Run it as `keyroster-signer`. |
-| `FAIL state_dir_permissions` | state directory not 0700 or not owned by the signer's user | `chown keyroster-signer: …; chmod 0700 …` |
-| `FAIL db_permissions` | `signer.db` readable by others | `chmod 0600 /var/lib/keyroster-signer/signer.db` |
+| `FAIL running_as_root` | doctor ran as root | Run it as `certlease-signer`. |
+| `FAIL state_dir_permissions` | state directory not 0700 or not owned by the signer's user | `chown certlease-signer: …; chmod 0700 …` |
+| `FAIL db_permissions` | `signer.db` readable by others | `chmod 0600 /var/lib/certlease-signer/signer.db` |
 | `FAIL db_integrity` | SQLite integrity check failed, or the database cannot be read | Stop the signer; restore from backup; investigate. |
 | `FAIL log_mismatch` | the stored audit log does not reproduce its signed checkpoint, or contradicts what was recorded with it: CA keys but an empty log, or issue entries that do not match the issuance rows and the serial high-water mark (the log tables cut back to an earlier signed prefix, or wiped) | The database was changed outside the signer. Stop, keep a copy, investigate. `serve` refuses to start. |
 | `FAIL trust_mismatch` | the installed trust bundle is not one `serve` would load: it does not list the keys ca-init recorded (for example another log key), names an online key or a root (of any bundle the log records) as a policy admin, or is not the bundle the log's last `bundle_install` entry records; or the stored directory is not the one the log's last `directory_install` entry records | The database was changed outside the signer. Stop, keep a copy, investigate. `serve` refuses to start. |
@@ -370,7 +370,7 @@ generations with their fingerprints (03-12). `OK switch_floor` names, per
 CA role, the certificate that sets the earliest `trusted_until` a switch
 of that role could carry (see [Remove the old key after a
 switch](#remove-the-old-key-after-a-switch)). (Run in CI: the doctor tests
-of cmd/keyroster-signer and internal/doctor.)
+of cmd/certlease-signer and internal/doctor.)
 
 On the homelab VM the expected result is no FAIL, `WARN vtpm_custody` and
 one `WARN software_root` per root.
@@ -417,11 +417,11 @@ prepared first, with the signer stopped and the state lock free, as the
 signer's user:
 
 ```
-systemctl stop keyroster-signer.service
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer ca-rotate prepare --state-dir /var/lib/keyroster-signer \
-  --role user --key SHA256:... --out /var/lib/keyroster-signer/incoming/user-g2.json
-systemctl start keyroster-signer.service
+systemctl stop certlease-signer.service
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer ca-rotate prepare --state-dir /var/lib/certlease-signer \
+  --role user --key SHA256:... --out /var/lib/certlease-signer/incoming/user-g2.json
+systemctl start certlease-signer.service
 ```
 
 The tpm and piv backends create the key themselves, so leave `--key` out
@@ -538,7 +538,7 @@ places the management key at the path ca-init stored (the
 status and then starts the signer only when prepare exited 0, so the key
 is gone before the start, and no `--backend-opt` is needed. So, after a
 refused prepare, the key is already shredded and the signer is still
-stopped: run `sudo systemctl start keyroster-signer.service`
+stopped: run `sudo systemctl start certlease-signer.service`
 by hand (the refusal wrote nothing the signer serves), fix the cause, and
 run the block again. A draining PIV generation is reported by doctor as
 `WARN draining_key_unchecked`: doctor does not ask the card.
@@ -566,12 +566,12 @@ and is checked there with `keyroster trust verify --prev` against the new
 roots' paper fingerprints before it is copied to the signer:
 
 ```
-systemctl stop keyroster-signer.service
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer install-bundle --state-dir /var/lib/keyroster-signer \
-  --bundle /var/lib/keyroster-signer/incoming/bundle.json \
-  --policy /var/lib/keyroster-signer/incoming/policy.json
-systemctl start keyroster-signer.service
+systemctl stop certlease-signer.service
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer install-bundle --state-dir /var/lib/certlease-signer \
+  --bundle /var/lib/certlease-signer/incoming/bundle.json \
+  --policy /var/lib/certlease-signer/incoming/policy.json
+systemctl start certlease-signer.service
 ```
 
 A successor takes no `--pin` or `--threshold`: it is verified against the
@@ -579,7 +579,7 @@ installed bundle. Its policy must be the installed policy unchanged, or
 the next policy version with the installed policy's SHA-256 as `prev`, so
 that `pol=N` in a certificate's key ID names exactly one policy. `serve`, `ca-init` and `install-bundle` hold an exclusive
 lock on `signer.lock` in the state directory, so `install-bundle` refuses
-with "the state directory is in use by another keyroster-signer process"
+with "the state directory is in use by another certlease-signer process"
 while the service runs. If a successor is installed under a running signer
 anyway (for example by a process that ignores the lock), that signer
 refuses `trust_changed` for its status and for every request that issues,
@@ -634,14 +634,14 @@ are chained, so that the install never runs against a stale export after
 a failed copy:
 
 ```
-S=/var/lib/keyroster-signer
-systemctl stop keyroster-signer.service
-runuser -u keyroster-signer -- rm -f "$S/incoming/previous.jsonl" &&
-runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/previous.jsonl" <"/media/transfer/export.jsonl" &&
-runuser -u keyroster-signer -g keyroster-signer -G tss -- keyroster-signer install-bundle --state-dir /var/lib/keyroster-signer \
-  --bundle /var/lib/keyroster-signer/incoming/bundle.json \
-  --policy /var/lib/keyroster-signer/incoming/policy.json \
-  --previous /var/lib/keyroster-signer/incoming/previous.jsonl
+S=/var/lib/certlease-signer
+systemctl stop certlease-signer.service
+runuser -u certlease-signer -- rm -f "$S/incoming/previous.jsonl" &&
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/previous.jsonl" <"/media/transfer/export.jsonl" &&
+runuser -u certlease-signer -g certlease-signer -G tss -- certlease-signer install-bundle --state-dir /var/lib/certlease-signer \
+  --bundle /var/lib/certlease-signer/incoming/bundle.json \
+  --policy /var/lib/certlease-signer/incoming/policy.json \
+  --previous /var/lib/certlease-signer/incoming/previous.jsonl
 ```
 
 After its CA lines, `install-bundle` prints one line per key the switch
@@ -701,14 +701,14 @@ as after every install, and keep the export off the box: it is the
 While the backend still holds the draining key, `serve` refuses to
 start with `draining_key_still_usable: the backend still holds
 generation <g> of the <role> CA (<fingerprint>), which the installed
-bundle drains; run keyroster-signer ca-rotate retire-key` (or `cannot
+bundle drains; run certlease-signer ca-rotate retire-key` (or `cannot
 tell whether the backend holds it: <error>` when the backend cannot
 answer), and doctor reports `FAIL draining_key_still_usable`. A switch
 is installed while the old key is still held; then, with the signer
 still stopped, remove the key as the signer's user:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- keyroster-signer ca-rotate retire-key --state-dir /var/lib/keyroster-signer --role user
+runuser -u certlease-signer -g certlease-signer -G tss -- certlease-signer ca-rotate retire-key --state-dir /var/lib/certlease-signer --role user
 ```
 
 retire-key proves before it removes: it checks that the stored bundle is
@@ -754,7 +754,7 @@ is fixed. Start the signer only after exit 0. Per backend:
   (`not removed: keystore tpm: the key file cannot be read as a TPM key: ...`),
   or a directory that is not empty stays and counts as held: inspect it,
   and delete both files as the signer's user
-  (`runuser -u keyroster-signer -- rm -f /var/lib/keyroster-signer/tpm/<role>.tpmkey /var/lib/keyroster-signer/tpm/<role>.auth`)
+  (`runuser -u certlease-signer -- rm -f /var/lib/certlease-signer/tpm/<role>.tpmkey /var/lib/certlease-signer/tpm/<role>.auth`)
   only once you know what it is, then run retire-key again. After a crash
   between the two deletions, run retire-key again: it finishes the
   removal. The deletion removes the key's wrapped blobs and destroys
@@ -867,8 +867,8 @@ procedure below holds the signer stopped until then:
 
 ```
 timedatectl                                  # "System clock synchronized: yes"
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer doctor --state-dir /var/lib/keyroster-signer
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer doctor --state-dir /var/lib/certlease-signer
 ```
 
 Start the signer only when `timedatectl` reports a synchronized clock and
@@ -919,7 +919,7 @@ the restored `signer.db`, before it is copied in (for a VM snapshot, the
 current signer VM: see below). As root:
 
 ```
-bash -eu -s keyroster-server keyroster-signer <<'EOF'
+bash -eu -s keyroster-server certlease-signer <<'EOF'
 test "$#" -gt 0
 for u in "$@"; do
   install -d -m 0755 "/etc/systemd/system/$u.service.d"
@@ -1145,7 +1145,7 @@ disable is installed and confirmed, one name at a time (step 3,
 count. (UNVERIFIED: no test blocks user access.)
 
 **Taking a file backup of `signer.db`.** No other document describes
-it, and keyroster-signer has no backup command. Copy `signer.db` and its
+it, and certlease-signer has no backup command. Copy `signer.db` and its
 `-wal` and `-shm` files, those that exist, as one set, and only while
 the signer is stopped and cannot start: run the hold block above, copy
 the files into a directory of mode 0700 that only root can read, then
@@ -1153,7 +1153,7 @@ run step 2's release block below and start the signer again. A backup
 restores nothing, so it needs neither the capture block nor step 2b. A copy of
 a running signer's files is not a backup, because SQLite may write to
 them during the copy. An online copy (SQLite's `.backup` command, or
-`VACUUM INTO` on a read-only connection, run as keyroster-signer) needs
+`VACUUM INTO` on a read-only connection, run as certlease-signer) needs
 the `sqlite3` program, which this runbook does not install, and has not
 been tried (UNVERIFIED). Keep backups, like saved exports, off the
 signer VM's disk.
@@ -1170,25 +1170,25 @@ any of them runs, also one started outside systemd:
 
 ```
 bash -eu -s <backup> <<'EOF'
-S=/var/lib/keyroster-signer
-test -e /etc/systemd/system/keyroster-signer.service.d/restore-hold.conf
-st=$(systemctl show -p ActiveState --value keyroster-signer.service)
+S=/var/lib/certlease-signer
+test -e /etc/systemd/system/certlease-signer.service.d/restore-hold.conf
+st=$(systemctl show -p ActiveState --value certlease-signer.service)
 if [ "$st" != inactive ] && [ "$st" != failed ]; then
-  echo "keyroster-signer.service is $st: hold it first" >&2
+  echo "certlease-signer.service is $st: hold it first" >&2
   exit 1
 fi
 exec 9<"$S/signer.lock"
 if ! flock -n 9; then
-  echo "$S is in use by another keyroster-signer process" >&2
+  echo "$S is in use by another certlease-signer process" >&2
   exit 1
 fi
 test -s "$1/signer.db"
 rm -f "$S/restore-recovery-pending"
-runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && : >"$1"' sh "$S/restore-recovery-pending"
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && : >"$1"' sh "$S/restore-recovery-pending"
 rm -f "$S/signer.db" "$S/signer.db-wal" "$S/signer.db-shm"
 for f in signer.db signer.db-wal signer.db-shm; do
   if [ -e "$1/$f" ]; then
-    runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/$f" <"$1/$f"
+    runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/$f" <"$1/$f"
   fi
 done
 echo "restored signer.db from $1"
@@ -1200,10 +1200,10 @@ in the state directory (03-12), after the lock check and before
 `signer.db` is replaced. From then on `serve`, `ca-init`, `install-bundle`
 and `ca-rotate prepare` refuse `restore_recovery_pending`, doctor reports
 it as a FAIL, and `export-log` still works. The block creates the marker
-and the restored files as keyroster-signer (`runuser`), and as root it
-only removes entries in the state directory: keyroster-signer owns that
+and the restored files as certlease-signer (`runuser`), and as root it
+only removes entries in the state directory: certlease-signer owns that
 directory, so a root write there would follow any link that account
-planted, while a write as keyroster-signer reaches only what that
+planted, while a write as certlease-signer reaches only what that
 account could write itself. A VM-snapshot restore that
 never runs the block carries no marker, and nothing can detect that
 locally: the hold-first rule above is the control there. After a restore,
@@ -1229,8 +1229,8 @@ opens `signer.db` for writing. So, after the file-restore block, run
 this as the signer's user:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer recover-revocations --state-dir /var/lib/keyroster-signer --migrate-only
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer recover-revocations --state-dir /var/lib/certlease-signer --migrate-only
 ```
 
 It takes the one lock the marker does not refuse, applies the migration,
@@ -1262,7 +1262,7 @@ paragraph has run, and none can run in CI):
   not clone the whole signer VM with `qm clone <id>`: that also copies its
   vTPM state, which wraps the TPM backend's CA keys, into a second VM.
 - In the helper VM, mount the copy's root file system read-only
-  (`mount -o ro`) and copy `var/lib/keyroster-signer/signer.db` and its
+  (`mount -o ro`) and copy `var/lib/certlease-signer/signer.db` and its
   `-wal` and `-shm` files, those that exist, as one set, with their
   `sha256sum`. Mounting the copy on the Proxmox host itself also works
   for some storage types, but it makes the host's kernel parse a file
@@ -1283,7 +1283,7 @@ by this runbook, steps 1 to 3, and create the state directory of step 4,
 but run neither `ca-init` nor `install-bundle` (step 6): the restored
 `signer.db` brings the key records, the trust bundle and the policy of
 the same genesis. Create the lock file as the signer's user
-(`runuser -u keyroster-signer -- touch /var/lib/keyroster-signer/signer.lock`),
+(`runuser -u certlease-signer -- touch /var/lib/certlease-signer/signer.lock`),
 then hold, run the capture block on the host where keyroster-server runs,
 take the three files out of the snapshot's disk as above, run the file
 restore and continue with step 1. If keyroster-server ran on the old VM
@@ -1319,8 +1319,8 @@ structurally (see the warning above).
 1. With the hold in force, export the restored log:
 
    ```
-   runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-     keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /tmp/restored.jsonl
+   runuser -u certlease-signer -g certlease-signer -G tss -- \
+     certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/restored.jsonl
    ```
 
 2. Verify the restored export on its own first:
@@ -1473,8 +1473,8 @@ structurally (see the warning above).
 
       ```
       timedatectl                                  # "System clock synchronized: yes"
-      runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-        keyroster-signer doctor --state-dir /var/lib/keyroster-signer
+      runuser -u certlease-signer -g certlease-signer -G tss -- \
+        certlease-signer doctor --state-dir /var/lib/certlease-signer
       ```
 
       Go on only when `timedatectl` reports a synchronized clock and
@@ -1641,8 +1641,8 @@ structurally (see the warning above).
    5. **Apply it under the hold.** As root:
 
       ```
-      runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-        keyroster-signer recover-revocations --state-dir /var/lib/keyroster-signer < /root/recovery/recovery.bin
+      runuser -u certlease-signer -g certlease-signer -G tss -- \
+        certlease-signer recover-revocations --state-dir /var/lib/certlease-signer < /root/recovery/recovery.bin
       ```
 
       It takes the state directory's lock, runs every start-up check of
@@ -1655,8 +1655,8 @@ structurally (see the warning above).
       restored log:
 
       ```
-      runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-        keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /tmp/recovered.jsonl
+      runuser -u certlease-signer -g certlease-signer -G tss -- \
+        certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/recovered.jsonl
       ```
 
       ```
@@ -1723,14 +1723,14 @@ structurally (see the warning above).
    the marker with this command, run as the signer's user:
 
    ```
-   runuser -u keyroster-signer -g keyroster-signer -- \
-     keyroster-signer recover-revocations --state-dir /var/lib/keyroster-signer --no-recovery-needed
+   runuser -u certlease-signer -g certlease-signer -- \
+     certlease-signer recover-revocations --state-dir /var/lib/certlease-signer --no-recovery-needed
    ```
 
    Clear the marker before the hold is released: a start under it is
    refused, and the unit then restarts in a loop. A release is recorded on
    stderr and in the journal, and in no audit-log entry. Read the journal
-   with `journalctl -t keyroster-signer _UID=<the signer user's uid>`:
+   with `journalctl -t certlease-signer _UID=<the signer user's uid>`:
    the identifier is set by the sender and any local user can write to the
    journal socket, so an entry from another `_UID` is not a release.
    `--no-recovery-needed` is a local release that nothing authenticates: it
@@ -1787,7 +1787,7 @@ structurally (see the warning above).
    - `recovery_too_large`: the live revocations do not fit in one recovery
      (about 80 000 serials under a P-256 CA and 128 000 under Ed25519,
      T-03-269). Escalate.
-   - `the state directory is in use by another keyroster-signer process
+   - `the state directory is in use by another certlease-signer process
      ...` (from `recover-revocations`): something else holds the state
      directory's lock. Find it (the hold must keep the unit stopped), then
      run the same line again.
@@ -1845,7 +1845,7 @@ structurally (see the warning above).
    the firewall rule keeps users away, and then, as root:
 
    ```
-   bash -eu -s keyroster-server keyroster-signer <<'EOF'
+   bash -eu -s keyroster-server certlease-signer <<'EOF'
    test "$#" -gt 0
    for u in "$@"; do
      rm "/etc/systemd/system/$u.service.d/restore-hold.conf"
@@ -1856,12 +1856,12 @@ structurally (see the warning above).
    done
    echo "released: $*"
    EOF
-   systemctl start keyroster-signer.service keyroster-server.service
+   systemctl start certlease-signer.service keyroster-server.service
    ```
 
    Name the same units as for the hold. Where keyroster-server runs on
    another host, the release on the signer host names only
-   `keyroster-signer` and starts only `keyroster-signer.service`. Then, as
+   `certlease-signer` and starts only `certlease-signer.service`. Then, as
    root on the server's host, run the release block naming only
    `keyroster-server`, and start `keyroster-server.service` there.
    (UNVERIFIED: no test releases a server held on another host.) The
@@ -2053,7 +2053,7 @@ structurally (see the warning above).
         it, do not install anything from that directory.
 
         The decoded `directory` and `sigs` fields are in every export that
-        `keyroster-signer export-log` writes since plan 03-02. An older
+        `certlease-signer export-log` writes since plan 03-02. An older
         export has only `version` and `policy_version` there (the bytes are
         then only inside the leaf, and the `test -s` lines stop): export the
         saved log again with a current binary, or keep the proposal
@@ -2064,7 +2064,7 @@ structurally (see the warning above).
         `/root/replay`. Root must not create, change or write any path
         the admin can write: the admin can plant a symbolic link in their
         own home (for example `~/replay` pointing at
-        `/var/lib/keyroster-signer`), and root would follow it. So the
+        `/var/lib/certlease-signer`), and root would follow it. So the
         block below writes as the admin, with `runuser`, and root only
         reads its own files and passes their bytes on standard input. As
         root, with `<admin>` that account and `V` the lost version:
@@ -2238,13 +2238,13 @@ structurally (see the warning above).
 >
 > **Run in CI (`systemd-sandbox`, `test/systemd/smoke.sh`, 03-02)** with
 > the repository's units on an Ubuntu 24.04 runner: the hold block above
-> verbatim for keyroster-server and keyroster-signer, each start then
+> verbatim for keyroster-server and certlease-signer, each start then
 > refused with `Assertion failed on job for ...`; the file restore block
 > verbatim, from a copy of the signer's database taken under the hold,
 > refusing first while another process holds `signer.lock`, with stale
 > `-wal` and `-shm` files in the state directory and a backup set of
 > `signer.db` and an empty `-wal`: the restored `signer.db` and `-wal` are
-> the backup's bytes, keyroster-signer 0600, and the stale `-shm` is gone;
+> the backup's bytes, certlease-signer 0600, and the stale `-shm` is gone;
 > the release block verbatim, with the signer crash-looped into its
 > start limit before the hold (a temporary drop-in), so that it starts
 > again only because the release resets it; and the signer starting again with
@@ -2278,7 +2278,7 @@ structurally (see the warning above).
 > export (taken while the signer is stopped) and step 2's three verifies;
 > `keyroster revoke recover` with the kept copy as `--krl`, whose summary
 > lists the copy among the imports, revokes the lost user certificate D
-> and keeps H and H2 with their public keys; and `keyroster-signer
+> and keeps H and H2 with their public keys; and `certlease-signer
 > recover-revocations` before the restored signer ever starts. It is
 > refused while another process holds `signer.lock` and with the evidence
 > of a key that is no admin (`recovery_evidence_invalid`), each time with
@@ -2356,7 +2356,7 @@ structurally (see the warning above).
 > step 2's first command then reports `log shrank` when K < L and `log
 > rewritten` otherwise, and the prefix check `log rewritten` when K <= L
 > and `log shrank` when K > L. The `grep` patterns of step 2 match
-> the export line format written by `keyroster-signer export-log`, not a
+> the export line format written by `certlease-signer export-log`, not a
 > real export of a restored signer.
 
 ### Restore from before the last switch
@@ -2378,7 +2378,7 @@ old key. Follow the restore procedure above, in this order:
 4. Take a fresh export of the recovered log as the signer's user:
 
    ```
-   runuser -u keyroster-signer -g keyroster-signer -G tss -- keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /var/lib/keyroster-signer/incoming/fresh.jsonl
+   runuser -u certlease-signer -g certlease-signer -G tss -- certlease-signer export-log --state-dir /var/lib/certlease-signer --out /var/lib/certlease-signer/incoming/fresh.jsonl
    ```
 
 5. Check that the restored log is a prefix of the newest saved export
@@ -2398,10 +2398,10 @@ old key. Follow the restore procedure above, in this order:
    export, copied in as in "Install a successor bundle":
 
    ```
-   runuser -u keyroster-signer -g keyroster-signer -G tss -- keyroster-signer install-bundle --state-dir /var/lib/keyroster-signer \
-     --bundle /var/lib/keyroster-signer/incoming/bundle.json \
-     --policy /var/lib/keyroster-signer/incoming/policy.json \
-     --previous /var/lib/keyroster-signer/incoming/fresh.jsonl
+   runuser -u certlease-signer -g certlease-signer -G tss -- certlease-signer install-bundle --state-dir /var/lib/certlease-signer \
+     --bundle /var/lib/certlease-signer/incoming/bundle.json \
+     --policy /var/lib/certlease-signer/incoming/policy.json \
+     --previous /var/lib/certlease-signer/incoming/fresh.jsonl
    ```
 
 7. Run retire-key for each switched role, as in "Remove the old key
@@ -2413,14 +2413,14 @@ bundle names. With the software backend, the old generation's file
 (`user.age` for generation 1) must not be listed, not even as a link:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- ls -la /var/lib/keyroster-signer/software/
+runuser -u certlease-signer -g certlease-signer -G tss -- ls -la /var/lib/certlease-signer/software/
 ```
 
 With the agent backend, through the signer's own socket (the `socket`
 option stored at ca-init), no line may show that fingerprint:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- env SSH_AUTH_SOCK=<socket> ssh-add -l
+runuser -u certlease-signer -g certlease-signer -G tss -- env SSH_AUTH_SOCK=<socket> ssh-add -l
 ```
 
 With the tpm backend, the old generation's `.tpmkey` and `.auth` files
@@ -2428,7 +2428,7 @@ With the tpm backend, the old generation's `.tpmkey` and `.auth` files
 even as links:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- ls -la /var/lib/keyroster-signer/tpm/
+runuser -u certlease-signer -g certlease-signer -G tss -- ls -la /var/lib/certlease-signer/tpm/
 ```
 
 With the piv backend there is no file to list, and the check is still

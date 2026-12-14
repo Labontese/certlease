@@ -433,7 +433,7 @@ func installRefusal(err error) error {
 // errBadInstallAnswer refuses an install answer that does not describe the
 // version the CLI sent.
 var errBadInstallAnswer = errors.New("the server's install answer does not match the version sent; " +
-	"only the signer's audit log shows what is installed (on the signer host: keyroster-signer export-log, then keyroster audit verify)")
+	"only the signer's audit log shows what is installed (on the signer host: certlease-signer export-log, then keyroster audit verify)")
 
 // reportInstalled prints an accepted install as what it is: the server's
 // report. The version and SHA-256 printed are the ones the CLI computed
