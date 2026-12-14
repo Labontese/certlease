@@ -638,3 +638,30 @@ Searched on 2271765 and HEAD, each pattern matching a seeded control line: the n
 - `test/manual/windows-openssh-9.5p2.ps1` was changed without a run.
 - A Phase 2 host whose principals files an older CLI rendered under the old header: `Adopt` compares each principals file byte for byte with a fresh render, header line included, and the CA file by its key only (`internal/agent/apply/adopt.go`). Such a file now differs in its first line; the diff message already says to re-render with `certlease host principals`. The adopt and distro tests build only new-header hosts, so none shows this.
 - The web pages were read, not rendered in a browser. That no test in those lanes writes down where `certlease` sorts against the other names: by reading, none does.
+
+## C6: the bare name in Go and SQL comments
+
+Base: origin/main 273ba2e (C5 merged, #157). Two commits: a1fee81 (the substitution; tree 8970b0b241106a7ac09a6cd39de62157f5c0ba07) and the docs commit that carries this section, which changes only this file and STATE. Every proof ran on a1fee81's tree.
+
+### What C6 does
+
+- The bare name becomes `certlease` (four case forms) in Go comments (line, trailing, block) and the `--` comments of five server migrations: 439 replacements, 160 files, 426 lines added and 426 removed (planned 800 to 900 changed; 852). No Go token and no SQL outside a comment changed, no `//go:` line changed, and the two `//nolint:gosec` comments that name the product keep their directive and change only the reason.
+- Kept in comments, with their base counts: `50-keyroster.conf`, `keyroster_user_ca.pub`, `Labontese/keyroster`, `keyroster-bot`, the trust test seed's formula. The five `oldname_test.go` files are not edited. A Go program, not the checker's apply mode.
+
+### The checkers and the diff
+
+- Reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (as in C1 to C5), `-v --step7`, base 273ba2e, head a1fee81: exit 0, `PASS slice=C6`; steps 1 to 6 ok with no exception; step 7 equal after the reverse map (5 binaries, 84 help texts, 1,721 `go list -deps` lines, 157 capslock pairs). Run again on the final HEAD, which the pull request records. Go residue check, sha256 67843b9d52a4346d9e74a65ce8fb860beac1abfd2507f67b6c282e1cd2d63adb: nothing on HEAD.
+- The 422 distinct added and removed lines were listed with their counts; a separate Perl map of the removed list equals the added list. The removed list was read before the commit, the added list after it. No carriage returns.
+
+### Proofs on the code commit
+
+- The plan's verify as written, and proof 1 (`gofmt -l .`, `go mod verify`, `go test -race -count=1 -timeout 15m ./...`): exit 0, 36 packages ok (`internal/agent/apply` 658 s), no `clock_regression`. Proof 2 (build and vet for linux, windows, darwin, the CLI for freebsd, nine tag sets, `e2edistro`, piv `go list -deps`, `bash -n`, loop words): 37 steps, exit 0. golangci-lint 2.14.0 for linux, windows, darwin: 0 issues. Proof 6 and the three firewalls: clean.
+- Tokens: every non-comment token with line and column (1,946,680 in 549 Go files), the position and length of 36,500 comments, the 1,377 directive heads, each file's bytes with comments blanked, and the 13 SQL files with comments blanked: equal on 273ba2e and on a1fee81 (printed from `git archive`). Both scripts reported a seeded change first.
+
+### Comments read against the code
+
+The version line, invite line, status footer, usage texts, origin prefix, config path, CA key comment and the e2e method comments are true as they stand; no comment explains the old name or the rename. The changed SQL comments precede statements and none sits inside one; the two `sqlite_master` reads list table names only.
+
+### Deviations, and what stays UNVERIFIED
+
+None from the plan; the added list was read after the commit, not before it. Nothing under `test/e2e` ran, and the Windows-only files were vetted and linted, not run.
