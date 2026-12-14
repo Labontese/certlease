@@ -530,18 +530,18 @@ restore with a pending disable.
 | `the signer has issued no certificate with this key ID under that CA` (`key_id_not_issued`) | The key ID is mistyped, `--ca` names another role, or this signer did not issue it. | Check the key ID and `--ca`; revoke a certificate this signer did not issue by its key (section 3). |
 | `the key is an active or next CA key, or the ops, log or root key` (`key_is_ca_of_this_installation`) | The key is an active or next CA key or the ops, log or root key of the bundle in force, or a prepared CA key that no bundle names retired or draining yet. An explicit-key entry on such a key would refuse every certificate it signed, or will sign once it is active. | Replace a compromised active CA key first ([ca-rotation.md](ca-rotation.md), "Emergency: a CA key is compromised"); once retired, its key can be revoked as a key. |
 | `the KRL holds as many explicit keys as it may` (`explicit_key_cap_reached`) | See [below](#explicit_key_cap_reached). | See below. |
-| `this signer does not revoke this kind of subject` (`subject_kind_unsupported`) | A host or machine subject reached a signer older than this CLI: a signer without host subjects refuses every subject but a user, one without machine certificates refuses machine subjects. | Run the command again after you upgrade the signer (keyroster-signer first, then keyroster-server). |
+| `this signer does not revoke this kind of subject` (`subject_kind_unsupported`) | A host or machine subject reached a signer older than this CLI: a signer without host subjects refuses every subject but a user, one without machine certificates refuses machine subjects. | Run the command again after you upgrade the signer (certlease-signer first, then keyroster-server). |
 | `the signer refuses a subject revocation of a probe. name` (`subject_reserved`) | A subject revocation named a `probe.` subject: probe certificates share the machine CA and are never revoked by subject (`keyroster revoke machine` refuses such a name before sending). | Name a machine of the directory: `probe.` names are reserved for probe certificates. |
 | `... (revoke_installation_missing)` or `... another installation ... (revoke_installation_mismatch)` | The request reached the signer without an installation ID (this CLI always sends one), or for another installation than the signer's. | Check the server URL and root pins `keyroster init` saved; a missing ID means something between the CLI and the signer changed the request. |
 | `... names installation <served>, but your config pins installation <pinned>: it is another installation's bundle under your roots` | The CLI's own refusal (03-14c, F06), before anything is signed: the server serves another installation's bundle under your roots. | Treat the server as compromised and escalate. (Run in CI: TestInstallationPinned; UNVERIFIED on a real host) |
 | `... your saved config pins no installation ID, but the server's root-verified trust bundle names one; ...` | The CLI's own refusal (03-14c, F06), before anything is signed: your config was saved before keyroster pinned installations, or before this installation had an ID. The message names the bundle's installation ID. | Compare the printed ID with the ceremony transcript's Installation ID line, then re-run `keyroster init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]`. (Run in CI: TestInstallationPinned; UNVERIFIED on a real host) |
-| `the server reports ... revoked, but that could not be confirmed: KRL vN, the one the server serves, does not list ... (not listed)` | The verified KRL does not list the target: the revocation is not effective, or the entry was already pruned (section 6). | Treat it as not revoked. Check the signer's `revoked` line (`journalctl -u keyroster-signer`) and run the command again. |
+| `the server reports ... revoked, but that could not be confirmed: KRL vN, the one the server serves, does not list ... (not listed)` | The verified KRL does not list the target: the revocation is not effective, or the entry was already pruned (section 6). | Treat it as not revoked. Check the signer's `revoked` line (`journalctl -u certlease-signer`) and run the command again. |
 | `the KRL the server serves (vN) is signed but does not parse` | The ops key signed bytes that the strict parser refuses. | Treat it as not revoked; read the signer's log. |
 | `... was not issued by that CA` (`ca_role_mismatch`) | `--ca` names another CA than the one that issued it. | Pass the right `--ca`. |
 | `.../api/v1/admin/revoke: admin authentication failed` (HTTP 401) | keyroster-server refused the request's admin signature before the signer saw it: the key is not a policy admin, or your clock differs from the server's by more than 2 minutes (the CLI then adds `your clock differs from the server by Ns`). | Use an admin key from the root-signed policy (`--admin-key SHA256:...`), or fix the clock. |
-| `the signer refused the revocation; nothing was revoked: ... HTTP 403: [peer text: "REASON"]` | The signer refused it for REASON. The one an operator can hit is `request_time_skew`: the request was created more than 5 minutes before the signer saw it (ssh-agent took that long to sign, say while waiting for a touch, or the clocks differ). | Run the command again; for another REASON, read the signer's log (`journalctl -u keyroster-signer`). |
+| `the signer refused the revocation; nothing was revoked: ... HTTP 403: [peer text: "REASON"]` | The signer refused it for REASON. The one an operator can hit is `request_time_skew`: the request was created more than 5 minutes before the signer saw it (ssh-agent took that long to sign, say while waiting for a touch, or the clocks differ). | Run the command again; for another REASON, read the signer's log (`journalctl -u certlease-signer`). |
 | `the signer has already accepted a request with this ID` (`duplicate_request`) | The signer saw this request ID before; the CLI picks a fresh random one each run, so only a resent request gets this. | Run the command again. |
-| `the server cannot reach its signer (HTTP 503) ... The signer's log names the reason` | The signer could not decide. Its log names `krl_no_installation_id` (the bundle in force has no installation ID), `krl_too_large` or `revocations_not_logged` (both below), `ops_key_unavailable` (the ops key could not sign the KRL manifest) or `trust_changed` (another trust bundle was installed under the running signer; restart it). | Read the signer's log (`journalctl -u keyroster-signer`). |
+| `the server cannot reach its signer (HTTP 503) ... The signer's log names the reason` | The signer could not decide. Its log names `krl_no_installation_id` (the bundle in force has no installation ID), `krl_too_large` or `revocations_not_logged` (both below), `ops_key_unavailable` (the ops key could not sign the KRL manifest) or `trust_changed` (another trust bundle was installed under the running signer; restart it). | Read the signer's log (`journalctl -u certlease-signer`). |
 
 The CLI's text in every row ran in the CLI tests against a stub server
 (`TestRevokeRefusalText`; the two KRL rows in `TestRevokeKRLCheck`), the
@@ -596,9 +596,9 @@ To confirm the outcome:
   `revocations_not_logged`, `ops_key_unavailable` or `trust_changed`
   (see the table above), or `state_unavailable` after an `audit log
   unavailable` line (the signer stopped after a failed transaction;
-  restart it). Read `journalctl -u keyroster-signer` before you run it
+  restart it). Read `journalctl -u certlease-signer` before you run it
   again.
-- Or, on the signer host, `journalctl -u keyroster-signer` shows a
+- Or, on the signer host, `journalctl -u certlease-signer` shows a
   `revoked` line if the signer revoked it. The line carries every field
   for every target, the unused ones zero or empty, so match `msg=revoked` together
   with the one field that names your target: `serial=N` for a serial,
@@ -666,7 +666,7 @@ revocation is kept, and the KRL in force stays published and served.
 From then on the signer refuses every request that writes to the audit
 log (issuance, login, revocation) until it is restarted; the unit test
 checks issuance. On restart it refuses to start with the same reason, as
-`keyroster-signer doctor` reports. Find and stop whatever
+`certlease-signer doctor` reports. Find and stop whatever
 wrote the database. **UNVERIFIED**: no recovery procedure has been
 written or run. The refusal ran in the signer's unit tests
 (`TestRevocationsChangedWhileRunning`, `TestRevocationsNotLogged`).
@@ -721,7 +721,7 @@ source for revocations made after the latest saved export
 step 2b). That source is only as trustworthy as the keyroster-server
 account: whoever controls it can put an older genuine KRL there before
 the restore. The restore compares the copy with the KRL the enrolled
-hosts enforce before it imports it (`keyroster-agent krl-version`, the
+hosts enforce before it imports it (`certlease-agent krl-version`, the
 cross-check after the capture block, T-03-277). That catches a copy rolled
 back below a host's KRL, not a server account that withheld KRLs from the
 hosts before it rolled the copy back, so a restore after a suspected
@@ -764,7 +764,7 @@ of each (section 4). Run in the audit and signer unit tests
 UNVERIFIED until 03-16.
 
 Always take a saved export after every revocation
-(`keyroster-signer export-log`, kept off the signer VM). A signer
+(`certlease-signer export-log`, kept off the signer VM). A signer
 restore loses every revocation made after the latest saved export, and
 the revoke counts of the restore's step 2 cannot see such a revocation
 (T-03-207). The restore's step 2b in

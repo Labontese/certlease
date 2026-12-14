@@ -41,7 +41,7 @@ type agentGate struct {
 }
 
 // serve is a serverOpts.SignerServe: it starts the proxy on a socket in a
-// short temporary directory and then keyroster-signer serve on sg's state
+// short temporary directory and then certlease-signer serve on sg's state
 // with the proxy as its agent socket, as signerEnv.serve starts it.
 func (g *agentGate) serve(t *testing.T, sg *signerEnv) {
 	t.Helper()
@@ -61,7 +61,7 @@ func (g *agentGate) serve(t *testing.T, sg *signerEnv) {
 			go g.proxy(c, sg.RoleAgent)
 		}
 	}()
-	_, log, done := startDaemon(t, "keyroster-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
+	_, log, done := startDaemon(t, "certlease-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
 		"serve", "--state-dir", sg.StateDir, "--socket", sg.Socket, "--allow-uid", strconv.Itoa(os.Getuid()),
 		"--backend-opt", "socket="+g.sock)
 	waitFor(t, "signer socket", done, log, func() bool { return isSocket(sg.Socket) })
@@ -178,8 +178,8 @@ func TestDeliveryDuringHeldSignature(t *testing.T) {
 	time.Sleep(4 * time.Second) // the agent's token bucket refills
 	flog := &syncBuffer{}
 	f, err := fetch.New(fetch.Config{
-		ConfigFile: filepath.Join(h.root, "etc", "keyroster-agent", "fetch.json"),
-		Dir:        filepath.Join(h.root, "var", "lib", "keyroster-agent-fetch"),
+		ConfigFile: filepath.Join(h.root, "etc", "certlease-agent", "fetch.json"),
+		Dir:        filepath.Join(h.root, "var", "lib", "certlease-agent-fetch"),
 		Spool:      filepath.Join(h.state, "spool"),
 		Outbox:     filepath.Join(h.state, "outbox"),
 		Log:        flog,

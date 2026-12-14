@@ -14,7 +14,7 @@ import (
 // Errors of the trust tables.
 var (
 	// ErrNotInitialised means ca-init has not run on this database.
-	ErrNotInitialised = errors.New("signerdb: CA keys not initialised (run keyroster-signer ca-init)")
+	ErrNotInitialised = errors.New("signerdb: CA keys not initialised (run certlease-signer ca-init)")
 	// ErrNoBundle means no trust bundle is installed.
 	ErrNoBundle = errors.New("signerdb: no trust bundle installed")
 )

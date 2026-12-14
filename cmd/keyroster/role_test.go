@@ -470,7 +470,7 @@ func TestHostCAKey(t *testing.T) {
 			}
 			return ssh.FingerprintSHA256(pub)
 		}
-		want := "keyroster host ca-key: the trust bundle trusts 2 user CA keys; a host that keyroster-agent does not manage needs every line of the output.\n" +
+		want := "keyroster host ca-key: the trust bundle trusts 2 user CA keys; a host that certlease-agent does not manage needs every line of the output.\n" +
 			"  generation 1 " + fp(users[0]) + " active\n" +
 			"  generation 2 " + fp(users[1]) + " next\n"
 		if !strings.Contains(errOut, want) {

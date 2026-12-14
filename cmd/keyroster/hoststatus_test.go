@@ -23,7 +23,7 @@ import (
 func hbStatus(dir, krl uint64) heartbeat.Status {
 	h := strings.Repeat("ab", 32)
 	return heartbeat.Status{
-		AgentVersion: "keyroster-agent (devel)",
+		AgentVersion: "certlease-agent (devel)",
 		Bundle:       heartbeat.Doc{Version: 1, SHA256: h}, Policy: heartbeat.Doc{Version: 1, SHA256: h},
 		Directory: heartbeat.Doc{Version: dir, SHA256: h}, KRL: heartbeat.KRL{Version: krl, SHA256: h},
 		Generation: 2, Files: []heartbeat.File{{Path: "revoked.krl", SHA256: h}},
@@ -88,9 +88,9 @@ func TestHostStatus(t *testing.T) {
 		t.Logf("keyroster host status:\n%s", out)
 		for _, want := range []string{
 			"bundle v1 on 3/5 hosts\n", "directory v5 on 3/5 hosts\n", "KRL v100 on 2/5 hosts\n",
-			"ok (probe:negative_refused)", "stuck: pending_state_unknown", "sudo keyroster-agent apply --once --recover-to-last-good",
+			"ok (probe:negative_refused)", "stuck: pending_state_unknown", "sudo certlease-agent apply --once --recover-to-last-good",
 			"pending: intermediate", "removed, served until forget", "krl_stale", "clock_skew (-301 s)", "silent", "seq_regressed", "web1: seq_regressed: its heartbeats carry a seq below the stored one", "never applied", "v99*",
-			"Reported by keyroster-server; run `keyroster-agent check` on a host to verify it there.\n",
+			"Reported by keyroster-server; run `certlease-agent check` on a host to verify it there.\n",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("host status lacks %q:\n%s", want, out)
@@ -247,12 +247,12 @@ func hostStatusLiveCases(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 	live := func(n, m int) string { return fmt.Sprintf("user CA keys of bundle v3 live on %d/%d hosts\n", n, m) }
 	// The remedy of the note: a stuck host is recovered by root, the others
-	// wait for the agent's own next check (keyroster-agent check writes no
+	// wait for the agent's own next check (certlease-agent check writes no
 	// status, so it never changes the count).
 	notConfirmed := func(host, reason string) string {
-		remedy := "it is counted after the agent's next clean check; keyroster-agent check as root on the host shows its own report but does not change the count"
+		remedy := "it is counted after the agent's next clean check; certlease-agent check as root on the host shows its own report but does not change the count"
 		if reason == "it is stuck" {
-			remedy = "it is counted after root runs `sudo keyroster-agent apply --once --recover-to-last-good` on the host (docs/runbooks/host-setup.md \"Manual recovery\") and the agent's next clean check"
+			remedy = "it is counted after root runs `sudo certlease-agent apply --once --recover-to-last-good` on the host (docs/runbooks/host-setup.md \"Manual recovery\") and the agent's next clean check"
 		}
 		return fmt.Sprintf("%s: user CA keys not confirmed: %s; %s\n", host, reason, remedy)
 	}
@@ -327,7 +327,7 @@ func hostStatusLiveCases(t *testing.T) {
 	t.Run("truncated_files_not_confirmable", func(t *testing.T) {
 		f := active(t)
 		out := f.render(now, f.row("web1", f.fileHash(t, now, nil), nil), f.row("web2", "", func(s *heartbeat.Status) { s.FilesTruncated = true }))
-		want(t, out, live(1, 2), "web2: user CA keys not confirmable: its status lists only the first 256 files (files_truncated); run keyroster-agent check as root on the host\n")
+		want(t, out, live(1, 2), "web2: user CA keys not confirmable: its status lists only the first 256 files (files_truncated); run certlease-agent check as root on the host\n")
 	})
 	t.Run("bundle_mismatch_not_counted", func(t *testing.T) {
 		f := active(t)
@@ -364,12 +364,12 @@ func hostStatusLiveCases(t *testing.T) {
 	header := regexp.MustCompile(`(?m)^HOST +DIRECTORY ENTRY +LAST SEEN +STATUS +BUNDLE +DIRECTORY +KRL +GENERATION +AGENT +DRIFT +LAST APPLY +BEHIND +ALERTS$`)
 	t.Run("agent_version_column", func(t *testing.T) {
 		f := active(t)
-		out := f.render(now, f.row("web1", f.fileHash(t, now, nil), func(s *heartbeat.Status) { s.AgentVersion = "keyroster-agent v0.3.0" }),
+		out := f.render(now, f.row("web1", f.fileHash(t, now, nil), func(s *heartbeat.Status) { s.AgentVersion = "certlease-agent v0.3.0" }),
 			statusRow("web2", serverclient.HostStateActive, nil))
 		if !header.MatchString(out) {
 			t.Errorf("host status has no AGENT and BEHIND columns:\n%s", out)
 		}
-		if !regexp.MustCompile(`(?m)^web1 .* 2 +keyroster-agent v0\.3\.0 +no +ok +- +- *$`).MatchString(out) {
+		if !regexp.MustCompile(`(?m)^web1 .* 2 +certlease-agent v0\.3\.0 +no +ok +- +- *$`).MatchString(out) {
 			t.Errorf("web1's AGENT cell is not its agent_version:\n%s", out)
 		}
 		if !regexp.MustCompile(`(?m)^web2 .* 0 +- +- +never applied +- +- *$`).MatchString(out) {
@@ -378,8 +378,8 @@ func hostStatusLiveCases(t *testing.T) {
 	})
 	t.Run("agent_version_escaped", func(t *testing.T) {
 		f := active(t)
-		out := f.render(now, f.row("web1", f.fileHash(t, now, nil), func(s *heartbeat.Status) { s.AgentVersion = "keyroster-agent\x1b[31m" }))
-		if strings.ContainsRune(out, 0x1b) || !strings.Contains(out, "keyroster-agent?[31m") {
+		out := f.render(now, f.row("web1", f.fileHash(t, now, nil), func(s *heartbeat.Status) { s.AgentVersion = "certlease-agent\x1b[31m" }))
+		if strings.ContainsRune(out, 0x1b) || !strings.Contains(out, "certlease-agent?[31m") {
 			t.Errorf("an escape byte in agent_version is not shown as ?:\n%q", out)
 		}
 	})

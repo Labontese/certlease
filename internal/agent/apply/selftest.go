@@ -327,7 +327,7 @@ func probeCert(ctx context.Context, dial func(ctx context.Context, network, addr
 	}
 	var seen ssh.PublicKey
 	cfg := &ssh.ClientConfig{
-		User:              "keyroster-selftest",
+		User:              "certlease-selftest",
 		HostKeyAlgorithms: []string{alg},
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			seen = key
@@ -375,7 +375,7 @@ func probe(ctx context.Context, dial func(ctx context.Context, network, addr str
 	}
 	var seen ssh.PublicKey
 	cfg := &ssh.ClientConfig{
-		User: "keyroster-selftest",
+		User: "certlease-selftest",
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 			seen = key
 			return errHostKeySeen

@@ -37,8 +37,8 @@ func enrollApproved(t *testing.T, env *serverEnv, kr func(args ...string) string
 }
 
 // joinApproved enrolls a new host layout as host name (a join token,
-// keyroster-agent install, the applier and the fetcher), approves it
-// with the host keys keyroster-agent identity prints, and waits for its
+// certlease-agent install, the applier and the fetcher), approves it
+// with the host keys certlease-agent identity prints, and waits for its
 // first apply. Host group lab must exist.
 func joinApproved(t *testing.T, env *serverEnv, kr func(args ...string) string, name string) *enrolledHost {
 	t.Helper()
@@ -56,7 +56,7 @@ func joinApprovedHeld(t *testing.T, env *serverEnv, kr func(args ...string) stri
 	kr("host", "join-token", name, "--out", joinFile)
 	h := newEnrolledHostLayout(t, env.Signer)
 	if code, out := runBin(t, agentBin(t), "", "install", "--root", h.root, "--state-dir", h.state, "--join-file", joinFile, "--fetch-user", login); code != 0 {
-		t.Fatalf("keyroster-agent install exited %d:\n%s", code, out)
+		t.Fatalf("certlease-agent install exited %d:\n%s", code, out)
 	}
 	eh := startEnrolled(t, h)
 	for deadline := time.Now().Add(30 * time.Second); !strings.Contains(kr("host", "pending"), "Pending host "+name); time.Sleep(500 * time.Millisecond) {
@@ -68,7 +68,7 @@ func joinApprovedHeld(t *testing.T, env *serverEnv, kr func(args ...string) stri
 	code, ident := runBin(t, agentBin(t), "", "identity", "--state-dir", h.state, "--root", h.root,
 		"--sshd", filepath.Join(prefix, "sbin", "sshd"), "--sshd-config", h.sshd.cfg)
 	if code != 0 {
-		t.Fatalf("keyroster-agent identity exited %d:\n%s", code, ident)
+		t.Fatalf("certlease-agent identity exited %d:\n%s", code, ident)
 	}
 	args := []string{"host", "approve", name, "--group", "lab", "--principal", name, "--yes"}
 	for _, l := range strings.Split(strings.TrimSpace(ident), "\n") {

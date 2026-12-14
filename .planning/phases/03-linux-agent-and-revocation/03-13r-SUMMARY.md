@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats)
-tags: [rename, ci, tracking, module-path, formats]
-status: in progress (slices A0, A and B of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer)
+tags: [rename, ci, tracking, module-path, formats, agent, signer]
+status: in progress (slices A0, A, B, C1 and C2 of 11)
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A and B are written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1 and C2 are written so far.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -285,3 +285,171 @@ Independent of the checker, `go list -deps ./cmd/...` for linux, windows and dar
 - The 18 lines in docs and comments that no test reads, listed above.
 - That no test in those lanes depends on where the new name sorts. By reading, none does.
 - That nothing outside the owner's test hosts holds an artifact under an old tag. There is no released version.
+
+## C1: the agent
+
+Base: origin/main 093167f (B merged, #150). The code commit is f4db1e4; every proof below ran on its tree, and the docs commit that carries this section changes only this file and STATE.
+
+### What C1 does
+
+- The agent's tokens are renamed: `keyroster-agent` (which covers `keyroster-agent-fetch`, the two systemd units, the two OpenRC scripts, the system user, `/var/lib/certlease-agent*`, `/etc/certlease-agent`, the version prefix, the mTLS client name and the capslock baseline names), `etc/ssh/keyroster` when not followed by `_` (with or without the leading slash, and the `"ssh", "keyroster"` path join), `Include keyroster-test` in the distro tests, `00-keyroster.conf`, `KeyrosterDir` and `applierKeyrosterDir`, `keyroster-selftest`, and the build tag `keyroster_e2e` with the split string `"keyroster_" + "e2e"`.
+- Two directories and two files are renamed: `cmd/certlease-agent`, `cmd/certlease-agent-fetch` and the two baselines `test/capslock/certlease-agent.json` and `test/capslock/certlease-agent-fetch.json` (21 renames in all).
+- `/var/spool/certlease-agent` is the distro tests' own path (a constant in `test/distro/distro_test.go`), not an agent directory: the product's spool is `/var/lib/certlease-agent/spool`.
+- Both names have nine letters. No production code gained a branch, a list or a comment about the old name, and no behaviour changed.
+- Kept: `50-keyroster.conf` and `/etc/ssh/keyroster_user_ca.pub`, and everything that belongs to C2 to C6 (the signer, the server, the CLI's own directory and files, the bare name).
+- The substitution is a hand-written Perl script, 844 replacements in 101 files. The checker's own apply mode was not used. 101 files, 727 lines added and 726 removed (1,453 changed lines; the plan estimated 1,400 to 1,550). The same numbers as a trial of the substitution, apart from the three lines of the heartbeat hash and its comment.
+
+### Why adoption of a Phase 2 host still works
+
+`Layout.Phase2DropIn` and `Layout.Phase2CAFile` (internal/agent/paths) join the literals `50-keyroster.conf` and `etc/ssh/keyroster_user_ca.pub`, and `adopt.go` holds the runbook's two drop-in lines, which name `/etc/ssh/keyroster_user_ca.pub`, as literals. None of these is touched: the `_` after `keyroster` keeps `etc/ssh/keyroster_user_ca.pub` out of the path token, and `50-` keeps `50-keyroster.conf` out of the `00-` token. The agent's own drop-in is `00-certlease.conf` (`paths.DropInName`) in the same directory. The code that reads both (`drift.go`, `preflight.go`, `adopt.go`) names the Phase 2 file by `Phase2DropIn()` and the agent's by `DropIn()`, so the pair is told apart by name exactly as before. `adopt_test.go` writes and reads the old names and passes, with only the agent's tokens changed. `test/distro/refusals_test.go` does the same against a real sshd; it was read and compiled, and first runs in CI.
+
+### How the diff was read
+
+- Every distinct added line and every distinct removed line of the staged diff, with its count: 707 distinct added, 705 distinct removed. The added list was read in full. Mapped back to the old name (and with the lines that begin with `-` and `+` handled), the removed list equals it line for line. The only lines that are not a pure substitution are the heartbeat hash and its comment.
+- `heartbeat_test.go` was read as one diff. No file has a carriage return.
+
+### The heartbeat hash
+
+`statusSHA256Pre0312c` hashes the canonical JSON of the fixture, which holds the agent's version string and three `/etc/ssh/keyroster/current/...` paths. It was computed outside the code under test: a scratch test, since removed, wrote the base's 1,554 bytes of `trust.CanonicalJSON(full())` to a file.
+
+| input | SHA-256 |
+|---|---|
+| the base's bytes, `sha256sum` | ace03ad4dfd6d96c8b0dded8646a0b815a71cf7108a5382dcb8754827a14a90c, the old constant |
+| the same file through `sed 's/keyroster/certlease/g'`, `sha256sum` | f67cd7043fb92b52558124d6cab4ffad22d84440346b98a49215a71131c25a6c, the new constant |
+
+The bytes hold exactly four occurrences of the old name, all agent tokens, so the sed and the slice's own rules give the same file.
+
+### The checker
+
+Tool: the reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf. This hash replaces the one B recorded, for this slice and the later ones. It changed since B only in the names of two scratch files, so that the printed counts are right; its controls were rerun with the same results.
+
+On the code commit f4db1e4, `--step7 093167f HEAD C1`, verbose: exit 0, `rename-check: PASS slice=C1`. The one exception used is the hash and its comment in `heartbeat_test.go` (one hunk, 5 changed lines). Steps 1 to 6 are ok. Step 7: 5 binaries built from both trees, 84 help texts, 1,715 `go list -deps` lines and 157 capslock pairs, all equal after the reverse map.
+
+### Proofs on the code commit
+
+| proof | command and result |
+|---|---|
+| plan's verify | the old-token grep finds nothing and no tracked file name holds `keyroster-agent`; `go list -tags certlease_e2e` lists `probeoff_e2e.go` in `cmd/certlease-agent` and `internal/agent/apply`; without the tag `cmd/certlease-agent` lists `probeoff.go`; `scripts/capslock-check.sh` and `scripts/dep-firewall.sh` pass (agent 37 pairs, fetcher 23, equal to the baselines); then the full test run, exit 0 |
+| 1 | `gofmt -l .` empty, `go mod verify` all modules verified, `go test -race -count=1 -timeout 15m ./...` exit 0, 36 packages ok, on the tree that became f4db1e4 (the staged tree is that tree). `internal/agent/apply` took 622 s. No order-dependent test failed, so there is no test-order commit; no `clock_regression` flake |
+| 2 | `go build` and `go vet` with CGO_ENABLED=0 for linux, windows and darwin, and the CLI for freebsd: exit 0 each. Tag sets `e2e`, `e2e,e2erotation`, `e2e,e2ekeyrotation`, `e2e,e2emachine`, `e2e,e2eprobe`, `e2e,systemdsmoke`, `e2e_pkcs11`, `e2e_tpm` and `certlease_e2e`: `go vet` and `go test -count=1 -run '^$'` exit 0. `e2edistro`: `go vet` and `go test -c -tags e2edistro -o /dev/null ./test/distro/` exit 0. `go list -deps -tags piv` and `-tags piv,pivfake` exit 0. `bash -n` on both smoke scripts exit 0. golangci-lint 2.14.0 for GOOS linux, windows and darwin: 0 issues, exit 0 each |
+| 3 | the checker, above |
+| 4, 5 | covered by the checker's step 7 |
+| 6 | no `go install` or `go get` of the module and no proxy URL outside `.planning` and `.claude`; `go.mod`, `go.sum` and `tools/` unchanged; `tools/go.mod` names only its own module |
+
+### Gate proofs
+
+- **Depguard agent rules** (`agent-apply-no-http`, `agent-exec-only-in-execsite`): both non-negated globs match Go files (`**/internal/agent/**`: 86, `**/cmd/certlease-agent/**`: 17). On a clean tree golangci-lint passes for `cmd/certlease-agent`. A scratch file there that imports `net/http` fails with depguard (`agent-apply-no-http`), and one that imports `os/exec` fails with depguard (`agent-exec-only-in-execsite`). The scratch files were removed and the tree was clean. `cmd/certlease-agent-fetch` is matched by neither rule, at the base as now: the globs name `cmd/certlease-agent/`, and the rules exclude the fetcher on purpose; the same two scratch files there pass lint, and `scripts/dep-firewall.sh` keeps `os/exec` out of its graph.
+- **Agent e2e build tag**: as in the plan row. The old tag `keyroster_e2e` selects no file. The split string in `cmd/keyroster/probeaccount_runbook_test.go` assembles `certlease_e2e`, the tag `test/distro/run.sh` and `test/e2e/agent_apply_test.go` pass.
+- **Build loops**: the three loop lines name `keyroster`, `keyroster-signer` (piv.yml and smoke.sh) and `certlease-agent certlease-agent-fetch` (agent-smoke.sh); each word is a directory under `cmd/`.
+- **Capslock, dependency firewall, test-only firewall**: pass; the agent's baselines changed names only.
+
+### Pairs read by hand
+
+The distro tests, `test/systemd/agent-smoke.sh`, the OpenRC and systemd units that `internal/agent/apply/units.go` writes, and `docs/runbooks/host-setup.md` were read after the substitution. Where one file writes and another reads:
+
+- `test/distro/refusals_test.go` writes `/etc/ssh/certlease-test/*` and its `Include certlease-test/...` lines read the same relative path; the fixtures' absolute file names agree.
+- `distro_test.go` and `refusals_test.go` agree with `paths.DropInName` (`00-certlease.conf`) and the agent's directory `/etc/ssh/certlease`; `Phase2DropIn` stays `50-keyroster.conf`.
+- `run.sh` builds `certlease-agent` with `-tags certlease_e2e` and copies it to `$work`; `run-in.sh` exports `CERTLEASE_AGENT=/k/certlease-agent`; `distro_test.go` reads `CERTLEASE_AGENT`.
+- `agent-smoke.sh` creates the user `certlease-agent`, installs both binaries and compares `systemctl show` values (`User`, `ReadWritePaths`) with the units `units.go` writes: `/var/lib/certlease-agent-fetch /var/lib/certlease-agent/spool` and `/etc/ssh/certlease /etc/ssh/sshd_config.d /var/lib/certlease-agent`.
+- The two OpenRC scripts in `units.go` use `command_user="certlease-agent"` and `/var/log/${RC_SVCNAME}.log`; `units_test.go` and `host-setup.md` name the same scripts, user and log.
+- `host-setup.md`'s table of units, users and directories, its `systemctl`, `rc-service` and `useradd` lines, and the drop-in name agree with `units.go` and `paths.go`.
+
+### Other forms of the old tokens
+
+The tracked files outside `.planning` were searched for the agent's tokens split, escaped and globbed: concatenations, `%s` and shell-variable forms (`keyroster-$x`), `*` and `[...]` globs, `"keyroster"` as a path element, and the tag in `-tags` lists. Nothing is left. What remains is the bare name in prose and the names of C2 to C6 (`keyroster-signer`, `keyroster-admin`, the CLI's files and the like).
+
+### Deviations
+
+- Four existing lines that the rename re-adds with only the agent's name changed (one in `host-setup.md`, one each in `adopt_test.go`, `preflight.go` and `run.go`) were not reworded.
+- The plan allows a separate test-order commit for C1 if a test had written down an order; none did, so there is none.
+
+### What stays UNVERIFIED
+
+- The CI lanes: this pull request's own run is the first run of this change on Windows, macOS, the OpenSSH end-to-end lanes, the distribution matrix, TPM, PKCS#11, piv and systemd. Locally those were only compiled or syntax-checked; the distro tests and the systemd smoke script run only in CI and were read, not run.
+- Nothing under `test/e2e` ran.
+- That nothing outside the owner's test hosts holds an agent installed under the old names. There is no released version.
+
+## C2: the signer
+
+Base: origin/main e140f87 (C1 merged, #151). Three commits: d824faf (commit 0, the preparatory test change, on the old names), c19551a (the substitution) and the docs commit that carries this section. Every proof below ran on the tree of c19551a; the docs commit changes only this file and STATE.
+
+### What C2 does
+
+- The signer's tokens are renamed: `keyroster-signer` (which covers `keyroster-signer-agent` and `-piv`, the two systemd units and the drop-in directory, the system user and group, `/var/lib/certlease-signer`, `/etc/certlease-signer`, `/run/certlease-signer` and `/run/certlease-signer-agent`, the journal identifier, the retire-key proof text and the second loop word in `piv.yml` and `smoke.sh`), `keyroster-admin` (the socket group), `keyroster-software-passphrase` (the systemd credential name), `keyroster-pcscd` (the polkit rule file name in `docs/backends/piv.md`), and the SoftHSM test token labels `keyroster-ca` and `keyroster-root` (in `scripts/softhsm-setup.sh`; also the FIDO application label `ssh:keyroster-root-a` in `docs/runbooks/root-ceremony.md`).
+- Twenty-four renames: the 20 files of `cmd/certlease-signer`, `test/capslock/certlease-signer.json`, `deploy/systemd/certlease-signer.service`, `deploy/systemd/certlease-signer-agent.service` and `deploy/systemd/certlease-signer.service.d/tpm.conf`.
+- The socket defaults follow the units' runtime directories: `/run/certlease-signer/signer.sock` is the default of `certlease-signer serve --socket`, of `keyroster ca issue --socket` and of `keyroster-server --signer-socket`.
+- Both names have nine letters. No production code gained a branch, a list or a comment about the old name, and no behaviour changed: the modes, owners, groups, restart policy and sandbox lines of the two units are the same bytes apart from names (the staged diff of the units was read as part of the added and removed lists below).
+- Kept, because they belong to C3 to C6: the server and its units (`keyroster-server`, `keyroster-tailscale-cert`, `/etc/keyroster`), `deploy/sysusers.d/keyroster.conf` as a file name (its signer, admin-group and `m` lines changed, the server's did not), the CLI's directory and files, and the bare name, among them the sysusers comment text `"keyroster signer"` and the unit descriptions that say `keyroster signer`.
+- The substitution is a hand-written script (Perl, 969 replacements in 107 files, then `git mv` of the 24 paths), not the checker's apply mode. Against the commit before it, 118 files, 778 lines added and 778 removed; against e140f87 (with commit 0), 785 added and 780 removed. The plan estimated 1,500 to 1,600 changed lines; the slice has 1,556 against the base of commit 0. A trial of the substitution gave 783 and 780 against e140f87. The substitution commit alone is 778 and 778, so the net of 5 against e140f87 comes from commit 0 (9 added, 4 removed); the trial's net of 3 means its commit 0 was two added lines shorter. The file count (118) and the removed lines (780) are the trial's, and so are the 24 renames.
+
+### Commit 0
+
+d824faf, `test(03-13r): name the binary each install runbook checks, and mark the credential name`, on the old names, 2 files, 9 lines added and 4 removed. Two places where the substitution alone was not enough:
+
+- `cmd/keyroster/runbook_test.go`, `TestRunbookGoToolchain`, wanted a line that starts `go version keyroster` in both install runbooks, and `signer-install.md`'s line starts with the signer's name after C2. The test now holds a table of runbook and binary (`signer-install.md` with the signer, `server-install.md` with the server) and requires that exact word after `go version `, followed by white space or the end of the line. That is stricter than before. Shown to fail: with the signer runbook's line changed to `go version keyroster keyroster-signer`, the test fails with "signer-install.md does not check the built binaries with go version keyroster-signer"; with the server runbook's line changed to `go version keyroster`, it fails with the same message for `server-install.md` and `keyroster-server`. Both files were restored (sha256 equal again).
+- `internal/keystore/software/software.go`, `credentialName`: gosec G101 reports the new value (`certlease-software-passphrase`) as a possible hardcoded credential; the old value did not trip it. It is the credential's name, not a secret. The line carries `//nolint:gosec // G101: the name of a systemd credential, not the passphrase`, on that line only, no configuration change. Shown on the committed tree: with that comment removed, golangci-lint reports `G101: Potential hardcoded credentials (gosec)` at that line; with it, 0 issues.
+
+Nothing else is in commit 0; lint and the tests showed no third place.
+
+### How the diff was read
+
+- Every distinct added line and every distinct removed line of the staged diff of c19551a, with its count: 687 distinct added, 686 distinct removed. The added list was read in full. The removed list was not read separately: it was mapped through the slice's own tokens by a script and compared with the added list, and the two are equal line for line with the same counts (one removed line, a comment in `internal/signerdb/migrations/0006_ca_generations.sql` that starts with two dashes, is dropped by the list's own `---` header filter and was checked by hand: it is the same comment with the signer's name changed). So no line is more than a substitution of the six tokens. The two unit files and the drop-in are among the files in those lists.
+- No file has a carriage return.
+- The full suite ran before the commit, on the staged tree (36 packages ok, exit 0). No test failed on an order, so there is no test-order commit. Whether a test in a CI-only lane writes down an order is not known (see UNVERIFIED).
+
+### The checker
+
+Tool: the reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (the same as C1 recorded).
+
+- On c19551a with commit 0 (d824faf) as the base, `-v --step7`, exit 0, `rename-check: PASS slice=C2`. Steps 1 to 6 are ok, with no exception. Step 7: 5 binaries built from both trees, 84 help texts, 1,715 `go list -deps` lines and 157 capslock pairs, all equal after the reverse map (54 s).
+- The base is commit 0 because the checker accepts nothing but the slice's substitution and the SUMMARY and tracking lines; commit 0 is the one change that is not a substitution.
+- Against e140f87 as the base the checker refuses exactly the two files of commit 0, in step 3 ("unlisted difference": `cmd/keyroster/runbook_test.go`, `internal/keystore/software/software.go`) and step 4 ("not the slice's substitution", the same two files), and steps 1, 2, 5 and 6 are ok.
+- This run is on c19551a, the commit before the docs commit; it was run again on the final HEAD, which the report gives.
+
+### Proofs on the code commit
+
+| proof | command and result |
+|---|---|
+| plan's verify | the grep for the signer's tokens finds nothing and no tracked file name holds `keyroster-signer`; `scripts/capslock-check.sh` exit 0 (signer 97 pairs, baseline 97; agent 37 and 37; fetcher 23 and 23); `scripts/dep-firewall.sh` exit 0 (signer default 247 packages and piv 251, each with only the documented `os/exec` exception of `modernc.org/libc`). The verify command's last part, the full test run, ran as its own command (row 1) on the staged tree that became c19551a, before the commit; the grep, capslock and firewall parts ran on the committed tree, with the exit codes above |
+| 1 | `gofmt -l .` empty, `go mod verify`, `go test -race -count=1 -timeout 15m ./...` exit 0, 36 packages ok, on the tree that became c19551a. `internal/agent/apply` took 736 s of the 900 s limit, `cmd/keyroster` 384 s. No `clock_regression` failure, no rerun |
+| 2 | `go build` and `go vet` with CGO_ENABLED=0 for linux, windows and darwin, and the CLI for freebsd: exit 0 each. Tag sets `e2e`, `e2e,e2erotation`, `e2e,e2ekeyrotation`, `e2e,e2emachine`, `e2e,e2eprobe`, `e2e,systemdsmoke`, `e2e_pkcs11`, `e2e_tpm` and `certlease_e2e`: `go vet` and `go test -count=1 -run '^$'` exit 0. `e2edistro`: `go vet` and `go test -c -tags e2edistro -o /dev/null ./test/distro/` exit 0. `go list -deps -tags piv` and `-tags piv,pivfake` exit 0. `bash -n` on both smoke scripts exit 0. golangci-lint 2.14.0 for GOOS linux, windows and darwin: 0 issues, exit 0 each |
+| 3 | the checker, above |
+| 4, 5 | covered by the checker's step 7 |
+| 6 | no `go install` or `go get` of the module and no proxy URL outside `.planning` and `.claude`; `go.mod`, `go.sum` and `tools/` unchanged against e140f87; `tools/go.mod` names only its own module. `scripts/testonly-firewall.sh` exit 0 (6 GOOS and tag combinations) |
+
+### Gate proofs
+
+- **Depguard `signer-no-network`**: each non-negated `files:` glob matches Go files: `**/internal/signer/**` 59, `**/internal/keystore/**` 20, `**/internal/cert/**` 11, `**/internal/certprofile/**` 1, `**/internal/serial/**` 2, `**/internal/signerdb/**` 8, `**/internal/wire/**` 18, `**/cmd/certlease-signer/**` 20, `**/internal/doctor/**` 2, `**/internal/webauthn/**` 5, `**/internal/directory/**` 15, `**/internal/krl/**` 10 (counts of tracked `.go` files under each directory, tests included). The old directory holds no tracked file. Clean baselines first: golangci-lint on `./cmd/certlease-signer/...` with default tags, and as `piv.yml` runs it (`CGO_ENABLED=1`, `--build-tags piv,pivfake`, `./internal/keystore/piv/... ./cmd/certlease-signer/...`): 0 issues, exit 0 each. A scratch file `cmd/certlease-signer/zz_scratch_depguard.go` that imports `net/http` then fails, exit 1, with "import 'net/http' is not allowed from list 'signer-no-network': the signer is network-less (KEY-01) (depguard)"; the same scratch file with the `piv` build tag, linted as `piv.yml` does, fails the same way. The scratch files were removed and the tree was clean.
+- **Build loops**: the loop words of `piv.yml`, `smoke.sh` and `agent-smoke.sh` are `keyroster certlease-signer`, `keyroster certlease-signer` and `certlease-agent certlease-agent-fetch`; each names an existing directory under `cmd/`.
+- **Capslock, dependency firewall**: both pass and name `certlease-signer` with the pair counts of the renamed baseline (above).
+
+### Pairs read by hand
+
+`test/systemd/smoke.sh`, the two signer units with the drop-in, `deploy/sysusers.d/keyroster.conf`, `scripts/softhsm-setup.sh`, `systemd.yml`, `piv.yml` and `e2e-tpm.yml` were read after the substitution. Where one file writes a name and another reads it:
+
+- Socket defaults: `RuntimeDirectory=certlease-signer` and `--socket /run/certlease-signer/signer.sock` in the signer unit, the `--socket` default in `cmd/certlease-signer/serve.go` and in `cmd/keyroster/ca.go`, `--signer-socket` in `keyroster-server.service` and the default in `cmd/keyroster-server/serve.go`, `SIGNER_SOCK` in `smoke.sh`, and the three rows of `docs/cli-reference.md`. The agent socket: `RuntimeDirectory=certlease-signer-agent` and `ssh-agent -a /run/certlease-signer-agent/agent.sock` in the agent unit, `AGENT_SOCK` in `smoke.sh`, `docs/backends/pkcs11.md` and the strings `cmd/keyroster/runbook_test.go` compares them with.
+- Credential name: `credentialName` in `internal/keystore/software/software.go` and its comments, against `LoadCredential=certlease-software-passphrase:PATH` and `$CREDENTIALS_DIRECTORY/certlease-software-passphrase` in `docs/security/custody.md`.
+- Users and groups: `u certlease-signer`, `g certlease-admin` and `m keyroster-server certlease-admin` in the sysusers file, against `User=`, `Group=`, `SupplementaryGroups=certlease-admin` and `--allow-group certlease-admin` in the signer unit, `SupplementaryGroups=certlease-admin` in `keyroster-server.service`, `getent passwd certlease-signer`, `getent group certlease-admin` and `useradd --groups certlease-admin kradmin` in `smoke.sh`, and the polkit rule's `subject.user == "certlease-signer"` and file name `50-certlease-pcscd.rules` in `docs/backends/piv.md`. The sysusers home `/var/lib/certlease-signer` is the unit's `StateDirectory=certlease-signer`.
+- `smoke.sh` against the units: it builds `./cmd/certlease-signer` into `$bin/certlease-signer`, installs it in `/usr/local/bin` where `ExecStart=` runs it, installs the sysusers file as `/etc/sysusers.d/keyroster.conf` (the file keeps its name) and the two unit files by their new names, and compares `systemctl show` values (`User=certlease-signer`, restart policy) with the unit text.
+- Runbook blocks that tests run or compare: the hold and release blocks of `signer-install.md` start `bash -eu -s keyroster-server certlease-signer`, which is also `restoreHoldUnits` in `test/e2e/restore_test.go` and the two heredocs in `smoke.sh`; `S=/var/lib/certlease-signer` is the runbook's, the test's and the script's; the `runuser -u certlease-signer` forms are matched by the regular expressions in `cmd/keyroster/runbook_test.go` (`runuserScript`, `sudoRunuserScript`, `signerStateCommand`, `installCopy`), which run in the unit tests and passed.
+- Workflows: `systemd.yml` reads the journals with `-u certlease-signer -u certlease-signer-agent` (the unit names) and sets the two `CERTLEASE_*SECURITY_THRESHOLD` variables that `smoke.sh` reads; `piv.yml`'s `-run '^TestSignerRestartMixedBundle$/^piv$' ./cmd/certlease-signer/` and `e2e-tpm.yml`'s `.../^tpm$` name `func TestSignerRestartMixedBundle(` (`cmd/certlease-signer/rotate_test.go:530`) and its subtests `t.Run("piv"` (line 702, which calls `pivRestartLeg`, set in `rotate_piv_test.go`) and `t.Run("tpm"` (line 613), in a directory that exists; `piv.yml`'s `bin` and `-o` names agree with each other and with its `go version -m` lines; its lint step names `./cmd/certlease-signer/...`.
+- `scripts/softhsm-setup.sh` passes the token labels only to `pkcs11-tool --token-label` inside the script and in its own header; no test reads a label by name (`test/e2e/pkcs11_test.go` names them in two comments).
+
+### Other forms of the old tokens
+
+The tracked files outside `.planning` were searched, after the substitution and in the base too, for the signer's tokens split, escaped and globbed: `keyroster-` followed by a prefix of `signer`, `admin`, `pcscd`, `software`, `ca` or `root` or by `*`, `?`, `[`, `{`, `%` or `$`; `"keyroster" +` and `+ "-signer"` concatenations; `%s-signer` and `%s-admin`; `keyroster\-`; and workflow, script and deploy lines with `-u keyroster`, `journalctl` or `systemctl` and the old name. In the base none of those forms builds one of the signer's names; after the substitution nothing is left. What remains is the server's and the tailscale unit's names (C3), a Windows test script's `keyroster-9.5p2` temporary names, and the bare name.
+
+### Deviations
+
+- Commit 0 is a deviation from "the substitution alone" and was planned by the dispatch; the checker's base for this slice is commit 0.
+- Existing lines that the rename re-adds with only the signer's name changed were not reworded.
+- There is no test-order commit; no test failed on the order of the two names in the local run.
+- The substitution commit was staged with `git add -A` limited to the directories and files of the 118 changed paths, not path by path. The staged set was checked afterwards: 118 files and 24 renames, and the only untracked files were the ones that were there before.
+- The "other forms" search was given a positive control: strings of the forms it looks for (a concatenation, `keyroster-%s`, `keyroster-$x`, `keyroster-sig*`, a `journalctl -u` line) were run through the same patterns and are caught.
+
+### What stays UNVERIFIED
+
+- The CI lanes: this pull request's own run is the first run of this change on the systemd, piv, e2e-tpm and e2e-pkcs11 lanes, on the OpenSSH end-to-end lanes and on Windows and macOS. Locally those were compiled, vetted or read; `test/systemd/smoke.sh` ran only through `bash -n`.
+- Nothing under `test/e2e` ran.
+- That no test in those lanes writes down where the new name sorts against the old one: by reading, none does, but those lanes did not run.
+- That nothing outside the owner's test hosts holds a signer installed under the old names. There is no released version.

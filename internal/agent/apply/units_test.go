@@ -23,20 +23,20 @@ func unitHasLine(text, l string) bool {
 // TestUnits (03-08, D-05, Codex 03-08 LOW): the rendered units carry the
 // sandbox the plan pins, and exactly the writable paths it lists.
 func TestUnits(t *testing.T) {
-	c := UnitConfig{BinDir: DefaultBinDir, StateDir: "/var/lib/keyroster-agent"}
+	c := UnitConfig{BinDir: DefaultBinDir, StateDir: "/var/lib/certlease-agent"}
 	t.Run("applier_unit", func(t *testing.T) {
 		u, err := ApplierSystemdUnit(c)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, l := range []string{"IPAddressDeny=any", "IPAddressAllow=localhost", "NoNewPrivileges=yes", "ProtectSystem=strict",
-			"ReadWritePaths=/etc/ssh/keyroster /etc/ssh/sshd_config.d /var/lib/keyroster-agent", "CapabilityBoundingSet=",
-			"ExecStart=/usr/local/bin/keyroster-agent run --state-dir /var/lib/keyroster-agent",
+			"ReadWritePaths=/etc/ssh/certlease /etc/ssh/sshd_config.d /var/lib/certlease-agent", "CapabilityBoundingSet=",
+			"ExecStart=/usr/local/bin/certlease-agent run --state-dir /var/lib/certlease-agent",
 			// A socket-activated sshd's privilege separation directory
 			// (systemd smoke test, PR #72): without it sshd -T fails.
 			"ExecStartPre=+/usr/bin/install -d -m 0755 -o root -g root /run/sshd"} {
 			if !unitHasLine(u, l) {
-				t.Errorf("keyroster-agent.service lacks the line %q:\n%s", l, u)
+				t.Errorf("certlease-agent.service lacks the line %q:\n%s", l, u)
 			}
 		}
 		requireOneReadWritePaths(t, u)
@@ -49,11 +49,11 @@ func TestUnits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, l := range []string{"User=keyroster-agent", "CapabilityBoundingSet=", "NoNewPrivileges=yes", "ProtectSystem=strict",
-			"ReadWritePaths=/var/lib/keyroster-agent-fetch /var/lib/keyroster-agent/spool",
-			"ExecStart=/usr/local/bin/keyroster-agent-fetch --config /etc/keyroster-agent/fetch.json --dir /var/lib/keyroster-agent-fetch --spool /var/lib/keyroster-agent/spool --outbox /var/lib/keyroster-agent/outbox"} {
+		for _, l := range []string{"User=certlease-agent", "CapabilityBoundingSet=", "NoNewPrivileges=yes", "ProtectSystem=strict",
+			"ReadWritePaths=/var/lib/certlease-agent-fetch /var/lib/certlease-agent/spool",
+			"ExecStart=/usr/local/bin/certlease-agent-fetch --config /etc/certlease-agent/fetch.json --dir /var/lib/certlease-agent-fetch --spool /var/lib/certlease-agent/spool --outbox /var/lib/certlease-agent/outbox"} {
 			if !unitHasLine(u, l) {
-				t.Errorf("keyroster-agent-fetch.service lacks the line %q:\n%s", l, u)
+				t.Errorf("certlease-agent-fetch.service lacks the line %q:\n%s", l, u)
 			}
 		}
 		requireOneReadWritePaths(t, u)
@@ -76,14 +76,14 @@ func TestUnits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !unitHasLine(f, `command_user="keyroster-agent"`) {
-			t.Errorf("the fetcher's OpenRC script does not run as keyroster-agent:\n%s", f)
+		if !unitHasLine(f, `command_user="certlease-agent"`) {
+			t.Errorf("the fetcher's OpenRC script does not run as certlease-agent:\n%s", f)
 		}
 		// PR #72 review C7: start-stop-daemon opens output_log after it
 		// dropped to command_user, so the log must exist and be the
 		// user's before the start.
-		if !unitHasLine(f, "start_pre() {") || !unitHasLine(f, "\tcheckpath -f -o keyroster-agent:keyroster-agent -m 0640 \"/var/log/${RC_SVCNAME}.log\"") {
-			t.Errorf("the fetcher's OpenRC script does not create its log for keyroster-agent before the start:\n%s", f)
+		if !unitHasLine(f, "start_pre() {") || !unitHasLine(f, "\tcheckpath -f -o certlease-agent:certlease-agent -m 0640 \"/var/log/${RC_SVCNAME}.log\"") {
+			t.Errorf("the fetcher's OpenRC script does not create its log for certlease-agent before the start:\n%s", f)
 		}
 		if strings.Contains(a, "command_user") {
 			t.Errorf("the applier's OpenRC script names a user: it runs as root:\n%s", a)
@@ -99,7 +99,7 @@ func TestUnits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !unitHasLine(u, "ReadWritePaths=/var/lib/keyroster-agent-fetch /srv/agent/spool") || !strings.Contains(u, "ExecStart=/usr/bin/keyroster-agent-fetch ") {
+		if !unitHasLine(u, "ReadWritePaths=/var/lib/certlease-agent-fetch /srv/agent/spool") || !strings.Contains(u, "ExecStart=/usr/bin/certlease-agent-fetch ") {
 			t.Fatalf("the unit does not follow its config:\n%s", u)
 		}
 	})
@@ -109,7 +109,7 @@ func TestUnits(t *testing.T) {
 				if _, err := r(UnitConfig{BinDir: DefaultBinDir, StateDir: p}); err == nil {
 					t.Errorf("state directory %q accepted", p)
 				}
-				if _, err := r(UnitConfig{BinDir: p, StateDir: "/var/lib/keyroster-agent"}); err == nil {
+				if _, err := r(UnitConfig{BinDir: p, StateDir: "/var/lib/certlease-agent"}); err == nil {
 					t.Errorf("bin directory %q accepted", p)
 				}
 			}

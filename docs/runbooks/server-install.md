@@ -1,6 +1,6 @@
 # Runbook: install keyroster-server
 
-This runbook takes an admin from a host that already runs `keyroster-signer`
+This runbook takes an admin from a host that already runs `certlease-signer`
 to a running, sandboxed `keyroster-server` in front of it, and then sets up
 the first admin's `keyroster` client with `keyroster init`.
 
@@ -35,7 +35,7 @@ expired.
 >
 > What was checked:
 >
-> - `id keyroster-server` listed `keyroster-admin`;
+> - `id keyroster-server` listed `certlease-admin`;
 > - the certificate unit ended `Result=success` before the server's first
 >   start, with `key.pem` `root keyroster-server` mode `-rw-r-----`;
 > - the timer was active;
@@ -149,8 +149,8 @@ systemd-sysusers
 id keyroster-server
 ```
 
-`id` must list group `keyroster-admin`. That membership lets the server
-connect to the signer socket (group `keyroster-admin`, mode 0660). It grants
+`id` must list group `certlease-admin`. That membership lets the server
+connect to the signer socket (group `certlease-admin`, mode 0660). It grants
 access to the socket only: the signer still requires admin signatures or
 passkey evidence for everything it signs.
 
@@ -284,7 +284,7 @@ of these lines.
 
 ### The agent listener (host agents, 03-07)
 
-Host agents (`keyroster-agent-fetch`) talk to the server on a listener of
+Host agents (`certlease-agent-fetch`) talk to the server on a listener of
 their own, which only `--agent-listen ADDR` starts. Without it the server
 serves no agent, and `keyroster host join-token` is refused
 (`the server has no agent listener`). Add it with a drop-in, for example on
@@ -297,7 +297,7 @@ systemctl edit keyroster-server.service
 ```
 [Service]
 ExecStart=
-ExecStart=/usr/local/bin/keyroster-server serve --listen :443 --agent-listen :8443 --tls-cert /etc/keyroster/tls/fullchain.pem --tls-key /etc/keyroster/tls/key.pem --signer-socket /run/keyroster-signer/signer.sock --state-dir /var/lib/keyroster-server
+ExecStart=/usr/local/bin/keyroster-server serve --listen :443 --agent-listen :8443 --tls-cert /etc/keyroster/tls/fullchain.pem --tls-key /etc/keyroster/tls/key.pem --signer-socket /run/certlease-signer/signer.sock --state-dir /var/lib/keyroster-server
 ```
 
 ```

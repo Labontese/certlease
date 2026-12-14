@@ -1,6 +1,6 @@
 //go:build e2edistro && linux
 
-// Package distro runs keyroster-agent against each supported
+// Package distro runs certlease-agent against each supported
 // distribution's own sshd, as root inside a container of that
 // distribution (03-06, D-17). test/distro/run.sh builds the agent and this
 // test binary on the host and runs them in the image; nothing here runs
@@ -41,8 +41,8 @@ const (
 	sshdBin    = "/usr/sbin/sshd"
 	sshdConfig = "/etc/ssh/sshd_config"
 	dropInDir  = "/etc/ssh/sshd_config.d"
-	stateDir   = "/var/lib/keyroster-agent"
-	spoolDir   = "/var/spool/keyroster-agent"
+	stateDir   = "/var/lib/certlease-agent"
+	spoolDir   = "/var/spool/certlease-agent"
 	account    = "deploy"
 	pristine   = "/var/tmp/keyroster-pristine-etc-ssh"
 	sshdLog    = "/var/log/keyroster-test-sshd.log"
@@ -280,7 +280,7 @@ func (h *host) writeSpool() {
 	}
 }
 
-// agent runs keyroster-agent and returns its exit status, stdout and
+// agent runs certlease-agent and returns its exit status, stdout and
 // stderr.
 func agent(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
@@ -294,9 +294,9 @@ func agent(t *testing.T, args ...string) (int, string, string) {
 	case errors.As(err, &ee):
 		code = ee.ExitCode()
 	case err != nil:
-		t.Fatalf("run keyroster-agent %s: %v", strings.Join(args, " "), err)
+		t.Fatalf("run certlease-agent %s: %v", strings.Join(args, " "), err)
 	}
-	t.Logf("keyroster-agent %s: exit %d\nstdout:\n%s\nstderr:\n%s", args[0], code, stdout.String(), stderr.String())
+	t.Logf("certlease-agent %s: exit %d\nstdout:\n%s\nstderr:\n%s", args[0], code, stdout.String(), stderr.String())
 	return code, stdout.String(), stderr.String()
 }
 
@@ -409,7 +409,7 @@ func probeHost(t *testing.T, edit hostEdit) *host {
 	if r := decode[apply.Report](t, out); code != 0 || r.SelfTest != "pass" {
 		t.Fatalf("probes-on first install: exit %d, %+v", code, r)
 	}
-	b, err := os.ReadFile("/etc/ssh/keyroster/current/principals/" + probeName) //nolint:gosec // G304: the generation under test
+	b, err := os.ReadFile("/etc/ssh/certlease/current/principals/" + probeName) //nolint:gosec // G304: the generation under test
 	if err != nil || !strings.Contains(string(b), "\ncertlease-probe:web1\n") {
 		t.Fatalf("the probe principals file: %v %q", err, b)
 	}
@@ -493,7 +493,7 @@ func (w *world) writeProbeKRL(t *testing.T, serials ...uint64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("/etc/ssh/keyroster/current/revoked.krl", b, 0o644); err != nil { //nolint:gosec // the generation's KRL, read by sshd
+	if err := os.WriteFile("/etc/ssh/certlease/current/revoked.krl", b, 0o644); err != nil { //nolint:gosec // the generation's KRL, read by sshd
 		t.Fatal(err)
 	}
 }
@@ -618,11 +618,11 @@ func TestDistroApply(t *testing.T) {
 	if code != 0 || r.SelfTest != "pass" || !r.Reloaded || r.Generation == 0 {
 		t.Fatalf("apply --once: exit %d, %+v", code, r)
 	}
-	if fi, err := os.Lstat("/etc/ssh/keyroster/current"); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+	if fi, err := os.Lstat("/etc/ssh/certlease/current"); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("current is not a symlink: %v %v", fi, err)
 	}
 	spec := "user=" + account + ",host=127.0.0.1,addr=127.0.0.1,laddr=127.0.0.1,lport=22"
-	if d := sshdT(t, spec); d.One("authorizedprincipalsfile") != "/etc/ssh/keyroster/current/principals/%u" || d.One("strictmodes") != "yes" {
+	if d := sshdT(t, spec); d.One("authorizedprincipalsfile") != "/etc/ssh/certlease/current/principals/%u" || d.One("strictmodes") != "yes" {
 		t.Fatalf("sshd -T -C: authorizedprincipalsfile %q, strictmodes %q", d.One("authorizedprincipalsfile"), d.One("strictmodes"))
 	}
 	if err := h.login(h.w.userCert(1, "role:ops")); err != nil {
@@ -686,7 +686,7 @@ func TestDistroDrift(t *testing.T) {
 	if code, out, _ := agent(t, checkArgs()...); code != 0 {
 		t.Fatalf("check after removing the override: exit %d: %s", code, out)
 	}
-	file := fmt.Sprintf("/etc/ssh/keyroster/gen/%d/principals/%s", r.Generation, account)
+	file := fmt.Sprintf("/etc/ssh/certlease/gen/%d/principals/%s", r.Generation, account)
 	b, err := os.ReadFile(file) //nolint:gosec // G304: a file of the generation under test
 	if err != nil {
 		t.Fatal(err)

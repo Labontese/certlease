@@ -76,8 +76,8 @@ func pkcs11Alg(keytype string) string {
 // softHSM is the output of scripts/softhsm-setup.sh.
 type softHSM struct {
 	module   string // PKCS#11 module, symlinks resolved
-	caConf   string // SOFTHSM2_CONF that sees only the keyroster-ca token
-	rootConf string // SOFTHSM2_CONF that sees only the keyroster-root token
+	caConf   string // SOFTHSM2_CONF that sees only the certlease-ca token
+	rootConf string // SOFTHSM2_CONF that sees only the certlease-root token
 	askpass  string
 	pin      string // read only to prove it never leaks
 	output   string // the setup script's stdout and stderr

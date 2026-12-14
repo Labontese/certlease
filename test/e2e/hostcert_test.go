@@ -53,7 +53,7 @@ func hostCertKR(t *testing.T, env *serverEnv) func(args ...string) string {
 // joinHostCert enrolls a new host as name, as joinApproved does, with
 // sshdExtra as more sshd_config lines, and with its fetcher polling every
 // hostCertPoll; it approves the host with --principal name and every host
-// key keyroster-agent identity prints, and waits for the first apply.
+// key certlease-agent identity prints, and waits for the first apply.
 func joinHostCert(t *testing.T, env *serverEnv, kr func(args ...string) string, name string, sshdExtra ...string) *enrolledHost {
 	t.Helper()
 	login := currentUser(t)
@@ -64,7 +64,7 @@ func joinHostCert(t *testing.T, env *serverEnv, kr func(args ...string) string, 
 	kr("host", "join-token", name, "--out", joinFile)
 	h := newEnrolledHostLayout(t, env.Signer, sshdExtra...)
 	if code, out := runBin(t, agentBin(t), "", "install", "--root", h.root, "--state-dir", h.state, "--join-file", joinFile, "--fetch-user", login); code != 0 {
-		t.Fatalf("keyroster-agent install exited %d:\n%s", code, out)
+		t.Fatalf("certlease-agent install exited %d:\n%s", code, out)
 	}
 	eh := &enrolledHost{agentHost: h}
 	eh.startRun(t)
@@ -77,7 +77,7 @@ func joinHostCert(t *testing.T, env *serverEnv, kr func(args ...string) string, 
 	code, ident := runBin(t, agentBin(t), "", "identity", "--state-dir", h.state, "--root", h.root,
 		"--sshd", filepath.Join(opensshPrefix(t), "sbin", "sshd"), "--sshd-config", h.sshd.cfg)
 	if code != 0 {
-		t.Fatalf("keyroster-agent identity exited %d:\n%s", code, ident)
+		t.Fatalf("certlease-agent identity exited %d:\n%s", code, ident)
 	}
 	args := []string{"host", "approve", name, "--group", "lab", "--principal", name, "--yes"}
 	for _, l := range strings.Split(strings.TrimSpace(ident), "\n") {
@@ -98,7 +98,7 @@ func joinHostCert(t *testing.T, env *serverEnv, kr func(args ...string) string, 
 // files.
 func installedHostCerts(t *testing.T, h *agentHost) []*ssh.Certificate {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "sshd_config.d", "00-keyroster.conf")) //nolint:gosec // the test host's drop-in
+	b, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "sshd_config.d", "00-certlease.conf")) //nolint:gosec // the test host's drop-in
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
@@ -255,12 +255,12 @@ func writeHostKnownHosts(t *testing.T, content string) string {
 // TestHostCertIssueAndServe is 03-09's tracer: an enrolled host with an
 // Ed25519 and an ECDSA P-256 host key obtains a kr3 host certificate for
 // each by proof of possession (applier, fetcher, keyroster-server,
-// keyroster-signer), installs them through the one drop-in, and real sshd
+// certlease-signer), installs them through the one drop-in, and real sshd
 // serves one per algorithm. A client whose only known_hosts line is
 // @cert-authority web1 <host CA> connects with no prompt under
 // HostKeyAlias web1, and is refused under another name; a client that
 // still holds the plain key keeps working. The next apply keeps the lines,
-// and keyroster-agent check reports no drift.
+// and certlease-agent check reports no drift.
 func TestHostCertIssueAndServe(t *testing.T) {
 	env := startServerEnv(t, serverOpts{PoPHosts: true, AgentListen: true})
 	kr := hostCertKR(t, env)
@@ -389,7 +389,7 @@ func TestHostCertIssueAndServe(t *testing.T) {
 		code, out := runBin(t, agentBin(t), "", "check", "--state-dir", h.state, "--root", h.root,
 			"--sshd", filepath.Join(opensshPrefix(t), "sbin", "sshd"), "--sshd-config", h.sshd.cfg)
 		if code != 0 {
-			t.Fatalf("keyroster-agent check exited %d, want 0 (no drift):\n%s", code, out)
+			t.Fatalf("certlease-agent check exited %d, want 0 (no drift):\n%s", code, out)
 		}
 	})
 }

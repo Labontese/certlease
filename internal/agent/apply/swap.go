@@ -143,7 +143,7 @@ func (e *engine) installGeneration(g *Generation) error {
 	if err := checkLimitsFixed(g, e.fixedPrincipals()); err != nil {
 		return err
 	}
-	for _, d := range []string{e.l.KeyrosterDir(), e.l.GenDir()} {
+	for _, d := range []string{e.l.CertleaseDir(), e.l.GenDir()} {
 		if err := e.mkdirMode(d, 0o755); err != nil {
 			return err
 		}
@@ -432,7 +432,7 @@ func (e *engine) removeCurrent() error {
 	if err := e.remove(e.l.Current()); err != nil {
 		return err
 	}
-	return fsyncDir(e.l.KeyrosterDir())
+	return fsyncDir(e.l.CertleaseDir())
 }
 
 // swapRecord is <state>/last_swap.json: when current last changed, on

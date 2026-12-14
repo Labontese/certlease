@@ -23,7 +23,7 @@ func requireDoctorLine(t *testing.T, out, prefix string) {
 }
 
 // TestDoctorReportsTestCustody: after the full bootstrap (agent backend,
-// software root), keyroster-signer doctor passes and states the weaker
+// software root), certlease-signer doctor passes and states the weaker
 // custody of this setup loudly: a SOFTWARE ROOT warning and plain keys in
 // ssh-agent (D-08, D-11).
 func TestDoctorReportsTestCustody(t *testing.T) {

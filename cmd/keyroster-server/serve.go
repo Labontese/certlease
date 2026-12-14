@@ -57,7 +57,7 @@ func runServe(ctx context.Context, args []string, stderr io.Writer) error {
 	listen := fs.String("listen", ":443", "TCP address to serve HTTPS on")
 	certFile := fs.String("tls-cert", "", "TLS certificate chain file, leaf first (required)")
 	keyFile := fs.String("tls-key", "", "TLS private key file (required)")
-	socket := fs.String("signer-socket", "/run/keyroster-signer/signer.sock", "keyroster-signer Unix socket")
+	socket := fs.String("signer-socket", "/run/certlease-signer/signer.sock", "certlease-signer Unix socket")
 	stateDir := fs.String("state-dir", "/var/lib/keyroster-server", "directory of the server's state database (created 0700); nothing in it is authority")
 	agentListen := fs.String("agent-listen", "", "TCP address of the agent listener (03-07): the agent routes only, a client certificate required; empty: no agent listener")
 	if err := fs.Parse(args); err != nil {

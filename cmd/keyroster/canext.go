@@ -19,8 +19,8 @@ const maxCANextFile = 4096
 // logRole is the role of the log key's prepare file (03-13b).
 const logRole = "log"
 
-// caNextFile is the prepare file that keyroster-signer ca-rotate prepare
-// writes (cmd/keyroster-signer/rotate.go, prepareFile): untagged strict
+// caNextFile is the prepare file that certlease-signer ca-rotate prepare
+// writes (cmd/certlease-signer/rotate.go, prepareFile): untagged strict
 // JSON with these fields in this order and no installation ID. canext_test.go
 // and the signer's rotate_test.go pin the same bytes and change together.
 type caNextFile struct {
@@ -81,7 +81,7 @@ func parseCANextFile(data []byte) (trust.CAEntry, error) {
 }
 
 // parseLogRotateFile reads the log key's prepare file, which
-// keyroster-signer ca-rotate prepare --role log writes, strictly
+// certlease-signer ca-rotate prepare --role log writes, strictly
 // (parsePrepareFile), and returns the successor's new log key, its
 // algorithm and custody (03-13b). A CA role's file is refused naming the
 // flags that take it, and an ops file naming 03-13c, which rotates the ops

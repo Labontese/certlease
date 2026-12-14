@@ -274,7 +274,7 @@ var machineRenewRefusals = map[string]string{
 	"ca_not_configured":                 "the installation cannot issue this certificate (ca_not_configured); ask an admin; nothing was issued",
 	"duplicate_request":                 "the signer already accepted a request with this ID (duplicate_request); run the command again",
 	"machine_renew_too_often":           "12 certificates were issued for this key in the last hour (machine_renew_too_often); refused attempts do not count; wait and run again",
-	serverclient.MachineErrSignerTooOld: "the signer predates machine certificates (signer_too_old); upgrade keyroster-signer, then keyroster-server; nothing was issued",
+	serverclient.MachineErrSignerTooOld: "the signer predates machine certificates (signer_too_old); upgrade certlease-signer, then keyroster-server; nothing was issued",
 }
 
 // machineRenewRefusal states a failed renewal in the CLI's own words; any

@@ -124,7 +124,7 @@ The output holds one line for every user CA key the root-verified trust
 bundle trusts, each with the comment `keyroster user CA (bundle vN)`:
 normally the active key alone, and between the first ceremony of a CA
 rotation and the drop also the next key and a draining key until its end
-([ca-rotation.md](ca-rotation.md)). A host that keyroster-agent does not
+([ca-rotation.md](ca-rotation.md)). A host that certlease-agent does not
 manage needs every line. When there is more than one, stderr lists each
 key's generation, fingerprint and state (`next`, or
 `draining, trusted until <t>`), and standard output still holds only the
@@ -145,7 +145,7 @@ where sshd reads it first
 TrustedUserCAKeys /etc/ssh/keyroster_user_ca.pub
 ```
 
-**A host that keyroster-agent does not manage.** Its
+**A host that certlease-agent does not manage.** Its
 `/etc/ssh/keyroster_user_ca.pub` must always equal the output of
 `keyroster host ca-key`: nothing removes a line from such a host for you.
 Run the command again and replace the file after an abort (a retired next
@@ -393,7 +393,7 @@ Once set, `pop.hosts`
 cannot be turned off again (owner decision 2026-10-24): `root
 successor-policy` prints `note: pop.hosts cannot be removed once set
 (pop_hosts_removed)`, and `root sign --prev`, `trust verify --prev`,
-`keyroster-signer install-bundle` and `keyroster audit verify` refuse a
+`certlease-signer install-bundle` and `keyroster audit verify` refuse a
 successor that clears it with `pop_hosts_removed`. A host agent that could
 not get its probe certificates could not confirm a new KRL, so revocations
 would stall.
@@ -464,7 +464,7 @@ enrolls.
 
 ## Supported platforms
 
-The keyroster agent (`keyroster-agent`, Phase 3) manages stock OpenSSH on
+The keyroster agent (`certlease-agent`, Phase 3) manages stock OpenSSH on
 (D-17):
 
 - Debian 12 and later, Ubuntu 24.04 and later;
@@ -596,13 +596,13 @@ Run in CI (`e2e-distro`, 03-06) on every image above for the codes
 only. UNVERIFIED on a real host until 03-16.
 
 ```
-sudo keyroster-agent preflight
+sudo certlease-agent preflight
 ```
 
 It prints its findings as JSON and changes nothing on the host, except a
 trial copy of the agent's drop-in. It writes that copy only while no
 drop-in exists on a host where the agent has installed nothing (no
-`/etc/ssh/keyroster/current` or `last-good`), removes it before it exits,
+`/etc/ssh/certlease/current` or `last-good`), removes it before it exits,
 and never reloads sshd. With the trial in place, `sshd -T` shows whether
 `sshd_config.d` is read before every other trust setting. On an installed
 host it writes no trial: the trial names `current`'s CA keys without a
@@ -623,7 +623,7 @@ status at 0.
 The first apply, and every change of the drop-in, runs the same checks
 before anything is written (without the trial) and refuses on any refusal.
 Every apply also refuses `login_grace_unbounded` at its start (03-05). On a
-first install a file the agent did not write at `00-keyroster.conf` is
+first install a file the agent did not write at `00-certlease.conf` is
 `foreign_trust_setting`; once a generation is installed the file is the
 agent's own, and an edited one is repaired, never refused, so a KRL still
 installs.
@@ -633,9 +633,9 @@ installs.
 | `ssh_keygen_missing` | No `ssh-keygen` at the path given (default `/usr/bin/ssh-keygen` or `/bin/ssh-keygen`); the agent checks every CA line and KRL with the host's own tools | Install it (`openssh-client`, `openssh-clients`, or `openssh-keygen` on Alpine), or pass `--ssh-keygen` |
 | `no_dropin_dir` | `/etc/ssh/sshd_config.d` is missing, or `sshd -T` with the trial drop-in still shows the setting unset: sshd does not read `sshd_config.d/*.conf` before its other settings | Add `Include /etc/ssh/sshd_config.d/*.conf` as the first line of `sshd_config` (every image above ships it near the top) |
 | `foreign_trust_setting` | A line sets `TrustedUserCAKeys`, `RevokedKeys`, `AuthorizedPrincipalsFile`, or an `AuthorizedPrincipalsCommand` other than `none` (then every `AuthorizedPrincipalsCommandUser` line too) in any file sshd reads but the agent's drop-in, inside `Match` blocks too; the finding names the file and line. The agent follows every `Include` from `sshd_config` (or the service's `-f` file), recursively, with relative paths under `/etc/ssh`, `Include` lines inside `Match` blocks, and a `*` in the last path component (owner decision D-R3, extending D-07). Every line is split as sshd splits it (a port of OpenSSH 9.2p1's and 10.2p1's tokeniser: quoted keywords and arguments, `keyword=value`, backslash escapes, a trailing `#` comment), so a quoted `"Include"` or `"AuthorizedPrincipalsFile"` is seen; quoted and partly quoted keywords, single- and double-quoted paths, `include=` and a trailing comment were checked against a real sshd 9.2p1, the other escapes only against its source. Also raised when `sshd -T`, or `sshd -T -C` for a managed account, reports one of these set where the agent did not read it. A principals command matters because sshd consults its output when the principals file matches none, which widens which certificates an account accepts | Remove or comment out that line. The agent never merges with or overrides another trust setting. The Phase 2 runbook's exact layout is taken over instead (below) |
-| `sshd_config_unsafe` | A file sshd reads, or the directory an `Include` names, could be changed by another user (not owned by root, writable by group or others, or behind a symlink another user owns), or the `Include` graph cannot be followed: a cycle, more than sshd's 16 levels, a `~` path, more than 512 files, a file larger than 1 MiB, a line with an unbalanced quote (or a keyword in single quotes), or an `Include` path with another glob character than `*` (`?`, `[...]`, a backslash) or a `*` in a directory component. The agent matches only `*` because sshd's glob(3) and Go's differ on the others: `[!x]` is a negation in glob(3), and `[^x]` is a literal `^` in sshd 9.2p1's. A trust setting there cannot be ruled out. On an installed host the agent's own drop-in is evaluated as the apply writes it, so an edited `00-keyroster.conf` is repaired, not refused; an unsafe `sshd_config.d` directory is still refused, because rewriting the file cannot fix it | Make those files and directories root-owned and writable only by root, and simplify the `Include` lines (a plain path, or one `*` in the file name) |
+| `sshd_config_unsafe` | A file sshd reads, or the directory an `Include` names, could be changed by another user (not owned by root, writable by group or others, or behind a symlink another user owns), or the `Include` graph cannot be followed: a cycle, more than sshd's 16 levels, a `~` path, more than 512 files, a file larger than 1 MiB, a line with an unbalanced quote (or a keyword in single quotes), or an `Include` path with another glob character than `*` (`?`, `[...]`, a backslash) or a `*` in a directory component. The agent matches only `*` because sshd's glob(3) and Go's differ on the others: `[!x]` is a negation in glob(3), and `[^x]` is a literal `^` in sshd 9.2p1's. A trust setting there cannot be ruled out. On an installed host the agent's own drop-in is evaluated as the apply writes it, so an edited `00-certlease.conf` is repaired, not refused; an unsafe `sshd_config.d` directory is still refused, because rewriting the file cannot fix it | Make those files and directories root-owned and writable only by root, and simplify the `Include` lines (a plain path, or one `*` in the file name) |
 | `sshd_command_unknown` | The detected service starts sshd with an argument other than `-D`, `-e` and `-f <file>` (after resolving `$SSHD_OPTS`, `$OPTIONS`, OpenRC's `command_args`), or its settings file cannot be read safely ([How the agent finds and reloads sshd](#how-the-agent-finds-and-reloads-sshd)) | Move the option into `sshd_config`, where the agent checks it, and leave the variable empty |
-| `dropin_drift` | Only on an installed host: `00-keyroster.conf` is missing, holds a preflight trial, or differs from what the agent writes (owner decision D-R2, "repair and report"). The apply never refuses on it | A trial: `sudo keyroster-agent apply --once` replaces it with the agent's drop-in and reloads sshd, even with nothing new to install. Missing or edited: the next apply that installs a new signed state rewrites it (the old file is kept as `dropin.prev` until that apply commits). Keep other sshd settings in another file |
+| `dropin_drift` | Only on an installed host: `00-certlease.conf` is missing, holds a preflight trial, or differs from what the agent writes (owner decision D-R2, "repair and report"). The apply never refuses on it | A trial: `sudo certlease-agent apply --once` replaces it with the agent's drop-in and reloads sshd, even with nothing new to install. Missing or edited: the next apply that installs a new signed state rewrites it (the old file is kept as `dropin.prev` until that apply commits). Keep other sshd settings in another file |
 | `no_loopback_listener` | sshd listens on no loopback address. The agent self-tests sshd over loopback only (the owner's D-05 answer, loopback-only) | Add `ListenAddress 127.0.0.1` to `sshd_config` beside the existing `ListenAddress` lines; the agent never edits `sshd_config` |
 | `login_grace_unbounded` | `sshd -T` reports `logingracetime 0`. The agent's two-step swap waits LoginGraceTime plus 30 s before an addition takes effect, so it needs a bound | Set a bounded `LoginGraceTime` in `sshd_config`, for example the default 120 |
 | `login_grace_unknown` | `sshd -T` reports a LoginGraceTime that is not a number of seconds | As above |
@@ -644,19 +644,19 @@ installs.
 | `account_excluded` (report only) | `AllowUsers`, `AllowGroups`, `DenyUsers` or `DenyGroups` refuse a managed account, evaluated per account with `sshd -T -C` and sshd's pattern rules. A `user@host` entry "may" exclude, depending on the client's address | Change them by hand if the account should log in with certificates; the agent never edits them |
 | `phase2_adoptable` (report only) | The host holds the Phase 2 runbook's exact layout | Follow [Moving a Phase 2 host to the agent](#moving-a-phase-2-host-to-the-agent) |
 
-Only `keyroster-agent apply` reports these two:
+Only `certlease-agent apply` reports these two:
 
 | Code | What it means | Fix |
 |---|---|---|
-| `phase2_adoption_pending` | The exact Phase 2 layout, matching the signed state, found by a run that may not take it over (the applier unit's run loop; its sandbox cannot remove files in `/etc/ssh`). Before the first install nothing is written or removed. After a takeover whose removal was cut short, the run loop only logs this code as a warning and still installs newer signed state ([Running the agent](#running-the-agent)) | Run `sudo keyroster-agent apply --once` once from a root shell |
+| `phase2_adoption_pending` | The exact Phase 2 layout, matching the signed state, found by a run that may not take it over (the applier unit's run loop; its sandbox cannot remove files in `/etc/ssh`). Before the first install nothing is written or removed. After a takeover whose removal was cut short, the run loop only logs this code as a warning and still installs newer signed state ([Running the agent](#running-the-agent)) | Run `sudo certlease-agent apply --once` once from a root shell |
 | `phase2_layout_differs` | A Phase 2 style layout that is not exactly the runbook's, or does not match the signed state. Every difference is listed | Fix each difference (below) |
 
 ## Enrolling a host
 
 Run in CI e2e (`TestAgentEnrollEndToEnd`, 03-07): a join token minted with
-`keyroster host join-token`, `keyroster-agent install`, the fetcher's
+`keyroster host join-token`, `certlease-agent install`, the fetcher's
 enrollment over the agent listener, `keyroster host pending` compared with
-`keyroster-agent identity`, `keyroster host approve`, the first apply, a
+`certlease-agent identity`, `keyroster host approve`, the first apply, a
 certificate login, and a revocation refused a few seconds later, against a
 real sshd on OpenSSH 9.5p1 and 10.5p1. Every step on the homelab is
 UNVERIFIED until 03-16. Join-token minting and `host approve` are
@@ -674,7 +674,7 @@ classifier refuses for agents.
   which can never be turned off again.
 - keyroster-server must run an agent listener (`--agent-listen`, see
   [server-install.md](server-install.md#the-agent-listener-host-agents-03-07)).
-- The host passes `sudo keyroster-agent preflight` ([Before the agent:
+- The host passes `sudo certlease-agent preflight` ([Before the agent:
   preflight](#before-the-agent-preflight)).
 - Root on an enrolled host can read the whole signed directory the agent
   receives: every user name, role, host group and credential ID (D-03, a
@@ -709,13 +709,13 @@ it mints a token. (Run in CI: TestInstallationPinned
 Create the fetcher's system user first, with a group of its own:
 
 ```
-useradd --system --user-group --no-create-home --shell /usr/sbin/nologin keyroster-agent
+useradd --system --user-group --no-create-home --shell /usr/sbin/nologin certlease-agent
 ```
 
 On Alpine:
 
 ```
-addgroup -S keyroster-agent && adduser -S -D -H -G keyroster-agent -s /sbin/nologin keyroster-agent
+addgroup -S certlease-agent && adduser -S -D -H -G certlease-agent -s /sbin/nologin certlease-agent
 ```
 
 (UNVERIFIED: neither command has run on a real host; the e2e run uses the
@@ -724,12 +724,12 @@ test user through `--fetch-user`.) Copy the join file to the host with mode
 `scp`), then:
 
 ```
-keyroster-agent install --join-file /root/<name>.join
+certlease-agent install --join-file /root/<name>.join
 rm /root/<name>.join
 ```
 
 Install refuses before it writes anything when the join string does not
-parse, the user `keyroster-agent` does not exist, a path below already
+parse, the user `certlease-agent` does not exist, a path below already
 exists as a symlink, as the wrong type, with another owner or a wider mode
 (`install_path_unsafe`), or `pins.json` pins another installation
 (`install_pins_differ`). It lays out these paths, each created relative to
@@ -737,16 +737,16 @@ its parent opened without following links:
 
 | Path | Owner | Mode | Holds |
 |---|---|---|---|
-| `/var/lib/keyroster-agent` | root:root | 0755 | the applier's state |
-| `/var/lib/keyroster-agent/accepted` | root:root | 0700 | the signed documents the applier accepted |
-| `/var/lib/keyroster-agent/pins.json` | root | 0600 | trust-root pins, threshold, installation ID |
-| `/var/lib/keyroster-agent/spool` | keyroster-agent:root | 0750 | the signed documents the fetcher received |
-| `/var/lib/keyroster-agent/outbox` | root:keyroster-agent | 2750 | the applier's answers to the fetcher (`enroll-pop.json`; `accepted.json`, the versions it accepted, which the fetcher's state requests start from; its `directory` is 0 on purpose while the directory the host chains from is not authorized by the policy it is under, so the fetcher asks for the server's current directory, 03-08f; Run in CI: `lagging_host_admin_removed_principals_dropped`) |
-| `/etc/keyroster-agent` | root:root | 0755 | |
-| `/etc/keyroster-agent/fetch.json` | root:keyroster-agent | 0640 | the agent server's URL, TLS roots and pins |
-| `/var/lib/keyroster-agent-fetch` | keyroster-agent | 0700 | the fetcher's identity key |
-| `/var/lib/keyroster-agent-fetch/join-token` | keyroster-agent | 0600 | the token, until the server accepts the enrollment |
-| `/etc/ssh/keyroster` | root:root | 0755 | the agent's generations (created now so the applier's unit can start) |
+| `/var/lib/certlease-agent` | root:root | 0755 | the applier's state |
+| `/var/lib/certlease-agent/accepted` | root:root | 0700 | the signed documents the applier accepted |
+| `/var/lib/certlease-agent/pins.json` | root | 0600 | trust-root pins, threshold, installation ID |
+| `/var/lib/certlease-agent/spool` | certlease-agent:root | 0750 | the signed documents the fetcher received |
+| `/var/lib/certlease-agent/outbox` | root:certlease-agent | 2750 | the applier's answers to the fetcher (`enroll-pop.json`; `accepted.json`, the versions it accepted, which the fetcher's state requests start from; its `directory` is 0 on purpose while the directory the host chains from is not authorized by the policy it is under, so the fetcher asks for the server's current directory, 03-08f; Run in CI: `lagging_host_admin_removed_principals_dropped`) |
+| `/etc/certlease-agent` | root:root | 0755 | |
+| `/etc/certlease-agent/fetch.json` | root:certlease-agent | 0640 | the agent server's URL, TLS roots and pins |
+| `/var/lib/certlease-agent-fetch` | certlease-agent | 0700 | the fetcher's identity key |
+| `/var/lib/certlease-agent-fetch/join-token` | certlease-agent | 0600 | the token, until the server accepts the enrollment |
+| `/etc/ssh/certlease` | root:root | 0755 | the agent's generations (created now so the applier's unit can start) |
 | the two units or OpenRC scripts | root:root | 0644 / 0755 | [Running the agent](#running-the-agent) |
 
 The fetcher can write only its own directory and the spool. Everything it
@@ -757,13 +757,13 @@ users, is run in CI in `agent-smoke.sh` (03-08); the e2e run creates them
 as the test user.
 
 **3. Start the fetcher and the applier**:
-`systemctl daemon-reload && systemctl enable --now keyroster-agent
-keyroster-agent-fetch` ([Running the agent](#running-the-agent)).
+`systemctl daemon-reload && systemctl enable --now certlease-agent
+certlease-agent-fetch` ([Running the agent](#running-the-agent)).
 
 The fetcher generates its identity (a self-signed Ed25519 TLS client
 certificate) on its first start and writes `identity.pub` into the spool.
 It asks the applier for the proof of possession (`enroll-request.json` in
-the spool); `keyroster-agent run` signs it with every Ed25519 and ECDSA host
+the spool); `certlease-agent run` signs it with every Ed25519 and ECDSA host
 key `sshd -T` names and answers in the outbox; the fetcher posts it. Both
 then wait quietly for the approval. (Run in CI under systemd in
 `agent-smoke.sh`; the e2e run uses the same binaries with `--poll 1s` and
@@ -780,7 +780,7 @@ fingerprints and the facts it reported (its own word only). On the host,
 as root:
 
 ```
-keyroster-agent identity
+certlease-agent identity
 ```
 
 prints the same `agent identity:` and `host key:` lines. Compare every one
@@ -791,7 +791,7 @@ keyroster host approve <name> --group <host group> --principal <name> [--princip
   --host-key SHA256:<host key 1> [--host-key SHA256:<host key 2> ...]
 ```
 
-Give `--host-key` once for every `host key:` line `keyroster-agent
+Give `--host-key` once for every `host key:` line `certlease-agent
 identity` printed on the host. `host approve` fetches the pending host again
 and refuses, signing nothing, unless its host keys are exactly the ones you
 gave: none missing, none extra (owner decision D-R4, PR #71). That binds the
@@ -818,7 +818,7 @@ from its first state answer on it records the agent as approved: after
 that the agent keeps receiving signed state even when its entry is
 disabled or removed, so the removal itself and every later revocation
 reach the host ([Removing a host](#removing-a-host)). The next poll pulls
-the signed state and `keyroster-agent run` applies it ([How fast changes
+the signed state and `certlease-agent run` applies it ([How fast changes
 arrive](#how-fast-changes-arrive)).
 
 The `--principal` names you approve are the names every user's client
@@ -838,14 +838,14 @@ D-R3).
 |---|---|---|---|
 | `host_pop_not_enabled` | CLI, server | The policy in force lacks `pop.hosts` | A root ceremony with `--pop-hosts` (above) |
 | `no_agent_listener` | `host join-token` | The server runs no agent listener | `--agent-listen` (server-install.md) |
-| `token_used`, `token_expired`, `token_unknown` | fetcher log | The token enrolled another agent, expired (enforced to the second), or was never minted | A new join token, then `keyroster-agent install` again |
+| `token_used`, `token_expired`, `token_unknown` | fetcher log | The token enrolled another agent, expired (enforced to the second), or was never minted | A new join token, then `certlease-agent install` again |
 | `host_keys_in_use` | fetcher log | A host key is already on a directory host entry, or on an agent this server enrolled before | A directory entry only (a host registered with `keyroster host add`): `keyroster host remove <name>`. The refusal left the token unused, so the fetcher's next attempt enrolls while the token is valid (after it expired, a new join token and `install`); then approve under the same name. An agent enrolled before, for example a host whose agent state was reinstalled with the same host keys: remove its entry if it has one, then forget the old agent by its identity, `keyroster host forget --identity <identity>` ([Removing a host](#removing-a-host)), then a new join token and `install` |
 | `identity_in_use` | fetcher log | This fetcher identity is enrolled already | None needed: the host is enrolled |
-| `enroll_pop_invalid` | fetcher log | A host key's signature does not verify | Re-run the applier (`keyroster-agent run`); escalate if it repeats |
+| `enroll_pop_invalid` | fetcher log | A host key's signature does not verify | Re-run the applier (`certlease-agent run`); escalate if it repeats |
 | `host_key_unreadable` | applier log | A host key is held by an agent (`HostKeyAgent`), encrypted, or does not match its `.pub` | Use unencrypted host key files |
 | `enroll_request_invalid`, `enroll_pop_mismatch` | applier, fetcher log | The hand-over files do not check out | Let the fetcher write a fresh request (restart it) |
 | `not_approved` | fetcher log | Enrolled, not approved yet | Step 4 |
-| `unknown_agent` | fetcher log | The server has no agent with this identity: never enrolled, or forgotten (`keyroster host forget`) | A new join token, then `keyroster-agent install` again |
+| `unknown_agent` | fetcher log | The server has no agent with this identity: never enrolled, or forgotten (`keyroster host forget`) | A new join token, then `certlease-agent install` again |
 | `rate limited` (429) | fetcher log | The server's limiter refused a state request; the fetcher keeps what it spooled and goes on at the next poll | None; escalate if every poll says it |
 | `state_item_over_cap` | fetcher log | A state answer held an item above what the applier reads, or more items of a kind than the server sends; nothing was written | Check the server; the next poll asks again (03-08e; run in CI: `TestFetch/oversize_policy_answer_refused_nothing_written`, `TestFetch/more_than_per_kind_refused`; UNVERIFIED on a real host) |
 | `host_in_directory`, `host_not_enrolled` | `host forget` | A directory entry still holds the agent's host keys; no agent has that identity (forgotten already, or its identity rotated) | Remove the host first and wait for its removal confirmation; check the identity with `keyroster host pending` |
@@ -862,7 +862,7 @@ D-R3).
 | `stale_heartbeat` | server | The heartbeat's seq is not above the stored one: the usual answer between the applier's status writes. A seq below the stored one is also logged by the server as `heartbeat_seq_regressed` (at most once an hour) and flagged `seq_regressed` | None: the fetcher logs nothing for it |
 | `heartbeat_seq_future` | fetcher log, server log | The heartbeat's seq is more than an hour beyond the server's clock: the host's clock runs ahead. Nothing but its clock offset is stored, so `clock_skew` shows it (D-R2) | Fix the host's clock; the applier restarts its seq from its clock once the clock is back |
 | `heartbeat_field_invalid` | fetcher log, server log | A status field broke its rule; the answer names the field | Escalate: the agent wrote, or something changed, a status the server refuses |
-| `fetch_dir_not_owned` | fetcher | The fetcher runs as another user than its directory's owner (root running `--rotate-identity`) | `sudo -u keyroster-agent keyroster-agent-fetch ...` |
+| `fetch_dir_not_owned` | fetcher | The fetcher runs as another user than its directory's owner (root running `--rotate-identity`) | `sudo -u certlease-agent certlease-agent-fetch ...` |
 | `identity_rotation_too_soon` (429) | `--rotate-identity` | The agent rotated its identity less than an hour ago; one agent rotates at most once an hour, and its rate limit is the agent's, whatever its identity (PR #72 review) | Wait for `Retry-After`; an unplanned earlier rotation is [An unexpected identity rotation](#running-the-agent) |
 | `install_no_service_manager`, `install_no_sshd_config_d` | install | Neither systemd nor OpenRC found; no `/etc/ssh/sshd_config.d` on a systemd host | [Running the agent](#running-the-agent) |
 | `install_path_unsafe`, `install_pins_differ` | install | See step 2 | Fix the path; for other pins, remove the agent's state first |
@@ -883,28 +883,28 @@ Run in CI: systemd on Ubuntu 24.04, in the `systemd-sandbox` job
 (`test/systemd/agent-smoke.sh` and `TestAgentSystemdSmoke`, 03-08): both
 units under real systemd against the runner's own `ssh.service`, the first
 apply through `systemctl`, a certificate login, the heartbeat in `keyroster
-host status`, an identity rotation as the real `keyroster-agent` user, the
+host status`, an identity rotation as the real `certlease-agent` user, the
 cross-user writes below, and `systemd-analyze security` for both units.
 OpenRC and the other distributions' service managers are UNVERIFIED until
 03-16; so is every step on the homelab.
 
-`keyroster-agent install` writes the agent's two services (root:root): on
+`certlease-agent install` writes the agent's two services (root:root): on
 a systemd host (`/run/systemd/system` exists) the units
-`/etc/systemd/system/keyroster-agent.service` and
-`keyroster-agent-fetch.service` (0644); on an OpenRC host
-(`/sbin/openrc-run` exists) the scripts `/etc/init.d/keyroster-agent` and
-`/etc/init.d/keyroster-agent-fetch` (0755). With neither it refuses
+`/etc/systemd/system/certlease-agent.service` and
+`certlease-agent-fetch.service` (0644); on an OpenRC host
+(`/sbin/openrc-run` exists) the scripts `/etc/init.d/certlease-agent` and
+`/etc/init.d/certlease-agent-fetch` (0755). With neither it refuses
 `install_no_service_manager`, and on a systemd host without
 `/etc/ssh/sshd_config.d` it refuses `install_no_sshd_config_d`, both before
-it writes anything. It creates `/etc/ssh/keyroster` (root:root 0755) before
+it writes anything. It creates `/etc/ssh/certlease` (root:root 0755) before
 the units, because systemd refuses to start a unit whose `ReadWritePaths`
 path does not exist. It neither enables nor starts them. Edit them only
 through drop-ins (`systemctl edit`): a later `install` writes them again.
 
 | Unit | Runs as | May write (`ReadWritePaths`, everything else read-only) | Network |
 |---|---|---|---|
-| `keyroster-agent-fetch.service` | `keyroster-agent`, no capabilities, `NoNewPrivileges` | `/var/lib/keyroster-agent-fetch /var/lib/keyroster-agent/spool`; it reads `/etc/keyroster-agent/fetch.json` and the outbox | IPv4 and IPv6 sockets only (`RestrictAddressFamilies=AF_INET AF_INET6`: no Unix, netlink or packet sockets). The unit does not restrict destinations: the server's address is not known when `install` writes it; a host firewall can restrict them |
-| `keyroster-agent.service` | root, no capabilities, `NoNewPrivileges` | `/etc/ssh/keyroster /etc/ssh/sshd_config.d /var/lib/keyroster-agent` (the spool and the outbox are inside the state directory) | loopback only: `IPAddressDeny=any`, `IPAddressAllow=localhost` (its self-test; the owner's D-05 answer `loopback-only`) |
+| `certlease-agent-fetch.service` | `certlease-agent`, no capabilities, `NoNewPrivileges` | `/var/lib/certlease-agent-fetch /var/lib/certlease-agent/spool`; it reads `/etc/certlease-agent/fetch.json` and the outbox | IPv4 and IPv6 sockets only (`RestrictAddressFamilies=AF_INET AF_INET6`: no Unix, netlink or packet sockets). The unit does not restrict destinations: the server's address is not known when `install` writes it; a host firewall can restrict them |
+| `certlease-agent.service` | root, no capabilities, `NoNewPrivileges` | `/etc/ssh/certlease /etc/ssh/sshd_config.d /var/lib/certlease-agent` (the spool and the outbox are inside the state directory) | loopback only: `IPAddressDeny=any`, `IPAddressAllow=localhost` (its self-test; the owner's D-05 answer `loopback-only`) |
 
 `/etc/ssh` itself stays read-only to the applier's unit. That is why taking
 over a Phase 2 host is a hand-run step (below), and why the unit's applier
@@ -917,7 +917,7 @@ once a connection started sshd, so after a boot the applier could neither
 apply nor check, and the first connection would start sshd with the trust
 files from before the boot. The applier's unit therefore creates
 `/run/sshd` (root:root 0755) before it starts (`ExecStartPre=+`, outside its
-sandbox). A hand-run `keyroster-agent apply --once` on such a host before
+sandbox). A hand-run `certlease-agent apply --once` on such a host before
 the unit ever ran needs `sudo install -d -m 0755 /run/sshd` first. (Found
 and run in CI by `agent-smoke.sh` on the runner's socket-activated sshd.)
 
@@ -925,20 +925,20 @@ and run in CI by `agent-smoke.sh` on the runner's socket-activated sshd.)
 
 ```
 systemctl daemon-reload
-systemctl enable --now keyroster-agent keyroster-agent-fetch
+systemctl enable --now certlease-agent certlease-agent-fetch
 ```
 
 or on OpenRC (UNVERIFIED until 03-16):
 
 ```
-rc-update add keyroster-agent default && rc-update add keyroster-agent-fetch default
-rc-service keyroster-agent start && rc-service keyroster-agent-fetch start
+rc-update add certlease-agent default && rc-update add certlease-agent-fetch default
+rc-service certlease-agent start && rc-service certlease-agent-fetch start
 ```
 
 The OpenRC scripts have no sandbox: the applier runs as root and the
-fetcher as `keyroster-agent` (`command_user`), and that user is the only
+fetcher as `certlease-agent` (`command_user`), and that user is the only
 separation. The fetcher's script creates its log,
-`/var/log/keyroster-agent-fetch.log`, as `keyroster-agent` 0640 before
+`/var/log/certlease-agent-fetch.log`, as `certlease-agent` 0640 before
 the start (`checkpath` in `start_pre`), because `start-stop-daemon` opens
 the log only after it dropped to that user (PR #72 review; UNVERIFIED
 until 03-16 like the rest of OpenRC).
@@ -950,46 +950,46 @@ approving the host and re-rendering its principals files, run once, from a
 root shell:
 
 ```
-sudo keyroster-agent apply --once
+sudo certlease-agent apply --once
 ```
 
 The applier's unit cannot remove files in `/etc/ssh`; the hand run can. The
 apply lock serialises it with the unit. Like `run`, `apply --once` defaults
-`--state-dir` to `/var/lib/keyroster-agent` and `--spool` to
+`--state-dir` to `/var/lib/certlease-agent` and `--spool` to
 `<state-dir>/spool`, so the command above needs no path flags.
 
 If a takeover's removal was cut short (the hand run stopped before it
 removed `50-keyroster.conf`), the units keep installing newer signed
 state, KRLs included, and log `phase2_adoption_pending` as a warning at
 every apply they run. They never finish the removal: the run loop may not
-take a host over. They write a drifted or missing `00-keyroster.conf`
+take a host over. They write a drifted or missing `00-certlease.conf`
 again only in an apply that installs newer signed state, as on any
 installed host (`dropin_drift`; a preflight trial drop-in, or an edit
 that makes `sshd -T` fail, is replaced at any apply they run). With
-nothing new to install they write nothing, and `keyroster-agent check`
+nothing new to install they write nothing, and `certlease-agent check`
 reports the drift until then. To finish, run once from a root shell:
 
 ```
-sudo keyroster-agent apply --once
+sudo certlease-agent apply --once
 ```
 
-It writes a drifted or missing `00-keyroster.conf` again first, checks it
+It writes a drifted or missing `00-certlease.conf` again first, checks it
 with `sshd -t` and `sshd -T`, reloads sshd and self-tests, then removes
 the Phase 2 files and the plan, with or without new signed state to
 install.
 
 The runbook's two lines are exempt only at the top level of
 `50-keyroster.conf` and only while the takeover's plan
-(`/var/lib/keyroster-agent/phase2-adopt.json`) is there. Any other trust
+(`/var/lib/certlease-agent/phase2-adopt.json`) is there. Any other trust
 setting beside them, either line inside a `Match` block (or in a
 `50-keyroster.conf` that an `Include` inside one reaches), and the two
 lines once the plan is gone are `foreign_trust_setting`:
-`keyroster-agent preflight` and `keyroster-agent check` report them, and
-the units' apply refuses them when it would rewrite `00-keyroster.conf`.
-The hand run `sudo keyroster-agent apply --once` does not check them
-while the plan is there: it rewrites `00-keyroster.conf` without the
+`certlease-agent preflight` and `certlease-agent check` report them, and
+the units' apply refuses them when it would rewrite `00-certlease.conf`.
+The hand run `sudo certlease-agent apply --once` does not check them
+while the plan is there: it rewrites `00-certlease.conf` without the
 foreign-trust preflight, then removes `50-keyroster.conf` with every line
-in it, and its copy in `/var/lib/keyroster-agent/phase2/` goes once the
+in it, and its copy in `/var/lib/certlease-agent/phase2/` goes once the
 removal has succeeded. So before the hand run, remove from
 `50-keyroster.conf`, or move to a file of your own, any line you added
 there. Run in CI (03-08e): `TestAdopt`
@@ -1005,7 +1005,7 @@ there. Run in CI (03-08e): `TestAdopt`
 `hand_run_removes_runbook_file_with_every_line`,
 `check_during_finished_removal_reports_no_runbook_line`) and
 `TestApplyFlags`. UNVERIFIED: the hand run's repair of a missing
-`00-keyroster.conf` with no new signed state to install (the test that
+`00-certlease.conf` with no new signed state to install (the test that
 repairs a missing one publishes a newer KRL first), the units' rewrite in an apply that installs only a newer bundle
 or directory (the tests publish a KRL), the trial and refused-edit
 repairs in this state (tested only on an installed host without a
@@ -1013,21 +1013,21 @@ takeover: `TestDropInRepair/noop_apply_replaces_trial_on_installed_host`,
 `dropin_sshd_refuses_repaired_by_noop_run`), and every case on a real host
 (no 03-16 drill cuts a takeover short).
 
-**What the units do.** `keyroster-agent run` looks at the spool every 5 s
+**What the units do.** `certlease-agent run` looks at the spool every 5 s
 and applies new signed state. It runs the drift check
 ([Drift](#drift)) after every apply and every 15 min, with a random 60 s
 either way. After every apply and every check it writes its status to
-`/var/lib/keyroster-agent/outbox/status.json` (root:keyroster-agent 0640,
+`/var/lib/certlease-agent/outbox/status.json` (root:certlease-agent 0640,
 written atomically without following links; its own copy is
-`/var/lib/keyroster-agent/heartbeat.json`, 0600). `keyroster-agent-fetch`
+`/var/lib/certlease-agent/heartbeat.json`, 0600). `certlease-agent-fetch`
 polls every 60 s, with a random 10 s either way. After every poll the
 server answered, it posts that status as a heartbeat, with its clock offset
 (`clock_offset_s`, below). Between the applier's writes the server already
 holds that status and answers `stale_heartbeat`; the fetcher logs nothing
 for it.
 
-The fetcher, as the real `keyroster-agent` user, cannot create a file in
-`/var/lib/keyroster-agent` (where `pending.json` lives), in `accepted/` or
+The fetcher, as the real `certlease-agent` user, cannot create a file in
+`/var/lib/certlease-agent` (where `pending.json` lives), in `accepted/` or
 in the outbox, nor overwrite `pins.json`, `outbox/status.json` or
 `outbox/accepted.json`. It can read the outbox and write the spool. The
 applier never reads the outbox. (Run in CI: `agent-smoke.sh`, with the real
@@ -1045,7 +1045,7 @@ capture holds, the capture's KRL still lands. The cases:
   in force and of the new one);
 - a verified bundle carries a CA line the host's `ssh-keygen` refuses
   (`ca_line_rejected`);
-- no directory is accepted, after `keyroster-agent reset-directory` and
+- no directory is accepted, after `certlease-agent reset-directory` and
   before the fetcher spools one.
 
 The applier then installs the capture's KRL alone, verified again against
@@ -1189,7 +1189,7 @@ review F8, 03-08j). An apply reads at most 64 versions of each kind past
 the ones the host holds. When the newest of those is one the host cannot
 apply (`generation_too_large`, `ca_line_rejected`), the applier records
 that verified state as unapplied, in
-`/var/lib/keyroster-agent/unapplied.json` (root, 0600), and the next apply
+`/var/lib/certlease-agent/unapplied.json` (root, 0600), and the next apply
 reads past it, so a fixed version published later arrives. While the host
 keeps refusing, the walk moves about 64 versions per retry (60 s), and at
 once when the fetcher brings new versions. Meanwhile only KRLs apply; the
@@ -1220,7 +1220,7 @@ the code; UNVERIFIED: no test offers one). Run in CI for an accepted directory:
 version the same check runs on the record's bytes; that is reasoned from
 the code (UNVERIFIED: no test offers it there). A host catching up across a policy rotation
 still holds at its bundle in force and applies the directory, as without
-a record. `keyroster-agent reset-directory` drops the record's directory
+a record. `certlease-agent reset-directory` drops the record's directory
 along with the accepted one. Otherwise, publishing a fixed version is
 enough, and no reset is needed.
 
@@ -1236,7 +1236,7 @@ KRLs signed by the recorded bundle's key. Run in CI (03-08k):
 `directory_not_verified` while its status shows an unapplied bundle,
 remove the record with the steps in the next paragraph: the recorded
 bundle is ahead of the accepted one here, so all four steps apply.
-`keyroster-agent reset-directory` also clears it once the newest
+`certlease-agent reset-directory` also clears it once the newest
 directory then verifies standalone.
 
 Removing `unapplied.json` by hand makes the host read from its accepted
@@ -1253,12 +1253,12 @@ Whenever the record's bundle part is ahead of the accepted bundle (the
 status shows an unapplied bundle), remove it with these steps, whether
 or not a bundle in between replaced the ops key:
 
-1. `sudo rm /var/lib/keyroster-agent/unapplied.json`;
-2. `sudo keyroster-agent apply --once` (it writes the accepted versions);
+1. `sudo rm /var/lib/certlease-agent/unapplied.json`;
+2. `sudo certlease-agent apply --once` (it writes the accepted versions);
 3. restart the fetcher, which polls at once
-   (`sudo systemctl restart keyroster-agent-fetch`, or
-   `sudo rc-service keyroster-agent-fetch restart`);
-4. `sudo keyroster-agent apply --once` again.
+   (`sudo systemctl restart certlease-agent-fetch`, or
+   `sudo rc-service certlease-agent-fetch restart`);
+4. `sudo certlease-agent apply --once` again.
 
 Without the restart in step 3, the `bundle_chain_gap` the next apply
 can report (above) lasts until the fetcher's next scheduled poll and the
@@ -1391,9 +1391,9 @@ KRL v1793196839 on 3/3 hosts
 user CA keys of bundle v3 live on 1/3 hosts
 
 HOST  DIRECTORY ENTRY               LAST SEEN  STATUS   BUNDLE  DIRECTORY  KRL          GENERATION  AGENT                   DRIFT  LAST APPLY  BEHIND                     ALERTS
-web1  active                        12s ago    4m ago   v3      v7         v1793196839  12          keyroster-agent v0.4.0  no     ok          -                          -
-web2  active                        40s ago    40s ago  v3      v7         v1793196839  9           keyroster-agent v0.4.0  no     ok          -                          pending: intermediate
-web3  removed, served until forget  5m ago     12m ago  v2*     v6*        v1793196839  4           keyroster-agent v0.3.0  no     ok          v3 for 5h (not_delivered)  silent
+web1  active                        12s ago    4m ago   v3      v7         v1793196839  12          certlease-agent v0.4.0  no     ok          -                          -
+web2  active                        40s ago    40s ago  v3      v7         v1793196839  9           certlease-agent v0.4.0  no     ok          -                          pending: intermediate
+web3  removed, served until forget  5m ago     12m ago  v2*     v6*        v1793196839  4           certlease-agent v0.3.0  no     ok          v3 for 5h (not_delivered)  silent
 ```
 
 **The live count and the new columns (03-12d).** `user CA keys of
@@ -1411,20 +1411,20 @@ drift check found drift or failed, that has not run a check yet, or
 whose last check is older than its last apply is not counted until the
 agent's own next clean check reaches the server (the agent checks after
 every apply it runs itself and every 15 min, with a random 60 s either
-way; after `keyroster-agent apply --once` by hand the next periodic
+way; after `certlease-agent apply --once` by hand the next periodic
 check counts), and a note names the reason. A clean check that ends
 after an apply committed a newer generation is not reported as the
 host's last check: the host waits for a check of the new generation
 (drift a check finds is always reported). Running
-`keyroster-agent check` as root on the host shows the host's own report,
+`certlease-agent check` as root on the host shows the host's own report,
 but it writes no status and so does not change the count. A stuck host
 is not counted until root has recovered it
 ([Manual recovery](#manual-recovery)) and the agent's next clean check
 has run. A host with 255 or more principals files cannot be
 confirmed from its status, which lists only its first 256 files
-(`files_truncated`); check it by running `keyroster-agent check` as root
+(`files_truncated`); check it by running `certlease-agent check` as root
 on the host. M counts every row, so a removed host that is still served
-keeps M above X until `keyroster host forget`. Hosts that keyroster-agent
+keeps M above X until `keyroster host forget`. Hosts that certlease-agent
 does not manage are not in the count (step 1). The count is the server's
 word and each host's own report, not enforcement, and `--json` prints the
 server's answer unchanged, without a count. After the count, one line per
@@ -1490,7 +1490,7 @@ A removal the host confirmed before the name was used again stays
 confirmed until the host's own heartbeat shows principals again (owner
 decision D-R1, 03-08b; see [Removing a host](#removing-a-host), step 2).
 Convergence is the server's report of what each host said: run
-`keyroster-agent check` on a host to see it there. The CLI refuses an
+`certlease-agent check` on a host to see it there. The CLI refuses an
 answer whose fields do not check out, and prints nothing outside printable
 ASCII. (Run in CI: `TestHostStatus`, `TestHeartbeat`,
 `TestAgentStatusEndToEnd`, `TestServedLine`.)
@@ -1507,7 +1507,7 @@ the order depends on what the new agent keeps:
      step 2);
   3. forget the old agent (`keyroster host forget --identity <identity>`,
      the command host pending prints for it);
-  4. mint a new join token and run `keyroster-agent install` again
+  4. mint a new join token and run `certlease-agent install` again
      ([Enrolling a host](#enrolling-a-host));
   5. approve it (`keyroster host approve <name> ...`).
 
@@ -1548,7 +1548,7 @@ compromised fetcher can therefore withhold a new KRL or directory version
 from the spool and report it applied, and `keyroster host status` then
 shows the host as converged. The host still logs `krl_stale` at error
 level in its own journal (journald priority 3) once the KRL in force is
-24 h old, and `keyroster-agent check` on the host shows what is installed
+24 h old, and `certlease-agent check` on the host shows what is installed
 there. A status signed by the applier is a possible later plan (threat row
 T-03-284, pending todo `signed-applier-status`).
 
@@ -1563,7 +1563,7 @@ T-03-284, pending todo `signed-applier-status`).
   than 32 min old (two drift-check periods of 15 min with up to 60 s of
   jitter; one exactly 32 min old is not flagged). The applier writes a
   status after every apply and every check, so its unit
-  (`keyroster-agent.service`) has stopped or cannot write while the
+  (`certlease-agent.service`) has stopped or cannot write while the
   fetcher keeps polling: nothing checks drift or applies revocations
   there. (Run in CI: `TestStatusStale`, `TestHostStatusAge`; PR #72
   review.)
@@ -1641,10 +1641,10 @@ T-03-284, pending todo `signed-applier-status`).
 **Rotating the agent's identity.** On the host:
 
 ```
-sudo -u keyroster-agent keyroster-agent-fetch --rotate-identity
+sudo -u certlease-agent certlease-agent-fetch --rotate-identity
 ```
 
-It makes a new key, writes it to `/var/lib/keyroster-agent-fetch/identity.next`
+It makes a new key, writes it to `/var/lib/certlease-agent-fetch/identity.next`
 (0600) before it asks the server, and asks over mTLS with the current
 identity, signed by the current key. On the server's answer the new key
 becomes `identity.key`; from then on the old certificate gets
@@ -1660,10 +1660,10 @@ keeping the file, when it cannot reach the server (PR #72 review). The
 server allows one rotation per agent an hour
 (`identity_rotation_too_soon`). The rotation and the
 polls hold one lock, and the running service picks the new key up at its
-next poll. Run it as `keyroster-agent`: as root it is refused
+next poll. Run it as `certlease-agent`: as root it is refused
 `fetch_dir_not_owned`, because the keys must stay the service user's.
 Compare the new identity with `keyroster host status --json`
-(`identity_spki_sha256`) or `keyroster-agent identity`. (Run in CI:
+(`identity_spki_sha256`) or `certlease-agent identity`. (Run in CI:
 `TestIdentityRotation`, and with the real users under systemd in
 `agent-smoke.sh`.)
 
@@ -1673,7 +1673,7 @@ new identity and the client's address) and records it on the agent's row.
 `keyroster host status` shows `identity rotated <age>` for 7 days, and
 `--json` carries `identity_rotated_at` and `identity_rotations` (owner
 decision D-R1, PR #72). A rotation nobody ran on the host means its
-identity key (`/var/lib/keyroster-agent-fetch/identity.key`) may be
+identity key (`/var/lib/certlease-agent-fetch/identity.key`) may be
 stolen: whoever holds it can rotate the row to a key of their own, from
 anywhere. The real host then gets `unknown_agent`, which its fetcher logs
 at error level (`ERROR unknown_agent`, journald priority 3), and it gets no
@@ -1687,7 +1687,7 @@ revocations from then on. Treat the row as lost, and re-enroll the host:
    and `TestHostForgetHostGone`; this step on a real host is UNVERIFIED
    until 03-16.)
 2. On the host, as root, find out how the key left it. Stop both units,
-   delete `/var/lib/keyroster-agent-fetch/identity.key` (and
+   delete `/var/lib/certlease-agent-fetch/identity.key` (and
    `identity.next`, if present), so the fetcher makes a new identity at its
    next start, and enroll the host again with a new join token
    ([Enrolling a host](#enrolling-a-host)).
@@ -1733,14 +1733,14 @@ real host until 03-16.
 
 **Where it lives.**
 
-- `/etc/ssh/keyroster/host/<key sha256>-<serial>-cert.pub`, with one
-  `HostCertificate` line per certificate in `00-keyroster.conf`, after the
+- `/etc/ssh/certlease/host/<key sha256>-<serial>-cert.pub`, with one
+  `HostCertificate` line per certificate in `00-certlease.conf`, after the
   three trust lines. The agent's record of what it installed is
   `<state>/hostcert.json`. Edit none of them by hand.
 - A `HostCertificate` line anywhere else in sshd's configuration is
   `foreign_host_certificate`: the agent certifies nothing until that line
   is removed, and never edits it.
-- `00-keyroster.conf` must not be included from inside a `Match` block. If
+- `00-certlease.conf` must not be included from inside a `Match` block. If
   it is, the agent drops its `HostCertificate` lines and reports
   `hostcert_in_match`. (That sshd refuses `HostCertificate` inside `Match`
   is upstream behaviour, UNVERIFIED in this repository.)
@@ -1767,7 +1767,7 @@ host-level hold or a record code from the table, `refused:<detail>` for a
 key held by a sticky refusal (for example `refused:cert_revoked`), or
 `backoff` for a key waiting out a transient outcome. The transient codes
 themselves (`host_cert_recent`, `served_cert_mismatch`, a failed install, no
-answer) are in the agent's log (`journalctl -u keyroster-agent`), not in
+answer) are in the agent's log (`journalctl -u certlease-agent`), not in
 host status.
 
 | Code | What it means | What to do |
@@ -1777,7 +1777,7 @@ host status.
 | `directory_unauthorized` | The stored directory is not signed under the policy in force | Sign the directory again under the policy |
 | `host_disabled`, `host_removed` | The entry is disabled or gone; nothing is renewed | Nothing, or enable the entry again |
 | `host_keys_rotated`, `host_keys_disagree` | sshd's host keys are not the entry's | Update the entry's keys (`keyroster host` commands) |
-| `no_generation`, `apply_unfinished` | The agent has not installed trust files yet, or an apply is unfinished; the step writes nothing | Let `keyroster-agent run` finish an apply |
+| `no_generation`, `apply_unfinished` | The agent has not installed trust files yet, or an apply is unfinished; the step writes nothing | Let `certlease-agent run` finish an apply |
 | `foreign_host_certificate` | A `HostCertificate` line outside the agent's drop-in | Remove that line |
 | `hostcert_in_match` | The drop-in is read inside a `Match` block | Move the `Include` out of the `Match` block |
 | `host_cert_algorithm_disabled` | sshd's `HostKeyAlgorithms` leaves out the certificate algorithm | Allow the certificate algorithm in sshd |
@@ -1810,7 +1810,7 @@ hold.
 The agent retries every 60 s in the last stretch of a certificate's life. A
 lagging agent bundle does not matter: the signer chooses the lifetime.
 
-**Upgrade order:** keyroster-signer, then keyroster-server, then the agents.
+**Upgrade order:** certlease-signer, then keyroster-server, then the agents.
 An older server refuses heartbeats with the new fields, and an older signer
 answers the new request as malformed.
 
@@ -1912,7 +1912,7 @@ useradd --system --no-create-home --home-dir /nonexistent --shell /usr/bin/nolog
 usermod --password '*' "$name"
 ```
 
-Then run `keyroster-agent preflight`: a healthy account gives no finding of
+Then run `certlease-agent preflight`: a healthy account gives no finding of
 code `probe_account`.
 
 **Why exactly `*`.** `*` is no usable password and not locked. A field that
@@ -1925,7 +1925,7 @@ password, which the agent refuses (owner answer Q3, 2026-11-07: no usable
 or empty password, `*` recommended).
 
 **What the agent checks.** Before every addition, and in
-`keyroster-agent preflight` and `keyroster-agent check` (report only:
+`certlease-agent preflight` and `certlease-agent check` (report only:
 neither refuses nor counts as drift because of it), in this order,
 stopping at the first failure: the account's line in `<root>/etc/passwd`
 (it exists once, parses, has a uid other than 0 and a nologin shell); the
@@ -1958,7 +1958,7 @@ An AllowGroups list that names none of the account's groups in
 lists `files` alone, `systemd` beside it at most, or when the file is
 missing. With another source (`sss`, `ldap`, `compat`) sshd may still
 admit the account through a group from NSS, so nothing is held and the
-positive probe decides. `keyroster-agent check` lists every exclusion of
+positive probe decides. `certlease-agent check` lists every exclusion of
 the probe account that is possible but not certain under its exclusions,
 report only (no drift, exit code unchanged).
 
@@ -2029,18 +2029,18 @@ change.
 
 **Another account name.** The default is `certlease-probe`. For another
 name, create it with `CERTLEASE_PROBE_NAME=NAME` and the block, then
-override the applier's command line with `systemctl edit keyroster-agent`:
+override the applier's command line with `systemctl edit certlease-agent`:
 an empty `ExecStart=` line clears the unit's own, and the next line is the
-original one (as `systemctl cat keyroster-agent` shows it; here with the
+original one (as `systemctl cat certlease-agent` shows it; here with the
 defaults of `install`) with `--probe-account NAME` added:
 
 ```ini
 [Service]
 ExecStart=
-ExecStart=/usr/local/bin/keyroster-agent run --state-dir /var/lib/keyroster-agent --probe-account NAME
+ExecStart=/usr/local/bin/certlease-agent run --state-dir /var/lib/certlease-agent --probe-account NAME
 ```
 
-`keyroster-agent preflight` and `keyroster-agent check` take the same
+`certlease-agent preflight` and `certlease-agent check` take the same
 `--probe-account NAME`.
 
 **Upgrade order.** Upgrade the signer first, then the server, then the
@@ -2073,17 +2073,17 @@ released agent refuses `--probe-self-test off`.
 ## Manual recovery
 
 When `keyroster host status` shows `stuck: pending_state_unknown`,
-something other than the agent changed `/etc/ssh/keyroster`: `current` or
+something other than the agent changed `/etc/ssh/certlease`: `current` or
 `last-good` is not a link to one of the agent's generations, or one is
 missing. Until it is resolved, the host applies nothing, revocations
 included, which is why the alert exists. On the host, as root:
 
-1. Inspect `/etc/ssh/keyroster/current` and `/etc/ssh/keyroster/last-good`
-   (`ls -l /etc/ssh/keyroster`), and find out what changed them.
+1. Inspect `/etc/ssh/certlease/current` and `/etc/ssh/certlease/last-good`
+   (`ls -l /etc/ssh/certlease`), and find out what changed them.
 2. Run
 
    ```
-   sudo keyroster-agent apply --once --recover-to-last-good
+   sudo certlease-agent apply --once --recover-to-last-good
    ```
 
    It waits the LoginGraceTime bound and points `current` at `last-good`
@@ -2155,7 +2155,7 @@ enrolled host can (D-03); that is the leak this order accepts.
    confirmation, and the `keyroster host forget --identity <identity>`
    command for it. `keyroster host status` shows the directory version the
    host applied and `host_removed` in its last apply; on the host, as root,
-   `/var/lib/keyroster-agent/status.json` names the same
+   `/var/lib/certlease-agent/status.json` names the same
    (`last_apply.directory_version`, `host_status`).
 
    The server records the removal version when it first serves the agent a
@@ -2260,7 +2260,7 @@ enrolled host can (D-03); that is the leak this order accepts.
    again and confirm promptly.
 
    **What happens.** The server checks the request against its row and
-   asks keyroster-signer, stating on its own whether its row was approved
+   asks certlease-signer, stating on its own whether its row was approved
    once. The signer checks the signatures under the rule above and refuses
    too few (`admin_quorum_not_met`), a signed approved-once that differs
    from the server's statement (`forget_facts_mismatch`), a host key that
@@ -2456,7 +2456,7 @@ The order:
 1. Install the agent and enable both units (03-07, 03-08). The fetcher
    enrolls, and once the signed state arrives the unit's applier reports
    `phase2_adoption_pending` and writes nothing. Before enrollment,
-   `sudo keyroster-agent preflight` already reports `phase2_adoptable` and
+   `sudo certlease-agent preflight` already reports `phase2_adoptable` and
    exits 0.
 2. Approve the host (`keyroster host approve`, 03-07).
 3. Re-render every principals file with
@@ -2464,19 +2464,19 @@ The order:
    `/etc/ssh/principals/<account>`. The approval installs a new directory
    version, and each file's second header line names the version it was
    rendered from, so files rendered before the approval no longer match.
-4. Run `sudo keyroster-agent apply --once` once, from a root shell. The
+4. Run `sudo certlease-agent apply --once` once, from a root shell. The
    apply lock serialises it with the unit. Unlike the hardened applier
    unit, the hand run can remove files in `/etc/ssh`.
 
-Step 4 writes the agent's generation and `00-keyroster.conf`, which sshd
+Step 4 writes the agent's generation and `00-certlease.conf`, which sshd
 reads before `50-keyroster.conf`. It proves with `sshd -T`, and with
 `sshd -T -C` for every managed account, that its values win, then reloads
 sshd and self-tests. Only once its generation is last-good does it remove
 the three Phase 2 paths: `50-keyroster.conf`, `keyroster_user_ca.pub`, each
 principals file it compared, and then the empty principals directory. They
-are copied to `/var/lib/keyroster-agent/phase2/` first and kept there until
+are copied to `/var/lib/certlease-agent/phase2/` first and kept there until
 the removal and an `sshd -t` have succeeded. A crash during the removal is
-resumed by the next `apply --once`. A resume that finds `00-keyroster.conf`
+resumed by the next `apply --once`. A resume that finds `00-certlease.conf`
 edited, or missing, first writes the agent's drop-in again, checks it with
 `sshd -t` and `sshd -T`, reloads sshd and self-tests, and only then removes
 anything. If the self-test fails, the agent's
@@ -2489,7 +2489,7 @@ difference:
   was rendered from another directory version (the report names both).
   Re-render it with `keyroster host principals <group> <account>`.
 - **The principal lines differ**: the report lists both sets. Re-render the
-  file, or run `sudo keyroster-agent apply --once --dry-run` to see what the
+  file, or run `sudo certlease-agent apply --once --dry-run` to see what the
   agent would install.
 - **A line to remove**: an extra line in `50-keyroster.conf`, or one of the
   settings in `sshd_config` or another drop-in, named by file and line.
@@ -2505,7 +2505,7 @@ Run in CI (`e2e-distro`, `TestDistroDrift`, 03-06); UNVERIFIED on a real
 host until 03-16.
 
 ```
-sudo keyroster-agent check
+sudo certlease-agent check
 ```
 
 It reports, as JSON, every way sshd or the installed files differ from
@@ -2521,11 +2521,11 @@ what the agent installed, and fixes nothing (AGENT-05):
   is searched for a trust setting outside the agent's drop-in; each is
   listed under `foreign` by file and line, and so is a file the agent
   cannot read safely (`sshd_config_unsafe`);
-- `00-keyroster.conf` must hold exactly what the agent writes; a missing,
+- `00-certlease.conf` must hold exactly what the agent writes; a missing,
   trial or edited drop-in is listed under `files`. The next apply that
   installs a new signed state repairs it (a trial, any apply);
 - the generation `current` names is re-hashed against its record in
-  `/var/lib/keyroster-agent/generations/<N>.json`. It resolves `current`
+  `/var/lib/certlease-agent/generations/<N>.json`. It resolves `current`
   once, so an apply that swaps it during the check cannot mix two
   generations;
 - accounts that `AllowUsers`, `AllowGroups`, `DenyUsers` or `DenyGroups`
@@ -2542,7 +2542,7 @@ generation installed). The check runs `sshd -T -C` with loopback client
 addresses only. A `Match Address` block that applies only to some remote
 client ranges (for example a tailnet's shared address space, RFC 6598) is
 therefore not checked, and an override there can go unreported.
-`keyroster-agent run` (the applier's unit) runs the same check after every
+`certlease-agent run` (the applier's unit) runs the same check after every
 apply and every 15 min, with a random 60 s either way, and reports its
 result in the heartbeat (`keyroster host status`, DRIFT; AGENT-05, 03-08;
 run in CI: `TestRunChecks`).
@@ -2585,14 +2585,14 @@ key"), and that runbook carries these steps into the rotation.
    through, which rewrites the drop-in, as every KRL does; `check`
    reports the drift and `trust_expired` meanwhile. The agent
    records every key it drops and never takes one back: a clock stepped
-   back, a rollback or `keyroster-agent reset-directory` does not bring it
+   back, a rollback or `certlease-agent reset-directory` does not bring it
    back. A clock stepped forward drops the keys being drained early, for
    good. A stopped agent narrows nothing: the key stays in `user_ca_keys`
    until the agent runs again.
 3. **What `check` reports.** Read the JSON of
 
    ```
-   sudo keyroster-agent check
+   sudo certlease-agent check
    ```
 
    - `draining`: each draining CA key of the accepted bundle with its
@@ -2603,9 +2603,9 @@ key"), and that runbook carries these steps into the rotation.
    - `trust_expired`: a drained key that `user_ca_keys` still holds. The
      applier applies again within one check period (15 min). If it
      stays, read the last apply in `keyroster host status` and the agent's
-     log (`journalctl -u keyroster-agent`).
+     log (`journalctl -u certlease-agent`).
    - `trust_latch`: `unreadable` when the agent's record of dropped keys,
-     `/var/lib/keyroster-agent/trust-dropped.json`, does not read (that is
+     `/var/lib/certlease-agent/trust-dropped.json`, does not read (that is
      the default `--state-dir`; on a host installed with another state
      directory the file is `trust-dropped.json` there, and the commands
      below take that path): it is not a regular file of mode 0600 owned by
@@ -2617,7 +2617,7 @@ key"), and that runbook carries these steps into the rotation.
      is what keeps a dropped key out: never edit its content. Repair it in
      one of two ways:
      - **From a backup of this host.** Stop the applier (`sudo systemctl
-       stop keyroster-agent`, or `sudo rc-service keyroster-agent stop`):
+       stop certlease-agent`, or `sudo rc-service certlease-agent stop`):
        an apply that runs while the file is missing reads it as empty and
        can write a new record over the one you restore. Make sure the
        host's clock is correct (`date -u` against a clock you trust;
@@ -2630,7 +2630,7 @@ key"), and that runbook carries these steps into the rotation.
        checks, and start the applier again:
 
        ```
-       sudo install -m 0600 -o root -g root /root/trust-dropped.json /var/lib/keyroster-agent/trust-dropped.json
+       sudo install -m 0600 -o root -g root /root/trust-dropped.json /var/lib/certlease-agent/trust-dropped.json
        ```
 
        Never extract the whole state directory over the host: its
@@ -2638,7 +2638,7 @@ key"), and that runbook carries these steps into the rotation.
        other files roll the agent's state back.
      - **Without a backup.** Stop the applier as above, make sure the
        host's clock is correct, remove the record with
-       `sudo rm /var/lib/keyroster-agent/trust-dropped.json` and start the
+       `sudo rm /var/lib/certlease-agent/trust-dropped.json` and start the
        applier again. A missing record reads as empty. The next apply that
        renders a new generation, which a new KRL, bundle or directory
        brings, records again every draining key whose end has passed by

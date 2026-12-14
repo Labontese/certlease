@@ -51,7 +51,7 @@ func caRotKeyLine(t *testing.T, path string) string {
 // file order: the file also lists the machine CA keys, which are dropped.
 func caRotUserCALines(t *testing.T, h *agentHost, userCAs ...string) []string {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "keyroster", "current", "user_ca_keys")) //nolint:gosec // test fixture
+	data, err := os.ReadFile(filepath.Join(h.root, "etc", "ssh", "certlease", "current", "user_ca_keys")) //nolint:gosec // test fixture
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func caRotInstall(t *testing.T, env *signerEnv, dir string, version string) func
 }
 
 // TestCANextAndAbort (03-12b, D-14, KEY-08) runs ceremony 1 and its abort
-// with the real binaries against an sshd that keyroster-agent drives: a
+// with the real binaries against an sshd that certlease-agent drives: a
 // prepared user CA key becomes next through a root ceremony, the host
 // trusts it beside the active key after the widening wait, and an abort
 // withdraws it at once, so a certificate it signed is refused. The
@@ -634,7 +634,7 @@ func caRotAgentHolds(t *testing.T, sock, fp string) {
 }
 
 // TestCARotationNoFailedLogin (03-12e2, D-14, KEY-08) runs a whole user CA
-// rotation with the real binaries against an sshd that keyroster-agent
+// rotation with the real binaries against an sshd that certlease-agent
 // drives through keyroster-server, while a certificate login runs every
 // second: prepare, ceremony 1, the install, the widening wait and the live
 // count; ceremony 2 (`root sign --ca-switch user --drain-allowance 60s`)
@@ -867,7 +867,7 @@ func TestCARotationNoFailedLogin(t *testing.T) {
 	code, report := runBin(t, agentBin(t), "", "check", "--state-dir", h.state, "--root", h.root,
 		"--sshd", filepath.Join(opensshPrefix(t), "sbin", "sshd"), "--sshd-config", h.sshd.cfg)
 	if code != 0 || strings.Contains(report, "trust_expired") || strings.Contains(report, "bundle_behind") {
-		t.Fatalf("keyroster-agent check after the drop exited %d, want 0 with no trust_expired and no bundle_behind:\n%s", code, report)
+		t.Fatalf("certlease-agent check after the drop exited %d, want 0 with no trust_expired and no bundle_behind:\n%s", code, report)
 	}
 	if got := caRotUserCALines(t, h, gen1, line2); len(got) != 1 || got[0] != line2 {
 		t.Fatalf("live user CA lines %q after the drop, want generation 2 only", got)

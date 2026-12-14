@@ -122,7 +122,7 @@ func TestDistroDetectStock(t *testing.T) {
 	t.Logf("FACT image=%s | detect_stock=%s %s %s %s", distro, svc.Manager, svc.SSHD, svc.Config, svc.Reload)
 }
 
-// TestDistroDetectRefusesSSHDArgs: keyroster-agent preflight without
+// TestDistroDetectRefusesSSHDArgs: certlease-agent preflight without
 // --sshd and --sshd-config, on a host whose OpenRC settings start sshd
 // with -o RevokedKeys=none, refuses with sshd_command_unknown (exit 3)
 // and writes nothing (D-R4). OpenRC's /etc/conf.d/sshd is the path a

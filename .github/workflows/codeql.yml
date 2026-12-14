@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends libpcsclite-dev
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
@@ -51,11 +51,11 @@ jobs:
         name: Build (static)
         run: CGO_ENABLED=0 go build ./...
       # The static build never compiles internal/keystore/piv or
-      # cmd/keyroster-signer/backends_piv.go (build tag piv), so build the
+      # cmd/certlease-signer/backends_piv.go (build tag piv), so build the
       # shipped piv variant as well for the extractor (E-WR-04).
       - if: matrix.language == 'go'
         name: Build (piv)
         run: CGO_ENABLED=1 go build -tags piv ./...
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: "/language:${{ matrix.language }}"

@@ -10,7 +10,7 @@ name: PIV
 # review.
 #
 # The job also proves the exclusion (T-01-53): default builds (CGO_ENABLED=0,
-# no tags) of keyroster and keyroster-signer link neither piv-go nor cgo.
+# no tags) of keyroster and certlease-signer link neither piv-go nor cgo.
 
 on:
   push:
@@ -62,8 +62,8 @@ jobs:
       # fake card (piv,pivfake, 03-12f).
       - name: Vet the tagged packages
         run: |
-          CGO_ENABLED=1 go vet -tags piv ./internal/keystore/piv/... ./cmd/keyroster-signer/...
-          CGO_ENABLED=1 go vet -tags piv,pivfake ./internal/keystore/piv/... ./cmd/keyroster-signer/...
+          CGO_ENABLED=1 go vet -tags piv ./internal/keystore/piv/... ./cmd/certlease-signer/...
+          CGO_ENABLED=1 go vet -tags piv,pivfake ./internal/keystore/piv/... ./cmd/certlease-signer/...
       # The lint job in ci.yml builds without tags, so it never sees the
       # piv package or the signer's piv-tagged files; lint them here with
       # the same pinned linter and config. piv,pivfake is a superset of the
@@ -74,7 +74,7 @@ jobs:
           CGO_ENABLED: "1"
         with:
           version: v2.14.0
-          args: --build-tags piv,pivfake ./internal/keystore/piv/... ./cmd/keyroster-signer/...
+          args: --build-tags piv,pivfake ./internal/keystore/piv/... ./cmd/certlease-signer/...
       # The tests use the fake card, so they build only with pivfake: with
       # -tags piv alone the package has no test files and would pass
       # silently, which the PASS-line loop refuses.
@@ -88,7 +88,7 @@ jobs:
       - name: Run the signer's PIV rotation leg on the fake card (race detector)
         run: |
           LOG="$RUNNER_TEMP/piv-rotation-leg.log"
-          CGO_ENABLED=1 go test -race -tags piv,pivfake -count=1 -timeout 15m -v -run '^TestSignerRestartMixedBundle$/^piv$' ./cmd/keyroster-signer/ 2>&1 | tee "$LOG"
+          CGO_ENABLED=1 go test -race -tags piv,pivfake -count=1 -timeout 15m -v -run '^TestSignerRestartMixedBundle$/^piv$' ./cmd/certlease-signer/ 2>&1 | tee "$LOG"
           grep -qE -- '^ *--- PASS: TestSignerRestartMixedBundle/piv \(' "$LOG"
           if grep -qF -- '--- SKIP: TestSignerRestartMixedBundle/' "$LOG"; then echo "the PIV rotation leg skipped" >&2; exit 1; fi
       # The release guard (03-12f): the release piv build leaves out fake.go,
@@ -96,15 +96,15 @@ jobs:
       # symbol. (1a) and (3a) are positive controls, so that a broken go
       # list or nm cannot pass the checks after them; a failing go list in
       # (1) counts as listing fake.go.
-      - name: Build keyroster-signer with the PIV backend
+      - name: Build certlease-signer with the PIV backend
         run: |
-          CGO_ENABLED=1 go build -tags piv -o "$RUNNER_TEMP/keyroster-signer-piv" ./cmd/keyroster-signer
-          go version -m "$RUNNER_TEMP/keyroster-signer-piv" | tee "$RUNNER_TEMP/piv-buildinfo.txt"
+          CGO_ENABLED=1 go build -tags piv -o "$RUNNER_TEMP/certlease-signer-piv" ./cmd/certlease-signer
+          go version -m "$RUNNER_TEMP/certlease-signer-piv" | tee "$RUNNER_TEMP/piv-buildinfo.txt"
           grep -q 'github.com/go-piv/piv-go/v2' "$RUNNER_TEMP/piv-buildinfo.txt"
           grep -q 'CGO_ENABLED=1' "$RUNNER_TEMP/piv-buildinfo.txt"
           # release piv guard: begin
           tags=piv
-          bin="$RUNNER_TEMP/keyroster-signer-piv"
+          bin="$RUNNER_TEMP/certlease-signer-piv"
           go tool nm "$bin" >"$RUNNER_TEMP/piv-syms.txt"
           if ! go list -tags "$tags,pivfake" -f '{{join .GoFiles " "}}' ./internal/keystore/piv | tr ' ' '\n' | grep -Fqx fake.go; then echo "release piv guard: (1a) the pivfake build does not list fake.go, so check (1) proves nothing" >&2; exit 1; fi
           if { go list -tags "$tags" -f '{{join .GoFiles " "}}' ./internal/keystore/piv || echo fake.go; } | tr ' ' '\n' | grep -Fqx fake.go; then echo "release piv guard: (1) the release build lists fake.go" >&2; exit 1; fi
@@ -116,12 +116,12 @@ jobs:
       - name: Default builds exclude piv-go and cgo
         run: |
           CGO_ENABLED=0 go build ./...
-          deps=$(CGO_ENABLED=0 go list -deps ./cmd/keyroster-signer ./cmd/keyroster)
+          deps=$(CGO_ENABLED=0 go list -deps ./cmd/certlease-signer ./cmd/keyroster)
           if grep -q 'github.com/go-piv/piv-go' <<<"$deps"; then
             echo "a default build links piv-go" >&2
             exit 1
           fi
-          for cmd in keyroster keyroster-signer; do
+          for cmd in keyroster certlease-signer; do
             CGO_ENABLED=0 go build -o "$RUNNER_TEMP/$cmd" "./cmd/$cmd"
             go version -m "$RUNNER_TEMP/$cmd" >"$RUNNER_TEMP/$cmd-buildinfo.txt"
             grep -q 'CGO_ENABLED=0' "$RUNNER_TEMP/$cmd-buildinfo.txt"
@@ -130,4 +130,4 @@ jobs:
               exit 1
             fi
           done
-          echo "default keyroster and keyroster-signer: CGO_ENABLED=0, no piv-go"
+          echo "default keyroster and certlease-signer: CGO_ENABLED=0, no piv-go"

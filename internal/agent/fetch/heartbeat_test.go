@@ -27,7 +27,7 @@ import (
 
 // validStatus is a status that passes heartbeat.Validate.
 func validStatus(seq uint64) heartbeat.Status {
-	return heartbeat.Status{AgentVersion: "keyroster-agent (devel)", Files: []heartbeat.File{}, Seq: seq}
+	return heartbeat.Status{AgentVersion: "certlease-agent (devel)", Files: []heartbeat.File{}, Seq: seq}
 }
 
 // putStatus writes s as the applier's outbox/status.json.
@@ -494,7 +494,7 @@ func TestUnknownAgentLoggedAtError(t *testing.T) {
 	defer cancel()
 	_ = ts.f.Run(ctx)
 	out := log.String()
-	if !strings.HasPrefix(out, "<3>keyroster-agent-fetch: ERROR unknown_agent: ") || strings.Count(out, "unknown_agent") != 1 {
+	if !strings.HasPrefix(out, "<3>certlease-agent-fetch: ERROR unknown_agent: ") || strings.Count(out, "unknown_agent") != 1 {
 		t.Fatalf("the fetcher's log for an unknown identity, want one <3> ERROR unknown_agent line:\n%s", out)
 	}
 }

@@ -22,8 +22,8 @@ import (
 // The paths test/systemd/agent-smoke.sh sets up before it runs this test
 // as root on a throwaway systemd host (03-08).
 const (
-	smokeAgent = "/usr/local/bin/keyroster-agent"
-	smokeState = "/var/lib/keyroster-agent"
+	smokeAgent = "/usr/local/bin/certlease-agent"
+	smokeState = "/var/lib/certlease-agent"
 )
 
 // systemctl runs systemctl with args and fails the test on an error.
@@ -55,12 +55,12 @@ func sshdProbeLines(t *testing.T, since time.Time, account string) []string {
 func journal(t *testing.T, since time.Time) string {
 	t.Helper()
 	out, _ := exec.Command("journalctl", "--no-pager", "-o", "cat", "--since", since.Format("2006-01-02 15:04:05"), //nolint:gosec // test-only, fixed binary
-		"-u", "keyroster-agent", "-u", "keyroster-agent-fetch").CombinedOutput()
+		"-u", "certlease-agent", "-u", "certlease-agent-fetch").CombinedOutput()
 	return string(out)
 }
 
 // TestAgentSystemdSmoke runs both agent units under real systemd against
-// the runner's own ssh.service (03-08, PLAT-01): keyroster-agent install
+// the runner's own ssh.service (03-08, PLAT-01): certlease-agent install
 // writes the units, systemd starts them, the host enrolls and is
 // approved, the first apply reloads sshd through systemd, a certificate
 // logs in to 127.0.0.1 as the probe-free account, and the heartbeat
@@ -96,11 +96,11 @@ func TestAgentSystemdSmoke(t *testing.T) {
 
 	code, out := runBin(t, smokeAgent, "", "install", "--join-file", joinFile)
 	if code != 0 {
-		t.Fatalf("keyroster-agent install exited %d:\n%s", code, out)
+		t.Fatalf("certlease-agent install exited %d:\n%s", code, out)
 	}
-	t.Logf("keyroster-agent install:\n%s", out)
+	t.Logf("certlease-agent install:\n%s", out)
 	systemctl(t, "daemon-reload")
-	systemctl(t, "start", "keyroster-agent.service", "keyroster-agent-fetch.service")
+	systemctl(t, "start", "certlease-agent.service", "certlease-agent-fetch.service")
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("unit journals:\n%s", journal(t, since))
@@ -116,7 +116,7 @@ func TestAgentSystemdSmoke(t *testing.T) {
 	}
 	code, ident := runBin(t, smokeAgent, "", "identity")
 	if code != 0 {
-		t.Fatalf("keyroster-agent identity exited %d:\n%s", code, ident)
+		t.Fatalf("certlease-agent identity exited %d:\n%s", code, ident)
 	}
 	args := []string{"host", "approve", "runner", "--group", "lab", "--principal", "runner", "--yes"}
 	for _, l := range strings.Split(strings.TrimSpace(ident), "\n") {
@@ -190,19 +190,19 @@ func TestAgentSystemdSmoke(t *testing.T) {
 	t.Logf("keyroster host status under systemd:\n%s", text)
 	// Identity rotation with the real users, while the unit polls: root
 	// is refused (it would leave keys the service cannot read), the
-	// keyroster-agent user rotates, and the running fetcher's next poll
+	// certlease-agent user rotates, and the running fetcher's next poll
 	// uses the new identity (it reloads it under the shared flock).
-	if out, err := exec.Command("/usr/local/bin/keyroster-agent-fetch", "--rotate-identity").CombinedOutput(); err == nil || !strings.Contains(string(out), "fetch_dir_not_owned") {
+	if out, err := exec.Command("/usr/local/bin/certlease-agent-fetch", "--rotate-identity").CombinedOutput(); err == nil || !strings.Contains(string(out), "fetch_dir_not_owned") {
 		t.Fatalf("--rotate-identity as root: %v\n%s", err, out)
 	} else {
 		t.Logf("--rotate-identity as root refused: %s", strings.TrimSpace(string(out)))
 	}
 	oldID := a.Hosts[0].IdentitySPKISHA256
-	rot, err := exec.Command("runuser", "-u", "keyroster-agent", "--", "/usr/local/bin/keyroster-agent-fetch", "--rotate-identity").CombinedOutput()
+	rot, err := exec.Command("runuser", "-u", "certlease-agent", "--", "/usr/local/bin/certlease-agent-fetch", "--rotate-identity").CombinedOutput()
 	if err != nil {
-		t.Fatalf("--rotate-identity as keyroster-agent: %v\n%s", err, rot)
+		t.Fatalf("--rotate-identity as certlease-agent: %v\n%s", err, rot)
 	}
-	t.Logf("--rotate-identity as keyroster-agent: %s", strings.TrimSpace(string(rot)))
+	t.Logf("--rotate-identity as certlease-agent: %s", strings.TrimSpace(string(rot)))
 	rotatedAt := time.Now()
 	for deadline := time.Now().Add(150 * time.Second); ; time.Sleep(5 * time.Second) {
 		if err := json.Unmarshal([]byte(kr("host", "status", "--json")), &a); err != nil {
@@ -253,7 +253,7 @@ func TestAgentSystemdSmoke(t *testing.T) {
 		start := time.Now()
 		revokeSerial(t, env.Signer, rc.serial)
 		for deadline := time.Now().Add(240 * time.Second); ; time.Sleep(5 * time.Second) {
-			if b, err := os.ReadFile("/etc/ssh/keyroster/current/revoked.krl"); err == nil {
+			if b, err := os.ReadFile("/etc/ssh/certlease/current/revoked.krl"); err == nil {
 				if k, err := krl.Parse(b); err == nil && k.RevokesSerial(ca, serial) {
 					break
 				}
@@ -302,7 +302,7 @@ func TestAgentSystemdSmoke(t *testing.T) {
 		kr("role", "update", "ops", "--principal", "role:ops", "--principal", "role:smoke2", "--yes")
 		for deadline := time.Now().Add(420 * time.Second); ; time.Sleep(5 * time.Second) {
 			b, err := os.ReadFile(filepath.Join(smokeState, "status.json"))
-			p, perr := os.ReadFile("/etc/ssh/keyroster/current/principals/" + account) //nolint:gosec // G304: the generation under test
+			p, perr := os.ReadFile("/etc/ssh/certlease/current/principals/" + account) //nolint:gosec // G304: the generation under test
 			la := &st.LastApply
 			if err == nil && perr == nil && json.Unmarshal(b, &st) == nil && la.ProbePositive == "pass" && la.ProbeNegative == "pass" &&
 				la.Detail == "" && len(la.Errors) == 0 && !la.Rollback && strings.Contains(string(p), "\nrole:smoke2\n") {

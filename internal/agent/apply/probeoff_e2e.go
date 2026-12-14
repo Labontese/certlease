@@ -1,4 +1,4 @@
-//go:build linux && keyroster_e2e
+//go:build linux && certlease_e2e
 
 package apply
 

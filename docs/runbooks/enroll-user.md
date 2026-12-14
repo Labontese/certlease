@@ -15,7 +15,7 @@ signer.
 > `user pending`, `user approve` (without `--fingerprint`, and with
 > `--fingerprint ... --yes`, also with `--out`), `user list`,
 > `directory sign` (with `--yes`, and its refusal without a terminal),
-> `directory install`, and on the signer side `keyroster-signer export-log`
+> `directory install`, and on the signer side `certlease-signer export-log`
 > with `keyroster audit verify`. **UNVERIFIED end to end**, tested only
 > against a fake server in the CLI's unit tests: `user disable`,
 > `user enable`, and the interactive `Sign directory version N? [y/N]`
@@ -349,8 +349,8 @@ On the signer host, export the signer's log and verify it against the root
 pins you hold on paper:
 
 ```
-runuser -u keyroster-signer -g keyroster-signer -G tss -- \
-  keyroster-signer export-log --state-dir /var/lib/keyroster-signer --out /tmp/log.jsonl
+runuser -u certlease-signer -g certlease-signer -G tss -- \
+  certlease-signer export-log --state-dir /var/lib/certlease-signer --out /tmp/log.jsonl
 keyroster audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold 1 --installation-id <installation id> /tmp/log.jsonl
 ```
 
@@ -667,11 +667,11 @@ one. A refresh writes the host CAs of the trust bundle the server gave
 it when it started, which shortly after ceremony 1's install can still
 be the earlier one, so a refresh that wrote only the old line is
 repeated. Each host whose
-certificate keyroster-agent renews moves to the new host CA when its
+certificate certlease-agent renews moves to the new host CA when its
 certificate is next replaced: at its own renewal, counted from its own
 last certificate, so at most about 20 days after the switch at the
 default host cap and for many hosts sooner, or earlier when its
-certificate is replaced for another reason; a host that keyroster-agent
+certificate is replaced for another reason; a host that certlease-agent
 does not manage moves only when an admin issues it a new certificate
 with `keyroster ca issue --ca host`. A client whose managed
 `keyroster_known_hosts` has not been refreshed since the new host CA
@@ -839,7 +839,7 @@ policy, at its stored directory version or higher (at the stored version
 only with other bytes). A host
 whose stored directory version is above anything the new admins have
 signed stays without principals until you run
-`sudo keyroster-agent reset-directory` on it. Installing the new admins'
+`sudo certlease-agent reset-directory` on it. Installing the new admins'
 directory is the signer and CLI recovery that todo 2026-10-21 (recover the
 directory after an admin-set change) tracks for Phase 4. Run in CI
 (`TestDirectoryUnderPolicyInForce`: `lagging_host_admin_removed_principals_dropped`,

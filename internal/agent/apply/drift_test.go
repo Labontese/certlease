@@ -333,7 +333,7 @@ func heldNextHost(t *testing.T) (*testHost, string) {
 	return h, line
 }
 
-// TestCheckTrust (03-12c): keyroster-agent check lists the draining CA
+// TestCheckTrust (03-12c): certlease-agent check lists the draining CA
 // keys, reports trust_expired for one that current still holds past its
 // end, and an unreadable latch, report only; it writes nothing.
 func TestCheckTrust(t *testing.T) {

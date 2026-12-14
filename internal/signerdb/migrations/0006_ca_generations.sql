@@ -1,6 +1,6 @@
 -- Every CA key generation of every role (03-12, D-14): generation 1 is the
 -- ca-init key of ca_keys, and each later generation is created by
--- keyroster-signer ca-rotate prepare together with a ca_generation log
+-- certlease-signer ca-rotate prepare together with a ca_generation log
 -- entry in the same transaction. pubkey is the SSH wire encoding, and no
 -- key serves two generations or two roles. location is a backend's handle
 -- for the key (the PIV slot of a later plan); it is empty for the software,

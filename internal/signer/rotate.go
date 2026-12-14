@@ -487,7 +487,7 @@ func retireTargets(b *trust.Bundle, gens []signerdb.CAGeneration, role string) (
 }
 
 // retireProof is the message RetireKeys has the active key sign.
-var retireProof = []byte("keyroster-signer ca-rotate retire-key: the active key signs (03-12e)")
+var retireProof = []byte("certlease-signer ca-rotate retire-key: the active key signs (03-12e)")
 
 // RetireKeys removes the key of every draining generation of role (user,
 // host or machine) that be still holds, after a switch install (03-12e).

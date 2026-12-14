@@ -5,7 +5,7 @@ key and the log key) inside a PKCS#11 hardware security module. The keys are
 generated on the token and never leave it. keyroster itself never loads the
 vendor's PKCS#11 module: the signer talks to an OpenSSH `ssh-agent`, and the
 agent runs the module in OpenSSH's separate `ssh-pkcs11-helper` process
-(KEY-03). Vendor C code therefore never runs inside `keyroster-signer`, and
+(KEY-03). Vendor C code therefore never runs inside `certlease-signer`, and
 the keyroster binaries stay pure Go.
 
 The keystore backend is `agent` with the custody label `pkcs11-agent`. The
@@ -56,8 +56,8 @@ otherwise P-256.
 ## Setup
 
 In the steps below, `MODULE` stands for the absolute, symlink-resolved path
-of the vendor module. The OS user that runs `keyroster-signer` is
-`keyroster-signer`, the user of the shipped units, which
+of the vendor module. The OS user that runs `certlease-signer` is
+`certlease-signer`, the user of the shipped units, which
 `deploy/sysusers.d/keyroster.conf` creates. Sections 2 and 3 of
 [signer-install.md](../runbooks/signer-install.md) install the binary and
 that user. The commands of steps 2, 4 and 5 are written for an
@@ -105,9 +105,9 @@ bash), so that a PIN that reaches the shell's prompt by mistake is not kept
 in it:
 
 ```
-sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /etc/keyroster-signer
-sudo runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/keyroster-signer/token-pin
-sudo runuser -u keyroster-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && printf "%s\n" "#!/bin/sh" "exec cat /etc/keyroster-signer/token-pin" >"$1" && chmod 0700 "$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/keyroster-signer/askpass.sh
+sudo install -d -o certlease-signer -g certlease-signer -m 0700 /etc/certlease-signer
+sudo runuser -u certlease-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && trap "stty echo" EXIT && trap "exit 1" HUP INT QUIT TERM && trap "" TSTP && stty -echo && printf "enter: " >&2 && a= && while [ -z "$a" ]; do IFS= read -r a || break; done && [ -n "$a" ] && printf "\nagain: " >&2 && b= && while [ -z "$b" ]; do IFS= read -r b || break; done && printf "\n" >&2 && [ "$a" = "$b" ] && printf "%s\n" "$a" >"$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/certlease-signer/token-pin
+sudo runuser -u certlease-signer -- sh -c 'umask 077 && set -C && [ ! -e "$1" ] && [ ! -L "$1" ] && printf "%s\n" "#!/bin/sh" "exec cat /etc/certlease-signer/token-pin" >"$1" && chmod 0700 "$1" && printf "written: %s\n" "$1" >&2 || { printf "nothing written\n" >&2; exit 1; }' sh /etc/certlease-signer/askpass.sh
 ```
 
 Run the lines one at a time. The second is the entry line of step 3 of
@@ -119,7 +119,7 @@ holds here too. The third line writes the askpass script (mode 0700) and
 prints `written:` and its path. It refuses a path that already exists,
 whatever it is, before it opens it, and prints `nothing written`. To
 replace either file, remove it first as the signer's user
-(`sudo runuser -u keyroster-signer -- rm -f` and the file's path). Nothing
+(`sudo runuser -u certlease-signer -- rm -f` and the file's path). Nothing
 is written as root below the signer's directory.
 
 The PIN then reaches `ssh-add` only through `SSH_ASKPASS`: it never appears
@@ -131,14 +131,14 @@ Run one `ssh-agent` for the signer, as the signer user, on its own socket,
 allowing only the vendor module with `-P`:
 
 ```
-ssh-agent -D -a /run/keyroster-signer-agent/agent.sock -P MODULE
+ssh-agent -D -a /run/certlease-signer-agent/agent.sock -P MODULE
 ```
 
 - `-P` is an allowlist of provider paths (comma-separated patterns). The
   agent compares it with the resolved path of the module, so list the real
   file, not a symlink. List several modules only if the token really needs
   them.
-- The socket directory `/run/keyroster-signer-agent` is owned by the signer
+- The socket directory `/run/certlease-signer-agent` is owned by the signer
   user with mode 0700.
 - **Never forward this agent and never share it with interactive users.**
   Do not point any login session's `SSH_AUTH_SOCK` at it and never use it
@@ -148,8 +148,8 @@ ssh-agent -D -a /run/keyroster-signer-agent/agent.sock -P MODULE
   [root ceremony runbook](../runbooks/root-ceremony.md)).
 
 The repository ships a unit for this agent,
-`deploy/systemd/keyroster-signer-agent.service`: it runs the agent as
-`keyroster-signer` on this socket and creates the socket directory. Its
+`deploy/systemd/certlease-signer-agent.service`: it runs the agent as
+`certlease-signer` on this socket and creates the socket directory. Its
 `-P` list names three modules: set it to the one module in use. The unit
 sets no `YUBIHSM_PKCS11_CONF`. No run has loaded a PKCS#11 module through
 this unit yet (UNVERIFIED; see the banner of
@@ -161,10 +161,10 @@ The agent's socket and the askpass script belong to the signer's user, so
 both commands run as that user:
 
 ```
-sudo runuser -u keyroster-signer -- env SSH_AUTH_SOCK=/run/keyroster-signer-agent/agent.sock \
-  SSH_ASKPASS=/etc/keyroster-signer/askpass.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 \
+sudo runuser -u certlease-signer -- env SSH_AUTH_SOCK=/run/certlease-signer-agent/agent.sock \
+  SSH_ASKPASS=/etc/certlease-signer/askpass.sh SSH_ASKPASS_REQUIRE=force DISPLAY=:0 \
   ssh-add -s MODULE </dev/null
-sudo runuser -u keyroster-signer -- env SSH_AUTH_SOCK=/run/keyroster-signer-agent/agent.sock ssh-add -l -E sha256
+sudo runuser -u certlease-signer -- env SSH_AUTH_SOCK=/run/certlease-signer-agent/agent.sock ssh-add -l -E sha256
 ```
 
 The second command prints the SHA256 fingerprints of the five keys. The
@@ -184,28 +184,28 @@ agent's socket, runs `ca-init`. Pin every role to its key by fingerprint.
 The signer never picks "the first key" in the agent:
 
 ```
-sudo install -d -o keyroster-signer -g keyroster-signer -m 0700 /var/lib/keyroster-signer
-sudo runuser -u keyroster-signer -- keyroster-signer ca-init --state-dir /var/lib/keyroster-signer \
+sudo install -d -o certlease-signer -g certlease-signer -m 0700 /var/lib/certlease-signer
+sudo runuser -u certlease-signer -- certlease-signer ca-init --state-dir /var/lib/certlease-signer \
   --backend agent \
-  --backend-opt socket=/run/keyroster-signer-agent/agent.sock \
+  --backend-opt socket=/run/certlease-signer-agent/agent.sock \
   --backend-opt custody=pkcs11-agent \
   --key user=SHA256:... --key host=SHA256:... --key machine=SHA256:... \
   --key ops=SHA256:... --key log=SHA256:...
 ```
 
 `ca-init` runs once per state directory. A second run is refused and changes
-nothing. It writes `/var/lib/keyroster-signer/ca-pubkeys.json` (public keys
+nothing. It writes `/var/lib/certlease-signer/ca-pubkeys.json` (public keys
 only). The state directory is the signer's user's, so copy the file out as
 that user, with the `cat` line of section 4 of
 [signer-install.md](../runbooks/signer-install.md). That runbook is written
 for a root shell (`sudo -i`): run its lines there as written. With `sudo`
 in front instead, the shell that opens the file on the medium is yours, not
 root's. Then continue with the root ceremony (`keyroster root sign`) and
-`keyroster-signer install-bundle` as for any backend; the bundle records
+`certlease-signer install-bundle` as for any backend; the bundle records
 custody `pkcs11-agent` for all five keys (declared, see above).
 `install-bundle` also runs as the signer's user, with the block of that
 runbook's section 6 in the same root shell: leave out the group options
-`-g keyroster-signer -G tss` of its last command, which are for the TPM
+`-g certlease-signer -G tss` of its last command, which are for the TPM
 backend only.
 
 ## A root key on a PKCS#11 token

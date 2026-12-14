@@ -539,7 +539,7 @@ func spoolInState(t *testing.T, h *testHost) {
 
 // TestResetDirectory is the root-run re-bootstrap of owner decision D-R2
 // (PR #71 review F5): on a host whose accepted directory a signer restore
-// lost, keyroster-agent reset-directory drops it and the spool's directory
+// lost, certlease-agent reset-directory drops it and the spool's directory
 // files, so the next apply takes the re-made chain's newest version as a
 // first install does, and nothing unsigned.
 func TestResetDirectory(t *testing.T) {

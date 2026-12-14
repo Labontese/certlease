@@ -160,7 +160,7 @@ jobs:
           GOOS=darwin "$RUNNER_TEMP/govulncheck" ./...
 
   # KEY-01: no network, template, exec or plugin package (and no TPM
-  # simulator) in keyroster-signer's dependency graph, with and without the
+  # simulator) in certlease-signer's dependency graph, with and without the
   # piv build tag; documented exceptions only. go list needs no C toolchain
   # or headers, so the piv pass (CGO_ENABLED=1) installs nothing.
   # T-02-75: no ./cmd/... binary links a test-only helper (linux, windows,
@@ -182,8 +182,8 @@ jobs:
       - name: Check that no binary links a test-only helper
         run: bash scripts/testonly-firewall.sh
 
-  # REPO-02, T-01-61: fail when any package in keyroster-signer's graph gains
-  # a capability that is not in test/capslock/keyroster-signer.json.
+  # REPO-02, T-01-61: fail when any package in certlease-signer's graph gains
+  # a capability that is not in test/capslock/certlease-signer.json.
   capslock:
     name: capslock
     runs-on: ubuntu-24.04

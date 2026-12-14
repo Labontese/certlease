@@ -1,0 +1,149 @@
+{
+  "filippo.io/age/armor": [
+    "CAPABILITY_UNANALYZED"
+  ],
+  "filippo.io/age/internal/format": [
+    "CAPABILITY_FILES",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_UNANALYZED"
+  ],
+  "github.com/Labontese/certlease/cmd/certlease-signer": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_EXEC",
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_RUNTIME",
+    "CAPABILITY_SYSTEM_CALLS",
+    "CAPABILITY_UNANALYZED",
+    "CAPABILITY_UNSAFE_POINTER"
+  ],
+  "github.com/Labontese/certlease/internal/audit": [
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_UNANALYZED"
+  ],
+  "github.com/Labontese/certlease/internal/directory": [
+    "CAPABILITY_ARBITRARY_EXECUTION"
+  ],
+  "github.com/Labontese/certlease/internal/keystore": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_SYSTEM_CALLS",
+    "CAPABILITY_UNANALYZED"
+  ],
+  "github.com/Labontese/certlease/internal/keystore/agent": [
+    "CAPABILITY_NETWORK"
+  ],
+  "github.com/Labontese/certlease/internal/keystore/software": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_FILES",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_UNANALYZED"
+  ],
+  "github.com/Labontese/certlease/internal/keystore/tpm": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "github.com/Labontese/certlease/internal/krl": [
+    "CAPABILITY_REFLECT"
+  ],
+  "github.com/Labontese/certlease/internal/signer": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_RUNTIME",
+    "CAPABILITY_SYSTEM_CALLS",
+    "CAPABILITY_UNANALYZED",
+    "CAPABILITY_UNSAFE_POINTER"
+  ],
+  "github.com/Labontese/certlease/internal/signerdb": [
+    "CAPABILITY_EXEC",
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_RUNTIME",
+    "CAPABILITY_SYSTEM_CALLS",
+    "CAPABILITY_UNANALYZED",
+    "CAPABILITY_UNSAFE_POINTER"
+  ],
+  "github.com/Labontese/certlease/internal/sshsig": [
+    "CAPABILITY_ARBITRARY_EXECUTION"
+  ],
+  "github.com/Labontese/certlease/internal/trust": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_UNANALYZED",
+    "CAPABILITY_UNSAFE_POINTER"
+  ],
+  "github.com/google/go-tpm/tpm2": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "github.com/google/go-tpm/tpm2/transport": [
+    "CAPABILITY_FILES",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "github.com/google/go-tpm/tpm2/transport/linuxtpm": [
+    "CAPABILITY_FILES"
+  ],
+  "github.com/google/go-tpm/tpm2/transport/linuxudstpm": [
+    "CAPABILITY_NETWORK"
+  ],
+  "github.com/google/go-tpm/tpmutil": [
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "golang.org/x/crypto/ssh": [
+    "CAPABILITY_ARBITRARY_EXECUTION",
+    "CAPABILITY_FILES",
+    "CAPABILITY_NETWORK",
+    "CAPABILITY_REFLECT",
+    "CAPABILITY_UNANALYZED"
+  ],
+  "golang.org/x/sys/unix": [
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "modernc.org/libc": [
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "modernc.org/memory": [
+    "CAPABILITY_SYSTEM_CALLS"
+  ],
+  "modernc.org/sqlite": [
+    "CAPABILITY_FILES",
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_READ_SYSTEM_STATE",
+    "CAPABILITY_RUNTIME",
+    "CAPABILITY_SYSTEM_CALLS",
+    "CAPABILITY_UNSAFE_POINTER"
+  ],
+  "modernc.org/sqlite/lib": [
+    "CAPABILITY_MODIFY_SYSTEM_STATE",
+    "CAPABILITY_RUNTIME",
+    "CAPABILITY_UNSAFE_POINTER"
+  ]
+}

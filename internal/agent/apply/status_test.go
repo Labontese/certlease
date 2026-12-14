@@ -300,7 +300,7 @@ func TestStatus(t *testing.T) {
 	})
 	t.Run("check_of_an_older_generation_is_not_published", func(t *testing.T) {
 		// T-03-447: Check takes no apply lock, so a daemon check of
-		// generation G can end after a keyroster-agent apply --once
+		// generation G can end after a certlease-agent apply --once
 		// committed G+1. Its report is not last_check: the status keeps
 		// the previous one (older than the apply, so host status does not
 		// count the host) until a check of the reported generation.
@@ -636,12 +636,12 @@ func TestStale(t *testing.T) {
 			t.Fatalf("at 24 h - 1 s: krl_stale %v, log %q", s.KRLStale, log.String())
 		}
 		s := at(KRLStaleAfter)
-		if !s.KRLStale || !strings.HasPrefix(log.String(), "<3>keyroster-agent run: ERROR krl_stale: the installed KRL version ") {
+		if !s.KRLStale || !strings.HasPrefix(log.String(), "<3>certlease-agent run: ERROR krl_stale: the installed KRL version ") {
 			t.Fatalf("at 24 h: krl_stale %v, log %q", s.KRLStale, log.String())
 		}
 		t.Setenv("JOURNAL_STREAM", "")
 		at(KRLStaleAfter + time.Hour)
-		if !strings.HasPrefix(log.String(), "keyroster-agent run: ERROR krl_stale") {
+		if !strings.HasPrefix(log.String(), "certlease-agent run: ERROR krl_stale") {
 			t.Fatalf("outside the journal: %q", log.String())
 		}
 		// Nothing else changes: an apply goes through and the KRL stays.

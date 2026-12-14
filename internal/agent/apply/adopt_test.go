@@ -27,7 +27,7 @@ type phase2Layout struct {
 
 // installPhase2 writes p under the host's root and makes the fake sshd -T
 // report the runbook's values while the agent's drop-in is absent (50-
-// is read after 00-keyroster.conf).
+// is read after 00-certlease.conf).
 func (h *testHost) installPhase2(p phase2Layout) {
 	h.t.Helper()
 	if p.dropIn == "" {
@@ -290,7 +290,7 @@ func TestAdopt(t *testing.T) {
 		h.cfg.AllowAdoption = false
 		h.installPhase2(phase2Layout{})
 		_, err := h.apply()
-		if !errors.Is(err, ErrPhase2Pending) || !strings.Contains(err.Error(), "sudo keyroster-agent apply --once") {
+		if !errors.Is(err, ErrPhase2Pending) || !strings.Contains(err.Error(), "sudo certlease-agent apply --once") {
 			t.Fatalf("without AllowAdoption: %v, want phase2_adoption_pending with the command", err)
 		}
 		h.nothingWritten("phase2_adoption_pending")
@@ -543,7 +543,7 @@ func TestAdopt(t *testing.T) {
 				t.Fatalf("the run loop's apply during an unfinished takeover: %v (report %+v)", err, r)
 			}
 			if got := readFile(t, h.l.DropIn()); got != string(DropIn(h.l, DropInSpec{})) {
-				t.Errorf("00-keyroster.conf was not repaired: %q", got)
+				t.Errorf("00-certlease.conf was not repaired: %q", got)
 			}
 			if !h.krlRevokes(h.l.Current(), 9) {
 				t.Error("the newer KRL was not installed")
@@ -612,7 +612,7 @@ func TestAdopt(t *testing.T) {
 			}
 			for _, f := range r.Findings {
 				if f.Code == CodeForeignTrust {
-					t.Errorf("%s drop-in: keyroster-agent preflight refuses what the apply repairs: %s", tc.name, f.Message)
+					t.Errorf("%s drop-in: certlease-agent preflight refuses what the apply repairs: %s", tc.name, f.Message)
 				}
 			}
 		}
@@ -623,7 +623,7 @@ func TestAdopt(t *testing.T) {
 	// agent's drop-in for the connections it matches, so a runbook line in
 	// one, or in a file a Match block includes, is a foreign trust setting;
 	// so are the lines once no takeover is in progress. The run loop's
-	// apply, keyroster-agent preflight and keyroster-agent check all refuse
+	// apply, certlease-agent preflight and certlease-agent check all refuse
 	// them through the one filter (phase2Shadowed).
 	for _, tc := range []struct {
 		name string
@@ -671,7 +671,7 @@ func TestAdopt(t *testing.T) {
 				if f := slices.IndexFunc(r.Findings, func(f Finding) bool {
 					return f.Code == CodeForeignTrust && f.Refusal && f.File == h.l.Phase2DropIn() && f.Line == tc.line
 				}); f < 0 {
-					t.Fatalf("keyroster-agent preflight: %+v, want foreign_trust_setting at %s:%d", r.Findings, h.l.Phase2DropIn(), tc.line)
+					t.Fatalf("certlease-agent preflight: %+v, want foreign_trust_setting at %s:%d", r.Findings, h.l.Phase2DropIn(), tc.line)
 				}
 			})
 			t.Run("check", func(t *testing.T) {
@@ -684,12 +684,12 @@ func TestAdopt(t *testing.T) {
 				if f := slices.IndexFunc(d.Foreign, func(f Finding) bool {
 					return f.Code == CodeForeignTrust && f.File == h.l.Phase2DropIn() && f.Line == tc.line
 				}); f < 0 {
-					t.Fatalf("keyroster-agent check: foreign %+v, want foreign_trust_setting at %s:%d", d.Foreign, h.l.Phase2DropIn(), tc.line)
+					t.Fatalf("certlease-agent check: foreign %+v, want foreign_trust_setting at %s:%d", d.Foreign, h.l.Phase2DropIn(), tc.line)
 				}
 			})
 		})
 	}
-	// F09 (03-08e) fix round 2: keyroster-agent check takes no apply lock,
+	// F09 (03-08e) fix round 2: certlease-agent check takes no apply lock,
 	// so a hand run's finishAdoption can remove 50-keyroster.conf and then
 	// the plan while a check runs. Check reads the plan before the
 	// configuration: a plan it finds still exempts lines it may then not

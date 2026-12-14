@@ -1,6 +1,6 @@
 name: E2E TPM
 
-# TPM 2.0 path (KEY-04, D-07, D-08, D-09): keyroster-signer ca-init --backend
+# TPM 2.0 path (KEY-04, D-07, D-08, D-09): certlease-signer ca-init --backend
 # tpm creates the CA, ops and log keys as ECDSA P-256 keys inside a TPM. CI uses
 # swtpm (Ubuntu archive), which reports manufacturer IBM, so the keys are
 # recorded as custody vtpm. scripts/swtpm-setup.sh starts it on a Unix socket
@@ -78,7 +78,7 @@ jobs:
           CERTLEASE_TPM_REQUIRE: "1"
         run: |
           LOG="$RUNNER_TEMP/tpm-rotation-leg.log"
-          CGO_ENABLED=1 go test -race -count=1 -timeout 15m -v -run '^TestSignerRestartMixedBundle$/^tpm$' ./cmd/keyroster-signer/ 2>&1 | tee "$LOG"
+          CGO_ENABLED=1 go test -race -count=1 -timeout 15m -v -run '^TestSignerRestartMixedBundle$/^tpm$' ./cmd/certlease-signer/ 2>&1 | tee "$LOG"
           grep -qE -- '^ *--- PASS: TestSignerRestartMixedBundle/tpm \(' "$LOG"
           if grep -qF -- '--- SKIP: TestSignerRestartMixedBundle/' "$LOG"; then echo "the TPM rotation leg skipped" >&2; exit 1; fi
       - name: Start swtpm

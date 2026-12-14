@@ -11,10 +11,10 @@
 # script writes:
 #
 #   DIR/ca/softhsm2.conf    SoftHSM2 config whose token directory holds only
-#                           the token keyroster-ca, with key pairs user-ca,
+#                           the token certlease-ca, with key pairs user-ca,
 #                           host-ca, machine-ca, ops and log (CKA_ID 01-05)
 #   DIR/root/softhsm2.conf  SoftHSM2 config whose token directory holds only
-#                           the token keyroster-root, with key pair root
+#                           the token certlease-root, with key pair root
 #                           (the stand-in for a PIV root, D-11)
 #   DIR/pin                 the random user PIN of both tokens (mode 0600)
 #   DIR/askpass.sh          SSH_ASKPASS helper that prints DIR/pin (0700)
@@ -105,14 +105,14 @@ keypair() {
 		--keypairgen --key-type "$keytype" --id "$2" --label "$3"
 }
 
-new_token ca keyroster-ca
+new_token ca certlease-ca
 id=1
 for label in user-ca host-ca machine-ca ops log; do
-	keypair keyroster-ca "$(printf '%02x' "$id")" "$label"
+	keypair certlease-ca "$(printf '%02x' "$id")" "$label"
 	id=$((id + 1))
 done
-new_token root keyroster-root
-keypair keyroster-root 01 root
+new_token root certlease-root
+keypair certlease-root 01 root
 unset CERTLEASE_SO_PIN CERTLEASE_USER_PIN
 
 cat >"$dir/askpass.sh" <<EOF

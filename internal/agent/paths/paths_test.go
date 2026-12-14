@@ -18,7 +18,7 @@ import (
 )
 
 // agentDirs are the applier's packages, relative to the module root.
-var agentDirs = []string{"internal/agent/apply", "internal/agent/state", "internal/agent/spool", "internal/agent/execsite", "cmd/keyroster-agent"}
+var agentDirs = []string{"internal/agent/apply", "internal/agent/state", "internal/agent/spool", "internal/agent/execsite", "cmd/certlease-agent"}
 
 // execsiteDir is the one package that may import os/exec.
 const execsiteDir = "internal/agent/execsite"
@@ -152,7 +152,7 @@ func TestPaths(t *testing.T) {
 	files, fset := parseAgent(t, root)
 
 	t.Run("deps_no_http_tls_rpc", func(t *testing.T) {
-		cmd := exec.Command("go", "list", "-deps", "./cmd/keyroster-agent")
+		cmd := exec.Command("go", "list", "-deps", "./cmd/certlease-agent")
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "GOOS=linux", "CGO_ENABLED=0")
 		out, err := cmd.Output()
@@ -162,7 +162,7 @@ func TestPaths(t *testing.T) {
 		for _, pkg := range strings.Fields(string(out)) {
 			for _, banned := range []string{"net/http", "crypto/tls", "net/rpc"} {
 				if pkg == banned || strings.HasPrefix(pkg, banned+"/") {
-					t.Errorf("keyroster-agent depends on %s", pkg)
+					t.Errorf("certlease-agent depends on %s", pkg)
 				}
 			}
 		}
@@ -435,14 +435,14 @@ func TestPaths(t *testing.T) {
 // TestAllowed checks the allowlist itself: exactly the keyroster tree,
 // the drop-in file and the state directory.
 func TestAllowed(t *testing.T) {
-	l := Layout{Root: "/r", StateDir: "/var/lib/keyroster-agent"}
-	for _, p := range []string{"/r/etc/ssh/keyroster", "/r/etc/ssh/keyroster/gen/3/user_ca_keys", "/r/etc/ssh/keyroster/current",
-		"/r/etc/ssh/sshd_config.d/00-keyroster.conf", "/var/lib/keyroster-agent", "/var/lib/keyroster-agent/pins.json",
+	l := Layout{Root: "/r", StateDir: "/var/lib/certlease-agent"}
+	for _, p := range []string{"/r/etc/ssh/certlease", "/r/etc/ssh/certlease/gen/3/user_ca_keys", "/r/etc/ssh/certlease/current",
+		"/r/etc/ssh/sshd_config.d/00-certlease.conf", "/var/lib/certlease-agent", "/var/lib/certlease-agent/pins.json",
 		// 03-07: install's four paths outside the state directory, exactly.
-		"/r/etc/keyroster-agent", "/r/etc/keyroster-agent/fetch.json", "/r/var/lib/keyroster-agent-fetch", "/r/var/lib/keyroster-agent-fetch/join-token",
+		"/r/etc/certlease-agent", "/r/etc/certlease-agent/fetch.json", "/r/var/lib/certlease-agent-fetch", "/r/var/lib/certlease-agent-fetch/join-token",
 		// 03-08: the two systemd units and the two OpenRC scripts, exactly.
-		"/r/etc/systemd/system/keyroster-agent.service", "/r/etc/systemd/system/keyroster-agent-fetch.service",
-		"/r/etc/init.d/keyroster-agent", "/r/etc/init.d/keyroster-agent-fetch"} {
+		"/r/etc/systemd/system/certlease-agent.service", "/r/etc/systemd/system/certlease-agent-fetch.service",
+		"/r/etc/init.d/certlease-agent", "/r/etc/init.d/certlease-agent-fetch"} {
 		if err := Allowed(l, p); err != nil {
 			t.Errorf("Allowed(%s) = %v", p, err)
 		}
@@ -450,15 +450,15 @@ func TestAllowed(t *testing.T) {
 	if got := l.ServiceFiles(); len(got) != 4 {
 		t.Errorf("ServiceFiles = %q, want exactly four paths", got)
 	}
-	for _, p := range []string{"/r/etc/systemd/system", "/r/etc/systemd/system/ssh.service", "/r/etc/systemd/system/keyroster-agent.service.d/x.conf",
-		"/r/etc/init.d", "/r/etc/init.d/sshd", "/r/etc/init.d/keyroster-agent.bak", "/r/etc/systemd/system/keyroster-signer.service"} {
+	for _, p := range []string{"/r/etc/systemd/system", "/r/etc/systemd/system/ssh.service", "/r/etc/systemd/system/certlease-agent.service.d/x.conf",
+		"/r/etc/init.d", "/r/etc/init.d/sshd", "/r/etc/init.d/certlease-agent.bak", "/r/etc/systemd/system/certlease-signer.service"} {
 		if err := Allowed(l, p); !errors.Is(err, ErrNotAllowed) {
 			t.Errorf("Allowed(%s) = %v, want path_not_allowed", p, err)
 		}
 	}
 	for _, p := range []string{"/r/etc/ssh/sshd_config", "/r/etc/ssh/sshd_config.d/50-other.conf", "/r/etc/ssh/sshd_config.d",
-		"/r/root/.ssh/authorized_keys", "/r/etc/ssh/keyroster-evil", "/var/lib/keyroster-agent-x/a", "/r/etc/ssh/keyroster/../sshd_config", "relative/path",
-		"/r/etc/keyroster-agent/other.json", "/r/etc/keyroster-agent/fetch.json/x", "/r/var/lib/keyroster-agent-fetch/identity", "/r/var/lib/keyroster-agent-fetch/join-token.tmp",
+		"/r/root/.ssh/authorized_keys", "/r/etc/ssh/certlease-evil", "/var/lib/certlease-agent-x/a", "/r/etc/ssh/certlease/../sshd_config", "relative/path",
+		"/r/etc/certlease-agent/other.json", "/r/etc/certlease-agent/fetch.json/x", "/r/var/lib/certlease-agent-fetch/identity", "/r/var/lib/certlease-agent-fetch/join-token.tmp",
 		"/r/var/lib", "/r/etc"} {
 		if err := Allowed(l, p); !errors.Is(err, ErrNotAllowed) {
 			t.Errorf("Allowed(%s) = %v, want path_not_allowed", p, err)
@@ -475,7 +475,7 @@ func TestAllowed(t *testing.T) {
 			t.Errorf("AllowedRemoval(%s) = %v", p, err)
 		}
 	}
-	for _, p := range []string{"/r/etc/ssh/keyroster/gen/3", "/var/lib/keyroster-agent/pins.json"} {
+	for _, p := range []string{"/r/etc/ssh/certlease/gen/3", "/var/lib/certlease-agent/pins.json"} {
 		if err := AllowedRemoval(l, p); err != nil {
 			t.Errorf("AllowedRemoval(%s) = %v (everything Allowed may be removed)", p, err)
 		}

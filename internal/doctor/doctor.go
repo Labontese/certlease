@@ -1,6 +1,6 @@
-// Package doctor turns facts about a keyroster-signer installation into
+// Package doctor turns facts about a certlease-signer installation into
 // OK, INFO, WARN and FAIL results (D-08, D-11). It is pure: the caller
-// (keyroster-signer doctor) gathers the facts, so every check is testable on
+// (certlease-signer doctor) gathers the facts, so every check is testable on
 // every OS.
 //
 // FAIL means the installation is unsafe or broken: running as root, a state
@@ -269,7 +269,7 @@ func Run(f Facts) []Result {
 	}
 
 	if f.UID == 0 {
-		add(FAIL, CodeRunningAsRoot, "running as root; run doctor (and the signer) as the signer's own user, e.g. runuser -u keyroster-signer -- keyroster-signer doctor")
+		add(FAIL, CodeRunningAsRoot, "running as root; run doctor (and the signer) as the signer's own user, e.g. runuser -u certlease-signer -- certlease-signer doctor")
 	} else {
 		add(OK, codeUser, "running as uid %d, not root", f.UID)
 	}
@@ -308,7 +308,7 @@ func Run(f Facts) []Result {
 	rs = append(rs, clockResult(f.NowMicros, f.HighWaterMicros))
 
 	if f.Bundle == nil {
-		add(WARN, CodeNoBundle, "no trust bundle installed; serve refuses to start until keyroster-signer install-bundle has run")
+		add(WARN, CodeNoBundle, "no trust bundle installed; serve refuses to start until certlease-signer install-bundle has run")
 	} else {
 		add(OK, codeBundle, "trust bundle version %d installed (%d roots, threshold %d)", f.Bundle.Version, len(f.Bundle.Root.Keys), f.Bundle.Root.Threshold)
 		rs = append(rs, rootResults(f.Bundle.Root.Keys)...)
@@ -333,7 +333,7 @@ func Run(f Facts) []Result {
 // applied or ruled out.
 func restoreMarkerResult(marker string) Result {
 	return Result{Level: FAIL, Code: CodeRestorePending, Message: fmt.Sprintf(
-		"%s exists: this state directory was restored and no recovery has been applied or ruled out; serve, ca-init, install-bundle and ca-rotate prepare refuse until keyroster-signer recover-revocations applies the recovery, or its --no-recovery-needed rules it out (docs/runbooks/signer-install.md, restore step 2b)", marker)}
+		"%s exists: this state directory was restored and no recovery has been applied or ruled out; serve, ca-init, install-bundle and ca-rotate prepare refuse until certlease-signer recover-revocations applies the recovery, or its --no-recovery-needed rules it out (docs/runbooks/signer-install.md, restore step 2b)", marker)}
 }
 
 // switchResults are the facts of a CA switch (03-12e): a FAIL for each
@@ -347,7 +347,7 @@ func switchResults(f Facts) []Result {
 	for _, h := range f.DrainingHeld {
 		if h.Unchecked != "" {
 			rs = append(rs, Result{Level: WARN, Code: CodeDrainingKeyUnchecked, Message: fmt.Sprintf(
-				"%s generation %d %s: doctor could not check whether the backend still holds it (%s); serve refuses to start while it does: check the backend, then run keyroster-signer ca-rotate retire-key",
+				"%s generation %d %s: doctor could not check whether the backend still holds it (%s); serve refuses to start while it does: check the backend, then run certlease-signer ca-rotate retire-key",
 				h.Role, h.Generation, h.Fingerprint, h.Unchecked)})
 			continue
 		}

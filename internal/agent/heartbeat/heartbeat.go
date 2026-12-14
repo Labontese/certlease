@@ -37,7 +37,7 @@ import (
 
 // File names and caps.
 const (
-	// StatusFile is the applier's status in its outbox (root:keyroster-agent,
+	// StatusFile is the applier's status in its outbox (root:certlease-agent,
 	// 0640): canonical JSON of Status.
 	StatusFile = "status.json"
 	// MaxStatus bounds status.json as the fetcher reads it, and MaxBody a
@@ -71,7 +71,7 @@ const (
 
 // StuckPendingStateUnknown is the one stuck value: 03-05 found a layout it
 // did not make and applies nothing until the operator runs
-// keyroster-agent apply --once --recover-to-last-good.
+// certlease-agent apply --once --recover-to-last-good.
 const StuckPendingStateUnknown = "pending_state_unknown"
 
 // last_apply.host_status values (closed; 03-05, owner decision 2026-10-26).
@@ -259,7 +259,7 @@ type Unapplied struct {
 // so an older server's strict parse refuses only a status that carries it:
 // the server is upgraded before the applier and the fetcher. It is display
 // only, detection and not enforcement; the proof on a host is its own
-// keyroster-agent check.
+// certlease-agent check.
 type BundleBehind struct {
 	ManifestBundleVersion uint64 `json:"manifest_bundle_version"`
 	AcceptedVersion       uint64 `json:"accepted_version"`

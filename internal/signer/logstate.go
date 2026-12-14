@@ -477,7 +477,7 @@ func checkDirectoryLogged(stored *signerdb.StoredDirectory, install []byte) erro
 // stored log generation keyInForce finds by key, algorithm and custody,
 // or generation 1 of the log role before any bundle is installed
 // (03-13b). It never reads the ca_keys rows, and it only reads db.
-// keyroster-signer doctor checks the log with it.
+// certlease-signer doctor checks the log with it.
 func LogKeyInForce(ctx context.Context, db *signerdb.DB) (ssh.PublicKey, error) {
 	gens, err := db.CAGenerations(ctx)
 	if err != nil {
@@ -516,7 +516,7 @@ func LogKeyInForce(ctx context.Context, db *signerdb.DB) (ssh.PublicKey, error) 
 // (log_ends_at_seal, 03-13b), and the leaves must agree with the tables
 // that commit with them (checkLogCovers, and the revocation rows with the
 // revoke leaves: loggedRevocations.check). It only reads db and opens no
-// key. keyroster-signer doctor uses it; an error wraps the reason.
+// key. certlease-signer doctor uses it; an error wraps the reason.
 func CheckLog(ctx context.Context, db *signerdb.DB, logKey ssh.PublicKey) error {
 	v, err := tlog.NewNoteVerifier(tlog.Origin(logKey), logKey)
 	if err != nil {
@@ -529,7 +529,7 @@ func CheckLog(ctx context.Context, db *signerdb.DB, logKey ssh.PublicKey) error 
 // LogDrain runs CheckLog's verified log walk with the drain scan and
 // returns its accumulator (03-12e): per CA key, the certificate with the
 // largest ValidBefore that the log records, carried certificates included.
-// keyroster-signer doctor shows from it the earliest trusted_until a
+// certlease-signer doctor shows from it the earliest trusted_until a
 // switch of each role could carry. It only reads db.
 func LogDrain(ctx context.Context, db *signerdb.DB, logKey ssh.PublicKey) (*krl.DrainMax, error) {
 	v, err := tlog.NewNoteVerifier(tlog.Origin(logKey), logKey)
@@ -559,7 +559,7 @@ func LogDrain(ctx context.Context, db *signerdb.DB, logKey ssh.PublicKey) (*krl.
 // records (checkDirectoryLogged), and the published KRL state the one the
 // last krl_publish entry records (checkKRLLogged), as serve requires at
 // start.
-// keyroster-signer doctor uses it; an error wraps the reason.
+// certlease-signer doctor uses it; an error wraps the reason.
 //
 // It cannot catch a database rewritten consistently with keys and roots of
 // the rewriter's choosing: it has neither the backend's keys nor the

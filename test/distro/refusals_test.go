@@ -32,7 +32,7 @@ func restartSSHD(t *testing.T) {
 // agent's files in /etc/ssh.
 func nothingWritten(t *testing.T, what string) {
 	t.Helper()
-	for _, p := range []string{"/etc/ssh/keyroster", filepath.Join(dropInDir, "00-keyroster.conf")} {
+	for _, p := range []string{"/etc/ssh/certlease", filepath.Join(dropInDir, "00-certlease.conf")} {
 		if _, err := os.Lstat(p); err == nil {
 			t.Fatalf("%s: %s exists", what, p)
 		}
@@ -66,7 +66,7 @@ func prepend(lines string) func(string) string {
 }
 
 // TestDistroRefusals: the D-07 refusals on the distribution's own sshd,
-// with keyroster-agent preflight's exit codes (0 clean or report only, 3
+// with certlease-agent preflight's exit codes (0 clean or report only, 3
 // refused, 2 tool error), and LoginGraceTime 0 refused by preflight and
 // apply --once alike with nothing written. It runs the codes a container
 // can provoke; login_grace_unknown (a real sshd -T always prints seconds),
@@ -116,21 +116,21 @@ func TestDistroRefusals(t *testing.T) {
 		{name: "apply_lock_held_tool_error", lock: true, code: 2},
 		// PR #68 review D-R3: the whole Include graph, relative to /etc/ssh,
 		// Match blocks and AuthorizedPrincipalsCommand included.
-		{name: "foreign_principals_file_in_included_match_block", edit: hostEdit{config: prepend("Include keyroster-test/ops.conf\n"),
-			files: map[string]string{"/etc/ssh/keyroster-test/ops.conf": "Match User root\n    AuthorizedPrincipalsFile /etc/ssh/ops_principals/%u\n"}},
-			code: 3, want: apply.CodeForeignTrust, file: "/etc/ssh/keyroster-test/ops.conf", line: 2},
-		{name: "foreign_ca_in_nested_glob_include", edit: hostEdit{config: prepend("Include keyroster-test/*.conf\n"),
-			files: map[string]string{"/etc/ssh/keyroster-test/10-a.conf": "Include keyroster-test/deeper/b.conf\n", "/etc/ssh/keyroster-test/deeper/b.conf": "TrustedUserCAKeys /etc/ssh/other_ca.pub\n"}},
-			code: 3, want: apply.CodeForeignTrust, file: "/etc/ssh/keyroster-test/deeper/b.conf", line: 1},
+		{name: "foreign_principals_file_in_included_match_block", edit: hostEdit{config: prepend("Include certlease-test/ops.conf\n"),
+			files: map[string]string{"/etc/ssh/certlease-test/ops.conf": "Match User root\n    AuthorizedPrincipalsFile /etc/ssh/ops_principals/%u\n"}},
+			code: 3, want: apply.CodeForeignTrust, file: "/etc/ssh/certlease-test/ops.conf", line: 2},
+		{name: "foreign_ca_in_nested_glob_include", edit: hostEdit{config: prepend("Include certlease-test/*.conf\n"),
+			files: map[string]string{"/etc/ssh/certlease-test/10-a.conf": "Include certlease-test/deeper/b.conf\n", "/etc/ssh/certlease-test/deeper/b.conf": "TrustedUserCAKeys /etc/ssh/other_ca.pub\n"}},
+			code: 3, want: apply.CodeForeignTrust, file: "/etc/ssh/certlease-test/deeper/b.conf", line: 1},
 		{name: "principals_command_in_sshd_config", edit: hostEdit{config: prepend("AuthorizedPrincipalsCommand /bin/false\nAuthorizedPrincipalsCommandUser nobody\n")},
 			code: 3, want: apply.CodeForeignTrust, file: sshdConfig, line: 1},
-		{name: "principals_command_in_included_match_block", edit: hostEdit{config: prepend("Include keyroster-test/cmd.conf\n"),
-			files: map[string]string{"/etc/ssh/keyroster-test/cmd.conf": "Match User " + account + "\n    AuthorizedPrincipalsCommand /bin/false\n    AuthorizedPrincipalsCommandUser nobody\n"}},
-			code: 3, want: apply.CodeForeignTrust, file: "/etc/ssh/keyroster-test/cmd.conf", line: 2},
+		{name: "principals_command_in_included_match_block", edit: hostEdit{config: prepend("Include certlease-test/cmd.conf\n"),
+			files: map[string]string{"/etc/ssh/certlease-test/cmd.conf": "Match User " + account + "\n    AuthorizedPrincipalsCommand /bin/false\n    AuthorizedPrincipalsCommandUser nobody\n"}},
+			code: 3, want: apply.CodeForeignTrust, file: "/etc/ssh/certlease-test/cmd.conf", line: 2},
 		// A real sshd refuses an Include cycle itself: sshd -T fails, a
 		// tool error (the agent's own sshd_config_unsafe is unit-tested).
-		{name: "include_cycle_sshd_fails", edit: hostEdit{config: prepend("Include keyroster-test/loop.conf\n"), noStart: true,
-			files: map[string]string{"/etc/ssh/keyroster-test/loop.conf": "Include keyroster-test/loop.conf\n"}}, code: 2},
+		{name: "include_cycle_sshd_fails", edit: hostEdit{config: prepend("Include certlease-test/loop.conf\n"), noStart: true,
+			files: map[string]string{"/etc/ssh/certlease-test/loop.conf": "Include certlease-test/loop.conf\n"}}, code: 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newHost(t, !tc.noPoP, tc.edit)

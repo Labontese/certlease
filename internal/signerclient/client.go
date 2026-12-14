@@ -1,4 +1,4 @@
-// Package signerclient sends requests to keyroster-signer over its Unix
+// Package signerclient sends requests to certlease-signer over its Unix
 // socket: one connection, one request frame, one response frame.
 package signerclient
 
