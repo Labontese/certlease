@@ -27,7 +27,12 @@ func TestRunbookGoToolchain(t *testing.T) {
 	}
 	toolchain := string(m[1])
 	goVersion := regexp.MustCompile(`go1\.[0-9]+\.[0-9]+`)
-	for _, name := range []string{"signer-install.md", "server-install.md"} {
+	// Each runbook names, in its go version line, the binary it builds.
+	for _, rb := range []struct{ name, binary string }{
+		{"signer-install.md", "keyroster-signer"},
+		{"server-install.md", "keyroster-server"},
+	} {
+		name := rb.name
 		data, err := os.ReadFile(filepath.Join("..", "..", "docs", "runbooks", name)) //nolint:gosec // G304: a constant runbook name under docs/runbooks
 		if err != nil {
 			t.Fatal(err)
@@ -41,8 +46,8 @@ func TestRunbookGoToolchain(t *testing.T) {
 		if !strings.Contains(doc, `export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)`) {
 			t.Errorf("%s does not set GOTOOLCHAIN from go.mod's toolchain line before building", name)
 		}
-		if !regexp.MustCompile(`(?m)^go version keyroster`).MatchString(doc) {
-			t.Errorf("%s does not check the built binaries with go version", name)
+		if !regexp.MustCompile(`(?m)^go version ` + regexp.QuoteMeta(rb.binary) + `(\s|$)`).MatchString(doc) {
+			t.Errorf("%s does not check the built binaries with go version %s", name, rb.binary)
 		}
 	}
 }

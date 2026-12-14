@@ -69,7 +69,7 @@ const (
 	// optPassphraseFile names the passphrase file.
 	optPassphraseFile = "passphrase-file"
 	// credentialName is the systemd credential that holds the passphrase.
-	credentialName = "keyroster-software-passphrase"
+	credentialName = "keyroster-software-passphrase" //nolint:gosec // G101: the name of a systemd credential, not the passphrase
 	// minPassphraseRunes is the shortest passphrase accepted (as for
 	// software roots, STATE.md 01-09). It is a length floor, not a
 	// strength check (docs/security/custody.md).
