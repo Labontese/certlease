@@ -7,7 +7,7 @@ body:
       value: |
         certlease keeps a small, auditable codebase: every feature is attack surface. Requests that explain the access problem they solve are the easiest to weigh.
 
-        Security problems do not belong here; report them privately: https://github.com/Labontese/keyroster/security/advisories/new
+        Security problems do not belong here; report them privately: https://github.com/Labontese/certlease/security/advisories/new
   - type: textarea
     id: summary
     attributes:

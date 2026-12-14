@@ -15,7 +15,7 @@
 # YubiHSM 2 module. Adjust the list to the one module in use.
 [Unit]
 Description=certlease signer ssh-agent (CA keys; never forwarded)
-Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/signer-install.md
+Documentation=https://github.com/Labontese/certlease/blob/main/docs/runbooks/signer-install.md
 Before=certlease-signer.service
 
 [Service]

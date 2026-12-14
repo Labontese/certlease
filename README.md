@@ -1,8 +1,8 @@
 # certlease
 
-[![CI](https://github.com/Labontese/keyroster/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Labontese/keyroster/actions/workflows/ci.yml)
-[![E2E](https://github.com/Labontese/keyroster/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/Labontese/keyroster/actions/workflows/e2e.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Labontese/keyroster/badge)](https://scorecard.dev/viewer/?uri=github.com/Labontese/keyroster)
+[![CI](https://github.com/Labontese/certlease/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Labontese/certlease/actions/workflows/ci.yml)
+[![E2E](https://github.com/Labontese/certlease/actions/workflows/e2e.yml/badge.svg?branch=main)](https://github.com/Labontese/certlease/actions/workflows/e2e.yml)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/Labontese/certlease/badge)](https://scorecard.dev/viewer/?uri=github.com/Labontese/certlease)
 
 certlease is a self-hosted SSH certificate authority and access roster for teams. It issues, tracks, renews and revokes OpenSSH certificates, finds the plain SSH keys that still grant access outside the CA, and keeps a tamper-evident audit log, so that at any moment you know exactly who has access to what and can revoke it immediately. It works with stock OpenSSH and is fully open source, with no security features held back for an enterprise tier.
 
@@ -19,8 +19,8 @@ Discovering and reporting the plain SSH keys that grant access outside the CA (t
 There are no releases yet: no binaries, no packages and no signed artifacts are published. To try certlease, clone the repository and build it with the Go toolchain named in `go.mod`'s `toolchain` line:
 
 ```
-git clone https://github.com/Labontese/keyroster.git
-cd keyroster
+git clone https://github.com/Labontese/certlease.git
+cd certlease
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
 CGO_ENABLED=0 go build -trimpath -o certlease ./cmd/certlease
 ```
@@ -42,7 +42,7 @@ The decisions behind the design, with the alternatives that were rejected, are i
 
 ## Bugs and feature requests
 
-Report a bug or ask for a feature in [GitHub Issues](https://github.com/Labontese/keyroster/issues). Use the issue forms, and remove secrets, private keys, host names and addresses from anything you paste. A security problem does not belong in an issue: see Security below.
+Report a bug or ask for a feature in [GitHub Issues](https://github.com/Labontese/certlease/issues). Use the issue forms, and remove secrets, private keys, host names and addresses from anything you paste. A security problem does not belong in an issue: see Security below.
 
 ## Contributing
 

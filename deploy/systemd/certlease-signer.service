@@ -12,7 +12,7 @@
 # systemd host, checks the namespace and gates `systemd-analyze security`.
 [Unit]
 Description=certlease signer (SSH certificate authority signing process)
-Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/signer-install.md
+Documentation=https://github.com/Labontese/certlease/blob/main/docs/runbooks/signer-install.md
 # Ordering only: with the agent or PKCS#11 backend, start after the signer's
 # own ssh-agent. The TPM backend does not need it.
 After=certlease-signer-agent.service

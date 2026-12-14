@@ -10,7 +10,7 @@
 # (keyroster-bot has no admin rights and cannot change rulesets).
 set -euo pipefail
 
-repo=Labontese/keyroster
+repo=Labontese/certlease
 cd "$(git rev-parse --show-toplevel)"
 
 login=$(gh api user --jq .login)
