@@ -41,6 +41,9 @@ type SuccessorOptions struct {
 	// and custody; the builder derives the origin (03-13b). The ops key's
 	// field is 03-13c's.
 	LogRotate *KeyEntry
+	// OpsRotate, when set, is the successor's new ops key, its algorithm
+	// and custody (03-13c).
+	OpsRotate *KeyEntry
 }
 
 // CAEmergency is the emergency replacement of role's active CA key in one
