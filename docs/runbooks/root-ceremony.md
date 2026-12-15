@@ -125,6 +125,26 @@ On the signer host, which has a network but no root key:
    certlease root genesis-policy --admin alice=alice.pub --out /media/transfer/policy.json
    ```
 
+   Two settings are easy to miss, because the later runbooks name them
+   first:
+
+   - **The WebAuthn RP ID.** Passkey logins and `certlease-server` need it
+     in the root-signed policy, and it is one-way (see the note under
+     "Change the policy"). It is the server's exact full host name, which
+     [server-install.md](server-install.md#what-you-need) has you choose
+     (step 3 of that runbook puts it in `tailscale-cert.env`). Decide it
+     now and add `--webauthn-rp-id <host>` here, or add it later with a
+     successor policy.
+   - **`pop.hosts`.** `root genesis-policy` has no `--pop-hosts`. A
+     deployment with host agents needs a successor policy made with
+     `certlease root successor-policy --pop-hosts`
+     ([Change the policy](#change-the-policy-successor-policy-for-example-add-the-webauthn-rp)),
+     and `pop.hosts` can never be turned off again. Make that successor in
+     the same sitting (the lab did this, 2026-12-15, with two software roots
+     at threshold 1 of 2: bundle v1, then its successor v2), or plan a later
+     ceremony. A successor can carry both the RP ID and
+     `--pop-hosts`.
+
 3. Record the SHA-256 of `ca-pubkeys.json` and `policy.json` in the
    transcript, then move the transfer USB to the ceremony machine.
 

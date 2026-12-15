@@ -593,7 +593,13 @@ Run in CI as unit tests (`TestPreflight`); no RHEL 8 or FIPS host ran.
 
 Run in CI (`e2e-distro`, 03-06) on every image above for the codes
 [What is tested](#supported-platforms) lists; the others are unit-tested
-only. UNVERIFIED on a real host until 03-16.
+only.
+
+**Run in the lab (2026-12-15):** on two Ubuntu 26.04.1 hosts (OpenSSH
+10.2p1, socket-activated sshd) before enrollment, the preflight exited 0 and
+left nothing behind. That is the un-enrolled branch only. UNVERIFIED until
+03-16: the installed-host branch (a host where the agent has installed
+something), and the owner's own hosts.
 
 ```
 sudo certlease-agent preflight
@@ -643,6 +649,7 @@ installs.
 | `rhel8_unsupported`, `fips_unsupported` | See [Not supported](#not-supported) | |
 | `account_excluded` (report only) | `AllowUsers`, `AllowGroups`, `DenyUsers` or `DenyGroups` refuse a managed account, evaluated per account with `sshd -T -C` and sshd's pattern rules. A `user@host` entry "may" exclude, depending on the client's address | Change them by hand if the account should log in with certificates; the agent never edits them |
 | `phase2_adoptable` (report only) | The host holds the Phase 2 runbook's exact layout | Follow [Moving a Phase 2 host to the agent](#moving-a-phase-2-host-to-the-agent) |
+| `probe_account` (report only) | The probe account (`certlease-probe` by default) is missing or wrong; the report's message names the reason, for example `account_missing`. Until it is right the agent holds every addition of access with `probe_held:<reason>`; removals, revocations and KRLs still land. The check runs before enrollment too | Create the account as [The probe account](#the-probe-account) says, before you approve the host |
 
 Only `certlease-agent apply` reports these two:
 
@@ -663,6 +670,20 @@ UNVERIFIED until 03-16. Join-token minting and `host approve` are
 owner-run on the homelab: they are admin-signed acts, which the permission
 classifier refuses for agents.
 
+**Run in the lab (2026-12-15):** steps 1 to 4 below, for two Ubuntu 26.04.1
+hosts (OpenSSH 10.2p1, socket-activated sshd, systemd 259). The join tokens
+were minted on a Windows workstation, which warned about the missing 0600
+mode; they were copied to the hosts, `certlease-agent install` ran and both
+units were enabled. Each fetcher logged `enrolled as host <name>, pending
+approval`. `certlease host pending` matched `certlease-agent identity` (the
+agent identity and every host key) on each host, and `host approve --yes`
+with every host key followed. Both agents then applied the directory within
+about a minute: the self-test passed, sshd was reloaded, nothing rolled
+back, and `sshd -T` pointed at
+`/etc/ssh/certlease/current/{user_ca_keys,revoked.krl,principals/%u}`. Not
+run there, so still UNVERIFIED until 03-16: OpenRC and other distributions,
+and the owner's own hosts.
+
 **Before you start.**
 
 - The root-signed policy must set `pop.hosts`. Without it, minting a join
@@ -676,6 +697,10 @@ classifier refuses for agents.
   [server-install.md](server-install.md#the-agent-listener-host-agents-03-07)).
 - The host passes `sudo certlease-agent preflight` ([Before the agent:
   preflight](#before-the-agent-preflight)).
+- The host has its probe account ([The probe account](#the-probe-account)).
+  Create it before you approve the host: until it exists and is right, the
+  agent holds every addition of access with `probe_held:<reason>`, and
+  preflight reports `probe_account`.
 - Root on an enrolled host can read the whole signed directory the agent
   receives: every user name, role, host group and credential ID (D-03, a
   single-tenant deployment). Enroll only hosts whose root you would show
@@ -706,7 +731,20 @@ it mints a token. (Run in CI: TestInstallationPinned
 
 **2. Install the agent (on the host, as root).**
 
-Create the fetcher's system user first, with a group of its own:
+Build the two binaries as in [signer-install.md](signer-install.md#2-verify-and-install-the-binaries)
+(same toolchain and flags), with `./cmd/certlease-agent` and
+`./cmd/certlease-agent-fetch` in place of the signer's packages. Copy both
+to the host and install them there, as root, in `/usr/local/bin`, the
+directory the units run them from (`certlease-agent install --bin-dir DIR`
+changes it):
+
+```
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-agent ./cmd/certlease-agent
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-agent-fetch ./cmd/certlease-agent-fetch
+install -m 0755 -o root -g root certlease-agent certlease-agent-fetch /usr/local/bin/
+```
+
+Create the fetcher's system user, with a group of its own:
 
 ```
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin certlease-agent
@@ -771,6 +809,12 @@ then wait quietly for the approval. (Run in CI under systemd in
 
 **4. Approve the host (admin workstation, then the host).**
 
+Wait until the fetcher's journal shows the line `enrolled as host <name>,
+pending approval` (`journalctl -u certlease-agent-fetch`). A
+`certlease host pending` run before that prints `No host is waiting for
+approval.`: in the lab the first run came about 35 s before the fetchers
+enrolled.
+
 ```
 certlease host pending
 ```
@@ -819,7 +863,9 @@ that the agent keeps receiving signed state even when its entry is
 disabled or removed, so the removal itself and every later revocation
 reach the host ([Removing a host](#removing-a-host)). The next poll pulls
 the signed state and `certlease-agent run` applies it ([How fast changes
-arrive](#how-fast-changes-arrive)).
+arrive](#how-fast-changes-arrive)): an approved host applies its first
+directory within about the fetcher's poll interval, 60 s by default. In the
+lab, both hosts did within about a minute.
 
 The `--principal` names you approve are the names every user's client
 pins to the organisation's host CA at its next refresh

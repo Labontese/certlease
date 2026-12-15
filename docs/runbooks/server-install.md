@@ -48,6 +48,16 @@ expired.
 >
 > Only these units, on this one host, have run. Other distributions, and
 > any path without Tailscale, remain **UNVERIFIED**.
+>
+> **Run in the lab (2026-12-15).** Steps 1 to 5 ran again on an
+> Ubuntu 26.04.1 VM (systemd 259) that also ran the signer: `tailscale cert`
+> (Let's Encrypt), the timer, the server with the agent listener as a
+> drop-in file, `/healthz` ok, and `systemd-analyze security` 2.1 OK. In
+> step 5 the Windows `certlease init` ran with both ISRG root pins, computed
+> independently on the server host, and both trust-root pins. That run found
+> the order defect fixed in step 3: the certificate unit's first start came
+> before the server's unit file existed, and its last line failed with
+> status 5.
 
 ## What you need
 
@@ -131,7 +141,7 @@ reaches:
 
 ```
 export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
-CGO_ENABLED=0 go build -trimpath -o certlease-server ./cmd/certlease-server
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-server ./cmd/certlease-server
 go version certlease-server      # must print the toolchain line's version
 ```
 
@@ -153,6 +163,11 @@ id certlease-server
 connect to the signer socket (group `certlease-admin`, mode 0660). It grants
 access to the socket only: the signer still requires admin signatures or
 passkey evidence for everything it signs.
+
+On the signer's host this step is a no-op. The same `certlease.conf` that
+signer-install.md step 3 installed also creates `certlease-server` and its
+membership in `certlease-admin`, so `id` already lists the group. Run the
+step anyway to check.
 
 ## 3. TLS directory
 
@@ -177,9 +192,11 @@ server runs, use the same two `install` lines and then run
 at the next 60 s check.
 
 **With Tailscale**, do the following before the server is ever started.
-Order matters: **certificate unit, timer, server**. The server needs the
-certificate to start. The certificate unit's last line does nothing while
-the server is not running.
+Order matters: **server unit file (not started), certificate unit, timer,
+server**. The server needs the certificate to start. The certificate unit's
+last line does nothing while the server is stopped, but only when the
+server's unit file is installed: without it the line fails the unit with
+status 5.
 
 1. Create the env file. `/etc/certlease/tailscale-cert.env` is
    **`root:root 0644`**. The name in it is public. Only root may write the
@@ -192,10 +209,11 @@ the server is not running.
    chmod 0644 /etc/certlease/tailscale-cert.env
    ```
 
-2. Install the units:
+2. Install the units, the server's too. Do not enable or start the server
+   yet:
 
    ```
-   install -o root -g root -m 0644 deploy/systemd/certlease-tailscale-cert.service deploy/systemd/certlease-tailscale-cert.timer /etc/systemd/system/
+   install -o root -g root -m 0644 deploy/systemd/certlease-tailscale-cert.service deploy/systemd/certlease-tailscale-cert.timer deploy/systemd/certlease-server.service /etc/systemd/system/
    systemctl daemon-reload
    ```
 
@@ -210,9 +228,14 @@ the server is not running.
    ```
 
    The unit must end with `status=0/SUCCESS`, and `key.pem` must be
-   `root certlease-server` with mode `-rw-r-----`.
+   `root certlease-server` with mode `-rw-r-----`. **Run in the lab
+   (2026-12-15):** with the server's unit file installed and the server
+   stopped, the unit ended `Result=success` and started nothing.
 
 ## 4. Install and start the server unit
+
+On the Tailscale path the unit file is in place since step 3, and the first
+line repeats it without harm.
 
 ```
 install -o root -g root -m 0644 deploy/systemd/certlease-server.service /etc/systemd/system/certlease-server.service
@@ -288,22 +311,27 @@ Host agents (`certlease-agent-fetch`) talk to the server on a listener of
 their own, which only `--agent-listen ADDR` starts. Without it the server
 serves no agent, and `certlease host join-token` is refused
 (`the server has no agent listener`). Add it with a drop-in, for example on
-port 8443, keeping the unit's other arguments as they are:
+port 8443, keeping the unit's other arguments as they are. Interactively,
+`systemctl edit certlease-server.service` opens an editor on the drop-in
+(`override.conf`). In a script, write the file yourself, and reload systemd
+before the restart:
 
 ```
-systemctl edit certlease-server.service
-```
-
-```
+install -d -o root -g root -m 0755 /etc/systemd/system/certlease-server.service.d
+cat > /etc/systemd/system/certlease-server.service.d/agent-listen.conf <<'UNIT'
 [Service]
 ExecStart=
 ExecStart=/usr/local/bin/certlease-server serve --listen :443 --agent-listen :8443 --tls-cert /etc/certlease/tls/fullchain.pem --tls-key /etc/certlease/tls/key.pem --signer-socket /run/certlease-signer/signer.sock --state-dir /var/lib/certlease-server
-```
-
-```
+UNIT
+chmod 0644 /etc/systemd/system/certlease-server.service.d/agent-listen.conf
+systemctl daemon-reload
 systemctl restart certlease-server.service
 journalctl -u certlease-server -n 5
 ```
+
+The file name is free; the content is the same either way. The empty
+`ExecStart=` clears the unit's own line, so the drop-in must carry every
+argument.
 
 The `serving` line then names `agent_listen`. The agent listener:
 
@@ -328,8 +356,10 @@ applies a firewall rule.)
 Run in CI e2e (`TestAgentEnrollEndToEnd`, 03-07), with a server started with
 `--agent-listen` on loopback, and in the server's tests
 (`TestAgentListenerRequiresClientCert`, `TestBrowserListenerUnchanged`). The
-drop-in, the restart and the firewall rule on a real host are UNVERIFIED
-until 03-16.
+drop-in ran in the lab (2026-12-15: the server started with it, and hosts
+enrolled through the agent port). The scripted sequence above, with its
+restart of a running server, and the firewall rule on a real host are
+UNVERIFIED until 03-16.
 
 **Signer calls in flight.** The server keeps at most 12 signer calls in
 flight, plus one read of the published KRL, which never waits for the
