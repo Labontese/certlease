@@ -356,9 +356,10 @@ applies a firewall rule.)
 Run in CI e2e (`TestAgentEnrollEndToEnd`, 03-07), with a server started with
 `--agent-listen` on loopback, and in the server's tests
 (`TestAgentListenerRequiresClientCert`, `TestBrowserListenerUnchanged`). The
-drop-in and the restart ran in the lab (2026-12-15: the server started
-with the drop-in, and hosts enrolled through the agent port). The firewall
-rule on a real host is UNVERIFIED until 03-16.
+drop-in ran in the lab (2026-12-15: the server started with it, and hosts
+enrolled through the agent port). The scripted sequence above, with its
+restart of a running server, and the firewall rule on a real host are
+UNVERIFIED until 03-16.
 
 **Signer calls in flight.** The server keeps at most 12 signer calls in
 flight, plus one read of the published KRL, which never waits for the
