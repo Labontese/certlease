@@ -481,11 +481,22 @@ in the agent before its expiry, and gone 57 s after it while the other
 stayed. The signer's log records both logins, and the host's sshd journal
 records the certificate login.
 
+**Run in the lab (2026-12-15), on Windows 11:** the first admin was added
+(`user add`, the passkey registered in Chrome with a synced passkey, the
+user pending, then `user approve`: directory v1), and directory v2 to v4
+(a role, a host group and an account mapping) were signed and installed.
+`certlease login --role ops --ttl 30m` then started certlease agent by
+itself and refreshed the host trust files. ssh to a managed account on two
+hosts, through that agent's pipe, with certificate-only algorithms and no
+password fallback, was accepted as an `ED25519-CERT` signed by the user CA.
+The lab reached its hosts through port forwards and its own `known_hosts`
+file, so it did not use the host trust files: "Trusting hosts without TOFU"
+below stays UNVERIFIED.
+
 **Still UNVERIFIED:** Edge and every browser other than Chrome, a
-hardware or device-bound authenticator (both runs used one synced
-passkey), web sign-in on Linux, macOS, OpenSSH `ssh-agent` outside CI, the
-browser opener, and the Windows path in which `certlease login` itself
-starts certlease agent.
+hardware or device-bound authenticator (every run used one synced
+passkey), web sign-in on Linux, macOS, OpenSSH `ssh-agent` outside CI, and
+the browser opener.
 
 ## Trusting hosts without TOFU
 

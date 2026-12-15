@@ -20,8 +20,11 @@ ends the issued ones too, on every host that applies the KRL.
 > ([host-setup.md, "Enrolling a host"](host-setup.md#enrolling-a-host),
 > 03-07), the agent fetches, verifies and installs it within one poll
 > ([How fast changes arrive](host-setup.md#how-fast-changes-arrive); run
-> in CI e2e, `TestAgentEnrollEndToEnd`; UNVERIFIED on a real host until
-> 03-16). A host set up by hand gets no KRL: no certlease command fetches
+> in CI e2e, `TestAgentEnrollEndToEnd`; run in the lab, 2026-12-15: after
+> `certlease revoke serial`, two enrolled Ubuntu 26.04.1 hosts applied the
+> new KRL 11 s and 22 s later, and their sshd then refused the certificate
+> with "revoked by file /etc/ssh/certlease/current/revoked.krl";
+> UNVERIFIED on the owner's hosts until 03-16). A host set up by hand gets no KRL: no certlease command fetches
 > and verifies the KRL for a hand install yet, and there the certificate
 > keeps working until it expires. **UNVERIFIED**: installing a KRL on a
 > host by hand; no runbook step or command does it, and only the e2e

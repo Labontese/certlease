@@ -1,8 +1,9 @@
 # Runbook: install the sandboxed signer (TPM backend)
 
-This runbook takes an admin from a fresh Debian 13 or Ubuntu 24.04 VM with a
-TPM 2.0 device to a running, sandboxed `certlease-signer` whose CA keys live
-in the TPM. It ends with `certlease-signer doctor` reporting no FAIL.
+This runbook takes an admin from a fresh Debian 13, Ubuntu 24.04 or Ubuntu
+26.04 VM with a TPM 2.0 device to a running, sandboxed `certlease-signer`
+whose CA keys live in the TPM. It ends with `certlease-signer doctor`
+reporting no FAIL.
 
 > **What CI covers and what it does not.** The `systemd-sandbox` check runs
 > the same units on an Ubuntu 24.04 runner (`test/systemd/smoke.sh`): it
@@ -25,23 +26,27 @@ in the TPM. It ends with `certlease-signer doctor` reporting no FAIL.
 
 ## What you need
 
-- A VM running **Debian 13** or **Ubuntu 24.04** with systemd. On Proxmox VE,
-  add a **TPM State** (v2.0) to the VM before first boot, so that the guest
-  has `/dev/tpmrm0`.
+- A VM running **Debian 13**, **Ubuntu 24.04** or **Ubuntu 26.04** with
+  systemd. Ubuntu 26.04 is the version the homelab and the lab ran (steps 1
+  to 5 again on 26.04.1 in the lab, 2026-12-15). With a virtual TPM, add it
+  before first boot, so that the guest has `/dev/tpmrm0`: on Proxmox VE a
+  **TPM State** (v2.0); on VirtualBox 7 the **TPM** setting (System,
+  Motherboard), set to 2.0.
 - Root on that VM.
 - The two binaries `certlease-signer` and `certlease` for linux/amd64.
 - This repository at the same reviewed commit (for `deploy/`).
 - For the root ceremony: the offline ceremony machine and transfer USB from
   [root-ceremony.md](root-ceremony.md).
 
-> **A Proxmox vTPM is custody `vtpm`, not `tpm` (D-08).** Proxmox's vTPM is
-> swtpm on the Proxmox host; its manufacturer ID is `IBM`. The signer records
-> the keys as custody `vtpm`, the root signs that into the bundle, and
-> `doctor` prints `WARN vtpm_custody`. The keys are only as safe as the
-> Proxmox host: whoever controls that host (root, backups, snapshot exports)
-> controls the vTPM state that wraps the CA keys. The guest alone cannot
-> export them. This is weaker than a physical TPM and stronger than a
-> software key.
+> **A virtual TPM is custody `vtpm`, not `tpm` (D-08).** Proxmox's vTPM is
+> swtpm on the Proxmox host; its manufacturer ID is `IBM`. VirtualBox's vTPM
+> 2.0 also reported manufacturer `IBM` in the lab (2026-12-15), and `ca-init`
+> printed `custody vtpm`. The signer records the keys as custody `vtpm`, the
+> root signs that into the bundle, and `doctor` prints `WARN vtpm_custody`.
+> The keys are only as safe as the hypervisor host: whoever controls that
+> host (root, backups, snapshot exports) controls the vTPM state that wraps
+> the CA keys. The guest alone cannot export them. This is weaker than a
+> physical TPM and stronger than a software key.
 
 ## 1. Check the TPM
 
@@ -73,17 +78,26 @@ export GOTOOLCHAIN=$(awk '$1 == "toolchain" {print $2}' go.mod)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease-signer ./cmd/certlease-signer
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o certlease ./cmd/certlease
 go version certlease-signer certlease      # both must print the toolchain line's version
-sha256sum certlease-signer certlease
+sha256sum certlease-signer certlease | tee SHA256SUMS
 ```
 
-Record both SHA-256 values. Copy the binaries to the VM, check the hashes
-there again, and install them:
+The build needs the Go module cache or network access to fetch the modules.
+A second build on the same machine proves only that the build works (a
+smoke test). It is not the reproducibility check, which needs a second,
+independent machine.
+
+Record both SHA-256 values. Copy the binaries and `SHA256SUMS` to the VM,
+check the hashes there again, and install the binaries:
 
 ```
-sha256sum certlease-signer certlease      # must equal the recorded values
+sha256sum -c SHA256SUMS      # must print OK for both; compare the values with the recorded ones too
 install -m 0755 -o root -g root certlease-signer certlease /usr/local/bin/
 certlease-signer version
 ```
+
+`sha256sum -c` compares the files with the `SHA256SUMS` that traveled with
+them, so it catches a damaged copy only. The recorded values, kept apart
+from the transfer, are what catch a swapped binary.
 
 **Upgrading to a build with CA key generations (03-12).** The first
 writable open of `signer.db` by this build (`serve`, `install-bundle`,
@@ -120,7 +134,12 @@ systemctl daemon-reload
 ```
 
 - `sysusers.d/certlease.conf` creates the system user `certlease-signer` (no login
-  shell) and the group `certlease-admin`.
+  shell) and the group `certlease-admin`. It also creates the web server's
+  user `certlease-server` and puts it in `certlease-admin`, so
+  [server-install.md](server-install.md) step 2 is a no-op on this host.
+  `systemd-sysusers` prints `Creating ...` lines on stderr and exits 0;
+  some shells show that stderr as an error, but it is the normal output
+  (seen in the lab, 2026-12-15).
 - `certlease-signer.service` runs the signer as `certlease-signer` with no
   network namespace access (`PrivateNetwork=yes`, `AF_UNIX` sockets only,
   `IPAddressDeny=any`), no capabilities, a system-call filter, a read-only
@@ -141,7 +160,8 @@ systemd-analyze security certlease-signer.service
 ```
 
 CI measured an overall exposure of **0.7 (SAFE)** for the unit without the
-drop-in; CI fails above 2.0. If you use the agent or PKCS#11 backend, check
+drop-in; CI fails above 2.0. In the lab (systemd 259, 2026-12-15) it was
+**0.7 (SAFE)** with the `tpm.conf` drop-in too. If you use the agent or PKCS#11 backend, check
 `certlease-signer-agent.service` the same way: CI fails above 1.4. Its
 exposure of **1.3 (OK)** was measured offline (`systemd-analyze security
 --offline=yes`, systemd 255.4), not yet on a CI runner (UNVERIFIED).
@@ -173,12 +193,27 @@ runuser -u certlease-signer -- cat /var/lib/certlease-signer/ca-pubkeys.json >/m
 sha256sum /media/transfer/ca-pubkeys.json   # record in the transcript
 ```
 
+`/media/transfer` stands for any carrier. The files this runbook moves
+(`ca-pubkeys.json` here, and the ceremony's bundle, policy and signatures
+in step 6) hold public data only, so between the signer host and your own
+machine they may go over the network instead of a stick. Compare the
+SHA-256 at both ends, as above. The offline ceremony machine still gets
+them on the transfer USB. A copy made as another user needs a mode that
+user can read: `chmod 0644` on the copy is fine for public files.
+
 ## 5. Root ceremony
 
 Run [root-ceremony.md](root-ceremony.md) from step 2.2 (genesis policy) to
 step 5 on the offline ceremony machine. Each admin listed with `--admin`
 will authorize issuance with their own SSH key. The software roots print a
 `SOFTWARE ROOT` banner, and `doctor` warns about them later (D-11).
+
+Two choices belong in the genesis policy, or in a successor made in the same
+sitting, before the server and the host agents exist: the WebAuthn RP ID
+(the server's full host name, chosen in
+[server-install.md](server-install.md#what-you-need)) and `pop.hosts` for
+host agents. `root genesis-policy` has no `--pop-hosts`. See the notes at
+step 2.2 of [root-ceremony.md](root-ceremony.md#2-prepare-the-ca-public-keys-and-the-genesis-policy-signer-host).
 
 ## 6. Install the bundle
 

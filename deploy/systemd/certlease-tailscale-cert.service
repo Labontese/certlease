@@ -8,9 +8,12 @@
 # the WebAuthn RP ID: see docs/runbooks/server-install.md before choosing
 # it. Only root may write the env file, because this unit runs as root.
 #
-# Order on a new host: start this unit once, then enable the timer, then
-# enable and start certlease-server (it refuses to start without the
-# certificate).
+# Order on a new host: install certlease-server.service and run
+# `systemctl daemon-reload`, but do not enable or start the server yet;
+# start this unit once; enable the timer; then enable and start
+# certlease-server (it refuses to start without the certificate). Without
+# the server's unit file in place, the last line of this unit fails with
+# status 5 (see below).
 [Unit]
 Description=certlease: fetch the server's TLS certificate with tailscale cert
 Documentation=https://github.com/Labontese/certlease/blob/main/docs/runbooks/server-install.md
@@ -32,13 +35,19 @@ ExecStartPost=/usr/bin/chmod 0640 /etc/certlease/tls/key.pem
 # units are not running." With the server running it runs ExecReload
 # (SIGHUP), and the server logs "tls certificate loaded" with trigger
 # sighup. It does not start a server that is stopped or failed.
-# UNVERIFIED until the homelab install (02-13): no host has run this unit,
-# neither before the first server start nor against a running server.
+# Run in the lab (2026-12-15, Ubuntu 26.04.1, systemd 259): with no
+# certlease-server.service installed, this line failed the unit with status 5
+# (the unit is not installed) after the certificate files had been written.
+# With the server's unit file installed and the server stopped, the unit
+# ended Result=success and started nothing. With the server running, it
+# ended Result=success and the server logged "tls certificate loaded" with
+# trigger sighup.
 ExecStartPost=/usr/bin/systemctl try-reload-or-restart certlease-server.service
 
-# Sandbox. UNVERIFIED until the homelab install (02-13): connecting to the
-# tailscaled socket, tailscale's write-and-rename inside /etc/certlease/tls
-# and the reload call above must still work under these lines.
+# Sandbox. Run in the lab (2026-12-15): `tailscale cert` wrote its files
+# inside /etc/certlease/tls and the reload call above worked under these
+# lines. UNVERIFIED: a renewal that replaces files already in place, which
+# only a certificate near the end of its lifetime triggers.
 ProtectSystem=strict
 ReadWritePaths=/etc/certlease/tls
 NoNewPrivileges=yes
