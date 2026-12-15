@@ -74,7 +74,7 @@ func ApplierSystemdUnit(c UnitConfig) (string, error) {
 # Phase 2 host is a hand-run "sudo certlease-agent apply --once".
 [Unit]
 Description=certlease agent applier (applies signed state to sshd)
-Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/host-setup.md
+Documentation=https://github.com/Labontese/certlease/blob/main/docs/runbooks/host-setup.md
 After=network.target ssh.service sshd.service
 
 [Service]
@@ -144,7 +144,7 @@ func FetcherSystemdUnit(c UnitConfig) (string, error) {
 # and runs no program.
 [Unit]
 Description=certlease agent fetcher (pulls signed state over pinned mTLS)
-Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/host-setup.md
+Documentation=https://github.com/Labontese/certlease/blob/main/docs/runbooks/host-setup.md
 Wants=network-online.target
 After=network-online.target
 

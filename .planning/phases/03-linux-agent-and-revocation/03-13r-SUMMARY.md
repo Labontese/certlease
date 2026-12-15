@@ -1,15 +1,15 @@
 ---
 phase: 03-linux-agent-and-revocation
 plan: 13r
-subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server, the CLI's directory and files, the bare name in code and comments, the prose docs and the living planning files)
-tags: [rename, ci, tracking, module-path, formats, agent, signer, server, cli, comments, docs]
-status: in progress (slices A0, A, B, C1, C2, C3, C4, C5, C6 and D of 11)
+subsystem: product rename (test and CI variables, tracking, the plan, the module path, the signed and stored formats, the agent, the signer, the server, the CLI's directory and files, the bare name in code and comments, the prose docs and the living planning files, the repository URLs)
+tags: [rename, ci, tracking, module-path, formats, agent, signer, server, cli, comments, docs, urls]
+status: complete
 requirements-completed: []
 ---
 
 # Phase 3 Plan 13r: Rename the product to certlease
 
-03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. Only A0, A, B, C1 to C6 and D are written so far.
+03-13r is cut into slices A0, A, B, C1 to C6, D and E. This file gets one section per slice, in the same push as the slice. All eleven are written; the plan is complete.
 
 ## A0: the test and CI variables, the plan and the ROADMAP waves
 
@@ -691,3 +691,23 @@ Base: origin/main 95229a3 (C6 merged, #158). Three commits: 2a83d92 (the post-qu
 
 - 03-15 and 03-16 now name `$HOME/certlease-ceremony/...` and the SSH alias `certlease-signer-vm`. 03-15 copies `phase2/guard-literals.txt` from a folder that exists on the owner's machine under the old name, and the alias is the owner's ssh configuration; both need renaming there before those plans run. Not checkable from the repository.
 - Wrong for another reason than the name, left as written: 03-16 puts the agent in `/usr/local/sbin` and the fetcher in `/usr/local/bin` while `install` runs both from one `--bin-dir` (default `/usr/local/bin`); CONTRIBUTING's rows for `e2e-probe` and `e2e-keyrotation` list fewer tests and tags than the workflow runs; README's Status paragraph still calls the trust core the current work; SECURITY.md says custody documentation will come (`docs/security/custody.md` exists) and names only the CLI and the signer in its scope. Nothing under `test/e2e` ran.
+
+## E: the repository URLs
+
+Base: origin/main 7d312ed (D merged, #159). The owner had renamed the GitHub repository to `Labontese/certlease` and `origin` names it. Two commits: 20e45e9 (the substitution; tree 8275bc6f5c4e675a8e2facba2056404da6317e37) and the docs commit that carries this section; it changes only this file, ROADMAP.md and STATE.md. No Go logic, script logic or workflow changes.
+
+- `Labontese/keyroster` becomes `Labontese/certlease` outside `.planning`, and README's `cd keyroster` becomes `cd certlease`: 13 files, 19 lines each way. They are README (three badges, the Scorecard viewer link, the clone URL, the Issues link), SECURITY.md, the three issue forms (the advisory link), the five unit files under `deploy/systemd/`, the two `Documentation=` strings in `internal/agent/apply/units.go`, and `repo=` in `scripts/apply-rulesets.sh` and `scripts/apply-security-settings.sh`. Neither script was run and no GitHub setting changed. Every other byte of those lines is unchanged; no carriage returns.
+- Finished `.planning` files keep the old URL. ROADMAP marks 03-13r `[x]` in the form 03-13b's entry used, and the Phase 3 counts go to 44/49. STATE: `stopped_at`, `last_updated`, `completed_plans` 79 and `Plan: 44 of 49`; the next plan is 03-13c. No older section of this file is edited.
+
+### Proofs
+
+- `git grep 'Labontese/keyroster' -- ':!.planning'` finds nothing, and `git grep 'cd keyroster'` finds only `.planning` files.
+- `gofmt`, `go mod verify` and `go test -race -count=1 -timeout 15m ./...`: exit 0 on the first run, 36 ok lines, no `clock_regression` failure. golangci-lint for linux, windows and darwin: 0 issues each.
+- Reverse-substitution check, sha256 010777f5904599ca12d4999bc5596589c0573c09353657e415ddf813736afcaf (as in C1 to D), `-v --step7`, base 7d312ed, head 20e45e9: exit 0, `PASS slice=E`. Steps 1 to 6 ok; step 7: 5 binaries, 84 help texts, 1,721 `go list -deps` lines and 157 capslock pairs, equal after the reverse map. Not run on the final HEAD: `git diff --stat 20e45e9 HEAD` names only ROADMAP.md, STATE.md and this file.
+- Anonymous requests to the changed URLs: the repository, its clone URL, both workflow badges and workflow pages, the issues page and the three runbook blobs answer 200.
+
+### What stays UNVERIFIED
+
+- Scorecard: the badge URL redirects to a badge that reads "invalid repo path", the API answers 404 for the renamed repository, and the viewer answers 200 with a page that proves nothing about a result. It needs a Scorecard run on main, and the owner step of re-registering the project is still open.
+- `security/advisories/new` redirects an anonymous request to the sign-in page; it was not followed.
+- An agent installed before E keeps the old URL in its unit files until it is reinstalled; GitHub redirects it. Nothing under `test/e2e` ran, and the CI lanes show on the pull request.

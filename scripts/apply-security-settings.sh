@@ -10,7 +10,7 @@
 # deliberately does not have.
 set -euo pipefail
 
-repo=Labontese/keyroster
+repo=Labontese/certlease
 
 login=$(gh api user --jq .login)
 echo "applying security settings to $repo as $login"

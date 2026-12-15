@@ -18,7 +18,7 @@ in a way that makes it exploitable, that part is in scope here.
 Report vulnerabilities **only** through GitHub private vulnerability
 reporting:
 
-https://github.com/Labontese/keyroster/security/advisories/new
+https://github.com/Labontese/certlease/security/advisories/new
 
 **Never report a vulnerability in a public issue, pull request, discussion or
 commit.** Public reports put every user at risk before a fix exists. If you are

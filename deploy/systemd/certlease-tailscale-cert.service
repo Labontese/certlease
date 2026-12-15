@@ -13,7 +13,7 @@
 # certificate).
 [Unit]
 Description=certlease: fetch the server's TLS certificate with tailscale cert
-Documentation=https://github.com/Labontese/keyroster/blob/main/docs/runbooks/server-install.md
+Documentation=https://github.com/Labontese/certlease/blob/main/docs/runbooks/server-install.md
 After=tailscaled.service
 
 [Service]
