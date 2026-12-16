@@ -981,6 +981,24 @@ func TestKRLServedCopy(t *testing.T) {
 			t.Fatalf("GET once the signer publishes under bundle 2's ops key = %d after %d GetKRL calls; want v2 after 3", res.Code, e.fake.count("GetKRL"))
 		}
 	})
+	// The control: the rule is the ops key, not the bundle version. After a
+	// CA-only change to bundle 2 the KRL cached under the same ops key is
+	// still served within krlTTL, without asking the signer.
+	t.Run("cached_krl_kept_under_same_ops_key", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 1, 1, "krl v1"), nil)
+		if res := e.get(t); res.Code != http.StatusOK {
+			t.Fatalf("GET of the KRL under bundle 1 = %d", res.Code)
+		}
+		b1 := e.fake.statusNow().Bundle
+		e.fake.setStatusBundle(2, bundleAt(t, b1, 2, trust.SHA256Hex(b1), e.ops, copyInstallation, true))
+		e.s.dropStatus()
+		if res := e.getNow(t); res.Code != http.StatusOK || e.fake.count("GetKRL") != 1 || e.fake.count("Status") != 2 ||
+			!strings.Contains(res.Body.String(), base64.StdEncoding.EncodeToString([]byte("krl v1"))) {
+			t.Fatalf("GET within krlTTL after a CA-only change = %d after %d GetKRL and %d Status calls; want the cached v1 after 1 and 2",
+				res.Code, e.fake.count("GetKRL"), e.fake.count("Status"))
+		}
+	})
 	// A failed directory sync after the rename still moves the floor to
 	// what the disk holds (PR #69 review, F4): the answer is not served,
 	// and a version between the old floor and the disk copy cannot replace
