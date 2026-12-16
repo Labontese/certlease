@@ -938,8 +938,11 @@ it: keep each export, and verify the next one with
 > again, because it stays in the backend: nothing removes an earlier log
 > key in this version. That restore is not covered in this version: stop
 > and escalate (03-13d). UNVERIFIED: no test starts a signer on a
-> database from before a log-key change. The ops key does not change in
-> this version, so a restore cannot roll it back. Phase 4 makes
+> database from before a log-key change. A restore from before an
+> ops-key change makes the old ops key the ops key in force again. That
+> restore is not covered in this version either: stop and escalate
+> (03-13d). UNVERIFIED: no test starts a signer on a database from before
+> an ops-key change. Phase 4 makes
 > `serve` refuse to start without a witnessed checkpoint at least as new
 > as the local one; until then this check is the operator's.
 
@@ -1808,9 +1811,10 @@ structurally (see the warning above).
      document, or an import that does not verify under the restored bundle
      and its installation ID. Check that `server-krl.json` is the file
      the capture block kept. If it is, escalate. An import signed under
-     another ops key is possible only after 03-13c rotates the ops key, and
-     a certificate that only a lost bundle's CA generation names
-     (`recovery_certificate_invalid`) is possible only after a CA rotation
+     another ops key than the restored bundle's, as after an ops-key
+     change, is 03-13d's. A certificate that only a lost bundle's CA
+     generation names (`recovery_certificate_invalid`) is possible only
+     after a CA rotation
      has installed a bundle that the restored database lacks. The
      lost-bundle and lost-generation cases are 03-13d's, with a scoped
      exception to the restore marker; a lost installation ID is

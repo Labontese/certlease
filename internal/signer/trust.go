@@ -3,6 +3,7 @@ package signer
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -51,7 +52,10 @@ var (
 	// whose new log key does not open in the backend, or whose signature
 	// on the log_key_handover entry's checkpoint does not verify under the
 	// bundle's log key (03-13b). The first is refused before the
-	// transaction, the second rolls it back; nothing is written.
+	// transaction, the second rolls it back; nothing is written. It
+	// refuses, before the transaction, an ops-key change whose new ops key
+	// does not open or whose signature of a challenge does not verify
+	// under the bundle's ops key (03-13c).
 	ErrRotatedKeyUnavailable = errors.New("rotated_key_unavailable")
 )
 
@@ -538,99 +542,126 @@ func openOnlineKey(be keystore.Backend, g signerdb.CAGeneration) (keystore.CAKey
 	return key, nil
 }
 
-// checkOnlineKeysUnchanged refuses a bundle b whose ops key is not the
-// generation in force: the installed bundle's (keyInForce), or generation 1
-// before the genesis install (installed nil); this signer installs no ops
-// key change (03-13c). Before the genesis install it refuses a log key
-// other than generation 1 too; a successor's log-key change is
-// checkLogKeyChange's (03-13b).
+// checkOnlineKeysUnchanged refuses a genesis bundle b (installed nil) whose
+// ops or log key is not generation 1 of its role. A successor's ops- or
+// log-key change is checkKeyChange's (03-13b, 03-13c).
 func checkOnlineKeysUnchanged(b, installed *trust.Bundle, gens []signerdb.CAGeneration) error {
+	if installed != nil {
+		return nil
+	}
 	for _, role := range onlineRoles {
-		if role == "log" && installed != nil {
-			continue
-		}
 		next, err := keyInForce(b, gens, role)
 		if err != nil {
 			return err
 		}
-		current := uint32(1)
-		if installed != nil {
-			g, err := keyInForce(installed, gens, role)
-			if err != nil {
-				return err
-			}
-			current = g.Generation
-		}
-		if next.Generation != current {
-			return fmt.Errorf("%w: the bundle changes the %s key from generation %d to generation %d (%s); this signer installs no %s key change",
-				ErrBundleKeys, role, current, next.Generation, fingerprintOfWire(next.PublicKey), role)
+		if next.Generation != 1 {
+			return fmt.Errorf("%w: the genesis bundle names generation %d (%s) as its %s key; a genesis bundle names generation 1 of the ops and the log key",
+				ErrBundleKeys, next.Generation, fingerprintOfWire(next.PublicKey), role)
 		}
 	}
 	return nil
 }
 
-// logKeyChange is what checkLogKeyChange finds for a successor that
-// changes the log key (03-13b): the stored generation in force before it
-// and the one it names.
-type logKeyChange struct {
+// keyChange is what checkKeyChange finds for a successor that changes the
+// ops or the log key (03-13b, 03-13c): the stored generation in force
+// before it and the one it names.
+type keyChange struct {
 	old, next signerdb.CAGeneration
 }
 
-// checkLogKeyChange reports whether b changes the log key of installed, the
-// bundle in force (03-13b): the key b names must then be a stored log
-// generation with b's algorithm and custody, above the generation in force
-// (no going back), else log_key_not_newer naming both generations and the
-// key. A genesis install (installed nil) changes nothing here;
-// checkOnlineKeysUnchanged requires its log key to be generation 1.
-func checkLogKeyChange(b, installed *trust.Bundle, gens []signerdb.CAGeneration) (logKeyChange, bool, error) {
+// checkKeyChange reports whether b changes the key of role (ops or log) of
+// installed, the bundle in force (03-13b, 03-13c): the key b names must
+// then be a stored generation of the role with b's algorithm and custody,
+// above the generation in force (no going back, owner decision Q1 for the
+// ops key), else log_key_not_newer or ops_key_not_newer naming both
+// generations and the key. A genesis install (installed nil) changes
+// nothing here; checkOnlineKeysUnchanged requires generation 1 of both.
+func checkKeyChange(b, installed *trust.Bundle, gens []signerdb.CAGeneration, role string) (keyChange, bool, error) {
 	if installed == nil {
-		return logKeyChange{}, false, nil
+		return keyChange{}, false, nil
 	}
-	old, err := keyInForce(installed, gens, "log")
+	old, err := keyInForce(installed, gens, role)
 	if err != nil {
-		return logKeyChange{}, false, err
+		return keyChange{}, false, err
 	}
-	pub, err := trust.ParseKey(b.Log.Key)
+	key, alg, custody, refused := b.Log.Key, b.Log.Alg, b.Log.Custody, ErrLogKeyNotNewer
+	if role == "ops" {
+		key, alg, custody, refused = b.OpsKey.Key, b.OpsKey.Alg, b.OpsKey.Custody, ErrOpsKeyNotNewer
+	}
+	pub, err := trust.ParseKey(key)
 	if err != nil {
-		return logKeyChange{}, false, fmt.Errorf("%w: the bundle's log key: %w", ErrBundleKeys, err)
+		return keyChange{}, false, fmt.Errorf("%w: the bundle's %s key: %w", ErrBundleKeys, role, err)
 	}
 	if bytes.Equal(pub.Marshal(), old.PublicKey) {
-		return logKeyChange{}, false, nil
+		return keyChange{}, false, nil
 	}
-	change := fmt.Sprintf("the bundle changes the log key from generation %d (%s) to %s",
-		old.Generation, fingerprintOfWire(old.PublicKey), ssh.FingerprintSHA256(pub))
+	change := fmt.Sprintf("the bundle changes the %s key from generation %d (%s) to %s",
+		role, old.Generation, fingerprintOfWire(old.PublicKey), ssh.FingerprintSHA256(pub))
 	for _, g := range gens {
-		if g.Role != "log" || !bytes.Equal(g.PublicKey, pub.Marshal()) {
+		if g.Role != role || !bytes.Equal(g.PublicKey, pub.Marshal()) {
 			continue
 		}
 		switch {
-		case g.Alg != b.Log.Alg || g.Custody != b.Log.Custody:
-			return logKeyChange{}, false, fmt.Errorf("%w: %s, named with algorithm %s and custody %s, but stored log generation %d of that key is (%s, %s)",
-				ErrLogKeyNotNewer, change, b.Log.Alg, b.Log.Custody, g.Generation, g.Alg, g.Custody)
+		case g.Alg != alg || g.Custody != custody:
+			return keyChange{}, false, fmt.Errorf("%w: %s, named with algorithm %s and custody %s, but stored %s generation %d of that key is (%s, %s)",
+				refused, change, alg, custody, role, g.Generation, g.Alg, g.Custody)
 		case g.Generation <= old.Generation:
-			return logKeyChange{}, false, fmt.Errorf("%w: %s, stored log generation %d, which is not above generation %d in force",
-				ErrLogKeyNotNewer, change, g.Generation, old.Generation)
+			return keyChange{}, false, fmt.Errorf("%w: %s, stored %s generation %d, which is not above generation %d in force",
+				refused, change, role, g.Generation, old.Generation)
 		}
-		return logKeyChange{old: old, next: g}, true, nil
+		return keyChange{old: old, next: g}, true, nil
 	}
-	return logKeyChange{}, false, fmt.Errorf("%w: %s, which is no stored log generation", ErrLogKeyNotNewer, change)
+	return keyChange{}, false, fmt.Errorf("%w: %s, which is no stored %s generation", refused, change, role)
 }
 
-// openRotatedKey opens g, the new log key of a change, through
+// openRotatedKey opens g, the new ops or log key of a change, through
 // keystore.KeyFor (openGenerationKey). A key that does not open is
-// rotated_key_unavailable, naming the generation and the fingerprint and
-// wrapping the backend's error; a key that opens with another custody than
-// its row is the ErrBundleKeys mismatch (03-13b).
+// rotated_key_unavailable, naming the role, the generation and the
+// fingerprint and wrapping the backend's error; a key that opens with
+// another custody than its row is the ErrBundleKeys mismatch (03-13b,
+// 03-13c).
 func openRotatedKey(be keystore.Backend, g signerdb.CAGeneration) (keystore.CAKey, error) {
 	key, err := openGenerationKey(be, g)
 	if errors.Is(err, ErrBundleKeys) {
 		return nil, err
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: the new log key, generation %d (%s), does not open: %w",
-			ErrRotatedKeyUnavailable, g.Generation, fingerprintOfWire(g.PublicKey), err)
+		return nil, fmt.Errorf("%w: the new %s key, generation %d (%s), does not open: %w",
+			ErrRotatedKeyUnavailable, g.Role, g.Generation, fingerprintOfWire(g.PublicKey), err)
 	}
 	return key, nil
+}
+
+// proveOpsKey opens g, the new ops key of a change (openRotatedKey), and
+// makes it sign one fresh random challenge, which must verify under b's ops
+// key (03-13c): an installed bundle whose ops key cannot sign would leave a
+// signer that refuses to start (ops_krl_not_published). A signature that
+// fails or does not verify is rotated_key_unavailable, naming the
+// generation and the fingerprint. The signature is discarded: it is never
+// logged, stored or returned, and, being no SSHSIG, it cannot be taken for
+// a KRL manifest's.
+func proveOpsKey(be keystore.Backend, g signerdb.CAGeneration, b *trust.Bundle) error {
+	key, err := openRotatedKey(be, g)
+	if err != nil {
+		return err
+	}
+	pub, err := trust.ParseKey(b.OpsKey.Key)
+	if err != nil {
+		return fmt.Errorf("%w: the bundle's ops key: %w", ErrBundleKeys, err)
+	}
+	challenge := make([]byte, 32)
+	if _, err := rand.Read(challenge); err != nil {
+		return err
+	}
+	sig, err := key.Sign(rand.Reader, challenge)
+	if err == nil {
+		err = pub.Verify(challenge, sig)
+	}
+	if err != nil {
+		return fmt.Errorf("%w: the new ops key, generation %d (%s), does not sign a challenge that verifies under the bundle's ops key: %w",
+			ErrRotatedKeyUnavailable, g.Generation, fingerprintOfWire(g.PublicKey), err)
+	}
+	return nil
 }
 
 // openGenerationKey opens the key of generation row g through
