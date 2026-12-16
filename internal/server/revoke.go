@@ -179,12 +179,20 @@ type krlView struct {
 }
 
 // krlRefresh is one GetKRL call in flight. done closes when it has
-// ended; resp and err are its result, set before done closes.
+// ended; resp and err are its result, and opsKey the ops key of the status
+// bundle it kept resp's KRL under (empty when it kept none), all set
+// before done closes. currentKRL hands resp only to a caller that read the
+// same ops key.
 type krlRefresh struct {
-	done chan struct{}
-	resp *wire.GetKRLResponse
-	err  error
+	done   chan struct{}
+	resp   *wire.GetKRLResponse
+	err    error
+	opsKey string
 }
+
+// errKRLOtherOpsKey refuses a caller the KRL of a refresh kept under
+// another ops key than the one the caller read (currentKRL).
+var errKRLOtherOpsKey = errors.New("KRL not served: the refresh kept it under another ops key")
 
 // currentKRL returns the published KRL as currentStatus returns the
 // status: an entry younger than krlTTL comes from the cache; otherwise one
@@ -198,15 +206,23 @@ type krlRefresh struct {
 // ops-key change, no answer of the KRL route or the agents' state route
 // pairs the new bundle with a KRL cached under the old key, which hosts
 // would refuse. The status comes from currentStatus, as every route reads
-// it.
+// it. The same holds for a refresh a caller joins or starts: the refresh
+// reads the status itself, so the ops key can change between the caller's
+// read and the refresh's. A caller whose ops key, read before it joined
+// or started the refresh, is not the one the refresh kept its KRL under
+// gets errKRLOtherOpsKey (the route answers 503), and the log says so in
+// one line. The refresh's cache entry is stored as before, under its own
+// ops key, so the next caller under the new key asks the signer again. A
+// refresh that failed or kept no KRL is handed on as before.
 func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
 	var ops string
+	var bundle uint64
 	if s.krlFile != "" {
 		b, err := s.signerBundle(ctx, "KRL not served")
 		if err != nil {
 			return nil, err
 		}
-		ops = b.OpsKey.Key
+		ops, bundle = b.OpsKey.Key, b.Version
 	}
 	s.mu.Lock()
 	now := s.clock()
@@ -231,6 +247,11 @@ func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
 	s.mu.Unlock()
 	select {
 	case <-r.done:
+		if r.err == nil && r.opsKey != "" && r.opsKey != ops {
+			s.log.Warn(fmt.Sprintf("KRL not served: the KRL refresh this request waited for kept the KRL under another ops key than that of the signer's trust bundle v%d, "+
+				"which the request read before it: an ops-key change during the refresh; the next read asks the signer again", bundle))
+			return nil, errKRLOtherOpsKey
+		}
 		return r.resp, r.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -240,11 +261,13 @@ func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
 // refreshKRL asks the signer for the published KRL, bounded by
 // signerCallTimeout; ctx must carry no cancellation. A published KRL is
 // kept (keepKRL) before it is served. It stores a good answer as the cache
-// entry, with the ops key it was verified under, and hands the result to
-// every caller waiting on r; an answer it could not keep is never cached,
-// and the route answers 503. Every signer call of the refresh (GetKRL,
-// and the GetBundle of servedFloor across an ops-key change) shares rctx,
-// one signerCallTimeout.
+// entry, with the ops key it was verified under, and hands the result and
+// that ops key to every caller waiting on r, the one that started it
+// included; currentKRL refuses it to a caller that read another ops key.
+// An answer it could not keep is never cached, and the route answers 503.
+// Every signer call of the refresh (GetKRL, and the GetBundle of
+// servedFloor across an ops-key change) shares rctx, one
+// signerCallTimeout.
 func (s *Server) refreshKRL(ctx context.Context, r *krlRefresh, now time.Time) {
 	rctx, cancel := context.WithTimeout(ctx, signerCallTimeout)
 	defer cancel()
@@ -272,7 +295,7 @@ func (s *Server) refreshKRL(ctx context.Context, r *krlRefresh, now time.Time) {
 		s.krl = &krlView{resp: resp, fetched: now, opsKey: ops}
 	}
 	s.krlInflight = nil
-	r.resp, r.err = resp, err
+	r.resp, r.err, r.opsKey = resp, err, ops
 	s.mu.Unlock()
 	close(r.done)
 }
