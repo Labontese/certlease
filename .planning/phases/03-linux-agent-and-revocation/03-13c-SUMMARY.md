@@ -2,15 +2,15 @@
 phase: 03-linux-agent-and-revocation
 plan: 13c
 subsystem: trust
-tags: [ops-key-rotation, key-rotation, builder, audit]
+tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer]
 status: in-progress
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published]
 affects: [03-13d]
 requirements-completed: []
 actuals:
-  tasks: 2         # O1 and O2 of 10
-  commits: 4       # git rev-list --count 845a90a..HEAD with this record: O1 squashed into db14171 (#163), then O2's RED, GREEN and this record
+  tasks: 3         # O1, O2 and O3 of 10
+  commits: 6       # git rev-list --count 845a90a..HEAD with this record: O1 and O2 squashed into db14171 (#163) and 3f8d7d5 (#164), then O3's RED, GREEN, a lint fix to its tests and this record
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -238,3 +238,182 @@ None survived, so no test was added after GREEN.
 
 Changed lines (committed, against the base, before this record): 3 files, 710 insertions,
 33 deletions. go.mod and go.sum are unchanged.
+
+## O3: the start publish under the ops key in force
+
+Base: `3f8d7d55b2904dfccc4fcb9521292f570806b064` (origin/main, PR #164). Branch
+`p03/13c-o3-start-publish`.
+
+**What changed.** `Serve` (internal/signer/server.go) now runs `publishAtStart`
+(internal/signer/krl.go) where it ran `republishIfDue` before accepting a connection.
+`opsKRLOwed` decides whether the start publish is owed. It applies only when the bundle in
+force has an installation ID, and then in one of two cases:
+- the stored KRL's SSHSIG over its manifest is not a valid signature by `s.opsKey`;
+- no KRL is stored and the ops key in force is a later generation than 1.
+
+The trigger is the signing key, not the bundle version. The ops generation comes from the
+stored generations through `keyInForce`, and they are read only when the stored KRL is not
+under the ops key in force.
+
+When the publish is owed, it runs at once, whatever the last publish's age:
+- It goes through `publishNowLocked`, the trust check, `publishKRLLocked` and
+  `publishedLocked`. This is `republishIfDue`'s former body, which `republishIfDue` now calls
+  as well.
+- On success it writes the next version with every live entry and one krl_publish entry, and
+  logs "KRL published under the ops key in force before serving" with `ops_generation`,
+  `ops_key`, `bundle_version`, `krl_version` and `publish_leaf`.
+- If the publish fails, `Serve` returns before it starts its loops or accepts a connection.
+  The error is `ErrOpsKRLNotPublished` (`ops_krl_not_published`). It names the generation,
+  its fingerprint and the bundle version, wraps the publish's error with `%w`, and appends
+  the refusal's cause (a refusal's own text is only its code and reason), so
+  `errors.Is(err, keystore.ErrCredentialRefused)` still holds.
+
+When nothing is owed, the start is `republishIfDue` as before, with no new log line.
+`republishIfDue` itself is unchanged apart from that call, and so is `krlLoop`. The listener
+stays open on a refused start; the caller closes it. The doc comments of
+`ErrOpsKRLNotPublished`, `Serve`, `republishIfDue`, `krlLoop`, `publishAtStart` and
+`opsKRLOwed` describe the trigger and the refusal.
+
+**Tests.** TestStartPublishUnderOpsKey (internal/signer/opskey_test.go, new) has 9 leaves, one
+of them in two rows.
+
+The test environment `opsEnv` is a `revokeEnv` (an issued certificate, a settable clock) with
+a `genEnv` view of the same database and key map. Its ops change is built as 03-13b S4 built
+one: `logGeneration` of role ops, then `putInForce(setOps(...))`, without the install.
+
+Each start is a real `Serve` on its own socket, and the test allows its own uid. The
+backend's sign hook blocks, fails or refuses the credential for one fingerprint. A
+`newKRLTicker` hook marks the point where Serve passed its start check. Every wait has a
+deadline of at most 10 s (the blocked signature 60 s), and cleanup releases the signature,
+then stops Serve.
+
+The leaves:
+- `ops_change_publishes_before_first_request`: two revocations publish a KRL under generation
+  1; then generation 2 is put in force and the clock moves 5 minutes. The signature by
+  generation 2 is blocked, and a GetKRL sent meanwhile runs into its 1 s read deadline. After
+  the release, the same connection's answer:
+  - verifies under generation 2 above the old version, and is `krl.ErrSigner` under
+    generation 1;
+  - names bundle v2;
+  - lists the same serial and key sections as the old KRL.
+
+  One krl_publish entry was appended, and the log line names `ops_generation=2` and
+  `bundle_version=2`.
+- `ops_change_publish_fails_start_refused`: a connection waits while the signature is blocked,
+  then the signature fails. The result is `ops_krl_not_published` wrapping
+  `ops_key_unavailable` and naming generation 2, its fingerprint and "bundle v2". The waiting
+  connection is never answered, and no krl_publish entry is added. The stored KRL is unchanged.
+- `credential_refused_stays_wrapped`: the same refusal, still
+  `errors.Is(err, keystore.ErrCredentialRefused)`.
+- `krl_too_large_refuses_start`: 4,300 key-ID rows of about 1000 bytes are written by raw SQL
+  after `New` and before `Serve`, so they reach neither the start-up checks nor the log. The
+  refusal is `ops_krl_not_published` wrapping `krl_too_large`.
+- `unchanged_ops_key_after_ca_install_publishes_nothing`: a prepared user CA generation 2
+  becomes a next entry of bundle v2, with the ops key unchanged. With a young KRL, the start
+  publishes nothing and serves the old KRL byte for byte.
+- `no_krl_start_unchanged`:
+  - `publishes`: the first KRL is published under generation 1, with no start-publish log
+    line.
+  - `failure_logged_not_returned`: generation 1's signature fails; the signer serves, the
+    failure is logged with the old text, and nothing is published.
+- `no_krl_after_ops_change_publish_fails_start_refused`: generation 2 is in force and no KRL
+  is stored. A failing publish refuses the start, and no KRL is stored.
+- `no_installation_id_ops_change_start_unchanged`: a bundle without an installation ID,
+  generation 2 in force and no KRL. The signer serves an empty answer and publishes nothing.
+- `recovery_publishes_under_later_ops_generation`: a signer in the recovery configuration,
+  with generation 2 in force, recovers one import signed by generation 2. Its KRL verifies
+  under generation 2 and is `krl.ErrSigner` under generation 1.
+
+TestKRLStartupAndRepublish, TestOnlineKeyInForce, TestStartBundleKeyUnavailable and every
+other existing test are unedited.
+
+**RED** (2074f81; `ErrOpsKRLNotPublished` declared and unused so the tests compile). The run
+`go test -race -v -run '^(TestStartPublishUnderOpsKey|TestKRLStartupAndRepublish|TestOnlineKeyInForce|TestStartBundleKeyUnavailable)$' ./internal/signer/`
+exited 1. Every failure was an assertion, with no panic and no build failure. Five leaves
+failed:
+- `ops_change_publishes_before_first_request` and `ops_change_publish_fails_start_refused`:
+  "the signer passed its start check without a signature by ops generation 2";
+- `credential_refused_stays_wrapped`, `krl_too_large_refuses_start` and
+  `no_krl_after_ops_change_publish_fails_start_refused`: "Serve passed its start check; want
+  the start refused".
+
+Passing already: `unchanged_ops_key_after_ca_install_publishes_nothing`, both rows of
+`no_krl_start_unchanged`, `no_installation_id_ops_change_start_unchanged` and
+`recovery_publishes_under_later_ops_generation`. TestKRLStartupAndRepublish,
+TestOnlineKeyInForce and TestStartBundleKeyUnavailable passed.
+
+**GREEN** (05773f5, no test changed): the same run exited 0, with all nine leaves passing.
+
+**Verify** (the plan's command): run twice, exit 0 each time.
+- On 05773f5: all 36 packages with tests passed under `-race`. The slowest were
+  internal/agent/apply at 669.3 s, internal/signer at 587.6 s and cmd/certlease at 370.6 s.
+- On 3f72f2f (the lint fix below): exit 0 again. internal/agent/apply took 729.3 s,
+  internal/signer 656.1 s and cmd/certlease 381.1 s.
+
+**Mutants.** Each was a replacement on 05773f5, never committed, run with
+`-race -timeout 5m -run '^TestStartPublishUnderOpsKey$'`. The sha256 of krl.go
+(aea6e2bab1d572fcaa957b1d4e7b3795cbb677392f6311bbb22879a8975870e3) and of server.go
+(c412b367536ed6a28c6beaf10d776d77b4be9d27cabf33bf0c3e13092f5be8ba) was equal before each
+mutant and after each restore.
+1. The trigger removed. `return st != nil || g.Generation > 1, g, nil` →
+   `return false, g, nil`.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/ops_change_publishes_before_first_request`,
+   and by the four refusal leaves.
+2. The trigger keyed on the manifest's bundle version.
+   `if st != nil && manifestSignedBy(st.Sig, st.Manifest, s.opsKey.PublicKey()) {` →
+   `if st != nil && func() bool { m, err := krl.ParseManifest(st.Manifest); return err == nil && m.BundleVersion == s.bundleVersion }() {`.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/unchanged_ops_key_after_ca_install_publishes_nothing`.
+3. The failure logged and Serve continuing (server.go). `return err` after
+   `if err := s.publishAtStart(ctx); err != nil {` →
+   `s.log.Error("start publish failed", "error", err.Error())`.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/ops_change_publish_fails_start_refused`,
+   and by `credential_refused_stays_wrapped`, `krl_too_large_refuses_start` and
+   `no_krl_after_ops_change_publish_fails_start_refused`.
+4. The publish error wrapped with `%v`. `and publishing it failed: %w%s",` →
+   `and publishing it failed: %v%s",`.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/credential_refused_stays_wrapped`, at the
+   shared check that the refusal wraps `ops_key_unavailable`. The other three refusal leaves
+   fail too.
+5. The start publish moved into the `krlLoop` goroutine. This is two sites, not one line:
+   - in Serve, the three lines `if err := s.publishAtStart(ctx); err != nil {`,
+     `return err` and `}` are removed;
+   - `_ = s.publishAtStart(ctx)` is inserted as the first statement of `krlLoop`'s body.
+
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/ops_change_publishes_before_first_request`:
+   the GetKRL sent while the signature was blocked was answered with the KRL under
+   generation 1. The four refusal leaves fail too.
+6. The installation-ID gate of the trigger skipped. In `opsKRLOwed`,
+   `if s.installationID == "" {` → `if false {`.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/no_installation_id_ops_change_start_unchanged`.
+7. (own) Generation 1 counted as a change when no KRL is stored. `g.Generation > 1` →
+   `g.Generation > 0`.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/no_krl_start_unchanged/publishes` and
+   `.../failure_logged_not_returned`.
+8. (own) The stored KRL checked against the log key. `s.opsKey.PublicKey()) {` →
+   `s.logKey.PublicKey()) {` in the trigger line.
+   Killed by `--- FAIL: TestStartPublishUnderOpsKey/unchanged_ops_key_after_ca_install_publishes_nothing`.
+
+None survived. The test commit after GREEN (3f72f2f) is a lint fix, not a missing test.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...`, for linux,
+`GOOS=windows` and `GOOS=darwin`. The linux pass on 05773f5 found one errorlint issue in the
+new test helper `readKRL`: it formatted the parsed error response (an `error`) with `%+v`.
+3f72f2f wraps it with `%w` and changes no assertion. After that fix: 0 issues for each of the
+three. The `-v` run passed again on 3f72f2f.
+
+**Deviations.**
+1. The RED commit declares `ErrOpsKRLNotPublished` in krl.go, with no behaviour, because the
+   tests do not compile without it. The GREEN commit wires it and extends its comment.
+2. Beyond the plan's list:
+   - `no_krl_start_unchanged` has two rows, the publish and the failure that is only logged;
+   - `ops_change_publish_fails_start_refused` checks a connection made before the failure;
+   - the refusal's text carries the cause of the wrapped refusal.
+3. Mutant 5 is two sites, as listed above. The plan describes it as one change.
+4. If the stored generations cannot be read while the trigger needs them, the start is
+   refused with that read error, not `ops_krl_not_published`. The trigger needs them when no
+   KRL is stored, or when the KRL is not under the ops key in force.
+5. A further `test(03-13c)` commit (3f72f2f) after GREEN fixes the lint issue in a test
+   helper; no assertion changed.
+
+Changed lines (committed, against the base, before this record): 3 files, 697 insertions,
+11 deletions. go.mod and go.sum are unchanged.

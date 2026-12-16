@@ -3,8 +3,8 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-13c-PLAN.md slices O1 and O2 of 10 done, O2 not yet merged (O1, merged (#163): the builder's ops field, SuccessorOptions.OpsRotate. O2: audit verify accepts an ops-key change only to a logged generation of role ops with the bundle's algorithm and custody above the one in force, else ops_key_not_newer, and counts the first bundle's ops key as ops generation 1). 03-13b and 03-13r are complete; KEY-08 stays pending until 03-13c's last slice, O10"
-last_updated: "2026-12-16T00:52:00.000Z"
+stopped_at: "03-13c-PLAN.md slices O1 to O3 of 10 done, O3 not yet merged (O1 (#163): the builder's ops field, SuccessorOptions.OpsRotate. O2 (#164): audit verify accepts an ops-key change only to a newer logged ops generation, else ops_key_not_newer. O3: the first start after an ops change publishes the KRL under the ops key in force before the first connection, or refuses ops_krl_not_published). 03-13b and 03-13r are complete; KEY-08 stays pending until 03-13c's last slice, O10"
+last_updated: "2026-12-16T06:00:11.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
 state_head: cd1c98795c963feba8894048b12d113b32caecb8

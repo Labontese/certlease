@@ -136,12 +136,21 @@ func Listen(path string, gid int) (*net.UnixListener, error) {
 // waits for the open connections to finish and flushes the pending refusal
 // counts as a final refusal_summary leaf. While serving, the counts are
 // flushed every minute. Before it accepts the first connection it runs the
-// KRL check of D-10 once (republishIfDue): a fresh installation whose
+// KRL check of D-10 once (publishAtStart): a fresh installation whose
 // bundle carries an installation ID publishes its first, empty KRL as the
 // first leaf the started signer writes, and a signer whose last publish is
 // at least an hour old publishes the next version; a restarted signer
 // with a fresher KRL publishes nothing. krlLoop repeats the check every
 // minute while serving.
+//
+// The first start after an ops change (03-13c) publishes whatever the
+// last publish's age: when the bundle carries an installation ID and the
+// stored KRL is not signed by the ops key in force, or none is stored while
+// that key is a later ops generation than 1, the KRL is published under it
+// before the first connection. If that publish fails, Serve returns
+// ErrOpsKRLNotPublished, wrapping the publish's error, without accepting a
+// connection (owner decision Q2); every other start publish that fails is
+// logged and left to krlLoop, as before.
 //
 // The accept loop reads each connection's peer credentials (no lock, no
 // blocking call) and takes a slot from s.conns for its uid, F16 (03-08h):
@@ -159,7 +168,9 @@ func (s *Signer) Serve(ctx context.Context, l *net.UnixListener) error {
 	}
 	stop := context.AfterFunc(ctx, func() { _ = l.Close() })
 	defer stop()
-	s.republishIfDue(ctx)
+	if err := s.publishAtStart(ctx); err != nil {
+		return err
+	}
 	loopCtx, cancelLoop := context.WithCancel(ctx)
 	flushDone, krlDone := make(chan struct{}), make(chan struct{})
 	go func() {
