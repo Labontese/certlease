@@ -768,3 +768,137 @@ for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
 
 Changed lines (committed, against the base, before this record): 3 files, 390 insertions,
 43 deletions. go.mod and go.sum are unchanged.
+
+## O4 follow-up: a joined KRL refresh and the caller's ops key
+
+Base: `3d508722e4d00ab3e5df3633f2c830aa03b9ea5d` (origin/main, PR #167). Branch
+`p03/13c-o4f-join-ops`. Not a slice of the table: the owner asked for it as its own pull
+request after O5 and before O6.
+
+**What changed.** The code change is in internal/server/revoke.go.
+- O4 made `currentKRL` treat a cache entry kept under another ops key than the status
+  bundle's as expired. A caller that joined a refresh in flight still took that refresh's
+  answer unchecked. The refresh reads the status itself (`keepKRL`), so an ops-key change
+  between the caller's read and the refresh's could pair the new bundle with a KRL kept under
+  the old key. Hosts refuse that pairing, so the gap failed closed, but it broke O4's promise.
+- `krlRefresh` now carries `opsKey`, the ops key the refresh kept its KRL under (empty when it
+  kept none). `refreshKRL` sets it with the result.
+- After the wait, `currentKRL` compares it with the ops key the caller read before it joined
+  or started the refresh. On a mismatch the caller gets `errKRLOtherOpsKey`, so both routes
+  answer 503, and one Warn line is logged: "KRL not served: the KRL refresh this request
+  waited for kept the KRL under another ops key than that of the signer's trust bundle vN,
+  which the request read before it: an ops-key change during the refresh; the next read
+  asks the signer again".
+- The refresh's cache entry is stored as before, under its own key, so the next caller under
+  the new key asks the signer. A refresh that failed or kept no KRL is handed on as before.
+  Without a KRL file nothing changes.
+- Doc comments: `krlRefresh`, `errKRLOtherOpsKey`, `currentKRL` and `refreshKRL`.
+- docs/runbooks/server-install.md: the kept-copy refusal is now split by the text after
+  "version floor:" (rewritten in the fix round below).
+  - Texts about the signer's answer for the earlier bundle vN: keep the copy, check the
+    signer, escalate if it persists.
+  - The text "nor under the ops key of the earlier trust bundle vN it names", or no
+    earlier bundle named: the UNVERIFIED move-and-restart remedy.
+
+  The log texts are unchanged.
+
+**Tests.**
+- The new helper `joinRefresh` (revoke_test.go) holds the refresh at the floor's
+  `GetBundle`, after the refresh has read the status:
+  - a kept copy under bundle 1's ops key, with the status at bundle 2, makes the refresh
+    read bundle 1;
+  - the status then moves to bundle 3, and a second request reads it and joins;
+  - every blocking wait has a 5 s deadline.
+- Each leaf of the race asserts one `GetKRL` call, which shows the second request joined
+  rather than starting its own refresh.
+- In TestKRLServedCopy:
+  - `joined_refresh_not_paired_with_new_ops_key`:
+    - bundle 3 has a new ops key;
+    - the request that started the refresh gets the KRL v6 under bundle 2's key;
+    - the request that joined gets 503 and the line is logged;
+    - once the signer publishes under bundle 3's key, the next GET is 200 with a second
+      `GetKRL` call.
+  - Its twin `joined_refresh_under_same_ops_key_served`: bundle 3 is a CA-only change under
+    bundle 2's key, and both requests get v6.
+  - `no_krl_404_with_krl_file`: before the first publish the route is 404 `no_krl` with a
+    KRL file too.
+- In TestAgentState, the same race through the state route, with the refresh started by the
+  KRL route:
+  - `state_route_joined_refresh_not_paired_with_new_ops_key`: 503, no bundle;
+  - its twin `state_route_joined_refresh_under_same_ops_key`: bundle 3 and KRL 101.
+- No existing test changed.
+
+**RED** (aec949d). The run
+`go test -race -count=1 -timeout 15m -v -run '^(TestKRLServedCopy|TestAgentState)$' ./internal/server/`
+exited 1 on assertions, with no panic and no build failure. Two leaves failed:
+- `TestKRLServedCopy/joined_refresh_not_paired_with_new_ops_key`: 200 with the KRL v6
+  instead of 503;
+- `TestAgentState/state_route_joined_refresh_not_paired_with_new_ops_key`: 200 with bundle 3
+  and the KRL under bundle 2's key.
+
+Already passing: both twins, `no_krl_404_with_krl_file` and every existing leaf.
+
+**GREEN** (dcad303, no test changed): the same run, with `go vet` and gofmt first, exited 0.
+- `go test -race -count=1 ./internal/server/...`: exit 0 (107.9 s).
+- `go test -race -count=1 -timeout 15m ./...`: exit 0. All 36 packages with tests passed.
+  The slowest were internal/agent/apply at 742.9 s, internal/signer at 675.0 s and
+  cmd/certlease at 416.6 s; internal/server took 189.5 s.
+
+**Mutants.** Each was a replacement on dcad303, never committed. Each run was
+`go test -race -count=1 -timeout 5m -v -run '^(TestKRLServedCopy|TestAgentState)$' ./internal/server/`.
+The sha256 of revoke.go (79cb8c70148284af38664c21ed28e41c138f6f91d8e9dc46ea7ebc86e137d2b7)
+was equal before each mutant and after each restore. None survived, and every kill was an
+assertion.
+1. The comparison after the wait dropped.
+   `if r.err == nil && r.opsKey != "" && r.opsKey != ops {` → `if false {`. Killed by
+   `--- FAIL: TestKRLServedCopy/joined_refresh_not_paired_with_new_ops_key` and
+   `--- FAIL: TestAgentState/state_route_joined_refresh_not_paired_with_new_ops_key`.
+2. Compared with the wrong key, from a status read after the wait instead of before the join.
+   The same line →
+   `if nb, nerr := s.signerBundle(ctx, ""); nerr == nil && r.err == nil && r.opsKey != "" && r.opsKey != nb.OpsKey.Key {`.
+   Killed by the same two leaves, on the request that started the refresh under bundle 2:
+   503 instead of 200.
+3. The rule skipped when the refresh kept a KRL, because the refresh hands on no ops key.
+   `r.resp, r.err, r.opsKey = resp, err, ops` → `r.resp, r.err = resp, err`. Killed by the
+   same two leaves.
+4. (own) The guard for a refresh that kept no KRL dropped.
+   `if r.err == nil && r.opsKey != "" && r.opsKey != ops {` →
+   `if r.err == nil && r.opsKey != ops {`. Killed by
+   `--- FAIL: TestKRLServedCopy/no_krl_404_with_krl_file` and
+   `--- FAIL: TestKRLServedCopy/empty_after_served_not_served`.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...` on dcad303,
+for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
+
+**UNVERIFIED.** Run only against the test double of the signer. The race was not run with a
+real signer across an ops-key change, and neither was the runbook's case of an earlier
+bundle the signer does not answer for.
+
+**Deviations.**
+1. `no_krl_404_with_krl_file` is beyond the leaf and twin the follow-up asks for. It was
+   added with them in the RED commit, before mutant 4 ran, because no leaf pinned a 404 with
+   a KRL file. `empty_after_served_not_served` turned out to kill mutant 4 as well.
+2. On the state route a refused request logs two lines: the new one from `currentKRL`, and
+   the route's existing "agent state: KRL" line, which carries `errKRLOtherOpsKey`. The KRL
+   route logs only the new one.
+
+Changed lines (committed, against the base, before this record): 3 files, 188 insertions,
+12 deletions. go.mod and go.sum are unchanged.
+
+**Fix round** (8c9106a, 58908e0, and this record):
+- **Join hook.** `joinRefresh` now waits for `krlJoinedHook` instead of a 100 ms sleep. The
+  hook is an unexported package variable, nil in production, that `currentKRL` calls after
+  a caller joins. `joinRefresh` fails unless exactly one request joined.
+- **New leaf.** `started_refresh_not_paired_with_new_ops_key` covers the request that
+  starts the refresh. It read bundle 1, while the refresh keeps the KRL under bundle 2's new
+  key. It gets 503 and no request joins.
+  - Mutant 5 checks only callers that joined:
+    `if r.err == nil && r.opsKey != "" && r.opsKey != ops {` →
+    `if joined && r.err == nil && r.opsKey != "" && r.opsKey != ops {`.
+  - It is killed by `--- FAIL: TestKRLServedCopy/started_refresh_not_paired_with_new_ops_key`,
+    with sha256 f5753f34676ba71dab01281928897c8801ba5c0879be08318d9d7fafc7470a03 before and
+    after.
+- **Runbook.** The runbook paragraph is rewritten so that it no longer claims that the
+  "cannot be read" copy is never foreign, or that it recovers.
+- **Runs.** The two test functions passed 5 times in a row under `-race`, and
+  internal/server under `-race` passed once.

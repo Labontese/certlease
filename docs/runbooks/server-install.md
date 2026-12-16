@@ -285,16 +285,52 @@ the signer's trust bundle vN: ...; it names the later trust bundle vM ...` or
 this server reads the signer's status again (within 5 s) and the signer has
 published under the new key. Do not move the copy for it.
 
-A copy that verifies under neither bundle's ops key keeps the route at 503 with
+A kept copy this server cannot use as the floor keeps the route at 503 with
 `KRL not served: the copy ... this server kept (version V) does not verify
-against the signer's trust bundle ...`: this server did not write that copy
-for this installation. Keep it as evidence and escalate; do not delete it. For
-that case only, moving it out of the state directory and restarting the server
-ends the 503, but that remedy is UNVERIFIED. Hosts then keep their last KRL.
-These answers are run in CI (internal/server tests, 03-06b; across an ops-key
-change `TestKRLServedCopy` and `TestAgentState`, 03-13c, against a test
-double of the signer). With a real signer across an ops-key change they are
-UNVERIFIED.
+against the signer's trust bundle vS, so it is not used as the version floor:
+...`. Do not delete the copy. What to do depends on the text after `version
+floor:`, up to `. It was not written by this server`:
+
+- The text is about the signer's answer for the earlier trust bundle vN that
+  the copy names, and the copy has not yet been checked against that bundle's
+  ops key. The text contains one of:
+  - `, and the earlier trust bundle vN it names cannot be read from the
+    signer: `
+  - `, and the earlier trust bundle vN it names does not parse: `
+  - `, and the signer answered version X, a bundle of version Y, for the
+    earlier trust bundle vN it names`
+  - `, and the earlier trust bundle vN it names is for installation "A", not
+    "B"`
+
+  Keep the copy where it is: it may be a genuine floor, and moving it would
+  drop it. Check the signer instead:
+  - Does it hold trust bundle vN for this installation?
+  - Does it answer slowly? The read of vN gets only what is left of one 10 s
+    signer call after the KRL read.
+
+  The "cannot be read" case may end at a later refresh once the signer answers
+  for vN; nothing makes sure it will. If a text persists, escalate.
+- The copy was checked against the earlier bundle's ops key and failed (the
+  text contains `, nor under the ops key of the earlier trust bundle vN it
+  names: `), or the text names no earlier bundle. As the log line says, this
+  server did not write that copy for this installation, or the trust bundle
+  changed. Keep it as evidence and escalate.
+  For these cases only, moving it out of the state directory and restarting
+  the server ends the 503, but that remedy is UNVERIFIED. Hosts then keep
+  their last KRL.
+
+What CI runs, in the internal/server tests (03-06b; across an ops-key change
+`TestKRLServedCopy` and `TestAgentState`, 03-13c), all against a test double
+of the signer:
+- The refusal for every text above except `does not parse`: 503, with the
+  copy kept unchanged, and the log line's head up to `so it is not used as
+  the version floor`. No test asserts the wording after `version floor:`, and
+  none has the signer answer with an earlier bundle that does not parse.
+- The "cannot be read" case with a test double that stops serving bundle vN
+  and then serves it again: 503 while it does not serve it, and the KRL served
+  once it does.
+
+With a real signer all of this is UNVERIFIED.
 
 When the copy was renamed into place but its directory could not be synced,
 the route keeps answering 503 (signer unavailable) and logs `KRL not kept:
