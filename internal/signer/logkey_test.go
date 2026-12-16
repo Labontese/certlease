@@ -355,19 +355,21 @@ func TestOnlineKeyInForce(t *testing.T) {
 		for _, role := range []string{"log", "ops"} {
 			e := newGenEnv(t)
 			foreign := signerdb.CAGeneration{Role: role, Generation: 2, PublicKey: newKeyWire(t), Alg: ssh.KeyAlgoED25519, Custody: string(keystore.CustodySoftware)}
-			if role == "log" {
-				// A logged change to a log key no logged generation records is
-				// refused earlier, by every walk's chain rule (log_key_not_newer,
-				// 03-13b S6a): the bundle is stored as a row only, with no
-				// bundle_install entry, so the stored-trust check is what refuses.
-				d := editedSuccessor(t, e.db, setLog(t, foreign), nil, e.fx.Root)
-				if err := e.db.WithTx(ctx, func(tx *sql.Tx) error {
-					return e.db.InsertBundle(tx, signerdb.StoredBundle{Version: 2, Bundle: d[0], BundleSigs: d[1], Policy: d[2], PolicySigs: d[3], InstalledAt: time.Now()})
-				}); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				putInForce(t, e, setOps(t, foreign))
+			// A logged change to a log or ops key no logged generation
+			// records is refused by the chain rule (log_key_not_newer,
+			// 03-13b S6a; ops_key_not_newer, 03-13c O5), which CheckTrust's
+			// walk runs before its stored-trust check: the bundle is stored
+			// as a row only, with no bundle_install entry, so the
+			// stored-trust check is what refuses.
+			edit := setLog(t, foreign)
+			if role == "ops" {
+				edit = setOps(t, foreign)
+			}
+			d := editedSuccessor(t, e.db, edit, nil, e.fx.Root)
+			if err := e.db.WithTx(ctx, func(tx *sql.Tx) error {
+				return e.db.InsertBundle(tx, signerdb.StoredBundle{Version: 2, Bundle: d[0], BundleSigs: d[1], Policy: d[2], PolicySigs: d[3], InstalledAt: time.Now()})
+			}); err != nil {
+				t.Fatal(err)
 			}
 			_, err := e.start()
 			if !errors.Is(err, ErrBundleKeys) || !strings.Contains(err.Error(), "no stored generation") {
