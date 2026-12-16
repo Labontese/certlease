@@ -793,11 +793,14 @@ request after O5 and before O6.
   the new key asks the signer. A refresh that failed or kept no KRL is handed on as before.
   Without a KRL file nothing changes.
 - Doc comments: `krlRefresh`, `errKRLOtherOpsKey`, `currentKRL` and `refreshKRL`.
-- docs/runbooks/server-install.md has a new paragraph after the kept-copy paragraphs. It
-  covers the line that ends with "the earlier trust bundle vN it names cannot be read from
-  the signer". That copy is not a foreign copy: keep it, and the route recovers at a later
-  refresh once the signer answers for vN. The advice to move the copy stays for the other
-  texts. The log texts are unchanged.
+- docs/runbooks/server-install.md: the kept-copy refusal is now split by the text after
+  "version floor:" (rewritten in the fix round below).
+  - Texts about the signer's answer for the earlier bundle vN: keep the copy, check the
+    signer, escalate if it persists.
+  - The text "nor under the ops key of the earlier trust bundle vN it names", or no
+    earlier bundle named: the UNVERIFIED move-and-restart remedy.
+
+  The log texts are unchanged.
 
 **Tests.**
 - The new helper `joinRefresh` (revoke_test.go) holds the refresh at the floor's
@@ -881,3 +884,21 @@ bundle the signer does not answer for.
 
 Changed lines (committed, against the base, before this record): 3 files, 188 insertions,
 12 deletions. go.mod and go.sum are unchanged.
+
+**Fix round** (8c9106a, 58908e0, and this record):
+- **Join hook.** `joinRefresh` now waits for `krlJoinedHook` instead of a 100 ms sleep. The
+  hook is an unexported package variable, nil in production, that `currentKRL` calls after
+  a caller joins. `joinRefresh` fails unless exactly one request joined.
+- **New leaf.** `started_refresh_not_paired_with_new_ops_key` covers the request that
+  starts the refresh. It read bundle 1, while the refresh keeps the KRL under bundle 2's new
+  key. It gets 503 and no request joins.
+  - Mutant 5 checks only callers that joined:
+    `if r.err == nil && r.opsKey != "" && r.opsKey != ops {` →
+    `if joined && r.err == nil && r.opsKey != "" && r.opsKey != ops {`.
+  - It is killed by `--- FAIL: TestKRLServedCopy/started_refresh_not_paired_with_new_ops_key`,
+    with sha256 f5753f34676ba71dab01281928897c8801ba5c0879be08318d9d7fafc7470a03 before and
+    after.
+- **Runbook.** The runbook paragraph is rewritten so that it no longer claims that the
+  "cannot be read" copy is never foreign, or that it recovers.
+- **Runs.** The two test functions passed 5 times in a row under `-race`, and
+  internal/server under `-race` passed once.
