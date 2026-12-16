@@ -298,20 +298,25 @@ type loggedInstalls struct {
 	logKeys logKeysBySize
 	// prev is the last logged trust bundle and prevHash the SHA-256 of its
 	// logged bytes, nil and empty before the first; logGen is the log
-	// generation it names, the generation in force (03-13b): the state of
-	// the chain rule (chain).
+	// generation it names, the generation in force (03-13b), and opsKey
+	// and opsGen the ops key it names and that key's ops generation
+	// (03-13c): the state of the chain rule (chain).
 	prev     *trust.Bundle
 	prevHash string
 	logGen   uint32
+	opsKey   ssh.PublicKey
+	opsGen   uint32
 }
 
-// errLoggedBundlesNotChained and errLogKeyNotNewer are the chain rule's
-// refusals in every signer walk (03-13b): the logged trust bundles are not
-// a chain, or one changes the log key to no higher log generation logged
-// before it.
+// errLoggedBundlesNotChained, errLogKeyNotNewer and errOpsKeyNotNewer are
+// the chain rule's refusals in every signer walk: the logged trust bundles
+// are not a chain (03-13b), or one changes the log key (03-13b) or the ops
+// key (03-13c, owner decision Q1) to no higher generation of that role
+// logged before it.
 var (
 	errLoggedBundlesNotChained = fmt.Errorf("%w: logged_bundles_not_chained", errLogMismatch)
 	errLogKeyNotNewer          = fmt.Errorf("%w: log_key_not_newer", errLogMismatch)
+	errOpsKeyNotNewer          = fmt.Errorf("%w: ops_key_not_newer", errLogMismatch)
 )
 
 // add records the bundle_install leaf idx with body, after the chain rule
@@ -339,12 +344,17 @@ func (li *loggedInstalls) add(idx uint64, body []byte, gens loggedGenerations) e
 // chain is the chain rule over the logged trust bundles (03-13b), as audit
 // verify's successor chain reads them, without their root signatures: the
 // entry idx records its bundle's version; the first logged bundle is
-// version 1 with the genesis prev and names log generation 1; every later
-// one is the next version and names the previous logged bundle's bytes by
-// their SHA-256 (the logged bytes are canonical: the next install's
-// successor check requires it). Then a bundle naming another log key than
-// the one before it must name a log generation that gens records with its
-// algorithm and custody, above the generation in force (no going back).
+// version 1 with the genesis prev and names log generation 1 and ops
+// generation 1; every later one is the next version and names the previous
+// logged bundle's bytes by their SHA-256 (the logged bytes are canonical:
+// the next install's successor check requires it). Then a bundle naming
+// another log key than the one before it must name a log generation that
+// gens records with its algorithm and custody, above the generation in
+// force (no going back), and a bundle naming another ops key an ops
+// generation by the same rule (03-13c, owner decision Q1), whether or not
+// it changes the log key too (onlineKey.change). Like the log rule, the ops
+// rule reads only the ca_init and ca_generation entries before the bundle,
+// never the stored rows.
 func (li *loggedInstalls) chain(idx uint64, body *tlog.BundleInstallBody, b *trust.Bundle, gens loggedGenerations) error {
 	notChained := func(what string, args ...any) error {
 		return fmt.Errorf("%w: leaf %d: %s", errLoggedBundlesNotChained, idx, fmt.Sprintf(what, args...))
@@ -356,40 +366,85 @@ func (li *loggedInstalls) chain(idx uint64, body *tlog.BundleInstallBody, b *tru
 	if err != nil {
 		return fmt.Errorf("%w: leaf %d: the logged trust bundle's log key: %w", errLogMismatch, idx, err)
 	}
+	opsKey, err := trust.ParseKey(b.OpsKey.Key)
+	if err != nil {
+		return fmt.Errorf("%w: leaf %d: the logged trust bundle's ops key: %w", errLogMismatch, idx, err)
+	}
+	logEntry := onlineKey{role: "log", key: key, alg: b.Log.Alg, custody: b.Log.Custody, notNewer: errLogKeyNotNewer}
+	opsEntry := onlineKey{role: "ops", key: opsKey, alg: b.OpsKey.Alg, custody: b.OpsKey.Custody, notNewer: errOpsKeyNotNewer}
 	if li.prev == nil {
 		if b.Version != 1 || b.Prev != trust.GenesisPrev {
 			return notChained("the first logged trust bundle is version %d with prev %s, not version 1 with the genesis prev", b.Version, b.Prev)
 		}
-		if g := gens["log"]; len(g) == 0 || !bytes.Equal(g[0].PublicKey, key.Marshal()) || g[0].Alg != b.Log.Alg || g[0].Custody != b.Log.Custody {
-			return notChained("the first logged trust bundle names the log key %s, which is not log generation 1", ssh.FingerprintSHA256(key))
+		for _, k := range []onlineKey{logEntry, opsEntry} {
+			if !k.isGeneration1(gens) {
+				return notChained("the first logged trust bundle names the %s key %s, which is not %s generation 1", k.role, ssh.FingerprintSHA256(k.key), k.role)
+			}
 		}
-		li.logGen = 1
+		li.logGen, li.opsGen, li.opsKey = 1, 1, opsKey
 		return nil
 	}
 	if b.Version != li.prev.Version+1 || b.Prev != li.prevHash {
 		return notChained("trust bundle v%d with prev %s does not follow the logged v%d, whose SHA-256 is %s", b.Version, b.Prev, li.prev.Version, li.prevHash)
 	}
-	old := li.logKeys[len(li.logKeys)-1].key
-	if bytes.Equal(old.Marshal(), key.Marshal()) {
-		return nil
+	logGen, err := logEntry.change(idx, b.Version, li.logKeys[len(li.logKeys)-1].key, li.logGen, gens)
+	if err != nil {
+		return err
 	}
-	change := fmt.Sprintf("leaf %d: trust bundle v%d changes the log key from %s (generation %d in force) to %s",
-		idx, b.Version, ssh.FingerprintSHA256(old), li.logGen, ssh.FingerprintSHA256(key))
-	for _, g := range gens["log"] {
-		if !bytes.Equal(g.PublicKey, key.Marshal()) {
+	opsGen, err := opsEntry.change(idx, b.Version, li.opsKey, li.opsGen, gens)
+	if err != nil {
+		return err
+	}
+	li.logGen, li.opsGen, li.opsKey = logGen, opsGen, opsKey
+	return nil
+}
+
+// onlineKey is the log or ops key a logged trust bundle names, with its
+// algorithm and custody, and the refusal of its generation rule (03-13c).
+type onlineKey struct {
+	role         string
+	key          ssh.PublicKey
+	alg, custody string
+	notNewer     error
+}
+
+// isGeneration1 reports whether k is generation 1 of its role in gens, on
+// key, algorithm and custody.
+func (k onlineKey) isGeneration1(gens loggedGenerations) bool {
+	g := gens[k.role]
+	return len(g) != 0 && bytes.Equal(g[0].PublicKey, k.key.Marshal()) && g[0].Alg == k.alg && g[0].Custody == k.custody
+}
+
+// change is the generation rule for k, which trust bundle version version,
+// logged by the entry idx, names in place of old, the key of k's role at
+// generation inForce: an unchanged key keeps inForce; another key must be a
+// generation of k's role that gens records with k's algorithm and custody,
+// above inForce, which change returns. Every refusal wraps k.notNewer and
+// names the entry, the bundle version, both keys and the generations.
+func (k onlineKey) change(idx, version uint64, old ssh.PublicKey, inForce uint32, gens loggedGenerations) (uint32, error) {
+	if bytes.Equal(old.Marshal(), k.key.Marshal()) {
+		return inForce, nil
+	}
+	change := fmt.Sprintf("leaf %d: trust bundle v%d changes the %s key from %s (generation %d in force) to %s",
+		idx, version, k.role, ssh.FingerprintSHA256(old), inForce, ssh.FingerprintSHA256(k.key))
+	for _, g := range gens[k.role] {
+		if !bytes.Equal(g.PublicKey, k.key.Marshal()) {
 			continue
 		}
 		switch {
-		case g.Alg != b.Log.Alg || g.Custody != b.Log.Custody:
-			return fmt.Errorf("%w: %s, named with algorithm %s and custody %s, but generation %d of log is logged with algorithm %s and custody %s",
-				errLogKeyNotNewer, change, b.Log.Alg, b.Log.Custody, g.Generation, g.Alg, g.Custody)
-		case g.Generation <= li.logGen:
-			return fmt.Errorf("%w: %s, generation %d of log, which is not above the generation in force", errLogKeyNotNewer, change, g.Generation)
+		case g.Alg != k.alg || g.Custody != k.custody:
+			return 0, fmt.Errorf("%w: %s, named with algorithm %s and custody %s, but generation %d of %s is logged with algorithm %s and custody %s",
+				k.notNewer, change, k.alg, k.custody, g.Generation, k.role, g.Alg, g.Custody)
+		case g.Generation <= inForce:
+			return 0, fmt.Errorf("%w: %s, generation %d of %s, which is not above the generation in force", k.notNewer, change, g.Generation, k.role)
 		}
-		li.logGen = g.Generation
-		return nil
+		return g.Generation, nil
 	}
-	return fmt.Errorf("%w: %s, which no ca_init or ca_generation entry before it records as a log generation", errLogKeyNotNewer, change)
+	article := "a"
+	if k.role == "ops" {
+		article = "an"
+	}
+	return 0, fmt.Errorf("%w: %s, which no ca_init or ca_generation entry before it records as %s %s generation", k.notNewer, change, article, k.role)
 }
 
 // addDirectory records the directory_install leaf idx with body.
