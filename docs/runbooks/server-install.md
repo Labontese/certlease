@@ -267,13 +267,34 @@ not served: it does not verify ...`), one below the version it served
 KRL at all after it served one (`KRL not served: the signer has no KRL, but
 this server served version V ...`). The copy read at start counts as the
 version it served only once it verifies against the signer's trust bundle and
-installation ID. If it does not, the route answers 503 with `KRL not served:
-the copy ... this server kept (version V) does not verify against the signer's
-trust bundle ...`: this server did not write that copy for this installation.
-Keep it as evidence and escalate; do not delete it. Moving it out of the state
-directory and restarting the server ends the 503, but that remedy is
-UNVERIFIED. Hosts then keep their last KRL. These answers are run in CI
-(internal/server tests, 03-06b).
+installation ID.
+
+After an ops-key change, a restarted server holds a copy signed by the
+previous ops key. That copy still counts as the version it served, because the
+server also checks it against the earlier trust bundle its manifest names: the
+server reads that bundle from the signer, and it must be an earlier version of
+the same installation. The log then says once `KRL copy kept as the version
+floor across an ops-key change: ...`, naming both bundle versions. The copy
+stays the floor until the signer's KRL under the new ops key replaces it.
+
+Between the new bundle and the first KRL under the new ops key, the KRL route
+and the agents' state route answer 503 for a few seconds. The log names the
+window with both bundle versions: `KRL not served: it does not verify against
+the signer's trust bundle vN: ...; it names the later trust bundle vM ...` or
+`...; it names the earlier trust bundle vM ...`. It ends without action once
+this server reads the signer's status again (within 5 s) and the signer has
+published under the new key. Do not move the copy for it.
+
+A copy that verifies under neither bundle's ops key keeps the route at 503 with
+`KRL not served: the copy ... this server kept (version V) does not verify
+against the signer's trust bundle ...`: this server did not write that copy
+for this installation. Keep it as evidence and escalate; do not delete it. For
+that case only, moving it out of the state directory and restarting the server
+ends the 503, but that remedy is UNVERIFIED. Hosts then keep their last KRL.
+These answers are run in CI (internal/server tests, 03-06b; across an ops-key
+change `TestKRLServedCopy` and `TestAgentState`, 03-13c, against a test
+double of the signer). With a real signer across an ops-key change they are
+UNVERIFIED.
 
 When the copy was renamed into place but its directory could not be synced,
 the route keeps answering 503 (signer unavailable) and logs `KRL not kept:
