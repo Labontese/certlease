@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/Labontese/certlease/internal/krl"
 	"github.com/Labontese/certlease/internal/signerdb"
 	"github.com/Labontese/certlease/internal/sshsig"
@@ -20,7 +22,13 @@ import (
 
 // ErrOpsKRLNotPublished refuses a start (Serve) that owed a KRL publish
 // under the ops key in force and could not make it (03-13c, owner
-// decision Q2).
+// decision Q2): the stored KRL is not signed by that key, or none is
+// stored while that key is a later ops generation than 1. The refusal
+// names the ops generation, its fingerprint and the bundle version, and
+// wraps the publish's own error (ops_key_unavailable, krl_too_large,
+// revocations_not_logged, a failed trust check), so a refused credential
+// (keystore.ErrCredentialRefused) still shows through it. The signer has
+// accepted no connection and issued nothing.
 var ErrOpsKRLNotPublished = errors.New("ops_krl_not_published")
 
 // publishKRLLocked rebuilds the KRL from the whole revocation table inside
@@ -206,7 +214,10 @@ const (
 
 // krlLoop runs republishIfDue on every tick of the KRL ticker (every
 // krlCheckInterval unless a test set newKRLTicker) until ctx is done.
-// Serve runs the first check itself, before it accepts any connection.
+// Serve runs the first check itself, before it accepts any connection
+// (publishAtStart). The loop never meets an ops change: the bundle is
+// fixed for the life of the process, since install-bundle needs the
+// state lock serve holds (03-13c).
 func (s *Signer) krlLoop(ctx context.Context) {
 	newTicker := s.newKRLTicker
 	if newTicker == nil {
@@ -234,8 +245,15 @@ func (s *Signer) krlLoop(ctx context.Context) {
 // dated after it (D-10; pre-merge review of PR #61).
 // It runs under s.mu in one logTx, with the trust check every request
 // makes, so a signer still running after another bundle was installed
-// publishes nothing. A failure is logged at error level and retried at the
-// next check; it never stops the signer. It reports whether it published.
+// publishes nothing (publishNowLocked). A failure is logged at error level
+// and retried at the next check; it never stops the signer. It reports
+// whether it published.
+//
+// It never asks which key signed the last publish: a KRL under an hour old
+// is not due even when another ops key than the one in force signed it.
+// That case is publishAtStart's, before Serve accepts a connection
+// (03-13c); every later check finds the KRL signed by the ops key in force,
+// because the bundle cannot change under a serving signer.
 func (s *Signer) republishIfDue(ctx context.Context) bool {
 	// installationID is fixed for the life of the process, so a signer
 	// that publishes nothing never waits for s.mu here.
@@ -263,6 +281,24 @@ func (s *Signer) republishIfDue(ctx context.Context) bool {
 			prompted = true
 		}
 	}
+	published, leaf, err := s.publishNowLocked(ctx, now)
+	if err != nil {
+		s.log.Error("KRL publish failed; retrying at the next check", "error", err.Error())
+		return false
+	}
+	if prompted {
+		s.lastProbePublish = now
+	}
+	s.log.Info("KRL published", "krl_version", published.Version, "publish_leaf", leaf, "probe_prompt", prompted)
+	return true
+}
+
+// publishNowLocked publishes the next KRL version at now in one logTx,
+// after the trust check every request makes (trust_changed once another
+// bundle is installed), and installs it as the one GetKRL serves
+// (publishedLocked). It returns the published state and the index of its
+// krl_publish leaf. The caller holds s.mu.
+func (s *Signer) publishNowLocked(ctx context.Context, now time.Time) (*signerdb.KRLState, uint64, error) {
 	var (
 		published *signerdb.KRLState
 		leaf      uint64
@@ -276,15 +312,87 @@ func (s *Signer) republishIfDue(ctx context.Context) bool {
 		return err
 	})
 	if err != nil {
-		s.log.Error("KRL publish failed; retrying at the next check", "error", err.Error())
-		return false
+		return nil, 0, err
 	}
 	s.publishedLocked(published)
-	if prompted {
-		s.lastProbePublish = now
+	return published, leaf, nil
+}
+
+// publishAtStart is Serve's KRL check before it accepts any connection
+// (03-13c). When opsKRLOwed finds the KRL owed under the ops key in force,
+// it publishes at once, whatever the last publish's age: the next version
+// with every live entry (publishKRLLocked), one krl_publish entry, and a log
+// line naming the ops generation and the bundle version. If that publish
+// fails, the start is refused ErrOpsKRLNotPublished, wrapping the publish's
+// error (owner decision Q2). Otherwise it is republishIfDue, exactly as
+// before 03-13c: a due publish that fails is logged and left to krlLoop,
+// and a young KRL publishes nothing.
+func (s *Signer) publishAtStart(ctx context.Context) error {
+	owed, g, err := s.opsKRLOwed(ctx)
+	if err != nil {
+		return err
 	}
-	s.log.Info("KRL published", "krl_version", published.Version, "publish_leaf", leaf, "probe_prompt", prompted)
-	return true
+	if !owed {
+		s.republishIfDue(ctx)
+		return nil
+	}
+	fp := fingerprintOfWire(g.PublicKey)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	published, leaf, err := s.publishNowLocked(ctx, s.clock())
+	if err != nil {
+		// A refusal's text is its code and reason only; the operator also
+		// needs its cause (the backend's error, the size).
+		cause := ""
+		var r *refusal
+		if errors.As(err, &r) && r.cause != nil {
+			cause = fmt.Sprintf(" (%v)", r.cause)
+		}
+		return fmt.Errorf("%w: the KRL is owed under ops generation %d (%s) of trust bundle v%d, the ops key in force, and publishing it failed: %w%s",
+			ErrOpsKRLNotPublished, g.Generation, fp, s.bundleVersion, err, cause)
+	}
+	s.log.Info("KRL published under the ops key in force before serving",
+		"ops_generation", g.Generation, "ops_key", fp, "bundle_version", s.bundleVersion,
+		"krl_version", published.Version, "publish_leaf", leaf)
+	return nil
+}
+
+// opsKRLOwed reports whether the start publish is owed (03-13c): the
+// bundle in force has an installation ID, and either the stored KRL's
+// signature over its manifest is not by the ops key in force (s.opsKey),
+// or no KRL is stored and that key is a later ops generation than 1 (an
+// ops change installed before the signer ever published). The trigger is
+// the signing key, not the bundle version, so a start after an install
+// that keeps the ops key (a CA change) owes nothing. It returns the stored
+// generation row of the ops key in force (keyInForce), read only when the
+// stored KRL is not under that key, so a start whose KRL is reads nothing.
+func (s *Signer) opsKRLOwed(ctx context.Context) (bool, signerdb.CAGeneration, error) {
+	if s.installationID == "" {
+		return false, signerdb.CAGeneration{}, nil
+	}
+	st := s.krl.Load()
+	if st != nil && manifestSignedBy(st.Sig, st.Manifest, s.opsKey.PublicKey()) {
+		return false, signerdb.CAGeneration{}, nil
+	}
+	gens, err := s.db.CAGenerations(ctx)
+	if err != nil {
+		return false, signerdb.CAGeneration{}, fmt.Errorf("signer: read the stored generations for the start publish: %w", err)
+	}
+	g, err := keyInForce(s.bundle, gens, "ops")
+	if err != nil {
+		return false, signerdb.CAGeneration{}, err
+	}
+	return st != nil || g.Generation > 1, g, nil
+}
+
+// manifestSignedBy reports whether sig, an armored SSHSIG, is pub's valid
+// signature over manifest under krl.Namespace.
+func manifestSignedBy(sig, manifest []byte, pub ssh.PublicKey) bool {
+	parsed, err := sshsig.Parse(sig)
+	if err != nil || !bytes.Equal(parsed.PublicKey().Marshal(), pub.Marshal()) {
+		return false
+	}
+	return parsed.Verify(krl.Namespace, manifest) == nil
 }
 
 // publishedLocked installs st, the KRL a committed publish wrote, as the
