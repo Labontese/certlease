@@ -6,13 +6,15 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 )
 
 // SuccessorOptions are what a successor changes or sets, beside the version,
 // prev and the online keys that BuildSuccessor derives from the bundle in
 // force. Later plans add their fields here instead of cutting the signature
-// of BuildSuccessor again (03-13 added CAEmergency; 03-13b and 03-13c add
-// the log and ops keys; 03-12b).
+// of BuildSuccessor again (03-13 added CAEmergency, 03-13b LogRotate and
+// 03-13c OpsRotate; 03-12b).
 type SuccessorOptions struct {
 	// Roots at Threshold are the successor's root set.
 	Roots     []RootKey
@@ -38,9 +40,11 @@ type SuccessorOptions struct {
 	// one per role (03-13).
 	CAEmergency []CAEmergency
 	// LogRotate, when set, is the successor's new log key, its algorithm
-	// and custody; the builder derives the origin (03-13b). The ops key's
-	// field is 03-13c's.
+	// and custody; the builder derives the origin (03-13b).
 	LogRotate *KeyEntry
+	// OpsRotate, when set, is the successor's new ops key, its algorithm
+	// and custody (03-13c).
+	OpsRotate *KeyEntry
 }
 
 // CAEmergency is the emergency replacement of role's active CA key in one
@@ -64,9 +68,9 @@ type CARef struct {
 // carries prev's SHA-256 as prev, is issued at o.IssuedAt, names o.Roots at
 // o.Threshold as its root set, carries the SHA-256 of o.Policy and carries
 // o.InstallationID (prev's ID when prev has one, which the chain rule
-// requires; a fresh one or none when prev has none). Its ops key is prev's,
-// unchanged, and so is its log key unless o.LogRotate is set (below), and
-// so are its CA entries, except that each
+// requires; a fresh one or none when prev has none). Its ops key is prev's
+// unless o.OpsRotate is set, and its log key unless o.LogRotate is set
+// (both below), and its CA entries are prev's, except that each
 // o.CANext entry is added in state next, in generation order within its
 // role, and each o.CARetire reference, which must name a next entry of
 // prev, is retired (an abort; CA rotation, KEY-08, 03-12b). For each role
@@ -85,7 +89,12 @@ type CARef struct {
 // generation the role does not have. When o.LogRotate is set, the log entry
 // becomes its key, algorithm and custody with the origin LogOrigin derives
 // (03-13b); the log key in force is refused, and the chain rule refuses a
-// key prev holds anywhere or the successor adds for a CA.
+// key prev holds anywhere or the successor adds for a CA. When o.OpsRotate
+// is set, the ops entry becomes its key, algorithm and custody (03-13c);
+// the ops key in force is refused, Validate refuses a key the successor
+// also holds elsewhere, and the chain rule a key prev holds anywhere. Whether
+// a new ops or log key is a newer stored generation is the signer's and
+// audit's rule, not the builder's.
 //
 // The result satisfies every rule of VerifySuccessor that does not involve
 // a signature (checkSuccessorChain, which the two share), and is refused
@@ -146,6 +155,13 @@ func BuildSuccessor(prev *Bundle, prevCanonical, prevPolicy []byte, o SuccessorO
 		fresh.State = "active"
 		next.CAs = insertCA(next.CAs, fresh)
 	}
+	if o.OpsRotate != nil {
+		entry, err := rotatedOpsEntry(prev, *o.OpsRotate)
+		if err != nil {
+			return nil, err
+		}
+		next.OpsKey = entry
+	}
 	if o.LogRotate != nil {
 		entry, err := rotatedLogEntry(prev, *o.LogRotate)
 		if err != nil {
@@ -165,6 +181,22 @@ func BuildSuccessor(prev *Bundle, prevCanonical, prevPolicy []byte, o SuccessorO
 		return nil, err
 	}
 	return next, nil
+}
+
+// rotatedOpsEntry is the ops entry of a successor whose new ops key is
+// rotate (03-13c): rotate's key, algorithm and custody. The ops key in
+// force is refused, since the chain rule would take it for an unchanged
+// entry; every other check of the new key is Validate's and the chain
+// rule's.
+func rotatedOpsEntry(prev *Bundle, rotate KeyEntry) (KeyEntry, error) {
+	pub, err := ParseKey(rotate.Key)
+	if err != nil {
+		return KeyEntry{}, fmt.Errorf("%w: the new ops key: %w", ErrInvalid, err)
+	}
+	if rotate.Key == prev.OpsKey.Key {
+		return KeyEntry{}, fmt.Errorf("%w: ops key: the new ops key is the ops key in force (%s)", ErrVersionChain, ssh.FingerprintSHA256(pub))
+	}
+	return rotate, nil
 }
 
 // checkEmergencies refuses the misuses of o.CAEmergency before anything is
