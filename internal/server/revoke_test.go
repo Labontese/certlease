@@ -650,11 +650,13 @@ func (e *copyEnv) getNow(t *testing.T) *httptest.ResponseRecorder {
 // first starts it, and it is held at the floor's GetBundle, which reads
 // the earlier bundle a kept copy names. The signer's status then becomes
 // bundle v3, the document b3, and the server's cached status is dropped;
-// joined reads that status and joins the refresh; then the refresh is
-// released. It returns both answers. first and joined run on their own
-// goroutines and must not call t.Fatal.
+// joined reads that status and joins the refresh, which krlJoinedHook
+// reports; then the refresh is released. It returns both answers, and
+// fails unless exactly one request joined. first and joined run on their
+// own goroutines and must not call t.Fatal.
 func joinRefresh(t *testing.T, s *Server, fake *fakeSigner, b3 []byte, first, joined func() *httptest.ResponseRecorder) (a, b *httptest.ResponseRecorder) {
 	t.Helper()
+	joins := watchJoins(t)
 	entered, release := fake.hold("GetBundle")
 	defer release()
 	start := func(do func() *httptest.ResponseRecorder) <-chan *httptest.ResponseRecorder {
@@ -681,16 +683,28 @@ func joinRefresh(t *testing.T, s *Server, fake *fakeSigner, b3 []byte, first, jo
 	fake.serveBundle(3, 3, b3)
 	fake.setStatusBundle(3, b3)
 	s.dropStatus()
-	reads := fake.count("Status")
 	joinedCh := start(joined)
-	for deadline := time.Now().Add(5 * time.Second); fake.count("Status") == reads; time.Sleep(time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the second request never read the signer status")
-		}
+	select {
+	case <-joins:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the second request never joined the KRL refresh in flight")
 	}
-	time.Sleep(100 * time.Millisecond) // let it join the refresh in flight
 	release()
-	return recv(firstCh), recv(joinedCh)
+	a, b = recv(firstCh), recv(joinedCh)
+	if n := len(joins); n != 0 {
+		t.Fatalf("%d more requests joined the KRL refresh, want only the second one", n)
+	}
+	return a, b
+}
+
+// watchJoins sets krlJoinedHook for the rest of the test: each join of a
+// KRL refresh in flight sends on the channel it returns.
+func watchJoins(t *testing.T) chan struct{} {
+	t.Helper()
+	joins := make(chan struct{}, 16)
+	krlJoinedHook = func() { joins <- struct{}{} }
+	t.Cleanup(func() { krlJoinedHook = nil })
+	return joins
 }
 
 // joinedRefused is the log line of a request refused the KRL of a refresh
@@ -1098,6 +1112,47 @@ func TestKRLServedCopy(t *testing.T) {
 			if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), v6) || e.fake.count("GetKRL") != 1 {
 				t.Fatalf("a request of the refresh under one ops key = %d after %d GetKRL calls; want v6 after 1:\n%s", res.Code, e.fake.count("GetKRL"), e.log.String())
 			}
+		}
+	})
+	// The request that starts a refresh is held to the same rule: it read
+	// bundle 1, the status moves to bundle 2 under a new ops key before the
+	// refresh reads it, and the refresh keeps the KRL under bundle 2's key.
+	// That request gets 503; the cache entry is stored as before, so the
+	// next read under bundle 2 is served from it.
+	t.Run("started_refresh_not_paired_with_new_ops_key", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		joins := watchJoins(t)
+		k2 := newSigner(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 1, 2, "krl v1"), nil)
+		entered, release := e.fake.hold("GetKRL")
+		defer release()
+		req := signedReq(t, nil, http.MethodGet, serverclient.KRLPath, serverclient.KRLPath, nil, e.clock.Now())
+		got := make(chan *httptest.ResponseRecorder, 1)
+		go func() { got <- serve(e.s.Handler(), req) }()
+		select {
+		case <-entered:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the KRL refresh never reached GetKRL")
+		}
+		b1 := e.fake.statusNow().Bundle
+		b2 := bundleAt(t, b1, 2, trust.SHA256Hex(b1), k2, copyInstallation, false)
+		e.fake.setStatusBundle(2, b2)
+		e.s.dropStatus()
+		release()
+		var res *httptest.ResponseRecorder
+		select {
+		case res = <-got:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the request is still waiting after the refresh ended")
+		}
+		const refused = "KRL not served: the KRL refresh this request waited for kept the KRL under another ops key than that of the signer's trust bundle v1"
+		if res.Code != http.StatusServiceUnavailable || e.fake.count("GetKRL") != 1 || len(joins) != 0 || !strings.Contains(e.log.String(), refused) {
+			t.Fatalf("the request that read bundle 1 and started the refresh = %d %s after %d GetKRL calls and %d joins; want 503 after 1 and none, the refusal logged:\n%s",
+				res.Code, res.Body.String(), e.fake.count("GetKRL"), len(joins), e.log.String())
+		}
+		if res := e.getNow(t); res.Code != http.StatusOK || e.fake.count("GetKRL") != 1 ||
+			!strings.Contains(res.Body.String(), base64.StdEncoding.EncodeToString([]byte("krl v1"))) {
+			t.Fatalf("GET under bundle 2 after the refusal = %d after %d GetKRL calls; want the cached v1 after 1", res.Code, e.fake.count("GetKRL"))
 		}
 	})
 	// A refresh that keeps no KRL is not refused for its ops key: before
