@@ -18,6 +18,11 @@ import (
 	"github.com/Labontese/certlease/internal/wire"
 )
 
+// ErrOpsKRLNotPublished refuses a start (Serve) that owed a KRL publish
+// under the ops key in force and could not make it (03-13c, owner
+// decision Q2).
+var ErrOpsKRLNotPublished = errors.New("ops_krl_not_published")
+
 // publishKRLLocked rebuilds the KRL from the whole revocation table inside
 // tx and publishes it as the next version. One clock reading, now, gives
 // issued_at (now in whole seconds) and the KRL's generated_date. The set
