@@ -194,6 +194,13 @@ type krlRefresh struct {
 // another ops key than the one the caller read (currentKRL).
 var errKRLOtherOpsKey = errors.New("KRL not served: the refresh kept it under another ops key")
 
+// krlJoinedHook, when set, is called by currentKRL each time a caller has
+// joined a refresh already in flight, after it released s.mu and before it
+// waits. It is nil in production. Tests set it to know that a request has
+// joined: once joined, a caller touches nothing a test could observe
+// before the refresh ends.
+var krlJoinedHook func()
+
 // currentKRL returns the published KRL as currentStatus returns the
 // status: an entry younger than krlTTL comes from the cache; otherwise one
 // refresh asks the signer, and every caller that arrives while it is in
@@ -234,6 +241,7 @@ func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
 	}
 	s.krl = nil
 	r := s.krlInflight
+	joined := r != nil
 	if r == nil {
 		if err := ctx.Err(); err != nil {
 			s.mu.Unlock()
@@ -245,6 +253,9 @@ func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
 		go s.refreshKRL(context.WithoutCancel(ctx), r, now)
 	}
 	s.mu.Unlock()
+	if joined && krlJoinedHook != nil {
+		krlJoinedHook()
+	}
 	select {
 	case <-r.done:
 		if r.err == nil && r.opsKey != "" && r.opsKey != ops {
