@@ -117,6 +117,12 @@ func readLogRotateFile(path string) (trust.KeyEntry, error) {
 	return readPrepareFile(path, parseLogRotateFile)
 }
 
+// parseOpsRotateFile will read the ops key's prepare file (03-13c). Until
+// root sign takes --ops-rotate it refuses every file.
+func parseOpsRotateFile([]byte) (trust.KeyEntry, error) {
+	return trust.KeyEntry{}, errors.New("root sign does not take an ops prepare file yet")
+}
+
 // readPrepareFile reads the prepare file at path: a regular file, not a
 // link, whose size is checked before it is read, then parse.
 func readPrepareFile[T any](path string, parse func([]byte) (T, error)) (T, error) {
