@@ -120,6 +120,20 @@ func FuzzVerifyExport(f *testing.F) {
 		f.Fatalf("the log_key_handover seed does not verify under the pins: %v", err)
 	}
 	f.Add([]byte(handover))
+	// An ops-key change (03-13c): a log under the same root that publishes
+	// a KRL under the first ops key, changes it to logged generation 2 of
+	// ops and publishes the next KRL under the new key.
+	ol := opsLogWith(f, fx.root, true)
+	ol.revokeIssued(nil)
+	nextOps := newSigner(f, "ed25519")
+	ol.logOps(2, nextOps)
+	ol.changeOps(nextOps, "agent")
+	ol.revokeIssued(nil)
+	opsChange := ol.lines()
+	if _, err := Verify(strings.NewReader(join(opsChange)), Options{Pins: pins, Threshold: 1}); err != nil {
+		f.Fatalf("the ops-key change seed does not verify under the pins: %v", err)
+	}
+	f.Add([]byte(join(opsChange)))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		rep, err := Verify(strings.NewReader(string(data)), Options{Pins: pins, Threshold: 1})
 		if err != nil {

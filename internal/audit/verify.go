@@ -180,7 +180,11 @@ type anchor struct {
 	logKey    ssh.PublicKey
 	// logGen is the generation of logKey: 1 for the first bundle's log key,
 	// then the logged generation each change installs (03-13b).
-	logGen   uint32
+	logGen uint32
+	// opsKey is the ops key of the bundle in force and opsGen its
+	// generation, counted as logGen is (03-13c).
+	opsKey   ssh.PublicKey
+	opsGen   uint32
 	activeCA map[string]ssh.PublicKey // role -> active CA key
 	// anchorVersion is the version of the first accepted bundle whose root
 	// set and threshold equal the pins (0: none yet); lastMismatch is why
@@ -245,42 +249,45 @@ func (r *generationRegistry) addInit(body *tlog.CAInitBody) {
 	r.initSeen = true
 }
 
-// addFirstLogKey counts pub, the first bundle's log key, as generation 1 of
-// log among the logged keys, unless the log already records it, as a
-// ca_init entry does (03-13b). So no ca_generation entry may name it
-// again, in a log with or without a ca_init entry, and no later change can
-// return to it as a newer generation. It is not added to byRole, which
-// keeps what the ca_init and ca_generation entries record.
-func (r *generationRegistry) addFirstLogKey(pub ssh.PublicKey) {
+// addFirstKey counts pub, the first bundle's key of role (log or ops), as
+// generation 1 of role among the logged keys, unless the log already
+// records it, as a ca_init entry does (03-13b for the log key, 03-13c for
+// the ops key). So no ca_generation entry may name it again, in a log with
+// or without a ca_init entry, and no later change can return to it as a
+// newer generation. It is not added to byRole, which keeps what the
+// ca_init and ca_generation entries record.
+func (r *generationRegistry) addFirstKey(role string, pub ssh.PublicKey) {
 	r.init()
 	if _, seen := r.keys[string(pub.Marshal())]; !seen {
-		r.keys[string(pub.Marshal())] = "generation 1 of log"
+		r.keys[string(pub.Marshal())] = "generation 1 of " + role
 	}
 }
 
-// logChange returns the generation of pub, the log key trust bundle b names
-// in place of old, the log key in force at generation inForce (03-13b): pub
-// must be a generation of role log that the log records, with b's
-// algorithm and custody, above inForce. Every refusal is
-// log_key_not_newer, the name the signer's install gives the same rule
-// once it accepts a log-key change (03-13b S6).
-// Validate binds b's log algorithm, and addGeneration a ca_generation's,
-// to the key's type, but addInit records a ca_init entry's keys as they
-// are, so a ca_init entry that records the log key under another
-// algorithm reaches the algorithm refusal through Verify.
-func (r *generationRegistry) logChange(b *trust.Bundle, pub, old ssh.PublicKey, inForce uint32) (uint32, error) {
-	change := fmt.Sprintf("trust bundle v%d changes the log key from %s (generation %d in force) to %s",
-		b.Version, ssh.FingerprintSHA256(old), inForce, ssh.FingerprintSHA256(pub))
-	for _, g := range r.byRole["log"] {
+// keyChange returns the generation of pub, the key of role (log or ops)
+// that trust bundle b names, with algorithm alg and custody, in place of
+// old, the key of role in force at generation inForce: pub must be a
+// generation of role that the log records, with b's algorithm and
+// custody, above inForce. Every refusal is named after the role:
+// log_key_not_newer, the name the signer's install gives the rule for the
+// log key (03-13b S6), or ops_key_not_newer for the ops key (03-13c,
+// owner decision Q1).
+// Validate binds b's algorithms, and addGeneration a ca_generation's, to
+// the key's type, but addInit records a ca_init entry's keys as they are,
+// so a ca_init entry that records the key under another algorithm reaches
+// the algorithm refusal through Verify.
+func (r *generationRegistry) keyChange(role string, b *trust.Bundle, alg, custody string, pub, old ssh.PublicKey, inForce uint32) (uint32, error) {
+	change := fmt.Sprintf("%s_key_not_newer: trust bundle v%d changes the %s key from %s (generation %d in force) to %s",
+		role, b.Version, role, ssh.FingerprintSHA256(old), inForce, ssh.FingerprintSHA256(pub))
+	for _, g := range r.byRole[role] {
 		if !bytes.Equal(g.PublicKey, pub.Marshal()) {
 			continue
 		}
 		switch {
-		case g.Alg != b.Log.Alg || g.Custody != b.Log.Custody:
-			return 0, fmt.Errorf("log_key_not_newer: %s, named with algorithm %s and custody %s, but generation %d of log records algorithm %s and custody %s",
-				change, b.Log.Alg, b.Log.Custody, g.Generation, g.Alg, g.Custody)
+		case g.Alg != alg || g.Custody != custody:
+			return 0, fmt.Errorf("%s, named with algorithm %s and custody %s, but generation %d of %s records algorithm %s and custody %s",
+				change, alg, custody, g.Generation, role, g.Alg, g.Custody)
 		case g.Generation <= inForce:
-			return 0, fmt.Errorf("log_key_not_newer: %s, generation %d of log, which is not above the generation in force", change, g.Generation)
+			return 0, fmt.Errorf("%s, generation %d of %s, which is not above the generation in force", change, g.Generation, role)
 		}
 		return g.Generation, nil
 	}
@@ -288,7 +295,7 @@ func (r *generationRegistry) logChange(b *trust.Bundle, pub, old ssh.PublicKey, 
 	if label, ok := r.keys[string(pub.Marshal())]; ok {
 		also = "; it is " + label
 	}
-	return 0, fmt.Errorf("log_key_not_newer: %s, which no ca_generation entry of role log records%s", change, also)
+	return 0, fmt.Errorf("%s, which no ca_generation entry of role %s records%s", change, role, also)
 }
 
 // addGeneration checks a ca_generation entry against the trust state a in
@@ -393,7 +400,13 @@ func (r *generationRegistry) checkLoggedGenerations(b *trust.Bundle) error {
 // bundle as an admin. The first bundle's log key is generation 1 of log; a
 // bundle that names another log key than the bundle in force must name a
 // logged generation of role log above the one in force (03-13b,
-// logChange). The first accepted bundle whose root set and threshold are
+// keyChange). The ops key follows the same rule with role ops (03-13c,
+// owner decision Q1): the first bundle's ops key is generation 1 of ops,
+// and a bundle that names another ops key, with or without a log-key
+// change, must name a generation of role ops that a ca_generation entry
+// before it records, with the bundle's algorithm and custody, above the
+// one in force, else ops_key_not_newer; a return to an earlier ops key is
+// refused. The first accepted bundle whose root set and threshold are
 // exactly opts' pins becomes the anchor (trust.MatchPins); Verify fails at
 // the end of the log if there is none. It is installAt with the leaf time
 // 0 (03-12e): the smallest leaf time, under which both checks that read it
@@ -413,7 +426,9 @@ func (a *anchor) install(body *tlog.BundleInstallBody, opts Options) error {
 // switch's newly draining entries are bound to the verified leaves before
 // it and to the upper bound the signer applies with the leaf time as its
 // clock, and a bundle that carries a CA entry that is not active may not be
-// issued after the leaf time plus 300 s.
+// issued after the leaf time plus 300 s. A change of the log key and one of
+// the ops key are each checked by keyChange, the ops rule (03-13c) whether
+// or not the same bundle changes the log key.
 func (a *anchor) installAt(body *tlog.BundleInstallBody, opts Options, leafMicros uint64) error {
 	var (
 		b   *trust.Bundle
@@ -464,7 +479,24 @@ func (a *anchor) installAt(body *tlog.BundleInstallBody, opts Options, leafMicro
 	case a.logKey == nil:
 		logGen = 1
 	case !bytes.Equal(a.logKey.Marshal(), logKey.Marshal()):
-		if logGen, err = a.gens.logChange(b, logKey, a.logKey, a.logGen); err != nil {
+		if logGen, err = a.gens.keyChange("log", b, b.Log.Alg, b.Log.Custody, logKey, a.logKey, a.logGen); err != nil {
+			return err
+		}
+	}
+	opsKey, err := trust.ParseKey(b.OpsKey.Key)
+	if err != nil {
+		return fmt.Errorf("bundle_install: ops key: %w", err)
+	}
+	// The ops key's generation (03-13c, owner decision Q1), as the log
+	// key's, checked whether or not the log key changes too: 1 for the
+	// first bundle's, and a change only to a newer logged generation of
+	// role ops.
+	opsGen := a.opsGen
+	switch {
+	case a.opsKey == nil:
+		opsGen = 1
+	case !bytes.Equal(a.opsKey.Marshal(), opsKey.Marshal()):
+		if opsGen, err = a.gens.keyChange("ops", b, b.OpsKey.Alg, b.OpsKey.Custody, opsKey, a.opsKey, a.opsGen); err != nil {
 			return err
 		}
 	}
@@ -480,9 +512,13 @@ func (a *anchor) installAt(body *tlog.BundleInstallBody, opts Options, leafMicro
 		active[ca.Role] = pub
 	}
 	if a.logKey == nil {
-		a.gens.addFirstLogKey(logKey)
+		a.gens.addFirstKey("log", logKey)
+	}
+	if a.opsKey == nil {
+		a.gens.addFirstKey("ops", opsKey)
 	}
 	a.bundle, a.canonical, a.policy, a.policyDoc, a.logKey, a.logGen, a.activeCA = b, body.Bundle, p, body.Policy, logKey, logGen, active
+	a.opsKey, a.opsGen = opsKey, opsGen
 	if a.roots == nil {
 		a.roots = trust.RootKeySet{}
 	}
@@ -1307,7 +1343,16 @@ func claimed(msg []byte) (tlog.Checkpoint, bool) {
 //     ca_generation entry recorded, with the bundle's algorithm and
 //     custody, above the generation in force (03-13b); the first bundle's
 //     log key counts as a logged key, so no ca_generation entry names it
-//     again, with or without a ca_init entry
+//     again, with or without a ca_init entry. The ops key follows the same
+//     rule with role ops (03-13c): a bundle that names another ops key
+//     than the bundle in force names a generation of role ops that a
+//     ca_generation entry before it recorded, with the bundle's algorithm
+//     and custody, above the ops generation in force, else
+//     ops_key_not_newer, and the first bundle's ops key counts as
+//     generation 1 of ops among the logged keys. Each krl_publish entry
+//     and recovery import is verified under the ops key of the bundle in
+//     force at its place, so a KRL signed by the replaced ops key after
+//     the change, or by the new one before it, is refused
 //   - the anchor: some bundle in the log has exactly the pinned root set at
 //     exactly opts.Threshold (trust.MatchPins), and the first such bundle
 //     is reported as Report.AnchorVersion. The pinned roots' signatures
