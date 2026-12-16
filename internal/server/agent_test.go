@@ -930,6 +930,51 @@ func TestAgentState(t *testing.T) {
 			t.Fatalf("state once the status names bundle 2: bundles %v, KRL %+v", bundleVersions(r), r.KRL)
 		}
 	})
+	// joinState holds a KRL refresh, started by a GET of the KRL route
+	// under bundle 2, at the floor's GetBundle (joinRefresh); a state
+	// request that read bundle 3 joins it. Bundle 3 keeps bundle 2's ops
+	// key when sameOps is set (a CA-only change) and names a new one
+	// otherwise. It returns the state answer and bundle 3.
+	joinState := func(t *testing.T, sameOps bool) (joined *httptest.ResponseRecorder, b3 []byte) {
+		t.Helper()
+		e := newAgentEnv(t, true)
+		id, _ := e.approvedAgent(t)
+		file := filepath.Join(t.TempDir(), "krl-served.json")
+		writeKRLCopy(t, file, krlDoc(t, e.ops, copyInstallation, 100, "krl version 100"))
+		b2 := e.opsChange(t)
+		e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 101, 2, "krl version 101"), nil)
+		e.restartWithKRLFile(t, file)
+		ops3 := e.ops
+		if !sameOps {
+			ops3 = newSigner(t)
+		}
+		b3 = bundleAt(t, b2, 3, trust.SHA256Hex(b2), ops3, copyInstallation, sameOps)
+		req := signedReq(t, nil, http.MethodGet, serverclient.KRLPath, serverclient.KRLPath, nil, e.clock.Now())
+		first, joined := joinRefresh(t, e.s, e.fake, b3,
+			func() *httptest.ResponseRecorder { return serve(e.s.Handler(), req) },
+			func() *httptest.ResponseRecorder {
+				return e.agentDo(t, id, http.MethodGet, serverclient.AgentStatePath, nil)
+			})
+		if first.Code != http.StatusOK || e.fake.count("GetKRL") != 1 {
+			t.Fatalf("the KRL route under bundle 2 = %d after %d GetKRL calls; want 200 after 1:\n%s", first.Code, e.fake.count("GetKRL"), e.log.String())
+		}
+		return joined, b3
+	}
+	// 03-13c O4 follow-up: the state route never hands an agent bundle 3
+	// with the KRL a joined refresh kept under bundle 2's ops key.
+	t.Run("state_route_joined_refresh_not_paired_with_new_ops_key", func(t *testing.T) {
+		joined, _ := joinState(t, false)
+		if joined.Code != http.StatusServiceUnavailable || strings.Contains(joined.Body.String(), "bundles") {
+			t.Fatalf("state that read bundle 3 and joined the refresh = %d %s; want 503 with no bundle", joined.Code, joined.Body.String())
+		}
+	})
+	t.Run("state_route_joined_refresh_under_same_ops_key", func(t *testing.T) {
+		joined, b3 := joinState(t, true)
+		r := decodeState(t, joined)
+		if !slices.Equal(bundleVersions(r), []uint64{3}) || !bytes.Equal(r.Bundles[0].Bundle, b3) || r.KRL == nil || r.KRL.Version != 101 {
+			t.Fatalf("state that read bundle 3 and joined the refresh: bundles %v, KRL %+v; want bundle 3 and KRL 101", bundleVersions(r), r.KRL)
+		}
+	})
 }
 
 // opsChange installs an ops-key change at the signer (03-13c): the status
