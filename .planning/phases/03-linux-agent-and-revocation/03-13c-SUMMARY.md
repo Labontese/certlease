@@ -2,15 +2,15 @@
 phase: 03-linux-agent-and-revocation
 plan: 13c
 subsystem: trust
-tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer]
+tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server]
 status: in-progress
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule]
 affects: [03-13d]
 requirements-completed: []
 actuals:
-  tasks: 3         # O1, O2 and O3 of 10
-  commits: 6       # git rev-list --count 845a90a..HEAD with this record: O1 and O2 squashed into db14171 (#163) and 3f8d7d5 (#164), then O3's RED, GREEN, a lint fix to its tests and this record
+  tasks: 4         # O1 to O4 of 10
+  commits: 7       # git rev-list --count 845a90a..HEAD with this record: O1, O2 and O3 squashed into db14171 (#163), 3f8d7d5 (#164) and 7fd309d (#165), then O4's RED, GREEN, a further test and this record
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -417,3 +417,202 @@ three. The `-v` run passed again on 3f72f2f.
 
 Changed lines (committed, against the base, before this record): 3 files, 697 insertions,
 11 deletions. go.mod and go.sum are unchanged.
+
+## O4: certlease-server across an ops-key change
+
+Base: `7fd309d9031e817bdd30fb5ca5cf30eba13513cd` (origin/main, PR #165). Branch
+`p03/13c-o4-server-floor`.
+
+**What changed.** All of it is in internal/server/revoke.go; agent.go is unchanged, because
+the state route reads the KRL only through `currentKRL`.
+
+- `servedFloor` now takes the refresh's context. A kept copy that verifies under the status
+  bundle is the floor exactly as before, with the same log lines. When the check fails with
+  `krl.ErrSigner`, and only then, `previousOpsFloor` runs. Its checks, in order:
+  - the copy's manifest names a bundle version V below the status bundle's; otherwise
+    the refusal is the same error as before, so the text logged for `wrong_ops_key` is
+    unchanged;
+  - the signer's `GetBundle(V)` answer is version V, both in the answer and in the bundle,
+    and the bundle has the status bundle's installation ID;
+  - the copy verifies under V's ops key with the status bundle's installation ID.
+
+  A copy that passes becomes the floor. The log says once, at Info: "KRL copy kept as the
+  version floor across an ops-key change: the copy ... (version N) is signed by the ops key
+  of the earlier trust bundle vV, not by that of the signer's trust bundle vS; it stays the
+  floor until the signer's KRL under the new ops key replaces it". Every refusal is the
+  refusal from before (503, not cached, the copy kept and unchanged), and adds the reason:
+  the bundle could not be read, did not parse, had another version or installation, or did
+  not verify. No chain of `prev` hashes is checked, as the planner decision says.
+- `keepKRL` appends the window to its refusal when another key signed the signer's KRL
+  (`krl.ErrSigner`) and its manifest names another bundle version (`opsWindow`):
+  - "...; it names the later trust bundle vM: an ops-key change this server's status at vN
+    has not caught up with; waiting for the status, read again within 5s";
+  - "...; it names the earlier trust bundle vM: an ops-key change the signer has not yet
+    published a KRL for; waiting for its KRL under the ops key of vN".
+  The prefix "KRL not served: it does not verify against the signer's trust bundle vN: ..."
+  is unchanged. A KRL naming the status's own version gets no addition.
+- `keepKRL` returns the ops key of the bundle it verified under, and `krlView` records it.
+  On a server with a KRL file, `currentKRL` reads the status bundle (`signerBundle`) before it
+  looks at the cache, and treats an entry recorded under another ops key as expired. An
+  entry with no key (an answer without a KRL) is served as before. Without a KRL file
+  (test servers only; `New` requires one) nothing changes. The rule is the ops key, not the
+  bundle version: a CA-only change keeps the cache.
+- Doc comments: `krlView`, `currentKRL`, `refreshKRL`, `servedFloor`, `previousOpsFloor`,
+  `keepKRL` and `opsWindow`.
+- docs/runbooks/server-install.md: the kept-copy paragraph now covers three cases:
+  - the old-key copy, which is the floor after a restart across an ops-key change;
+  - the window, with its log lines, which ends without action and is no reason to move the
+    copy;
+  - a copy that verifies under no bundle's ops key, which is still refused, with moving the
+    file the UNVERIFIED remedy for that case only.
+
+  It says the behaviour is UNVERIFIED with a real signer across an ops-key change. No
+  sentence there is pinned, so cmd/certlease/runbook_test.go is unchanged.
+
+**The floor's `GetBundle`: budget and timeout.** The call goes through `budgetSigner`, so it
+takes the agent share first and then a total token (`budgetSigner.GetBundle`,
+internal/server/signer.go), although it runs in `refreshKRL` and not for an agent.
+`refreshKRL` itself holds no token, because `GetKRL` is exempt. The call adds no timeout of
+its own. Its deadline is the refresh's context: one `signerCallTimeout` (10 s), shared with
+the `GetKRL` before it. The refresh is detached from the request, and only one runs at a
+time. While a copy naming an earlier bundle stays refused, every KRL refresh makes one such
+call, and an anonymous GET can start a refresh. The refusal is not cached, so the copy is
+checked again against the signer's bundle of that time. The capacity tests set no KRL
+file (only `copyEnv` and the two new state-route leaves do), so the floor path never runs
+there, and the agent-call budget test is unchanged.
+
+**Tests.** The new leaves of TestKRLServedCopy (internal/server/revoke_test.go):
+- `copy_under_previous_ops_key_is_floor`: a K1 copy at version 5 naming bundle 1, with the
+  status at bundle 2 (K2). A K2 KRL at version 3 is 503 "below version 5"; at version 6 it is
+  200 and replaces the copy. The floor line is logged once over the two refreshes.
+- `copy_naming_bundle_above_status_refused`: a copy by bundle 3's ops key naming bundle 3,
+  which the fake serves, with the status at 2 and a K2 KRL at version 6. The answer is 503,
+  the copy is kept, and `GetBundle` is never called.
+- `copy_wrong_ops_key_naming_earlier_bundle_refused`: a copy by a random key naming bundle 1.
+  503 on two GETs, with a signer call each (not cached).
+- `copy_named_bundle_unavailable_not_cached`: the signer does not serve bundle 1. 503 twice,
+  with one `GetBundle` call per GET; once bundle 1 is served again, the K2 KRL at version 6
+  is 200.
+- `copy_named_bundle_other_installation_refused`: the fake's bundle 1 is of another
+  installation, and its ops key signed a copy that names the status's installation. 503, the
+  copy kept, one `GetBundle` call.
+- `copy_named_bundle_other_version_refused` (beyond the plan's list): the fake answers
+  bundle 3 for version 1, and bundle 3's ops key signed the copy. 503, the copy kept.
+- `copy_status_key_other_failure_no_fetch`, in two rows, `installation` and `digest`: the
+  status v2 is a CA-only successor of v1 with the same ops key. The copy fails with
+  `krl.ErrInstallation` or `krl.ErrDigest`. 503, and `GetBundle` is never called.
+- `new_key_krl_waits_for_status`: the status is cached at bundle 1 and the signer's KRL is
+  under K2 naming bundle 2. 503 with the window line naming both versions, and after
+  `statusTTL` 200.
+- `cached_krl_not_paired_with_new_ops_key`: a K1 KRL is cached under status 1, then the
+  status is bundle 2 (K2), within `krlTTL`. The next GET asks the signer. The signer still
+  answers the K1 KRL, which gives 503 with the "earlier trust bundle v1" window line; then
+  the K2 KRL is 200.
+- `cached_krl_kept_under_same_ops_key` (added after the mutants, see below): after a CA-only
+  change to bundle 2, the K1 KRL cached within `krlTTL` is served without a second `GetKRL`.
+
+In TestAgentState (internal/server/agent_test.go), added after its last leaf:
+- `state_route_after_restart_across_ops_change`: a server restarted with a K1 copy at
+  version 100, the status at bundle 2 and a K2 KRL at version 101. The state route answers
+  bundle 2 and KRL 101, which verifies under bundle 2's ops key.
+- `state_route_503_while_krl_unservable`: the status is cached at bundle 1 and the signer's
+  KRL is under bundle 2's key. 503, no bundle, the window line; after `statusTTL`, bundle 2
+  and the KRL.
+
+The restarted state-route server is built on the same database, so its agent stays
+approved, with `AgentPort` and a KRL file. New test helpers:
+- `krlDocAt`, `bundleAt`, `copyEnv.opsChange` and `copyEnv.getNow`;
+- `agentEnv.opsChange`, `restartWithKRLFile` and `writeKRLCopy`;
+- the fake's `serveBundle`, `dropBundle` and `setStatusBundle`.
+
+`krlDoc`, `copyBundle`, `copy_unverified_not_floor/*`, `copy_verified_is_floor`, the
+capacity test and every other existing test of internal/server are unedited.
+
+**RED** (941bddd). The run
+`go test -race -count=1 -timeout 15m -v -run '^(TestKRLServedCopy|TestAgentState)$' ./internal/server/`
+exited 1. Every failure was an assertion, with no panic, no build failure and no production
+stub. Eight leaves failed:
+- `copy_under_previous_ops_key_is_floor`: 503 with the old refusal instead of "below
+  version 5";
+- `copy_named_bundle_unavailable_not_cached`, `copy_named_bundle_other_installation_refused`
+  and `copy_named_bundle_other_version_refused`: 503 after 0 `GetBundle` calls, want 1;
+- `new_key_krl_waits_for_status`: 503 without the window named;
+- `cached_krl_not_paired_with_new_ops_key`: 200 from the cache after 1 `GetKRL` call;
+- `state_route_after_restart_across_ops_change`: 503 "signer unavailable";
+- `state_route_503_while_krl_unservable`: 503, but without the window named.
+
+Passing already: `copy_naming_bundle_above_status_refused`, both rows of
+`copy_status_key_other_failure_no_fetch` (the two the plan names), and
+`copy_wrong_ops_key_naming_earlier_bundle_refused`. Every existing leaf passed.
+
+**GREEN** (bd9a05f, no test changed): the same run exited 0.
+
+**Verify** (the plan's command, on bd9a05f): exit 0. All 36 packages with tests passed under
+`-race`. The slowest were internal/agent/apply at 705.7 s, internal/signer at 623.0 s and
+cmd/certlease at 406.0 s; internal/server took 178.8 s. On 58caabb (the further test) the
+`-v` run and internal/server under `-race` passed again (130.0 s).
+
+**Mutants.** Each was a replacement on bd9a05f, never committed, run with
+`-race -count=1 -timeout 5m -run '^(TestKRLServedCopy|TestAgentState)$' ./internal/server/`.
+The sha256 of revoke.go (ce95bab32c2b17a30ccbb976d89e5c77fa46edfb853c11550be0c495b9004096) was
+equal before each mutant and after each restore.
+1. The fallback removed. `if errors.Is(err, krl.ErrSigner) {` → `if false {`. Killed by
+   `--- FAIL: TestKRLServedCopy/copy_under_previous_ops_key_is_floor`; also by
+   `state_route_after_restart_across_ops_change`, `copy_named_bundle_unavailable_not_cached`,
+   `copy_named_bundle_other_installation_refused` and `copy_named_bundle_other_version_refused`.
+2. The version bound removed. `if v >= b.Version {` → `if false {`. Killed by
+   `--- FAIL: TestKRLServedCopy/copy_naming_bundle_above_status_refused`.
+3. The fallback on any verify error. `if errors.Is(err, krl.ErrSigner) {` →
+   `if err != nil {`. Killed by
+   `--- FAIL: TestKRLServedCopy/copy_status_key_other_failure_no_fetch/installation` and
+   `.../digest`.
+4. The installation check of the fetched bundle removed.
+   `if eb.InstallationID != b.InstallationID {` → `if false {`. Killed by
+   `--- FAIL: TestKRLServedCopy/copy_named_bundle_other_installation_refused`.
+5. The cache's ops-key check removed. `(k.opsKey == "" || k.opsKey == ops) {` →
+   `(k.opsKey == "" || ops != "") {`. Killed by
+   `--- FAIL: TestKRLServedCopy/cached_krl_not_paired_with_new_ops_key`.
+6. (own) The version check of the fetched bundle removed.
+   `if r.Version != v || eb.Version != v {` → `if false {`. Killed by
+   `--- FAIL: TestKRLServedCopy/copy_named_bundle_other_version_refused`.
+7. (own) The cache entry records no ops key. In `keepKRL`, the last return
+   `return b.OpsKey.Key, nil` → `return "", nil`. This is one multi-line exact replacement,
+   because the same return also ends the equal-and-durable case. Killed by
+   `--- FAIL: TestKRLServedCopy/cached_krl_not_paired_with_new_ops_key`.
+8. (own) The current ops key never matches. `ops = b.OpsKey.Key` → `ops = b.OpsKey.Alg`.
+   It survived the first run: no test pinned a cache hit on a server with a KRL file. The
+   further test commit 58caabb adds `cached_krl_kept_under_same_ops_key`. Rerun on 58caabb,
+   the mutant is killed by
+   `--- FAIL: TestKRLServedCopy/cached_krl_kept_under_same_ops_key`.
+
+Dropped as equivalent, as the plan says: passing the fetched bundle's installation ID to
+`krl.VerifyManifest` instead of the status's.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...` on 58caabb,
+for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
+
+**Deviations.**
+1. agent.go is unchanged: the cache rule sits in `currentKRL`, which both routes use. The
+   two state-route leaves sit inside TestAgentState, as the plan's verify command needs.
+   They are insertions only: against the base, neither test file has a removed line.
+2. Beyond the plan's list:
+   - `copy_named_bundle_other_version_refused`, which tests the version check the
+     behaviour lists;
+   - `cached_krl_kept_under_same_ops_key`, the killer of mutant 8;
+   - `copy_named_bundle_unavailable_not_cached` also serves bundle 1 again and expects 200;
+   - `cached_krl_not_paired_with_new_ops_key` also checks the "earlier bundle" window line,
+     which no leaf of the plan names.
+3. Mutants 5, 7 and 8 were first written as replacements that did not compile (a variable
+   left unused). They were rewritten as the compiling replacements above before they
+   counted.
+4. The doc comment of `budgetSigner` (internal/server/signer.go) still says that `GetBundle`
+   has one caller, the state route. The floor is a second caller. signer.go is outside O4's
+   files, so the comment is left for a later slice; `previousOpsFloor`'s comment states
+   the budget it takes.
+5. With a KRL file, every `currentKRL` call parses the status bundle, so that the current
+   ops key is known before the cache is used. If it does not parse, the KRL route and
+   `krlItem` answer 503 even while the cache is fresh. Before, a fresh cache entry was
+   still served, and the next refresh failed on the same parse.
+
+Changed lines (committed, against the base, before this record): 4 files, 562 insertions,
+28 deletions. go.mod and go.sum are unchanged.
