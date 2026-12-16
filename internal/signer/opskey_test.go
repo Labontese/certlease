@@ -247,8 +247,11 @@ func readKRL(conn *net.UnixConn, wait time.Duration) (*wire.GetKRLResponse, erro
 		return nil, err
 	}
 	if typ != wire.TypeGetKRLResponse {
-		e, perr := wire.ParseErrorResponse(body)
-		return nil, fmt.Errorf("refused: %+v, %v", e, perr)
+		e, err := wire.ParseErrorResponse(body)
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("refused: %w", e)
 	}
 	return wire.ParseGetKRLResponse(body)
 }
