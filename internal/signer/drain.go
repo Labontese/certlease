@@ -32,6 +32,8 @@ var (
 	// bundle's algorithm and custody (03-13b). Every signer walk refuses a
 	// logged change of that kind by the same name (errLogKeyNotNewer).
 	ErrLogKeyNotNewer = fmt.Errorf("%w: log_key_not_newer", ErrBundleInstall)
+	// ErrOpsKeyNotNewer refuses the install of an ops-key change (03-13c).
+	ErrOpsKeyNotNewer = fmt.Errorf("%w: ops_key_not_newer", ErrBundleInstall)
 )
 
 // ErrDrainingKeyUsable refuses a signer start while the backend still

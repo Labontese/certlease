@@ -321,6 +321,166 @@ func TestDoctorReplacedLogGeneration(t *testing.T) {
 	})
 }
 
+// recordOpsGeneration records the agent key pub as ops generation 2 of st,
+// as a prepare of role ops would (03-13c): its row and its ca_generation
+// entry, with the checkpoint of the new size signed by the generation-1 log
+// key under its origin.
+func recordOpsGeneration(t *testing.T, st *rotateState, pub ssh.PublicKey) {
+	t.Helper()
+	ctx := context.Background()
+	lg, _ := st.caPubKeys(t).Key("log")
+	logPub, err := trust.ParseKey(lg.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logKey, err := ssh.NewSignerFromKey(st.privs[ssh.FingerprintSHA256(logPub)])
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := signerdb.CAGeneration{Role: "ops", Generation: 2, PublicKey: pub.Marshal(), Alg: pub.Type(), Custody: "agent", CreatedAtMicros: time.Now().UnixMicro()}
+	body, err := (&tlog.CAGenerationBody{Role: g.Role, Generation: g.Generation, PublicKey: g.PublicKey, Alg: g.Alg, Custody: g.Custody}).Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := signerdb.Open(st.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	hashes, err := db.LeafHashes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := tlog.FromHashes(hashes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The leaf time never falls behind its predecessor's.
+	at := uint64(time.Now().UnixMicro()) //nolint:gosec // G115: after 1970
+	if err := db.ForEachLeaf(ctx, func(_ uint64, leaf []byte) error {
+		l, err := tlog.DecodeLeaf(leaf)
+		if err == nil {
+			at = max(at, l.TimeMicros)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	enc, err := tlog.MarshalLeaf(tlog.Leaf{Index: tree.Size(), TimeMicros: at, Kind: tlog.KindCAGeneration, Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tree.Append(tlog.HashLeaf(enc)); err != nil {
+		t.Fatal(err)
+	}
+	root, err := tree.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin := tlog.Origin(logPub)
+	ns, err := tlog.NewNoteSigner(origin, logKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := tlog.SignCheckpoint(tlog.Checkpoint{Origin: origin, Size: tree.Size(), Root: root}, ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.WithTx(ctx, func(tx *sql.Tx) error {
+		if err := db.InsertCAGenerationTx(tx, g); err != nil {
+			return err
+		}
+		if err := db.AppendLeaf(tx, tree.Size()-1, enc, tlog.HashLeaf(enc)); err != nil {
+			return err
+		}
+		return db.PutCheckpoint(tx, tree.Size(), signed)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDoctorOpsKeyRotation (03-13c O6): once a bundle naming a later ops
+// generation is in force, doctor lists the ops generation it replaced as
+// replaced, never as prepared, and passes after the install with the old
+// ops key gone from the backend.
+func TestDoctorOpsKeyRotation(t *testing.T) {
+	t.Run("doctor_replaced_ops_generation_not_prepared", func(t *testing.T) {
+		var (
+			gens []signerdb.CAGeneration
+			keys []ssh.PublicKey
+		)
+		for _, n := range []uint32{1, 2, 3} {
+			k := newTestSigner(t).PublicKey()
+			keys = append(keys, k)
+			gens = append(gens, signerdb.CAGeneration{Role: "ops", Generation: n, PublicKey: k.Marshal(), Alg: k.Type(), Custody: "software"})
+		}
+		b := &trust.Bundle{OpsKey: trust.KeyEntry{Key: trust.FormatKey(keys[1])}}
+		states := map[uint32]string{}
+		for _, f := range generationFacts(gens, b) {
+			states[f.Generation] = f.State
+		}
+		if states[1] != "replaced" || states[2] != "active" || states[3] != "prepared" {
+			t.Fatalf("doctor lists ops generations 1, 2 and 3 as %q, %q and %q; want replaced, active and prepared", states[1], states[2], states[3])
+		}
+	})
+	t.Run("doctor_after_ops_rotation_ok", func(t *testing.T) {
+		st := newRotateState(t)
+		g := genesisFiles(t, st)
+		install(t, st, g)
+		fp2 := st.addKey(t)
+		s2, err := ssh.NewSignerFromKey(st.privs[fp2])
+		if err != nil {
+			t.Fatal(err)
+		}
+		recordOpsGeneration(t, st, s2.PublicKey())
+		c := genesisChain(t, g)
+		issued, err := time.Parse(trust.TimeFormat, c.b.IssuedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := trust.BuildSuccessor(c.b, c.canon, c.polDoc, trust.SuccessorOptions{
+			Roots: c.b.Root.Keys, Threshold: 1, Policy: c.polDoc,
+			IssuedAt: issued.Add(time.Second).Format(trust.TimeFormat), InstallationID: c.b.InstallationID,
+			OpsRotate: &trust.KeyEntry{Key: trust.FormatKey(s2.PublicKey()), Alg: s2.PublicKey().Type(), Custody: "agent"},
+		})
+		if err != nil {
+			t.Fatalf("BuildSuccessor: %v", err)
+		}
+		if code, out := installDocs(t, st, chainDocs{b: b, p: c.p, polDoc: c.polDoc}, g.root); code != 0 {
+			t.Fatalf("install-bundle of the change to ops generation 2 exited %d:\n%s", code, out)
+		}
+		ops1, _ := st.caPubKeys(t).Key("ops")
+		pub1, err := trust.ParseKey(ops1.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.keyring.Remove(pub1); err != nil {
+			t.Fatal(err)
+		}
+		code, out := runSigner(t, "doctor", "--state-dir", st.dir)
+		if code != 0 || strings.Contains(out, "FAIL ") {
+			t.Fatalf("doctor after the ops-key change exited %d:\n%s", code, out)
+		}
+		var ops string
+		for _, line := range strings.Split(out, "\n") {
+			if rest, ok := strings.CutPrefix(line, "OK generations: "); ok {
+				for _, part := range strings.Split(rest, "; ") {
+					if strings.HasPrefix(part, "ops ") {
+						ops = part
+					}
+				}
+			}
+		}
+		if want := "ops replaced g1 " + ssh.FingerprintSHA256(pub1) + ", active g2 " + fp2; ops != want {
+			t.Fatalf("doctor lists the ops generations as %q, want %q:\n%s", ops, want, out)
+		}
+		startSigner(t, st) // the restart, with the old ops key gone
+		if _, _, err := exportAndVerify(t, st, g.rootFP); err != nil {
+			t.Fatalf("audit verify of the export: %v", err)
+		}
+	})
+}
+
 // TestDoctorUnrecordedGenerationFile (03-12, 03-12f): a
 // {state-dir}/software <role>-g<N>.age file or a {state-dir}/tpm
 // <role>-g<N>.tpmkey and .auth pair that no generation row names is a WARN
