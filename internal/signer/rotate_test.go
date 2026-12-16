@@ -278,7 +278,7 @@ func TestPrepareGeneration(t *testing.T) {
 			}
 		}
 	})
-	for _, role := range []keystore.Role{keystore.RoleOps, "foo"} {
+	for _, role := range []keystore.Role{"foo"} {
 		name := "role_" + string(role) + "_refused"
 		if role == "foo" {
 			name = "role_unknown_refused"
@@ -337,8 +337,8 @@ func (b slotCard) ProvisionGeneration(role keystore.Role, generation uint32, use
 // ca-rotate prepare calls, records the next log generation with the checks
 // a CA role gets (the custody of generation 1, the next free slot,
 // rotation_key_revoked), its ca_generation entry signed by the log key in
-// force; prepare of ops and retire-key of ops or log stay
-// rotation_role_not_supported, writing nothing.
+// force; retire-key of log stays rotation_role_not_supported, writing
+// nothing (ops: TestPrepareOpsGeneration).
 func TestPrepareLogGeneration(t *testing.T) {
 	ctx := context.Background()
 	// unchanged requires a refusal to have left the log, the rows and the
@@ -517,16 +517,6 @@ func TestPrepareLogGeneration(t *testing.T) {
 			t.Fatalf("the used locations of the two provisioning calls are %q, want the log's to be [87]", e.be.used)
 		}
 	})
-	t.Run("prepare_ops_still_refused", func(t *testing.T) {
-		e := newGenEnv(t)
-		before := written(t, e)
-		_, err := e.prepare(keystore.RoleOps, "")
-		if !errors.Is(err, ErrRotationRole) || !strings.HasPrefix(err.Error(), "rotation_role_not_supported") ||
-			!strings.Contains(err.Error(), "03-13c") || strings.Contains(err.Error(), "log") {
-			t.Fatalf("PrepareGeneration(ops) = %v, want rotation_role_not_supported naming 03-13c only", err)
-		}
-		unchanged(t, e, before)
-	})
 	t.Run("retire_key_log_refused", func(t *testing.T) {
 		// After a rotation generation 1 is an earlier log key, still held.
 		e := newGenEnv(t)
@@ -541,20 +531,6 @@ func TestPrepareLogGeneration(t *testing.T) {
 		}
 		if !e.be.held(fpOfSigner(e.fx.Roles[keystore.RoleLog])) {
 			t.Fatal("the refused retire-key removed log generation 1")
-		}
-	})
-	t.Run("retire_key_ops_refused", func(t *testing.T) {
-		e := newGenEnv(t)
-		before := written(t, e)
-		_, err := RetireKeys(ctx, e.db, e.be, keystore.RoleOps)
-		if !errors.Is(err, ErrRotationRole) || !strings.HasPrefix(err.Error(), "rotation_role_not_supported") || !strings.Contains(err.Error(), "03-13c") {
-			t.Fatalf("RetireKeys(ops) = %v, want rotation_role_not_supported naming 03-13c", err)
-		}
-		if after := written(t, e); after != before {
-			t.Fatalf("the refused retire-key wrote: %s, was %s", after, before)
-		}
-		if !e.be.held(fpOfSigner(e.fx.Roles[keystore.RoleOps])) {
-			t.Fatal("the refused retire-key removed the ops key")
 		}
 	})
 }

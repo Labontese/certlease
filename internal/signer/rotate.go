@@ -25,8 +25,9 @@ import (
 // the runbook and the operator search for.
 var (
 	// ErrRotationRole refuses a role whose generations are not supported:
-	// prepare takes the CA roles and the log key (03-13b), the ops key
-	// rotates in 03-13c, and retire-key takes the CA roles only.
+	// prepare takes the CA roles, the log key (03-13b) and the ops key
+	// (03-13c), and retire-key takes the CA roles only (removing an
+	// earlier log or ops key is 03-13d's).
 	ErrRotationRole = errors.New("rotation_role_not_supported")
 	// ErrRotationBackend refuses a stored backend name that is not a
 	// registered keystore backend.
@@ -58,10 +59,11 @@ func CheckRotationBackend(name string) error {
 }
 
 // PrepareGeneration records the next key generation of role (the CA roles
-// user, host and machine, or log since 03-13b) for a later rotation (03-12,
-// D-14): with selectFP the backend key with that fingerprint, opened at the
-// next generation through keystore.KeyFor, otherwise a key the backend
-// creates (keystore.GenerationProvisioner). The new key must have the custody of
+// user, host and machine, log since 03-13b, or ops since 03-13c) for a
+// later rotation (03-12, D-14): with selectFP the backend key with that
+// fingerprint, opened at the next generation through keystore.KeyFor,
+// otherwise a key the backend creates (keystore.GenerationProvisioner).
+// The new key must have the custody of
 // the role's generation 1 and may equal no stored generation of any role,
 // no root key of any trust bundle the log records (retired roots
 // included), no key of the installed bundle in any state and no admin of
@@ -71,7 +73,9 @@ func CheckRotationBackend(name string) error {
 // created, so only a failed final commit or a fresh key that collides can
 // leave a created key that no row records, and the error then says so.
 // Its log walk opens only the log key in force and applies the chain rule
-// and log_ends_at_seal, as every signer walk does (03-13b).
+// and log_ends_at_seal, as every signer walk does (03-13b). No ops key in
+// force is opened, so a lost or compromised ops key can be replaced
+// (03-13c).
 // It changes nothing a host, a client or a trust bundle can see.
 func PrepareGeneration(ctx context.Context, db *signerdb.DB, be keystore.Backend, role keystore.Role, selectFP string,
 	clock serial.Clock) (signerdb.CAGeneration, error) {
@@ -121,23 +125,15 @@ func PrepareGeneration(ctx context.Context, db *signerdb.DB, be keystore.Backend
 	return prepareGeneration(ctx, lw, db, be, role, selectFP, clock)
 }
 
-// errOpsGenerations is the refusal of the ops role: its key rotates in
-// 03-13c.
-func errOpsGenerations() error {
-	return fmt.Errorf("%w: role ops: ops key generations arrive in 03-13c", ErrRotationRole)
-}
-
 // checkRotationRole accepts the CA roles user, host and machine: the roles
-// ca-rotate retire-key (RetireKeys) takes. An earlier log key is not a
-// draining CA key; its removal is 03-13d's.
+// ca-rotate retire-key (RetireKeys) takes. An earlier log or ops key is
+// not a draining CA key; its removal is 03-13d's.
 func checkRotationRole(role keystore.Role) error {
 	switch role {
 	case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine:
 		return nil
-	case keystore.RoleOps:
-		return errOpsGenerations()
-	case keystore.RoleLog:
-		return fmt.Errorf("%w: role log: retire-key removes draining CA keys; removing an earlier log key is 03-13d's", ErrRotationRole)
+	case keystore.RoleLog, keystore.RoleOps:
+		return fmt.Errorf("%w: role %s: retire-key removes draining CA keys; removing an earlier %s key is 03-13d's", ErrRotationRole, role, role)
 	default:
 		return fmt.Errorf("%w: unknown role %q (user, host or machine)", ErrRotationRole, role)
 	}
@@ -145,16 +141,14 @@ func checkRotationRole(role keystore.Role) error {
 
 // checkGenerationRole accepts the roles whose next generation ca-rotate
 // prepare (PrepareGeneration and prepareGeneration) records: the CA roles
-// and, since a log-key change installs (03-13b), the log key. The ops key
-// rotates in 03-13c.
+// and, since a change of each installs, the log key (03-13b) and the ops
+// key (03-13c).
 func checkGenerationRole(role keystore.Role) error {
 	switch role {
-	case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine, keystore.RoleLog:
+	case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine, keystore.RoleLog, keystore.RoleOps:
 		return nil
-	case keystore.RoleOps:
-		return errOpsGenerations()
 	default:
-		return fmt.Errorf("%w: unknown role %q (user, host, machine or log)", ErrRotationRole, role)
+		return fmt.Errorf("%w: unknown role %q (user, host, machine, log or ops)", ErrRotationRole, role)
 	}
 }
 

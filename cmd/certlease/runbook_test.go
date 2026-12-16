@@ -849,7 +849,7 @@ func TestSignerInstallSwitchFences(t *testing.T) {
 		"install_previous_required", "install_previous_not_extended", "drain_window_too_short", "drain_window_too_long",
 		"ca-rotate retire-key", "active_key_unusable", "draining_key_still_usable", "ssh-add -d", "SSH_AUTH_SOCK",
 		"deleted from the token", "a fresh export", "lost switch bundle", "does not hold the old key",
-		"is a prefix of the newest saved export", "prepare takes the roles user, host, machine and log, and the ops key rotates in 03-13c",
+		"is a prefix of the newest saved export", "prepare takes the roles user, host, machine, log and ops, and refuses any other name",
 		"removing an earlier log key is 03-13d's", "those cases are 03-13d's",
 		"A prepared log generation that no installed bundle names cannot be removed (03-13d), and with the piv backend it holds one of the shared generation slots",
 		"prepare refuses such a key for role log all the same",
