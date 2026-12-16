@@ -5,12 +5,12 @@ subsystem: trust
 tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server]
 status: in-progress
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk]
 affects: [03-13d]
 requirements-completed: []
 actuals:
-  tasks: 4         # O1 to O4 of 10
-  commits: 7       # git rev-list --count 845a90a..HEAD with this record: O1, O2 and O3 squashed into db14171 (#163), 3f8d7d5 (#164) and 7fd309d (#165), then O4's RED, GREEN, a further test and this record
+  tasks: 5         # O1 to O5 of 10
+  commits: 7       # git rev-list --count 845a90a..HEAD with this record: O1 to O4 squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165) and 79e16e4 (#166), then O5's RED, GREEN and this record
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -616,3 +616,155 @@ for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
 
 Changed lines (committed, against the base, before this record): 4 files, 562 insertions,
 28 deletions. go.mod and go.sum are unchanged.
+
+## O5: every signer walk's ops-key rule
+
+Base: `79e16e446f12925f46acbdc2cbdefa0e51aec2b5` (origin/main, PR #166). Branch
+`p03/13c-o5-ops-walk`.
+
+**What changed.** All of it is in internal/signer/logstate.go.
+
+- The chain rule (`loggedInstalls.chain`) now reads the ops key as it reads the log key.
+  It holds the ops key and ops generation in force (`opsKey`, `opsGen`) beside `logGen`:
+  - the first logged bundle must name ops generation 1, on key, algorithm and custody.
+    Otherwise the walk refuses `logged_bundles_not_chained`: "the first logged trust bundle
+    names the ops key SHA256:..., which is not ops generation 1";
+  - a later bundle that names another ops key than the one before it must name an ops
+    generation that the ca_init and ca_generation entries before it record, with its
+    algorithm and custody, above the one in force. This holds whether or not the same
+    bundle changes the log key. Otherwise the walk refuses `ops_key_not_newer`
+    (`errOpsKeyNotNewer`, unexported, wrapping `errLogMismatch`). The message names the
+    entry, the bundle version, both keys and the generation in force, plus one of: the
+    generation found and that it is not above the one in force; the algorithm and custody
+    on both sides; or that no entry before the bundle records the key as an ops generation.
+- The log rule and the ops rule share one check, `onlineKey.change`, and the first-bundle
+  test `onlineKey.isGeneration1`. The log rule's refusal texts are unchanged byte for byte.
+  The state of the walk changes only after both rules pass.
+- Every walk reaches the rule through `installs.add`, so every walk applies it: start
+  (serve and recovery), install-bundle, prepare, retire-key, doctor's `CheckLog` and
+  `LogDrain`, and `CheckTrust`.
+- Doc comments: `loggedInstalls`' chain fields, the refusal block, `chain`, `onlineKey`,
+  `isGeneration1` and `change`.
+
+**Tests.** TestOpsWalkRules (internal/signer/opswalk_test.go, new, linux only, like the
+helpers it uses). Every row runs through every walk (start, start_recovery, install_bundle,
+prepare, retire_key, check_log, log_drain and check_trust). In each run the honest twin
+passes (retire-key reaching its own `no_draining_entry`). A refused log fails with
+`errLogMismatch`, the refusal's name and a phrase of its message, and leaves the leaves,
+checkpoints, bundles, generations and backend keys as they were (`written`). The logs are
+built by hand, since no signer installs an ops change before O6. An ops-only change is a
+ca_generation entry of role ops and a successor naming it, with no seal and no handover.
+- `return_to_earlier_ops_key/2_to_1` and `/3_to_2`: `ops_key_not_newer`, "generation 1 (2)
+  of ops, which is not above the generation in force"; twins 1 to 2 and 1 to 2 to 3.
+- `ops_change_to_unlogged_key`: the new key is a stored ops row with no ca_generation entry.
+  `ops_key_not_newer`.
+- `ops_change_to_generation_logged_after_its_bundle`: the bundle comes first, then the
+  generation's entry and row. `ops_key_not_newer`.
+- `ops_change_alg_or_custody_differs/alg` and `/custody`: the bundle and the stored row name
+  the key with its own algorithm and custody, and the entry records ECDSA P-256 or custody
+  agent. `ops_key_not_newer`, "named with algorithm ...".
+- `first_logged_bundle_ops_not_generation_1`: an initialised CA with ops generation 2 logged
+  before a genesis bundle naming it. `logged_bundles_not_chained`.
+- `ops_and_log_change_in_one_bundle_honest` (accepted): one successor names ops generation 2
+  and log generation 2, sealed by log generation 1, followed by its log_key_handover entry
+  under log generation 2. Every walk accepts it.
+
+Helpers in the same file: `newOpsGen`, `opsChange`, `opsGenEntry`, `genRow` and
+`signerWalks`, the walk list of TestLogWalkRules, which stays as it is.
+
+One existing leaf changed, in its fixture only, as the plan says:
+`TestOnlineKeyInForce/bundle_log_key_with_no_row_refused`. Its ops half now stores the bundle
+as a trust_bundle row with no bundle_install entry, as the log half already did, because
+CheckTrust's walk would refuse the logged change by the new rule before the stored-trust
+check that the leaf pins. Its assertions are unchanged. The change is in the RED commit,
+where the leaf passes. TestLogWalkRules, TestStartBundleKeyUnavailable, the S4 leaves,
+O3's TestStartPublishUnderOpsKey and every other existing test are unedited.
+
+**RED** (4f0d5b3, with logstate.go at the base). The run
+`go test -race -count=1 -timeout 15m -v -run '^(TestOpsWalkRules|TestOnlineKeyInForce)$' ./internal/signer/`
+exited 1. Every failure was the refused log's assertion. There was no panic, no build
+failure and no stub, and no twin failed. 56 leaves failed: the 7 refused rows times the 8
+walks. Most walks returned nil. The walks of `ops_change_to_unlogged_key` and the two
+`ops_change_alg_or_custody_differs` rows returned `generations_not_logged`, the check that
+runs after the walk. retire_key returned its own `no_draining_entry` wherever nothing else
+refused. Passing already: the 8 leaves of `ops_and_log_change_in_one_bundle_honest`, and
+TestOnlineKeyInForce with the new fixture.
+
+**GREEN** (a4d4ebb, no test changed): the plan's verify command, whose first part runs
+TestOpsWalkRules, TestLogWalkRules, TestLogKeyRotationRead, TestOnlineKeyInForce and
+TestStartBundleKeyUnavailable with `-race -v`, passed that part.
+
+**Verify** (the plan's command, on a4d4ebb): exit 0. All 36 packages with tests passed under
+`-race`. The slowest were internal/agent/apply at 677.8 s, internal/signer at 640.5 s and
+cmd/certlease at 387.5 s. An earlier run of the same command, on the same code before a
+doc comment's wording changed, also exited 0.
+
+**Mutants.** Each was a replacement on a4d4ebb, never committed. Each run was
+`go test -race -count=1 -timeout 5m -v -run '^(TestOpsWalkRules|TestLogWalkRules)$' ./internal/signer/`.
+The sha256 of logstate.go (77f931756511445cba27a4ae53b086a38f1a0da8511260bea85f3c4b381a9b3a)
+was equal before each mutant and after each restore. None survived, and every kill was an
+assertion.
+1. The ops rule dropped. `opsGen, err := opsEntry.change(idx, b.Version, li.opsKey, li.opsGen, gens)`
+   → `opsGen, err := li.opsGen, error(nil)`. Killed by
+   `--- FAIL: TestOpsWalkRules/ops_change_to_unlogged_key/check_log`, and by every walk of
+   every `ops_key_not_newer` row.
+2. Compared with generation 1 instead of the one in force. The same call with `li.opsGen` →
+   `1`. Killed by `--- FAIL: TestOpsWalkRules/return_to_earlier_ops_key/3_to_2/check_log` and
+   that row's other seven walks.
+3. Looked up among the stored rows, read before the walk, instead of the entries logged
+   before the bundle. This is one replacement in two places in `rebuildLogFromWith`: the
+   stored rows are read into a `loggedGenerations` before `ReadLogWithHashes`, and
+   `installs.add(idx, l.Body, gens)` → `installs.add(idx, l.Body, stored)`. Killed by
+   `--- FAIL: TestOpsWalkRules/ops_change_to_generation_logged_after_its_bundle/check_log`,
+   and also by `ops_change_to_unlogged_key` and both `ops_change_alg_or_custody_differs`
+   rows, in the seven walks through `rebuildLogFromWith`. The mutant leaves CheckTrust's own
+   walk as it is, as 03-13b's mutant 6 did. It also kills
+   `TestLogWalkRules/change_to_generation_logged_after_its_bundle`.
+4. The first-bundle ops check dropped. `for _, k := range []onlineKey{logEntry, opsEntry} {`
+   → `for _, k := range []onlineKey{logEntry} {`. Killed by
+   `--- FAIL: TestOpsWalkRules/first_logged_bundle_ops_not_generation_1/check_log`, every walk.
+5. (own) The ops generation in force not advanced after a change.
+   `li.logGen, li.opsGen, li.opsKey = logGen, opsGen, opsKey` →
+   `li.logGen, li.opsGen, li.opsKey = logGen, li.opsGen+0*opsGen, opsKey`. Killed by
+   `--- FAIL: TestOpsWalkRules/return_to_earlier_ops_key/3_to_2/check_log`, every walk.
+6. (own) Custody not compared. `case g.Alg != k.alg || g.Custody != k.custody:` →
+   `case g.Alg != k.alg:`. Killed by
+   `--- FAIL: TestOpsWalkRules/ops_change_alg_or_custody_differs/custody/check_log`, every walk.
+7. (own) The ops key in force not advanced after a change. The same assignment with
+   `opsKey` → `li.opsKey` at its end. Killed by
+   `--- FAIL: TestOpsWalkRules/return_to_earlier_ops_key/2_to_1/check_log`, every walk.
+8. (added with the rows `log_change_hides_ops_return`, `log_change_hides_unlogged_ops_key` and `both_changes_bad_log_wins`, a later test commit; the last one expects `log_key_not_newer`, since the log rule runs first) A return right after a successful log-key change, which skips the ops rule: `if logGen != li.logGen { li.logGen = logGen; return nil }` inserted after the log rule's `if err != nil { return err }`. Killed by `--- FAIL: TestOpsWalkRules/log_change_hides_ops_return/check_log` and `--- FAIL: TestOpsWalkRules/log_change_hides_unlogged_ops_key/check_log`, every walk of both; the plan's verify command with these rows exited 0 and lint reported 0 issues on linux, windows and darwin.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...` on a4d4ebb,
+for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
+
+**UNVERIFIED.**
+- No signer writes an ops change yet (O6), so every log with an ops change here is built by
+  the tests.
+- The refusal of a logged bundle whose ops key does not parse is not exercised:
+  `trust.ParseBundle` refuses such a bundle first.
+
+**Deviations.**
+1. The RED commit was amended before the push. In its first form, three rows put a key in
+   force that start, the recovery start and retire-key refuse through the stored-trust check
+   (`ErrBundleKeys`) before they walk the log. Those walks resolve the ops key in force from
+   the stored rows first. The three rows were an ops change to a key with no stored row, a
+   stored row that differs from the bundle in algorithm or custody, and a key logged as a
+   log generation. The other five walks reach the chain rule first. The rows were rebuilt so
+   that the stored rows match the bundle and only the log disagrees, and the RED reading
+   above was taken again on the amended commit. In these rows the ops rule is the first
+   refusal; `generations_not_logged` would refuse after the walk. The sub-row with a key
+   logged as a log generation was dropped: `ca_key_generations.pubkey` is unique across
+   roles, so no ops row can hold that key.
+2. The plan says that for the old fixture of `bundle_log_key_with_no_row_refused` every walk
+   refuses `ops_key_not_newer` before the stored-trust check. That holds for CheckTrust's
+   walk, which is why the fixture changed. Start, the leaf's other check, refuses through
+   the stored-trust check first with either fixture.
+3. Beyond the plan's list: `ops_change_alg_or_custody_differs` is split into `/alg` and
+   `/custody`, and every refused run also asserts a phrase of the message.
+4. Mutant 3 is one replacement in two places (a read before the walk, then its use), as
+   03-13b's form of the same mutant. A first form that reads the rows inside the walk's read
+   transaction would deadlock on the database's one connection, as 03-13b recorded.
+
+Changed lines (committed, against the base, before this record): 3 files, 390 insertions,
+43 deletions. go.mod and go.sum are unchanged.
