@@ -169,10 +169,13 @@ func (s *Server) handleKRL(w http.ResponseWriter, r *http.Request) {
 }
 
 // krlView is one GetKRL answer and when it was read. It is shared by
-// every request served from it and never modified.
+// every request served from it and never modified. opsKey is the ops key
+// of the status bundle keepKRL verified it under, or empty when nothing
+// was verified (an answer without a KRL, or a server without a KRL file).
 type krlView struct {
 	resp    *wire.GetKRLResponse
 	fetched time.Time
+	opsKey  string
 }
 
 // krlRefresh is one GetKRL call in flight. done closes when it has
@@ -189,11 +192,26 @@ type krlRefresh struct {
 // flight waits for it and takes its result, a failure included, so a
 // burst of requests makes at most one signer call. A failed refresh is
 // never cached.
+//
+// With a KRL file, an entry verified under another ops key than that of
+// the signer status's trust bundle counts as expired (03-13c): after an
+// ops-key change, no answer of the KRL route or the agents' state route
+// pairs the new bundle with a KRL cached under the old key, which hosts
+// would refuse. The status comes from currentStatus, as every route reads
+// it.
 func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
+	var ops string
+	if s.krlFile != "" {
+		b, err := s.signerBundle(ctx, "KRL not served")
+		if err != nil {
+			return nil, err
+		}
+		ops = b.OpsKey.Key
+	}
 	s.mu.Lock()
 	now := s.clock()
 	if k := s.krl; k != nil {
-		if age := now.Sub(k.fetched); age >= 0 && age < krlTTL {
+		if age := now.Sub(k.fetched); age >= 0 && age < krlTTL && (k.opsKey == "" || k.opsKey == ops) {
 			s.mu.Unlock()
 			return k.resp, nil
 		}
@@ -222,8 +240,11 @@ func (s *Server) currentKRL(ctx context.Context) (*wire.GetKRLResponse, error) {
 // refreshKRL asks the signer for the published KRL, bounded by
 // signerCallTimeout; ctx must carry no cancellation. A published KRL is
 // kept (keepKRL) before it is served. It stores a good answer as the cache
-// entry and hands the result to every caller waiting on r; an answer it
-// could not keep is never cached, and the route answers 503.
+// entry, with the ops key it was verified under, and hands the result to
+// every caller waiting on r; an answer it could not keep is never cached,
+// and the route answers 503. Every signer call of the refresh (GetKRL,
+// and the GetBundle of servedFloor across an ops-key change) shares rctx,
+// one signerCallTimeout.
 func (s *Server) refreshKRL(ctx context.Context, r *krlRefresh, now time.Time) {
 	rctx, cancel := context.WithTimeout(ctx, signerCallTimeout)
 	defer cancel()
@@ -231,12 +252,13 @@ func (s *Server) refreshKRL(ctx context.Context, r *krlRefresh, now time.Time) {
 	if err == nil && resp == nil {
 		err = errors.New("empty signer KRL answer")
 	}
+	var ops string
 	if err != nil {
 		s.log.Warn("KRL read failed", "err", err)
 		resp = nil
 	} else if s.krlFile != "" {
 		if len(resp.KRL) > 0 {
-			err = s.keepKRL(rctx, resp)
+			ops, err = s.keepKRL(rctx, resp)
 		} else {
 			err = s.checkNoKRL(rctx)
 		}
@@ -247,7 +269,7 @@ func (s *Server) refreshKRL(ctx context.Context, r *krlRefresh, now time.Time) {
 	}
 	s.mu.Lock()
 	if err == nil {
-		s.krl = &krlView{resp: resp, fetched: now}
+		s.krl = &krlView{resp: resp, fetched: now, opsKey: ops}
 	}
 	s.krlInflight = nil
 	r.resp, r.err = resp, err
@@ -337,14 +359,27 @@ func loadServedKRL(path string) (*servedKRL, error) {
 // never the floor, the KRL is not served (503) and the log says why, on
 // every refresh until the operator resolves it; it is never silently
 // trusted or discarded.
-func (s *Server) servedFloor(b *trust.Bundle) (*servedKRL, error) {
+//
+// Across an ops-key change (03-13c), the copy a restarted server read is
+// under the previous ops key, so it fails under b with krl.ErrSigner, and
+// only then: it is the floor if it verifies under the ops key of the
+// earlier bundle its manifest names (previousOpsFloor), and the log says
+// so once. Every refusal of that check is the refusal above, not cached:
+// the next refresh checks the copy again, against the signer's bundle of
+// that time.
+func (s *Server) servedFloor(ctx context.Context, b *trust.Bundle) (*servedKRL, error) {
 	s.mu.Lock()
 	prev := s.served
 	s.mu.Unlock()
 	if prev == nil || prev.verified {
 		return prev, nil
 	}
-	if _, err := krl.VerifyManifest(prev.manifest, prev.sig, prev.krl, b, b.InstallationID, 0); err != nil {
+	_, err := krl.VerifyManifest(prev.manifest, prev.sig, prev.krl, b, b.InstallationID, 0)
+	var earlier uint64
+	if errors.Is(err, krl.ErrSigner) {
+		earlier, err = s.previousOpsFloor(ctx, prev, b, err)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("KRL not served: the copy %s this server kept (version %d) does not verify against the signer's trust bundle v%d, "+
 			"so it is not used as the version floor: %w. It was not written by this server for this installation, or the trust bundle changed: "+
 			"keep it as evidence and see docs/runbooks/server-install.md", s.krlFile, prev.version, b.Version, err)
@@ -352,11 +387,70 @@ func (s *Server) servedFloor(b *trust.Bundle) (*servedKRL, error) {
 	ok := *prev
 	ok.verified = true
 	s.mu.Lock()
-	if s.served == prev {
+	kept := s.served == prev
+	if kept {
 		s.served = &ok
 	}
 	s.mu.Unlock()
+	if kept && earlier != 0 {
+		s.log.Info(fmt.Sprintf("KRL copy kept as the version floor across an ops-key change: the copy %s this server kept (version %d) "+
+			"is signed by the ops key of the earlier trust bundle v%d, not by that of the signer's trust bundle v%d; "+
+			"it stays the floor until the signer's KRL under the new ops key replaces it", s.krlFile, prev.version, earlier, b.Version))
+	}
 	return &ok, nil
+}
+
+// previousOpsFloor checks the copy read at start, prev, under the ops key
+// of the earlier bundle its manifest names (03-13c). servedFloor calls it
+// only when prev failed under the status bundle b with krl.ErrSigner,
+// signerErr. It returns that bundle's version V, or an error wrapping
+// signerErr. The checks run in this order, so that only a copy naming an
+// earlier bundle asks the signer:
+//   - V must be below b's version; otherwise signerErr is returned
+//     unchanged, the refusal as before 03-13c;
+//   - the signer's answer for V (GetBundle) must be version V, in its
+//     answer and in the bundle, and for b's installation ID;
+//   - prev must verify under V's ops key with b's installation ID.
+//
+// GetBundle goes through the signer budget, so it takes the agent share
+// and a total token, although it runs in refreshKRL and not for an agent.
+// Its deadline is refreshKRL's ctx: what is left of one
+// signerCallTimeout after GetKRL. While a copy stays refused, every KRL
+// refresh makes this one call.
+//
+// No chain of prev hashes is checked: this server pins no roots and takes
+// b from the same signer unverified, so such a check would add no
+// guarantee. A copy under the old ops key at a version above any the
+// signer reaches, which only a writer of the state directory who holds
+// that key can make, becomes the floor and keeps the route at 503 until
+// the operator acts, as it did under the old key before (T-03-510).
+func (s *Server) previousOpsFloor(ctx context.Context, prev *servedKRL, b *trust.Bundle, signerErr error) (uint64, error) {
+	m, err := krl.ParseManifest(prev.manifest)
+	if err != nil {
+		return 0, fmt.Errorf("%w, and its manifest does not parse: %w", signerErr, err)
+	}
+	v := m.BundleVersion
+	if v >= b.Version {
+		return 0, signerErr
+	}
+	r, err := s.signer.GetBundle(ctx, v)
+	if err != nil {
+		return 0, fmt.Errorf("%w, and the earlier trust bundle v%d it names cannot be read from the signer: %w", signerErr, v, err)
+	}
+	eb, err := trust.ParseBundle(r.Bundle)
+	if err != nil {
+		return 0, fmt.Errorf("%w, and the earlier trust bundle v%d it names does not parse: %w", signerErr, v, err)
+	}
+	if r.Version != v || eb.Version != v {
+		return 0, fmt.Errorf("%w, and the signer answered version %d, a bundle of version %d, for the earlier trust bundle v%d it names", signerErr, r.Version, eb.Version, v)
+	}
+	if eb.InstallationID != b.InstallationID {
+		return 0, fmt.Errorf("%w, and the earlier trust bundle v%d it names is for installation %q, not %q", signerErr, v, eb.InstallationID, b.InstallationID)
+	}
+	if _, err := krl.VerifyManifest(prev.manifest, prev.sig, prev.krl, eb, b.InstallationID, 0); err != nil {
+		return 0, fmt.Errorf("%w, nor under the ops key of the earlier trust bundle v%d it names: %w", signerErr, v, err)
+	}
+	return v, nil
 }
 
 // signerBundle returns the trust bundle of the signer's status, for
@@ -389,7 +483,7 @@ func (s *Server) checkNoKRL(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	prev, err := s.servedFloor(b)
+	prev, err := s.servedFloor(ctx, b)
 	if err != nil {
 		return err
 	}
@@ -414,33 +508,38 @@ func (s *Server) checkNoKRL(ctx context.Context) error {
 // once, at the first refresh, and a failed directory sync is followed by a
 // full rewrite rather than another sync: after a failed fsync, a later one
 // can report success without the data having reached the disk.
-func (s *Server) keepKRL(ctx context.Context, resp *wire.GetKRLResponse) error {
+//
+// It returns the ops key of the bundle it verified resp under, which the
+// cache entry records (currentKRL). A KRL refused because another key
+// signed it names the window of an ops-key change in the log when its
+// manifest names another bundle version than the status's (opsWindow).
+func (s *Server) keepKRL(ctx context.Context, resp *wire.GetKRLResponse) (string, error) {
 	b, err := s.signerBundle(ctx, "KRL not served: it does not verify")
 	if err != nil {
-		return err
+		return "", err
 	}
 	m, err := krl.VerifyManifest(resp.Manifest, resp.Sig, resp.KRL, b, b.InstallationID, 0)
 	if err != nil {
-		return fmt.Errorf("KRL not served: it does not verify against the signer's trust bundle v%d: %w", b.Version, err)
+		return "", fmt.Errorf("KRL not served: it does not verify against the signer's trust bundle v%d: %w%s", b.Version, err, opsWindow(resp.Manifest, b, err))
 	}
 	doc, err := json.Marshal(serverclient.KRLDocument{KRL: resp.KRL, Manifest: resp.Manifest, Sig: resp.Sig})
 	if err != nil {
-		return fmt.Errorf("KRL not kept: %w", err)
+		return "", fmt.Errorf("KRL not kept: %w", err)
 	}
-	prev, err := s.servedFloor(b)
+	prev, err := s.servedFloor(ctx, b)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if prev != nil {
 		same := m.KRLVersion == prev.version && bytes.Equal(doc, prev.doc)
 		switch {
 		case same && prev.durable:
-			return nil
+			return b.OpsKey.Key, nil
 		case m.KRLVersion < prev.version:
-			return fmt.Errorf("KRL not served: version %d is below version %d this server served (a signer restored without the recovery? signer-install.md)",
+			return "", fmt.Errorf("KRL not served: version %d is below version %d this server served (a signer restored without the recovery? signer-install.md)",
 				m.KRLVersion, prev.version)
 		case m.KRLVersion == prev.version && !same:
-			return fmt.Errorf("KRL not served: version %d has other bytes than the version %d this server served", m.KRLVersion, prev.version)
+			return "", fmt.Errorf("KRL not served: version %d has other bytes than the version %d this server served", m.KRLVersion, prev.version)
 		}
 		// The same version with the same bytes, not durable yet: written
 		// again in full below (F13 (03-08g)).
@@ -457,9 +556,35 @@ func (s *Server) keepKRL(ctx context.Context, resp *wire.GetKRLResponse) error {
 		s.mu.Unlock()
 	}
 	if err != nil {
-		return fmt.Errorf("KRL not kept: %w", err)
+		return "", fmt.Errorf("KRL not kept: %w", err)
 	}
-	return nil
+	return b.OpsKey.Key, nil
+}
+
+// opsWindow is the end of keepKRL's refusal of a KRL that b's ops key did
+// not sign (krl.ErrSigner) and whose manifest names another bundle
+// version: the window of an ops-key change (03-13c), named with both
+// versions. A KRL naming a later bundle waits for this server's status,
+// read again within statusTTL; one naming an earlier bundle waits for the
+// signer's KRL under the new ops key, which the signer publishes at its
+// first start under it. Every other refusal gets nothing.
+func opsWindow(manifest []byte, b *trust.Bundle, err error) string {
+	if !errors.Is(err, krl.ErrSigner) {
+		return ""
+	}
+	m, perr := krl.ParseManifest(manifest)
+	if perr != nil {
+		return ""
+	}
+	switch {
+	case m.BundleVersion > b.Version:
+		return fmt.Sprintf("; it names the later trust bundle v%d: an ops-key change this server's status at v%d has not caught up with; "+
+			"waiting for the status, read again within %s", m.BundleVersion, b.Version, statusTTL)
+	case m.BundleVersion < b.Version:
+		return fmt.Sprintf("; it names the earlier trust bundle v%d: an ops-key change the signer has not yet published a KRL for; "+
+			"waiting for its KRL under the ops key of v%d", m.BundleVersion, b.Version)
+	}
+	return ""
 }
 
 // keepKRLFile replaces path with data durably: a temporary file in the

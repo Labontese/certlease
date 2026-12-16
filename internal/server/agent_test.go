@@ -12,10 +12,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"math"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -878,6 +881,96 @@ func TestAgentState(t *testing.T) {
 		}
 		t.Logf("the three largest items encode to %d bytes (KRL %d, directory %d, bundle %d); MaxAgentStateResponse %d", len(body), len(kj), len(dj), len(bj), serverclient.MaxAgentStateResponse)
 	})
+	// 03-13c: a server restarted after an ops-key change keeps its copy
+	// under the previous ops key as the floor, and the state route hands
+	// the agent the new bundle with the KRL under the new key.
+	t.Run("state_route_after_restart_across_ops_change", func(t *testing.T) {
+		e := newAgentEnv(t, true)
+		id, _ := e.approvedAgent(t)
+		file := filepath.Join(t.TempDir(), "krl-served.json")
+		writeKRLCopy(t, file, krlDoc(t, e.ops, copyInstallation, 100, "krl version 100"))
+		b2 := e.opsChange(t)
+		e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 101, 2, "krl version 101"), nil)
+		e.restartWithKRLFile(t, file)
+		rec := e.agentDo(t, id, http.MethodGet, serverclient.AgentStatePath+"?bundle=1&directory=1&krl=100", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("state after a restart across an ops change = %d %s:\n%s", rec.Code, rec.Body.String(), e.log.String())
+		}
+		r := decodeState(t, rec)
+		if !slices.Equal(bundleVersions(r), []uint64{2}) || !bytes.Equal(r.Bundles[0].Bundle, b2) || r.KRL == nil || r.KRL.Version != 101 {
+			t.Fatalf("state after the restart: bundles %v, KRL %+v; want bundle 2 and KRL 101", bundleVersions(r), r.KRL)
+		}
+		pb2, err := trust.ParseBundle(b2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := krl.VerifyManifest(r.KRL.Manifest, r.KRL.Sig, r.KRL.KRL, pb2, copyInstallation, 100); err != nil {
+			t.Fatalf("the KRL handed with bundle 2 does not verify under its ops key: %v", err)
+		}
+	})
+	// The window (owner decision Q3): while the KRL item cannot be
+	// delivered, the state route answers 503 and delivers no bundle.
+	t.Run("state_route_503_while_krl_unservable", func(t *testing.T) {
+		e := newAgentEnv(t, true)
+		id, _ := e.approvedAgent(t)
+		e.restartWithKRLFile(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		if _, err := e.s.currentStatus(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		b2 := e.opsChange(t)
+		e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 101, 2, "krl version 101"), nil)
+		rec := e.agentDo(t, id, http.MethodGet, serverclient.AgentStatePath+"?bundle=1&directory=1&krl=100", nil)
+		if rec.Code != http.StatusServiceUnavailable || strings.Contains(rec.Body.String(), "bundles") ||
+			!strings.Contains(e.log.String(), "it names the later trust bundle v2") {
+			t.Fatalf("state in the window = %d %s; want 503 with no bundle, the window named:\n%s", rec.Code, rec.Body.String(), e.log.String())
+		}
+		e.clock.set(e.clock.Now().Add(statusTTL))
+		r := decodeState(t, e.agentDo(t, id, http.MethodGet, serverclient.AgentStatePath+"?bundle=1&directory=1&krl=100", nil))
+		if !slices.Equal(bundleVersions(r), []uint64{2}) || !bytes.Equal(r.Bundles[0].Bundle, b2) || r.KRL == nil || r.KRL.Version != 101 {
+			t.Fatalf("state once the status names bundle 2: bundles %v, KRL %+v", bundleVersions(r), r.KRL)
+		}
+	})
+}
+
+// opsChange installs an ops-key change at the signer (03-13c): the status
+// bundle becomes version 2 under a new ops key, which replaces e.ops;
+// GetBundle serves versions 1 and 2. It returns version 2.
+func (e *agentEnv) opsChange(t *testing.T) []byte {
+	t.Helper()
+	b1 := e.fake.statusNow().Bundle
+	e.ops = newSigner(t)
+	b2 := bundleAt(t, b1, 2, trust.SHA256Hex(b1), e.ops, copyInstallation, false)
+	e.fake.serveBundle(1, 1, b1)
+	e.fake.serveBundle(2, 2, b2)
+	e.fake.setStatusBundle(2, b2)
+	return b2
+}
+
+// restartWithKRLFile replaces e.s by a new server with the KRL copy file,
+// on the same database (its agents stay approved), signer, clock and log,
+// as certlease-server restarts.
+func (e *agentEnv) restartWithKRLFile(t *testing.T, file string) {
+	t.Helper()
+	logger := slog.New(slog.NewJSONHandler(e.log, nil))
+	s, err := newServer(Config{RPID: testRPID, Clock: e.clock.Now, Logger: logger, DB: e.s.db, AgentPort: 8443, KRLFile: file,
+		Limits: Limits{AdminPerMinute: 100000, AdminBurst: 100000}}, e.fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.agentLimit = newLimiter(100000, 100000, 0, 0)
+	e.s = s
+}
+
+// writeKRLCopy writes doc to file as keepKRL writes it.
+func writeKRLCopy(t *testing.T, file string, doc *wire.GetKRLResponse) {
+	t.Helper()
+	data, err := json.Marshal(serverclient.KRLDocument{KRL: doc.KRL, Manifest: doc.Manifest, Sig: doc.Sig})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, append(data, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // agentDoFrom is agentDo from the client address addr.

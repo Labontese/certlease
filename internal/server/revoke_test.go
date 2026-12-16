@@ -555,6 +555,101 @@ func (e *copyEnv) copyBytes(t *testing.T) []byte {
 	return data
 }
 
+// krlDocAt is krlDoc with a manifest naming trust bundle version bundle.
+func krlDocAt(t *testing.T, signer ssh.Signer, installation string, v, bundle uint64, data string) *wire.GetKRLResponse {
+	t.Helper()
+	m := krl.Manifest{InstallationID: installation, KRLVersion: v, KRLSHA256: krl.SHA256Hex([]byte(data)),
+		IssuedAt: t0.Format(trust.TimeFormat), BundleVersion: bundle, LogIndex: 2}
+	manifest, err := m.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := sshsig.Sign(rand.Reader, signer, krl.Namespace, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &wire.GetKRLResponse{KRL: []byte(data), Manifest: manifest, Sig: sig}
+}
+
+// bundleAt is the canonical bundle base at version v with prev, the ops key
+// ops and installation; newCA gives its user CA a new key, as a CA-only
+// successor changes it (03-13c).
+func bundleAt(t *testing.T, base []byte, v uint64, prev string, ops ssh.Signer, installation string, newCA bool) []byte {
+	t.Helper()
+	b, err := trust.ParseBundle(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Version, b.Prev, b.InstallationID = v, prev, installation
+	b.OpsKey.Key = trust.FormatKey(ops.PublicKey())
+	if newCA {
+		b.CAs[0].Key = trust.FormatKey(newSigner(t).PublicKey())
+	}
+	doc, err := b.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := trust.ParseBundle(doc); err != nil {
+		t.Fatalf("test bundle v%d: %v", v, err)
+	}
+	return doc
+}
+
+// serveBundle makes GetBundle answer version at with the bundle doc as
+// version v, with the status's policy.
+func (f *fakeSigner) serveBundle(at, v uint64, doc []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.bundles == nil {
+		f.bundles = map[uint64]*wire.GetBundleResponse{}
+	}
+	f.bundles[at] = &wire.GetBundleResponse{Version: v, Bundle: doc, BundleSigs: []byte("bundle sigs"), Policy: f.status.Policy, PolicySigs: f.status.PolicySigs}
+}
+
+// dropBundle makes GetBundle refuse version v as never installed.
+func (f *fakeSigner) dropBundle(v uint64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.bundles, v)
+}
+
+// setStatusBundle makes the signer's status name the bundle doc as
+// version v; the server sees it once its cached status expires or is
+// dropped.
+func (f *fakeSigner) setStatusBundle(v uint64, doc []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	st := *f.status
+	st.BundleVersion, st.Bundle = v, doc
+	f.status = &st
+}
+
+// opsChange installs an ops-key change at the signer (03-13c): the status
+// bundle becomes version 2, whose ops key k2 replaces e.ops, the ops key
+// of version 1, with Prev the SHA-256 of version 1; GetBundle serves both.
+// The server's cached status, if any, is left alone.
+func (e *copyEnv) opsChange(t *testing.T) (k2 ssh.Signer, b2 []byte) {
+	t.Helper()
+	b1 := e.fake.statusNow().Bundle
+	k2 = newSigner(t)
+	b2 = bundleAt(t, b1, 2, trust.SHA256Hex(b1), k2, copyInstallation, false)
+	e.fake.serveBundle(1, 1, b1)
+	e.fake.serveBundle(2, 2, b2)
+	e.fake.setStatusBundle(2, b2)
+	return k2, b2
+}
+
+// getNow serves GET KRLPath at the clock's time, without ageing the
+// cached status or KRL.
+func (e *copyEnv) getNow(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	return serve(e.s.Handler(), signedReq(t, nil, http.MethodGet, serverclient.KRLPath, serverclient.KRLPath, nil, e.clock.Now()))
+}
+
+// copyFloorRefused is the part of the log line saying that the copy read
+// at start is not used as the version floor under status bundle v2.
+const copyFloorRefused = "does not verify against the signer's trust bundle v2, so it is not used as the version floor"
+
 // TestKRLServedCopy (03-06b): certlease-server keeps every KRL it serves
 // in its state directory before it serves it, verified against the
 // signer's trust bundle, and never replaces the copy by a lower or equal
@@ -702,6 +797,206 @@ func TestKRLServedCopy(t *testing.T) {
 		e.fake.setKRL(krlDoc(t, e.ops, copyInstallation, 5, "krl v5"), nil)
 		if res := e.get(t); res.Code != http.StatusOK || !bytes.Equal(e.copyBytes(t), kept) {
 			t.Fatalf("GET of the copy's own version = %d", res.Code)
+		}
+	})
+	// 03-13c: across an ops-key change, a copy under the previous ops key
+	// is the floor once it verifies under the ops key of the earlier bundle
+	// its manifest names; a KRL under the new key replaces it only above
+	// its version.
+	t.Run("copy_under_previous_ops_key_is_floor", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		kept := e.writeCopy(t, krlDocAt(t, e.ops, copyInstallation, 5, 1, "krl v5"))
+		k2, _ := e.opsChange(t)
+		e.restart(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 3, 2, "krl v3"), nil)
+		if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+			!strings.Contains(e.log.String(), "KRL not served: version 3 is below version 5 this server served") {
+			t.Fatalf("GET of a new-key KRL below the old-key copy = %d:\n%s", res.Code, e.log.String())
+		}
+		const floor = "is signed by the ops key of the earlier trust bundle v1, not by that of the signer's trust bundle v2"
+		if n := strings.Count(e.log.String(), floor); n != 1 {
+			t.Fatalf("the log names the old-key floor %d times, want once:\n%s", n, e.log.String())
+		}
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 6, 2, "krl v6"), nil)
+		res := e.get(t)
+		if res.Code != http.StatusOK || !bytes.Equal(e.copyBytes(t), res.Body.Bytes()) || !strings.Contains(res.Body.String(), base64.StdEncoding.EncodeToString([]byte("krl v6"))) {
+			t.Fatalf("GET of a new-key KRL above the old-key copy = %d; the copy is not the served v6:\n%s", res.Code, e.log.String())
+		}
+		if n := strings.Count(e.log.String(), floor); n != 1 {
+			t.Fatalf("the log names the old-key floor %d times after two refreshes, want once", n)
+		}
+	})
+	// The version bound comes before any fetch: a copy naming a bundle at
+	// or above the status's is refused without asking the signer for it.
+	t.Run("copy_naming_bundle_above_status_refused", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		k2, b2 := e.opsChange(t)
+		k3 := newSigner(t)
+		e.fake.serveBundle(3, 3, bundleAt(t, b2, 3, trust.SHA256Hex(b2), k3, copyInstallation, false))
+		kept := e.writeCopy(t, krlDocAt(t, k3, copyInstallation, 5, 3, "planted v5"))
+		e.restart(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 6, 2, "krl v6"), nil)
+		if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+			!strings.Contains(e.log.String(), "this server kept (version 5) "+copyFloorRefused) || e.fake.count("GetBundle") != 0 {
+			t.Fatalf("GET with a copy naming bundle 3 above status 2 = %d after %d GetBundle calls; want 503 after none:\n%s", res.Code, e.fake.count("GetBundle"), e.log.String())
+		}
+	})
+	t.Run("copy_wrong_ops_key_naming_earlier_bundle_refused", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		k2, _ := e.opsChange(t)
+		kept := e.writeCopy(t, krlDocAt(t, newSigner(t), copyInstallation, 5, 1, "planted v5"))
+		e.restart(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 6, 2, "krl v6"), nil)
+		for i := 1; i <= 2; i++ {
+			if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+				!strings.Contains(e.log.String(), "this server kept (version 5) "+copyFloorRefused) || e.fake.count("GetKRL") != i {
+				t.Fatalf("GET %d with a copy by no bundle's ops key = %d after %d GetKRL calls; want 503 after %d:\n%s", i, res.Code, e.fake.count("GetKRL"), i, e.log.String())
+			}
+		}
+	})
+	t.Run("copy_named_bundle_unavailable_not_cached", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		b1 := e.fake.statusNow().Bundle
+		k2, _ := e.opsChange(t)
+		e.fake.dropBundle(1)
+		kept := e.writeCopy(t, krlDocAt(t, e.ops, copyInstallation, 5, 1, "krl v5"))
+		e.restart(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 6, 2, "krl v6"), nil)
+		for i := 1; i <= 2; i++ {
+			if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+				!strings.Contains(e.log.String(), "this server kept (version 5) "+copyFloorRefused) || e.fake.count("GetBundle") != i {
+				t.Fatalf("GET %d while the signer does not serve bundle 1 = %d after %d GetBundle calls; want 503 after %d (never cached):\n%s",
+					i, res.Code, e.fake.count("GetBundle"), i, e.log.String())
+			}
+		}
+		e.fake.serveBundle(1, 1, b1)
+		if res := e.get(t); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), base64.StdEncoding.EncodeToString([]byte("krl v6"))) {
+			t.Fatalf("GET once the signer serves bundle 1 again = %d:\n%s", res.Code, e.log.String())
+		}
+	})
+	// The fetched bundle must be the status's installation: this copy
+	// verifies under its ops key with the status's installation ID.
+	t.Run("copy_named_bundle_other_installation_refused", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		b1 := e.fake.statusNow().Bundle
+		k2, _ := e.opsChange(t)
+		k1 := newSigner(t)
+		e.fake.serveBundle(1, 1, bundleAt(t, b1, 1, trust.GenesisPrev, k1, "ffffffffffffffffffffffffffffffff", false))
+		kept := e.writeCopy(t, krlDocAt(t, k1, copyInstallation, 5, 1, "planted v5"))
+		e.restart(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 6, 2, "krl v6"), nil)
+		if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+			!strings.Contains(e.log.String(), "this server kept (version 5) "+copyFloorRefused) || e.fake.count("GetBundle") != 1 {
+			t.Fatalf("GET with a copy under bundle 1 of another installation = %d after %d GetBundle calls:\n%s", res.Code, e.fake.count("GetBundle"), e.log.String())
+		}
+	})
+	// The fetched bundle must be the version the copy names: an answer of
+	// bundle 3 for version 1 is refused, though its ops key signed the copy.
+	t.Run("copy_named_bundle_other_version_refused", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		k2, b2 := e.opsChange(t)
+		k3 := newSigner(t)
+		e.fake.serveBundle(1, 3, bundleAt(t, b2, 3, trust.SHA256Hex(b2), k3, copyInstallation, false))
+		kept := e.writeCopy(t, krlDocAt(t, k3, copyInstallation, 5, 1, "planted v5"))
+		e.restart(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 6, 2, "krl v6"), nil)
+		if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+			!strings.Contains(e.log.String(), "this server kept (version 5) "+copyFloorRefused) || e.fake.count("GetBundle") != 1 {
+			t.Fatalf("GET with the signer answering bundle 3 for 1 = %d after %d GetBundle calls:\n%s", res.Code, e.fake.count("GetBundle"), e.log.String())
+		}
+	})
+	// Only krl.ErrSigner takes the fallback: a copy under the status's own
+	// ops key that fails another check is refused without a fetch.
+	t.Run("copy_status_key_other_failure_no_fetch", func(t *testing.T) {
+		for name, planted := range map[string]func(e *copyEnv) *wire.GetKRLResponse{
+			"installation": func(e *copyEnv) *wire.GetKRLResponse {
+				return krlDocAt(t, e.ops, "ffffffffffffffffffffffffffffffff", 5, 1, "planted v5")
+			},
+			"digest": func(e *copyEnv) *wire.GetKRLResponse {
+				d := krlDocAt(t, e.ops, copyInstallation, 5, 1, "planted v5")
+				d.KRL = []byte("other bytes")
+				return d
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+				b1 := e.fake.statusNow().Bundle
+				b2 := bundleAt(t, b1, 2, trust.SHA256Hex(b1), e.ops, copyInstallation, true)
+				e.fake.serveBundle(1, 1, b1)
+				e.fake.serveBundle(2, 2, b2)
+				e.fake.setStatusBundle(2, b2)
+				kept := e.writeCopy(t, planted(e))
+				e.restart(t)
+				e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 6, 2, "krl v6"), nil)
+				if res := e.get(t); res.Code != http.StatusServiceUnavailable || !bytes.Equal(e.copyBytes(t), kept) ||
+					!strings.Contains(e.log.String(), "this server kept (version 5) "+copyFloorRefused) || e.fake.count("GetBundle") != 0 {
+					t.Fatalf("GET with a copy under the status's ops key failing another check = %d after %d GetBundle calls; want 503 after none:\n%s",
+						res.Code, e.fake.count("GetBundle"), e.log.String())
+				}
+			})
+		}
+	})
+	// The window (03-13c, owner decision Q3): the signer's KRL is already
+	// under the ops key of bundle 2 while this server's status is still
+	// bundle 1. It is not served, and the log names both versions, until
+	// the status follows within statusTTL.
+	t.Run("new_key_krl_waits_for_status", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		if _, err := e.s.currentStatus(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		k2, _ := e.opsChange(t)
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 1, 2, "krl v1"), nil)
+		if res := e.getNow(t); res.Code != http.StatusServiceUnavailable || e.copyBytes(t) != nil ||
+			!strings.Contains(e.log.String(), "KRL not served: it does not verify against the signer's trust bundle v1") ||
+			!strings.Contains(e.log.String(), "it names the later trust bundle v2") {
+			t.Fatalf("GET of a KRL under bundle 2's ops key with the status at bundle 1 = %d; want 503 and the window named:\n%s", res.Code, e.log.String())
+		}
+		e.clock.set(e.clock.Now().Add(statusTTL))
+		if res := e.getNow(t); res.Code != http.StatusOK || !bytes.Equal(e.copyBytes(t), res.Body.Bytes()) {
+			t.Fatalf("GET once the status names bundle 2 = %d:\n%s", res.Code, e.log.String())
+		}
+	})
+	// No answer pairs the new ops key with a KRL cached under the old one:
+	// once the status names bundle 2, the KRL cached under bundle 1's ops
+	// key is not served, even within krlTTL.
+	t.Run("cached_krl_not_paired_with_new_ops_key", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 1, 1, "krl v1"), nil)
+		if res := e.get(t); res.Code != http.StatusOK {
+			t.Fatalf("GET of the KRL under bundle 1 = %d", res.Code)
+		}
+		k2, _ := e.opsChange(t)
+		e.s.dropStatus()
+		// The signer has not published under the new key yet.
+		if res := e.getNow(t); res.Code != http.StatusServiceUnavailable || e.fake.count("GetKRL") != 2 ||
+			!strings.Contains(e.log.String(), "KRL not served: it does not verify against the signer's trust bundle v2") ||
+			!strings.Contains(e.log.String(), "it names the earlier trust bundle v1") {
+			t.Fatalf("GET within krlTTL after the status moved to bundle 2 = %d after %d GetKRL calls; want 503 after 2, the window named:\n%s",
+				res.Code, e.fake.count("GetKRL"), e.log.String())
+		}
+		e.fake.setKRL(krlDocAt(t, k2, copyInstallation, 2, 2, "krl v2"), nil)
+		if res := e.getNow(t); res.Code != http.StatusOK || e.fake.count("GetKRL") != 3 ||
+			!strings.Contains(res.Body.String(), base64.StdEncoding.EncodeToString([]byte("krl v2"))) {
+			t.Fatalf("GET once the signer publishes under bundle 2's ops key = %d after %d GetKRL calls; want v2 after 3", res.Code, e.fake.count("GetKRL"))
+		}
+	})
+	// The control: the rule is the ops key, not the bundle version. After a
+	// CA-only change to bundle 2 the KRL cached under the same ops key is
+	// still served within krlTTL, without asking the signer.
+	t.Run("cached_krl_kept_under_same_ops_key", func(t *testing.T) {
+		e := newCopyEnv(t, filepath.Join(t.TempDir(), "krl-served.json"))
+		e.fake.setKRL(krlDocAt(t, e.ops, copyInstallation, 1, 1, "krl v1"), nil)
+		if res := e.get(t); res.Code != http.StatusOK {
+			t.Fatalf("GET of the KRL under bundle 1 = %d", res.Code)
+		}
+		b1 := e.fake.statusNow().Bundle
+		e.fake.setStatusBundle(2, bundleAt(t, b1, 2, trust.SHA256Hex(b1), e.ops, copyInstallation, true))
+		e.s.dropStatus()
+		if res := e.getNow(t); res.Code != http.StatusOK || e.fake.count("GetKRL") != 1 || e.fake.count("Status") != 2 ||
+			!strings.Contains(res.Body.String(), base64.StdEncoding.EncodeToString([]byte("krl v1"))) {
+			t.Fatalf("GET within krlTTL after a CA-only change = %d after %d GetKRL and %d Status calls; want the cached v1 after 1 and 2",
+				res.Code, e.fake.count("GetKRL"), e.fake.count("Status"))
 		}
 	})
 	// A failed directory sync after the rename still moves the floor to
