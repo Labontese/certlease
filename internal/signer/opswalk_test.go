@@ -62,6 +62,31 @@ func opsGenEntry(t *testing.T, e *genEnv, by ssh.Signer, row, entry signerdb.CAG
 	rawAppend(t, e, by, tlog.KindCAGeneration, body, func(tx *sql.Tx) error { return e.db.InsertCAGenerationTx(tx, row) })
 }
 
+// logRotation records the next log generation and logs the successor of the
+// installed bundle naming it, edited by edit when it is not nil, sealed by
+// by, the log key in force, and handed over to the new key, as 03-13b's
+// install writes a log-key change. It returns the new log key.
+func logRotation(t *testing.T, e *genEnv, by ssh.Signer, edit func(*trust.Bundle)) ssh.Signer {
+	t.Helper()
+	g, k := rawLogGeneration(t, e, by, true)
+	rawBundle(t, e, by, func(b *trust.Bundle) {
+		setLog(t, g)(b)
+		if edit != nil {
+			edit(b)
+		}
+	})
+	b, err := trust.ParseBundle(storedDocs(t, e)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := (&tlog.LogKeyHandoverBody{BundleVersion: b.Version, OldKey: by.PublicKey().Marshal(), NewKey: k.PublicKey().Marshal()}).Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawAppend(t, e, k, tlog.KindLogKeyHandover, body, nil)
+	return k
+}
+
 // genRow returns the stored generation n of role.
 func genRow(t *testing.T, e *genEnv, role keystore.Role, n uint32) signerdb.CAGeneration {
 	t.Helper()
@@ -250,16 +275,58 @@ func TestOpsWalkRules(t *testing.T) {
 			k1 := e.fx.Roles[keystore.RoleLog]
 			ops := newOpsGen(t, e)
 			logGenEntry(t, e, k1, ops)
-			lg, k2 := rawLogGeneration(t, e, k1, true)
-			rawBundle(t, e, k1, func(b *trust.Bundle) {
-				setLog(t, lg)(b)
-				setOps(t, ops)(b)
-			})
-			body, err := (&tlog.LogKeyHandoverBody{BundleVersion: 2, OldKey: k1.PublicKey().Marshal(), NewKey: k2.PublicKey().Marshal()}).Encode()
-			if err != nil {
-				t.Fatal(err)
+			logRotation(t, e, k1, setOps(t, ops))
+			return e
+		}},
+		// The ops rule also holds in a bundle whose log-key change is
+		// genuine: the walk checks the ops key after the log key, never
+		// instead of it.
+		{"log_change_hides_ops_return", notNewer, "generation 1 of ops, which is not above the generation in force", func(t *testing.T, refused bool) *genEnv {
+			// v2 changes the ops key to generation 2; v3 rotates the log
+			// key to a logged log generation 2 and, refused, puts ops
+			// generation 1 back.
+			e := newGenEnv(t)
+			k1 := e.fx.Roles[keystore.RoleLog]
+			opsChange(t, e, k1)
+			var edit func(*trust.Bundle)
+			if refused {
+				edit = setOps(t, genRow(t, e, keystore.RoleOps, 1))
 			}
-			rawAppend(t, e, k2, tlog.KindLogKeyHandover, body, nil)
+			logRotation(t, e, k1, edit)
+			return e
+		}},
+		{"log_change_hides_unlogged_ops_key", notNewer, "records as an ops generation", func(t *testing.T, refused bool) *genEnv {
+			// A genuine log rotation names a new ops key, a stored ops row
+			// that, refused, no ca_generation entry records.
+			e := newGenEnv(t)
+			k1 := e.fx.Roles[keystore.RoleLog]
+			ops := newOpsGen(t, e)
+			if refused {
+				if err := e.db.WithTx(context.Background(), func(tx *sql.Tx) error { return e.db.InsertCAGenerationTx(tx, ops) }); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				logGenEntry(t, e, k1, ops)
+			}
+			logRotation(t, e, k1, setOps(t, ops))
+			return e
+		}},
+		{"both_changes_bad_log_wins", "log_key_not_newer", "generation 1 of log, which is not above the generation in force", func(t *testing.T, refused bool) *genEnv {
+			// After an honest change of both keys to generation 2, the
+			// refused v3 returns both to generation 1: the log rule refuses
+			// first, as in audit verify.
+			e := newGenEnv(t)
+			k1 := e.fx.Roles[keystore.RoleLog]
+			ops := newOpsGen(t, e)
+			logGenEntry(t, e, k1, ops)
+			k2 := logRotation(t, e, k1, setOps(t, ops))
+			if refused {
+				rawBundle(t, e, k2, func(b *trust.Bundle) {
+					setLog(t, genRow(t, e, keystore.RoleLog, 1))(b)
+					setOps(t, genRow(t, e, keystore.RoleOps, 1))(b)
+				})
+				rawAppend(t, e, k1, tlog.KindRefusal, refusalLeaf(t), nil)
+			}
 			return e
 		}},
 	}

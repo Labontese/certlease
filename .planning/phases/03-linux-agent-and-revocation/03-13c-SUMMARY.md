@@ -733,6 +733,7 @@ assertion.
 7. (own) The ops key in force not advanced after a change. The same assignment with
    `opsKey` → `li.opsKey` at its end. Killed by
    `--- FAIL: TestOpsWalkRules/return_to_earlier_ops_key/2_to_1/check_log`, every walk.
+8. (added with the rows `log_change_hides_ops_return`, `log_change_hides_unlogged_ops_key` and `both_changes_bad_log_wins`, a later test commit; the last one expects `log_key_not_newer`, since the log rule runs first) A return right after a successful log-key change, which skips the ops rule: `if logGen != li.logGen { li.logGen = logGen; return nil }` inserted after the log rule's `if err != nil { return err }`. Killed by `--- FAIL: TestOpsWalkRules/log_change_hides_ops_return/check_log` and `--- FAIL: TestOpsWalkRules/log_change_hides_unlogged_ops_key/check_log`, every walk of both; the plan's verify command with these rows exited 0 and lint reported 0 issues on linux, windows and darwin.
 
 **Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...` on a4d4ebb,
 for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
