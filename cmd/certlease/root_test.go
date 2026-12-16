@@ -2583,7 +2583,7 @@ func TestRootSignLogRotate(t *testing.T) {
 	t.Run("log_rotate_file_of_ops_role_refused", func(t *testing.T) {
 		f := fixture(t)
 		file, fp := f.caPrepareFile(t, "ops", 2, 50)
-		refused(t, f, 1, "--log-rotate "+file+": "+file+`: the prepare file names role "ops": an ops-key rotation is not supported yet (03-13c); nothing was written or signed`,
+		refused(t, f, 1, "--log-rotate "+file+": "+file+`: the prepare file names role "ops": give it to --ops-rotate, not --log-rotate; nothing was written or signed`,
 			"--log-rotate", file, "--log-rotate-fingerprint", fp)
 	})
 	t.Run("log_rotate_with_ca_next_ok", func(t *testing.T) {
