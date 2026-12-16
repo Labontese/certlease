@@ -678,62 +678,6 @@ func TestStartBundleKeyUnavailable(t *testing.T) {
 	})
 }
 
-// TestInstallStillRefusesKeyChange (03-13b): a successor that names a
-// stored later generation as its ops key passes the chain rule and is
-// still refused by the signer, by the generation change, with nothing
-// written; the signer starts on the old bundle. A valid --previous (the
-// latest checkpoint) changes nothing. The ops key rotates in 03-13c.
-func TestInstallStillRefusesKeyChange(t *testing.T) {
-	ctx := context.Background()
-	for _, tc := range []struct {
-		name     string
-		role     keystore.Role
-		previous bool
-	}{
-		{"ops_key_change_refused", keystore.RoleOps, false},
-		{"ops_key_change_with_previous_refused", keystore.RoleOps, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			e := newGenEnv(t)
-			g := logGeneration(t, e, tc.role, true)
-			edit := setOps(t, g)
-			if tc.role == keystore.RoleLog {
-				edit = setLog(t, g)
-			}
-			docs := editedSuccessor(t, e.db, edit, nil, e.fx.Root)
-			var err error
-			if tc.previous {
-				leaves := e.leaves(t)
-				cp, _, cerr := e.db.LatestCheckpoint(ctx)
-				if cerr != nil {
-					t.Fatal(cerr)
-				}
-				_, _, err = InstallBundleWithPrevious(ctx, e.db, e.be, nil, 0, docs[0], docs[1], docs[2], docs[3], nil, cp)
-				if !errors.Is(err, ErrBundleKeys) {
-					t.Fatalf("install with a valid previous = %v, want %v", err, ErrBundleKeys)
-				}
-				if n := e.leaves(t); n != leaves {
-					t.Fatalf("%d leaves after the refusal, want %d", n, leaves)
-				}
-				if v, _ := e.db.LatestBundleVersion(ctx); v != 1 {
-					t.Fatalf("bundle version %d after the refusal, want 1", v)
-				}
-			} else {
-				err = mustRefusedInstall(t, e, docs, ErrBundleKeys)
-			}
-			if errors.Is(err, trust.ErrVersionChain) {
-				t.Fatalf("the chain rule refused the change: %v", err)
-			}
-			if want := fmt.Sprintf("%s key from generation 1 to generation 2", tc.role); !strings.Contains(err.Error(), want) {
-				t.Fatalf("the refusal does not name %q: %v", want, err)
-			}
-			if _, err := e.start(); err != nil {
-				t.Fatalf("start on the old bundle: %v", err)
-			}
-		})
-	}
-}
-
 // rawAppend appends one leaf of kind with body to e's log as a signer
 // writes it, without any signer code (03-13b): the leaf and the checkpoint
 // of its size, signed by key under key's own origin, and the rows extra

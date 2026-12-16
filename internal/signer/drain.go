@@ -32,6 +32,12 @@ var (
 	// bundle's algorithm and custody (03-13b). Every signer walk refuses a
 	// logged change of that kind by the same name (errLogKeyNotNewer).
 	ErrLogKeyNotNewer = fmt.Errorf("%w: log_key_not_newer", ErrBundleInstall)
+	// ErrOpsKeyNotNewer refuses the install of an ops-key change to a key
+	// that is no stored ops generation above the one in force, with the
+	// bundle's algorithm and custody (03-13c, owner decision Q1). Every
+	// signer walk refuses a logged change of that kind by the same name
+	// (errOpsKeyNotNewer).
+	ErrOpsKeyNotNewer = fmt.Errorf("%w: ops_key_not_newer", ErrBundleInstall)
 )
 
 // ErrDrainingKeyUsable refuses a signer start while the backend still
@@ -96,6 +102,17 @@ func (n DrainNote) String() string {
 // signs under its own origin and which must verify under the bundle's log
 // key before COMMIT (rotated_key_unavailable, rolled back). So the database
 // holds all of the install or none of it, and never rests at the seal.
+//
+// A successor that names another ops key installs an ops-key change
+// (03-13c): its key must be a stored ops generation above the one in
+// force, with the bundle's algorithm and custody (ops_key_not_newer), and
+// before anything is written the new key must open and sign a fresh
+// challenge that verifies under the bundle's ops key
+// (rotated_key_unavailable, proveOpsKey). The old ops key is never opened.
+// An ops-only change needs no previous and appends one entry, the
+// bundle_install; beside a log-key change or a switch, their rules apply
+// unchanged. The next start of a bundle with an installation ID publishes
+// the KRL under the new key (publishAtStart).
 //
 // On any refusal nothing is written. It returns one DrainNote per newly
 // draining entry.
@@ -199,9 +216,14 @@ func InstallBundleWithPrevious(ctx context.Context, db *signerdb.DB, be keystore
 	if err := checkIssuedNotAhead(b, now); err != nil {
 		return nil, nil, err
 	}
-	// A log-key change is checked before the bundle's keys, so a log key
-	// that is no newer stored generation is refused by that name (03-13b).
-	change, changes, err := checkLogKeyChange(b, installed, gens)
+	// A log-key and an ops-key change are checked before the bundle's keys,
+	// so a key that is no newer stored generation is refused by that name
+	// (03-13b, 03-13c).
+	change, changes, err := checkKeyChange(b, installed, gens, "log")
+	if err != nil {
+		return nil, nil, err
+	}
+	opsChange, opsChanges, err := checkKeyChange(b, installed, gens, "ops")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -220,7 +242,7 @@ func InstallBundleWithPrevious(ctx context.Context, db *signerdb.DB, be keystore
 		return nil, nil, err
 	}
 	// The origin is that of the log key the bundle names: the key in force,
-	// or the new key of a change, taken from the bundle (checkLogKeyChange
+	// or the new key of a change, taken from the bundle (checkKeyChange
 	// found it equal to its stored row), never from the opened key.
 	logPub := logKey.PublicKey()
 	var newKey keystore.CAKey
@@ -236,6 +258,14 @@ func InstallBundleWithPrevious(ctx context.Context, db *signerdb.DB, be keystore
 		if previous == nil {
 			return nil, nil, fmt.Errorf("%w: the install of a log-key change (log generation %d to %d) needs --previous, an export-log file of this log kept off the box",
 				ErrInstallPreviousRequired, change.old.Generation, change.next.Generation)
+		}
+	}
+	// The new ops key of a change opens and signs a challenge in this run,
+	// before anything is written; the old ops key is never opened, since a
+	// lost or compromised old key is the reason to rotate (03-13c).
+	if opsChanges {
+		if err := proveOpsKey(be, opsChange.next, b); err != nil {
+			return nil, nil, err
 		}
 	}
 	if b.Log.Origin != tlog.Origin(logPub) {

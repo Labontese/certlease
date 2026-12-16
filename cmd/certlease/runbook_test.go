@@ -2826,7 +2826,7 @@ func TestLogKeyRotationRunbook(t *testing.T) {
 		for _, want := range []string{
 			"The keys come back with that bundle too. A restore from before a CA switch makes the old CA key the active key again (\"Restore from before the last switch\" below).",
 			"A restore from before a log-key change makes the old log key the log key in force again, because it stays in the backend: nothing removes an earlier log key in this version. That restore is not covered in this version: stop and escalate (03-13d).",
-			"The ops key does not change in this version, so a restore cannot roll it back.",
+			"A restore from before an ops-key change makes the old ops key the ops key in force again. That restore is not covered in this version either: stop and escalate (03-13d).",
 		} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("signer-install.md restore warning lacks %q", want)

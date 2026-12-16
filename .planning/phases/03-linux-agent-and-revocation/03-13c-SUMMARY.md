@@ -5,12 +5,12 @@ subsystem: trust
 tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server]
 status: in-progress
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign)]
 affects: [03-13d]
 requirements-completed: []
 actuals:
-  tasks: 5         # O1 to O5 of 10
-  commits: 7       # git rev-list --count 845a90a..HEAD with this record: O1 to O4 squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165) and 79e16e4 (#166), then O5's RED, GREEN and this record
+  tasks: 6         # O1 to O6 of 10
+  commits: 9       # git rev-list --count 845a90a..HEAD with this record: O1 to O5 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167) and 9eb554f (#168), then O6's RED, GREEN and this record
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -902,3 +902,177 @@ Changed lines (committed, against the base, before this record): 3 files, 188 in
   "cannot be read" copy is never foreign, or that it recovers.
 - **Runs.** The two test functions passed 5 times in a row under `-race`, and
   internal/server under `-race` passed once.
+
+## O6: install-bundle installs an ops-key change
+
+Base: `9eb554fb4e4e9fcef165c442e94a10b9c5ecaa34` (origin/main, PR #168). Branch
+`p03/13c-o6-ops-install`.
+
+**What changed.**
+- internal/signer/trust.go:
+  - `checkLogKeyChange` became `checkKeyChange(b, installed, gens, role)`, one rule for the
+    log and the ops key. A bundle that names another ops key than the one in force must
+    name a stored ops generation above it, with the same algorithm and custody (owner
+    decision Q1). Otherwise install-bundle refuses `ops_key_not_newer` (`ErrOpsKeyNotNewer`,
+    new, wrapping `ErrBundleInstall`). The message names the generation in force, the new
+    key, and one of: that no stored ops generation holds the key; the stored generation and
+    that it is not above the one in force; or the algorithm and custody on both sides. The
+    log rule's texts are unchanged byte for byte.
+  - `proveOpsKey`, new. The new ops key opens through the keystore (`openRotatedKey`), signs
+    a fresh 32-byte random challenge, and the signature must verify under the bundle's ops
+    key. A key that does not open, a sign error or a signature that does not verify refuses
+    `rotated_key_unavailable`, naming role ops: "the new ops key, generation N (SHA256:...),
+    does not sign a challenge that verifies under the bundle's ops key". The challenge and
+    the signature are discarded, never logged or stored.
+  - `checkOnlineKeysUnchanged` keeps only the genesis rule (ops and log at generation 1).
+    The refusal of every ops change after the genesis is gone.
+  - `openRotatedKey`'s message names the role of the key.
+- internal/signer/drain.go: `InstallBundleWithPrevious` runs the ops rule after the log rule
+  and before `checkBundleKeys`. It proves the new ops key after the log key's checks and
+  before anything is written. The old ops key is never opened.
+  - An ops-only change needs no `--previous`, writes one bundle_install leaf, and has no seal
+    and no handover.
+  - With a log-key change in the same bundle, 03-13b's log rules apply unchanged
+    (`--previous`, seal, handover), as does `checkSwitchInstall` beside a CA switch.
+  - The next start publishes the KRL under the new key (O3's `publishAtStart`).
+  - Doc comments: `ErrOpsKeyNotNewer` and `InstallBundleWithPrevious`, and in trust.go
+    `ErrRotatedKeyUnavailable`.
+- internal/signer/recovery.go: a comment. An import under another ops key than the restored
+  bundle's, as after an ops-key change, is 03-13d's.
+- docs/runbooks/signer-install.md:
+  - The restore warning now says that a restore from before an ops-key change makes the old
+    ops key the key in force again. That restore is not covered in this version: stop and
+    escalate (03-13d). UNVERIFIED.
+  - The `recovery_import_invalid` line names an import under another ops key as 03-13d's.
+- cmd/certlease-signer/doctor.go: no change. `generationFacts` already marks ops generations
+  replaced, active or prepared.
+
+**Tests.** TestOpsKeyRotationInstall (internal/signer/opskey_test.go, beside O3's tests), with
+the helpers `opsDocs`, `installOps`, `opsInForce` and `refusedOpsInstall`. The ops
+generations come from the existing `logGeneration` with role ops, since prepare is O7's. A
+refused leaf asserts the refusal, a phrase of its message and its names, that no leaf,
+checkpoint, bundle or generation was written, and that a start still reports the old ops key.
+- `install_and_restart_publishes_under_new_key`: with ops generation 1 dropped from the
+  backend, the next start publishes a KRL that verifies under the new bundle's ops key, above
+  the version before, and not under the old key. One krl_publish entry sits before the
+  bundle_install and one after it.
+- `install_needs_no_previous`, `install_appends_one_leaf` (the bundle_install leaf, under a
+  checkpoint signed by the log key), `two_ops_rotations_ok` and
+  `status_reports_ops_key_in_force`.
+- `ops_and_log_change_in_one_bundle_ok`: without `--previous` the install refuses
+  `install_previous_required` and writes nothing. With it, two leaves are written, and with
+  ops and log generation 1 dropped the signer starts under both new keys and its export
+  verifies.
+- `ops_change_beside_ca_switch_ok`: one successor with a CA switch and a new ops key.
+- `old_ops_key_never_opened`: every ops open, at install and at the next start, is of the
+  new generation.
+- `revoke_replaced_and_new_ops_key_refused`: both ops keys refuse revocation
+  (`key_is_ca_of_this_installation`), with no new code.
+- Refused with `ops_key_not_newer`: `new_ops_key_not_a_stored_generation_refused`,
+  `new_ops_key_earlier_generation_refused` (generation 3 installed, then 2),
+  `return_to_generation_1_refused`, `new_ops_key_alg_or_custody_differs_refused/custody` and
+  `/alg`.
+- Refused with `rotated_key_unavailable`: `new_ops_key_unopenable_refused`,
+  `new_ops_key_signature_fails_refused/signs_with_another_key`, `/signs_other_data` and
+  `/reports_another_key_after_open`, and `new_ops_key_sign_error_refused`.
+
+TestDoctorOpsKeyRotation (cmd/certlease-signer/doctor_test.go), with the helper
+`recordOpsGeneration`, which writes ops generation 2 with its row and ca_generation leaf:
+- `doctor_after_ops_rotation_ok`: install-bundle of the change exits 0. With ops generation 1
+  gone from the agent, doctor exits 0 with no FAIL line and reports "ops replaced g1 ...,
+  active g2 ...". The signer then starts and its export verifies.
+- `doctor_replaced_ops_generation_not_prepared`: `generationFacts` on its own.
+
+TestInstallStillRefusesKeyChange (logkey_test.go) is removed with its comment, and the pin of
+the restore warning in TestLogKeyRotationRunbook follows the new text, as the plan says. No
+other existing test changed.
+
+**RED** (dc85e6d, with `ErrOpsKeyNotNewer` declared and nothing else). The run
+`go test -race -count=1 -timeout 15m -v -run '^(TestOpsKeyRotationInstall|TestInstallStillRefusesKeyChange)$' ./internal/signer/`
+exited 1 on assertions, with no panic and no build failure. All 16 subtests of
+TestOpsKeyRotationInstall failed (19 leaves with the sub-rows):
+- the accepted leaves at their setup install, on "this signer installs no ops key change";
+- the refused leaves with `ErrBundleKeys` instead of `ops_key_not_newer`,
+  `install_previous_required` or `rotated_key_unavailable`.
+
+TestInstallStillRefusesKeyChange passed. In cmd/certlease-signer,
+`-run '^(TestDoctorOpsKeyRotation|TestDoctorReplacedLogGeneration)$'` exited 1:
+`doctor_after_ops_rotation_ok` failed because install-bundle exited 1 with the same text.
+`doctor_replaced_ops_generation_not_prepared` and TestDoctorReplacedLogGeneration passed.
+
+**GREEN** (1b84d64). The plan's command, whose first part runs `go vet`, gofmt and
+TestOpsKeyRotationInstall, TestOpsWalkRules, TestStartPublishUnderOpsKey and
+TestLogKeyRotationInstall with `-race -v`, passed that part. TestDoctorOpsKeyRotation and
+TestLogKeyRotationRunbook passed.
+
+**Verify** (the plan's command, on 1b84d64): exit 0. All 36 packages with tests passed under
+`-race`. The slowest were internal/agent/apply at 723.8 s, internal/signer at 681.5 s and
+cmd/certlease at 361.9 s.
+
+**Mutants.** Each was a replacement on 1b84d64, never committed. Each run was
+`go test -race -count=1 -timeout 5m -v -run '^TestOpsKeyRotationInstall$' ./internal/signer/`.
+The sha256 of trust.go (86946f9bf06677cf47415b5d75a37a4bdf367e2c140373e0d1905d2bc43cea80)
+and drain.go (c29977735f66b45e14544ba1beee6375a6f72e06721cbeb7bda45b323b4240c3) was equal
+before each mutant and after each restore. None survived, and every kill was an assertion.
+1. The generation rule dropped. `case g.Generation <= old.Generation:` → `case false:`.
+   Killed by `--- FAIL: TestOpsKeyRotationInstall/new_ops_key_earlier_generation_refused`
+   and `return_to_generation_1_refused`.
+2. Algorithm and custody not compared. `case g.Alg != alg || g.Custody != custody:` →
+   `case false:`. Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/new_ops_key_alg_or_custody_differs_refused/custody`
+   and `/alg`, which got `ErrBundleKeys` from `checkBundleKeys`.
+3. The new key not opened. `if opsChanges {` → `if false && opsChanges {`. Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/new_ops_key_unopenable_refused` (install nil), the
+   signature and sign-error leaves, and `old_ops_key_never_opened`.
+4. The signature not verified. `err = pub.Verify(challenge, sig)` →
+   `_, _, err = pub, sig, nil`. Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/new_ops_key_signature_fails_refused/signs_with_another_key`,
+   `/signs_other_data` and `/reports_another_key_after_open`.
+5. The old ops key opened at install: `if _, _, err := openKeyInForce(be, installed, gens, "ops"); err != nil { return nil, nil, err }`
+   inserted before `proveOpsKey`. Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/old_ops_key_never_opened` (`bundle_key_unavailable`,
+   the ops key in force does not open).
+6. `--previous` demanded for an ops change:
+   `if opsChanges && previous == nil { return nil, nil, ErrInstallPreviousRequired }`
+   inserted before the proof. Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/install_needs_no_previous` and every leaf that
+   installs an ops change without it.
+7. (own) Verified under the opened key's own public key instead of the bundle's.
+   `err = pub.Verify(challenge, sig)` → `_, err = pub, key.PublicKey().Verify(challenge, sig)`.
+   Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/new_ops_key_signature_fails_refused/reports_another_key_after_open`.
+8. (own) The ops refusal named as the log refusal. In `checkKeyChange`, `ErrOpsKeyNotNewer` →
+   `ErrLogKeyNotNewer` on the ops branch. Killed by
+   `--- FAIL: TestOpsKeyRotationInstall/new_ops_key_not_a_stored_generation_refused`, the
+   earlier-generation, generation-1 and both alg-or-custody leaves.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...` on 1b84d64,
+for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
+
+**UNVERIFIED.**
+- No test starts a signer on a database restored from before an ops-key change (the runbook
+  says stop and escalate).
+- The ops generations in these tests are created by the test helpers, not by
+  `ca-rotate prepare --role ops`, which is O7's. No end-to-end run covers the change (O9).
+
+**Deviations.**
+1. The RED commit declares `ErrOpsKeyNotNewer` so that the tests build. It holds no logic.
+2. The genesis refusal of `checkOnlineKeysUnchanged` is rewritten. Its old text, "this signer
+   installs no ops key change", would be false for every bundle after the genesis. The new
+   text says that a genesis bundle names generation 1 of the ops and the log key. No test
+   pinned the old text.
+3. Beyond the plan's list:
+   - `new_ops_key_alg_or_custody_differs_refused` is split into `/alg` and `/custody`;
+   - `new_ops_key_signature_fails_refused` has three rows, `reports_another_key_after_open`
+     among them;
+   - `ops_and_log_change_in_one_bundle_ok` also asserts the refusal without `--previous`;
+   - `doctor_after_ops_rotation_ok` also starts the signer and verifies its export.
+4. `recordOpsGeneration` is new in cmd/certlease-signer's tests, since `prepare --role ops` is
+   O7's.
+5. `doctor_replaced_ops_generation_not_prepared` passed at RED: doctor.go needed no change.
+6. The texts on prepare's refusal of role ops ("the ops key rotates in 03-13c") in
+   cli-reference.md and signer-install.md are unchanged. Prepare opens to ops in O7, and the
+   runbooks follow in O10.
+
+Changed lines (committed, against the base, before this record): 8 files, 670 insertions,
+121 deletions. go.mod and go.sum are unchanged.
