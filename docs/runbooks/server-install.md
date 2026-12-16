@@ -296,6 +296,17 @@ change `TestKRLServedCopy` and `TestAgentState`, 03-13c, against a test
 double of the signer). With a real signer across an ops-key change they are
 UNVERIFIED.
 
+One line starts with the same text but is not a foreign copy: when it goes on
+with `..., and the earlier trust bundle vN it names cannot be read from the
+signer: ...`, the copy names an earlier bundle and the signer did not answer
+for that version this time. Keep the copy where it is: moving it would drop a
+genuine floor over a passing failure. The route recovers by itself at a later
+refresh, once the signer answers for bundle vN. The advice above to move the
+copy holds only for the other texts after `so it is not used as the version
+floor:`. Run in CI (`TestKRLServedCopy`, 03-13c, with a test double of the
+signer that stops and then resumes serving the bundle); UNVERIFIED with a real
+signer.
+
 When the copy was renamed into place but its directory could not be synced,
 the route keeps answering 503 (signer unavailable) and logs `KRL not kept:
 ...` at every refresh until a write succeeds; each refresh rewrites the copy
