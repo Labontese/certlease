@@ -76,6 +76,56 @@ func TestCANextParserStaysCAOnly(t *testing.T) {
 	})
 }
 
+// TestParseOpsRotateFile (03-13c): --ops-rotate reads the ops prepare file
+// strictly, as the signer writes it, and a file of another role is refused
+// naming the flag that takes it; --log-rotate given an ops file names
+// --ops-rotate.
+func TestParseOpsRotateFile(t *testing.T) {
+	ops := strings.Replace(pinnedPrepareFile, `"role":"user"`, `"role":"ops"`, 1)
+	refused := func(t *testing.T, parse func([]byte) (trust.KeyEntry, error), data, want string) {
+		t.Helper()
+		if e, err := parse([]byte(data)); err == nil || err.Error() != want {
+			t.Fatalf("parse(%q) = %+v, %v; want the refusal %q", data, e, err, want)
+		}
+	}
+	t.Run("ops_file_parses", func(t *testing.T) {
+		e, err := parseOpsRotateFile([]byte(ops))
+		want := trust.KeyEntry{Key: pinnedPrepareKey, Alg: "ssh-ed25519", Custody: "software"}
+		if err != nil || e != want {
+			t.Fatalf("parseOpsRotateFile(an ops prepare file) = %+v, %v; want %+v", e, err, want)
+		}
+	})
+	t.Run("log_file_refused_names_log_rotate", func(t *testing.T) {
+		data := strings.Replace(pinnedPrepareFile, `"role":"user"`, `"role":"log"`, 1)
+		refused(t, parseOpsRotateFile, data, `the prepare file names role "log": give it to --log-rotate, not --ops-rotate`)
+	})
+	t.Run("ca_file_refused_names_ca_flags", func(t *testing.T) {
+		for _, role := range []string{"user", "host", "machine"} {
+			data := strings.Replace(pinnedPrepareFile, `"role":"user"`, `"role":"`+role+`"`, 1)
+			refused(t, parseOpsRotateFile, data, `the prepare file names role "`+role+`", a CA role: give it to --ca-next or --ca-emergency, not --ops-rotate`)
+		}
+	})
+	t.Run("unknown_role_refused", func(t *testing.T) {
+		data := strings.Replace(pinnedPrepareFile, `"role":"user"`, `"role":"admin"`, 1)
+		refused(t, parseOpsRotateFile, data, `the prepare file names role "admin", not ops`)
+	})
+	t.Run("prepare_file_rules_apply", func(t *testing.T) {
+		// Every rule of parsePrepareFile, on an ops file.
+		for name, data := range prepareFileRefusals() {
+			if strings.HasPrefix(name, "role_") {
+				continue
+			}
+			data = strings.Replace(data, `"role":"user"`, `"role":"ops"`, 1)
+			if e, err := parseOpsRotateFile([]byte(data)); err == nil {
+				t.Fatalf("%s: parseOpsRotateFile accepted %q as %+v", name, data, e)
+			}
+		}
+	})
+	t.Run("log_rotate_file_of_ops_role_names_ops_rotate", func(t *testing.T) {
+		refused(t, parseLogRotateFile, ops, `the prepare file names role "ops": give it to --ops-rotate, not --log-rotate`)
+	})
+}
+
 // TestReadCANextFile (03-12b): the reader takes a regular file within the
 // size bound.
 func TestReadCANextFile(t *testing.T) {
