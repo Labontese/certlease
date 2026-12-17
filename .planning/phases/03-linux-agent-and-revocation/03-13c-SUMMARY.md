@@ -5,12 +5,12 @@ subsystem: trust
 tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server]
 status: in-progress
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign)]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign), ca-rotate prepare --role ops]
 affects: [03-13d]
 requirements-completed: []
 actuals:
-  tasks: 6         # O1 to O6 of 10
-  commits: 9       # git rev-list --count 845a90a..HEAD with this record: O1 to O5 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167) and 9eb554f (#168), then O6's RED, GREEN and this record
+  tasks: 7         # O1 to O7 of 10
+  commits: 10      # git rev-list --count 845a90a..HEAD with this record: O1 to O6 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168) and b3d26eb (#169), then O7's RED, GREEN and this record
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -1076,3 +1076,150 @@ for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
 
 Changed lines (committed, against the base, before this record): 8 files, 670 insertions,
 121 deletions. go.mod and go.sum are unchanged.
+
+## O7: ca-rotate prepare --role ops
+
+Base: `b3d26eb117fe5789ccf7c69f9ef9d8fe91f34346` (origin/main, PR #169). Branch
+`p03/13c-o7-ops-prepare`.
+
+**What changed.**
+- internal/signer/rotate.go:
+  - `checkGenerationRole` accepts role ops. `ca-rotate prepare --role ops` records the next
+    ops generation through the same path as the other roles: the custody of ops generation
+    1 (`rotation_custody_mismatch`), the next free PIV slot of the shared pool, the
+    distinctness checks, and `rotation_key_revoked`. Its ca_generation leaf is signed by the
+    log key in force. Prepare opens only the log key in force and, with `--key`, the
+    selected new key; the ops key in force is never opened, so a lost or compromised ops key
+    can still be replaced.
+  - `errOpsGenerations` is removed. retire-key of ops stays `rotation_role_not_supported`,
+    and its text now names 03-13d as role log's does: "role ops: retire-key removes
+    draining CA keys; removing an earlier ops key is 03-13d's". Role log's text is unchanged
+    byte for byte. An unknown role's text names ops among the roles prepare takes.
+  - The doc comments of `ErrRotationRole`, `PrepareGeneration`, `checkRotationRole` and
+    `checkGenerationRole` say what holds now.
+- cmd/certlease-signer/rotate.go: the command's summary, the `--role` help ("... or log (the
+  log key) or ops (the ops key)", which keeps the substring TestCARotatePrepareLog pins) and
+  `runCARotatePrepare`'s comment name the ops key.
+- docs/cli-reference.md, in the ca-rotate section only: the prepare paragraph no longer says
+  that prepare refuses ops, says that it never opens the ops key in force, and the
+  retire-key sentence names an earlier ops key as 03-13d's; the `--role` row follows the
+  help.
+- docs/runbooks/signer-install.md: the `rotation_role_not_supported` line says that prepare
+  takes user, host, machine, log and ops and that removing an earlier ops key is 03-13d's;
+  the PIV slot sentence no longer names plans. docs/runbooks/ca-rotation.md's slot sentence
+  likewise.
+- cmd/certlease/runbook_test.go: TestSignerInstallSwitchFences pins the new refusal
+  sentence instead of the old one.
+
+**Tests.** TestPrepareOpsGeneration (internal/signer/rotate_test.go), 7 leaves:
+- `prepare_ops_records_generation_2`: ops generation 2, software, at the genBackend's
+  location; one row and one ca_generation leaf, whose checkpoint opens under log generation
+  1. A start still reports ops generation 1, and the prepared generation then installs
+  (O6's `installOps`) and is in force.
+- `prepare_ops_after_rotation_records_generation_3`: generation 2 prepared and installed,
+  generation 1 dropped from the backend; prepare records generation 3, and generation 2
+  stays in force.
+- `prepare_ops_custody_mismatch_refused`, `prepare_ops_revoked_key_refused`: as the log
+  role's leaves, naming ops; nothing written.
+- `prepare_ops_piv_takes_next_free_slot`: with the `slotCard` test backend in the package's
+  ordinary test build, user takes slot 87 and ops generation 2 slot 88, and the row records
+  88.
+- `prepare_ops_does_not_open_ops_key_in_force/created` and `/selected`: ops generation 1 is
+  dropped from the backend and a `routeBackend` records every open. Prepare succeeds, opens
+  the log key, and opens no ops key when the backend creates the new one; with `--key` it
+  opens only the new generation 2 by generation.
+- `retire_key_ops_refused_names_03_13d`: after an ops rotation, retire-key of ops refuses
+  `rotation_role_not_supported`, naming the ops key and 03-13d and not 03-13c, writes
+  nothing and removes no key.
+
+TestCARotatePrepareOps/`ca_rotate_prepare_role_ops` (cmd/certlease-signer/rotate_test.go),
+modelled on TestCARotatePrepareLog: on the agent backend the command prints
+`role ops generation 2 <fp> ssh-ed25519 agent` and the prepare file, writes a prepare file
+of role ops, generation 2 and custody agent, and leaves two ops rows. Doctor exits 0, the
+signer starts, the export passes audit verify with one ca_generation entry, and the help
+names the ops role.
+
+Changed existing tests (all in the GREEN commit): `TestPrepareLogGeneration`'s leaves
+`prepare_ops_still_refused` and `retire_key_ops_refused`, the two assertions naming 03-13c,
+are removed and replaced by `retire_key_ops_refused_names_03_13d`, with the function's doc
+comment; the `keystore.RoleOps` row of TestPrepareGeneration's role loop is removed
+(deviation 1); the runbook pin above. No other existing test changed.
+
+**RED** (99ffe0b, tests only; nothing else was needed to build).
+`go test -race -count=1 -timeout 15m -v -run '^(TestPrepareOpsGeneration|TestPrepareLogGeneration|TestPrepareGeneration)$' ./internal/signer/`
+exited 1 on assertions, with no panic and no build failure. All 7 leaves of
+TestPrepareOpsGeneration failed (8 with the two sub-rows): the accepted leaves and the
+custody, revoked and slot leaves on "rotation_role_not_supported: role ops: ops key
+generations arrive in 03-13c", and `retire_key_ops_refused_names_03_13d` because that text
+names 03-13c. TestPrepareGeneration and TestPrepareLogGeneration passed, their ops leaves
+included. In cmd/certlease-signer,
+`-run '^(TestCARotatePrepareOps|TestCARotatePrepareLog)$'` exited 1:
+`ca_rotate_prepare_role_ops` failed because the command exited 1 with the same refusal;
+TestCARotatePrepareLog passed.
+
+**GREEN** (9954eb7). The same runs, with TestRetireKey in internal/signer and
+TestSignerInstallSwitchFences in cmd/certlease, passed: TestPrepareOpsGeneration (all 9
+results), TestPrepareGeneration, TestPrepareLogGeneration, TestRetireKey,
+TestCARotatePrepareOps, TestCARotatePrepareLog and TestSignerInstallSwitchFences.
+
+**Verify** (the plan's command, on the content of 9954eb7): exit 0. `go vet` and gofmt clean;
+internal/signer passed in 557.1 s, cmd/certlease-signer in 50.6 s and cmd/certlease in
+368.6 s, all under `-race`.
+
+**Full run** (`go test -race -count=1 -timeout 15m ./...` on 9954eb7, after the mutants):
+exit 0. All 36 packages with tests passed. The slowest were internal/agent/apply at
+834.1 s, internal/signer at 734.1 s and cmd/certlease at 377.6 s.
+
+**Mutants.** Each was a replacement on 9954eb7 in internal/signer/rotate.go, never
+committed. Each run was
+`go test -race -count=1 -timeout 5m -v -run '^TestPrepareOpsGeneration$' ./internal/signer/`.
+The sha256 of rotate.go (3f80f910e8586eed69f4e0174514bde1c13c33b1ec40855703f9e4ab67abd2b7)
+was equal before each mutant and after each restore. None survived, and every kill was an
+assertion.
+1. The ops arm of `checkGenerationRole` kept refusing.
+   `case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine, keystore.RoleLog, keystore.RoleOps:`
+   → `case keystore.RoleUser, keystore.RoleHost, keystore.RoleMachine, keystore.RoleLog:`.
+   Killed by `--- FAIL: TestPrepareOpsGeneration/prepare_ops_records_generation_2` and every
+   other leaf that prepares ops.
+2. retire-key admitting ops. `case keystore.RoleLog, keystore.RoleOps:` →
+   `case keystore.RoleLog, keystore.RoleOps: if role == keystore.RoleOps { return nil }`.
+   Killed by `--- FAIL: TestPrepareOpsGeneration/retire_key_ops_refused_names_03_13d`
+   (`no_draining_entry` instead of `rotation_role_not_supported`).
+3. (own) Prepare opens the ops key in force. `logKey, _, err := openKeyInForce(be, b, gens, "log")`
+   → `if _, _, err := openKeyInForce(be, b, gens, "ops"); err != nil { return signerdb.CAGeneration{}, err }; logKey, _, err := openKeyInForce(be, b, gens, "log")`.
+   Killed by `--- FAIL: TestPrepareOpsGeneration/prepare_ops_does_not_open_ops_key_in_force/created`
+   and `/selected` (`bundle_key_unavailable`).
+4. (own) The retire-key text names the log key for ops. `is 03-13d's", ErrRotationRole, role, role)`
+   → `is 03-13d's", ErrRotationRole, role, keystore.RoleLog)`. Killed by
+   `--- FAIL: TestPrepareOpsGeneration/retire_key_ops_refused_names_03_13d`.
+5. (own) The ops key in force opened and its error ignored. The line of mutant 3 →
+   `_, _, _ = openKeyInForce(be, b, gens, "ops"); logKey, _, err := openKeyInForce(be, b, gens, "log")`.
+   Killed by `--- FAIL: TestPrepareOpsGeneration/prepare_ops_does_not_open_ops_key_in_force/created`
+   and `/selected`, through the recorded open of ops generation 1.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, on `./...` on 9954eb7,
+for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
+
+**UNVERIFIED.**
+- A prepare of ops on the tpm and piv backends: the slot rule is applied by a test backend,
+  and neither swtpm nor the fake card runs `--role ops`.
+- No root ceremony signs an ops change from a prepare file yet (O8), and no end-to-end run
+  covers the rotation (O9).
+
+**Deviations.**
+1. TestPrepareGeneration's role loop loses its `keystore.RoleOps` row (`role_ops_refused`),
+   which pinned that prepare refuses ops. The plan named only the two leaves naming 03-13c;
+   this leaf breaks with any implementation of the slice, and its removal was approved before
+   the GREEN commit. `role_unknown_refused` stays, and TestRetireKey's `unsupported_role_refused`
+   still checks retire-key of ops.
+2. cmd/certlease/canext.go:97 (root sign's text for an ops prepare file, naming 03-13c) and
+   its pin at cmd/certlease/root_test.go:2586 are unchanged: they belong to O8, and root sign
+   cannot take an ops file until then.
+3. The changed existing tests sit in the GREEN commit, beside the change that makes them
+   obsolete, not in the RED commit.
+4. Beyond the plan's list: `prepare_ops_does_not_open_ops_key_in_force` has the two rows
+   `created` and `selected`, and `prepare_ops_records_generation_2` also installs the
+   prepared generation.
+
+Changed lines (committed, against the base, before this record): 8 files, 263 insertions,
+54 deletions. go.mod and go.sum are unchanged.

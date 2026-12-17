@@ -73,7 +73,7 @@ With the piv backend, prepare generates the key on the card in the first
 slot in 0x87 to 0x95 that no generation row records, and prints that slot
 on the console after `prepare file:`, as `location: 87` for the first
 rotation. There are 15 slots in all, shared by every role's later
-generations and, from 03-13b and 03-13c, by the log and ops keys. A slot is never
+generations, the log and ops keys included. A slot is never
 reused, even after retire-key emptied or overwrote it, and prepare refuses
 `piv_no_free_slot` when none is left: a rotation never changes custody,
 so a card with no free slot rotates no further. The person who reads the

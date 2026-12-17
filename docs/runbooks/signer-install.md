@@ -493,8 +493,9 @@ is planned.
 The refusals, by name, and what to do:
 
 - `rotation_role_not_supported`: prepare takes the roles user, host,
-  machine and log, and the ops key rotates in 03-13c; retire-key takes the
-  roles user, host and machine, and removing an earlier log key is 03-13d's.
+  machine, log and ops, and refuses any other name; retire-key takes the
+  roles user, host and machine, and removing an earlier log key is 03-13d's,
+  as is removing an earlier ops key.
 - `rotation_not_supported_on_backend`: the stored backend name is not one
   that rotates (agent, software, tpm and piv rotate).
 - `piv_no_free_slot`: every generation slot from 0x87 to 0x95 is recorded
@@ -547,7 +548,7 @@ first slot in 0x87 to 0x95 that no generation row records, and prints
 that slot after `prepare file:` as `location: <slot>` (`location: 87` for
 the first rotation): write that line into the transcript beside the
 fingerprint. The 15 slots are shared by every role's later generations,
-the log and ops keys from 03-13b and 03-13c included, and a slot is never reused,
+the log and ops keys included, and a slot is never reused,
 even after retire-key emptied or overwrote it; with none left, prepare
 refuses `piv_no_free_slot`. A key in the next slot that no generation row
 records (a lost prepare, a `signer.db` restored from before a prepare, or
