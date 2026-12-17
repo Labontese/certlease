@@ -404,6 +404,8 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	fset.Var(&caEmergencyFP, "ca-emergency-fingerprint", "the fingerprint of the --ca-emergency file's key, as read from the signer console")
 	logRotate := fset.String("log-rotate", "", "with --prev: FILE is the log key's prepare file (certlease-signer ca-rotate prepare --role log), whose key becomes the successor's log key (needs --log-rotate-fingerprint)")
 	logRotateFP := fset.String("log-rotate-fingerprint", "", "with --log-rotate: SHA256:... is the new log key's fingerprint as read from the signer console")
+	opsRotate := fset.String("ops-rotate", "", "with --prev: FILE is the ops key's prepare file (certlease-signer ca-rotate prepare --role ops), whose key becomes the successor's ops key (needs --ops-rotate-fingerprint)")
+	opsRotateFP := fset.String("ops-rotate-fingerprint", "", "with --ops-rotate: SHA256:... is the new ops key's fingerprint as read from the signer console")
 	drainAllowance := fset.Duration("drain-allowance", 24*time.Hour, "with --ca-switch: what the switch adds to the floor of the draining key's trusted_until, a whole number of seconds from 0 to 168h0m0s; the printed \"install by\" is the issued_at plus this, the time by which the signer must stop issuing with the old key (advice)")
 	if err := fset.Parse(args); err != nil {
 		return errUsage
@@ -437,6 +439,19 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	}
 	if *logRotateFP != "" && *logRotate == "" {
 		_, _ = fmt.Fprintln(stderr, "root sign: --log-rotate-fingerprint needs --log-rotate FILE")
+		return errUsage
+	}
+	// The ops-key rotation's flags (03-13c): the same usage rules, exit 2.
+	if !successor && (*opsRotate != "" || *opsRotateFP != "") {
+		_, _ = fmt.Fprintln(stderr, "root sign: --ops-rotate and --ops-rotate-fingerprint need --prev")
+		return errUsage
+	}
+	if *opsRotate != "" && *opsRotateFP == "" {
+		_, _ = fmt.Fprintln(stderr, "root sign: --ops-rotate needs --ops-rotate-fingerprint SHA256:...")
+		return errUsage
+	}
+	if *opsRotateFP != "" && *opsRotate == "" {
+		_, _ = fmt.Fprintln(stderr, "root sign: --ops-rotate-fingerprint needs --ops-rotate FILE")
 		return errUsage
 	}
 	allowanceGiven := false
@@ -584,6 +599,25 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 			}
 			base.LogRotate = &lk
 		}
+		// The ops-key rotation (03-13c): the ops prepare file's key,
+		// checked against its fingerprint before anything is written or
+		// signed, becomes the successor's ops key; the builder refuses the
+		// ops key in force and the chain rule a key prev holds. Whether the
+		// key is a newer ops generation is the signer's and audit's check.
+		if *opsRotate != "" {
+			opsEntry, err := readOpsRotateFile(*opsRotate)
+			if err != nil {
+				return fmt.Errorf("--ops-rotate %s: %w; nothing was written or signed", *opsRotate, err)
+			}
+			pub, err := trust.ParseKey(opsEntry.Key)
+			if err != nil {
+				return fmt.Errorf("--ops-rotate %s: %w; nothing was written or signed", *opsRotate, err)
+			}
+			if got, want := ssh.FingerprintSHA256(pub), *opsRotateFP; got != want {
+				return fmt.Errorf("ops_rotate_fingerprint_mismatch: --ops-rotate-fingerprint %s is not the key of %s (%s); nothing was written or signed", want, *opsRotate, got)
+			}
+			base.OpsRotate = &opsEntry
+		}
 		// The switch (03-12e2). A role with no next entry is the
 		// builder's refusal, before anything is written.
 		if len(changes.switchRoles) != 0 {
@@ -604,7 +638,7 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 		// The log-key rotation's two are inputs as well: a co-signer who
 		// leaves them out builds another bundle and is refused the same way,
 		// though the refusal's list keeps its earlier text and does not
-		// name them (03-13b).
+		// name them (03-13b). So are the ops-key rotation's two (03-13c).
 		inputs = "--prev, --roots, --threshold, --policy, --ca-next, --ca-next-fingerprint, --ca-retire, --ca-switch, --drain-allowance, --ca-emergency and --ca-emergency-fingerprint"
 		rootSets = append(rootSets, prev.Root.Keys)
 		idRule = installationRule{fresh: *installID == "new", carry: prev.InstallationID}

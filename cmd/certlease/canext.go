@@ -13,11 +13,20 @@ import (
 )
 
 // maxCANextFile bounds the prepare file that root sign --ca-next,
-// --ca-emergency and --log-rotate read (03-12b, 03-13b).
+// --ca-emergency, --log-rotate and --ops-rotate read (03-12b, 03-13b,
+// 03-13c).
 const maxCANextFile = 4096
 
-// logRole is the role of the log key's prepare file (03-13b).
-const logRole = "log"
+// logRole is the role of the log key's prepare file (03-13b), opsRole the
+// ops key's (03-13c).
+const (
+	logRole = "log"
+	opsRole = "ops"
+)
+
+// rotateFlag is the root sign flag that takes the prepare file of each
+// online-key role.
+var rotateFlag = map[string]string{logRole: "--log-rotate", opsRole: "--ops-rotate"}
 
 // caNextFile is the prepare file that certlease-signer ca-rotate prepare
 // writes (cmd/certlease-signer/rotate.go, prepareFile): untagged strict
@@ -81,22 +90,38 @@ func parseCANextFile(data []byte) (trust.CAEntry, error) {
 }
 
 // parseLogRotateFile reads the log key's prepare file, which
-// certlease-signer ca-rotate prepare --role log writes, strictly
-// (parsePrepareFile), and returns the successor's new log key, its
-// algorithm and custody (03-13b). A CA role's file is refused naming the
-// flags that take it, and an ops file naming 03-13c, which rotates the ops
-// key.
+// certlease-signer ca-rotate prepare --role log writes, and returns the
+// successor's new log key, its algorithm and custody (03-13b; see
+// parseRotateFile).
 func parseLogRotateFile(data []byte) (trust.KeyEntry, error) {
+	return parseRotateFile(data, logRole)
+}
+
+// parseOpsRotateFile reads the ops key's prepare file, which
+// certlease-signer ca-rotate prepare --role ops writes, and returns the
+// successor's new ops key, its algorithm and custody (03-13c; see
+// parseRotateFile).
+func parseOpsRotateFile(data []byte) (trust.KeyEntry, error) {
+	return parseRotateFile(data, opsRole)
+}
+
+// parseRotateFile reads the prepare file of the online-key role want (log
+// or ops) strictly (parsePrepareFile) and returns its key, algorithm and
+// custody. A file of another role is refused naming the flags that take
+// it: a CA role's --ca-next or --ca-emergency, the other online key's
+// --log-rotate or --ops-rotate.
+func parseRotateFile(data []byte, want string) (trust.KeyEntry, error) {
+	wantFlag := rotateFlag[want]
 	f, err := parsePrepareFile(data, func(role string) error {
 		switch {
-		case role == logRole:
+		case role == want:
 			return nil
 		case slices.Contains(caChangeRoles, role):
-			return fmt.Errorf("the prepare file names role %q, a CA role: give it to --ca-next or --ca-emergency, not --log-rotate", role)
-		case role == "ops":
-			return fmt.Errorf("the prepare file names role %q: an ops-key rotation is not supported yet (03-13c)", role)
+			return fmt.Errorf("the prepare file names role %q, a CA role: give it to --ca-next or --ca-emergency, not %s", role, wantFlag)
+		case rotateFlag[role] != "":
+			return fmt.Errorf("the prepare file names role %q: give it to %s, not %s", role, rotateFlag[role], wantFlag)
 		default:
-			return fmt.Errorf("the prepare file names role %q, not log", role)
+			return fmt.Errorf("the prepare file names role %q, not %s", role, want)
 		}
 	})
 	if err != nil {
@@ -115,6 +140,12 @@ func readCANextFile(path string) (trust.CAEntry, error) {
 // (readPrepareFile, parseLogRotateFile; 03-13b).
 func readLogRotateFile(path string) (trust.KeyEntry, error) {
 	return readPrepareFile(path, parseLogRotateFile)
+}
+
+// readOpsRotateFile reads the ops key's prepare file at path
+// (readPrepareFile, parseOpsRotateFile; 03-13c).
+func readOpsRotateFile(path string) (trust.KeyEntry, error) {
+	return readPrepareFile(path, parseOpsRotateFile)
 }
 
 // readPrepareFile reads the prepare file at path: a regular file, not a
