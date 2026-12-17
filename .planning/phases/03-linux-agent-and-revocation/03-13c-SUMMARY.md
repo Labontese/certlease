@@ -2,15 +2,15 @@
 phase: 03-linux-agent-and-revocation
 plan: 13c
 subsystem: trust
-tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server, e2e]
-status: in-progress
+tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server, e2e, runbooks]
+status: complete
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign), ca-rotate prepare --role ops, root sign --ops-rotate and ops_rotate_fingerprint_mismatch, TestOpsKeyRotation in the e2e-keyrotation lane]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign), ca-rotate prepare --role ops, root sign --ops-rotate and ops_rotate_fingerprint_mismatch, TestOpsKeyRotation in the e2e-keyrotation lane, the ops-key runbook procedure (ca-rotation.md "Rotating the ops key") and TestOpsKeyRotationRunbook]
 affects: [03-13d]
-requirements-completed: []
+requirements-completed: [KEY-08]
 actuals:
-  tasks: 9         # O1 to O9 of 10
-  commits: 11      # git rev-list --count 845a90a..HEAD with this record: O1 to O8 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168), b3d26eb (#169), cb8d750 (#170) and 8f6e048 (#171), then O9's test commit and this record
+  tasks: 10        # O1 to O10 of 10
+  commits: 13      # git rev-list --count 845a90a..HEAD with this record: O1 to O8 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168), b3d26eb (#169), cb8d750 (#170) and 8f6e048 (#171), then O9's test commit and record, O10's runbook commit and this record
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -18,8 +18,8 @@ plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 
 The plan runs in ten slices, one pull request each, merged in the order O1 to O10 (see the
 plan), except that O8 merged before O7, and O9 and O10 share one pull request (the owner's
-choice for the two light slices). The sections below follow the merge order. 03-13c stays
-open until O10.
+choice for the two light slices). The sections below follow the merge order. With O10 the
+plan and KEY-08 are complete.
 
 ## O1: the builder's ops field
 
@@ -1544,3 +1544,111 @@ invocation ran once for O9 and O10 together; the results are in O10's section.
 
 Changed lines (committed, against the base, before this record): 2 files, 382
 insertions, 2 deletions. go.mod and go.sum are unchanged.
+
+## O10: the runbook procedure, the hand-offs and completion
+
+Base: O9's record (b795454), on the same branch and in the same pull request. Light class:
+one commit (0f7c707) changes the docs and their pins together. No production Go code
+changed.
+
+**What changed.**
+- docs/runbooks/ca-rotation.md:
+  - Scope now names the ops key's own ceremony.
+  - "Rotating the ops key" is new. It opens with five rules: one change per ceremony, no
+    way back (`ops_key_not_newer`), agents first, and the attacker out first. The last
+    rule says custody never changes, and after a wholly compromised backend the order is
+    CA emergency, then ops, then log. The procedure then has six steps:
+    1. The export, kept off the box.
+    2. The prepare, with the fingerprint read aloud into the transcript.
+    3. The ceremony, reading `Log key change: unchanged` and `Ops key change: CHANGED`.
+    4. The install with no `--previous`, and each refusal marked burned or stop.
+    5. The start publish and `ops_krl_not_published`, with systemd's restart bound.
+    6. The server's window with its two log lines, the restarted server's floor line, and
+       the hosts' wait.
+
+    Two more rules close the section: the old ops key stays in the backend until 03-13d,
+    and a host given an earlier ops key by other means accepts it.
+  - "Run in CI" names TestOpsKeyRotation and what it leaves UNVERIFIED.
+- docs/runbooks/signer-install.md:
+  - The prepare section gains `--role ops`, with the sentence that an abandoned ops
+    prepare holds one of the shared PIV generation slots until 03-13d removes old keys.
+  - "Install an ops-key change" is new. It names `ops_key_not_newer` (install and walk),
+    the ops form of `rotated_key_unavailable` and `ops_krl_not_published`, each with
+    what the operator does.
+- docs/runbooks/host-setup.md: the hour is no longer the end-to-end bound. The signer
+  publishes under the new key before it serves, and the server's window is seconds. The
+  hour stays only for an older signer that bypassed the start publish. The UNVERIFIED
+  line now says "on a real host" and names TestOpsKeyRotation in CI.
+- docs/runbooks/revoke.md: both 503 places name `ops_krl_not_published`.
+- docs/runbooks/ceremony-transcript-template.md gains the `Ops key rotation` row.
+- docs/adr/0012: the line on the ops key says its rotation is done and points at the
+  procedure.
+- docs/runbooks/server-install.md:323 drops ", 03-13c" (deviation 1).
+- cmd/certlease/runbook_test.go:
+  - TestOpsKeyRotationRunbook (new), with 56 sentence leaves and four subtests:
+    `restart_bound`, `install_block_no_previous`, `replaced_sentences_gone` and
+    `no_doc_names_the_ops_plan`. `restart_bound` pins the sentence in ca-rotation.md and
+    signer-install.md, and the unit file's `RestartSec=5s`, `StartLimitBurst=5`,
+    `StartLimitIntervalSec=10min` and `Restart=on-failure`. `no_doc_names_the_ops_plan`
+    walks every file under docs/.
+  - TestRootCeremonyPolicyChecks:
+    - the `ops_rotate_sign` window;
+    - the ops transcript row in the `transcript_template` window;
+    - the prefixes `Ops key change: CHANGED ` and `Log key change: unchanged`. The
+      ceremony goldens of O8 print both.
+  - The plan-name allowlist of `TestCARotationSwitchRunbook/no_plan_numbers` drops
+    03-13c.
+  - The comment of TestSignerInstallSwitchFences no longer lists 03-13c.
+
+  No other existing assertion changed.
+
+**Verify.** The plan's command ran on the tree before the commit and exited 0:
+- `go vet ./cmd/certlease/`;
+- `go test -race -count=1 -timeout 15m ./cmd/certlease/`, which passed in 278.6 s;
+- `git grep -n '03-13c' -- docs`, which is empty;
+- the grep of `ops_krl_not_published` in signer-install.md, which matches.
+
+After the last text change (one sentence dropped from step 6), the runbook tests ran again
+and passed.
+
+**Pin check** (never committed). In ca-rotation.md the sentence "systemd retries a transient
+sign failure every 5 s, at most 5 starts within 10 minutes, after which the unit stays failed
+until the operator runs `systemctl reset-failed certlease-signer` and starts it." was removed.
+`go test -run '^TestOpsKeyRotationRunbook$'` then failed with
+`--- FAIL: TestOpsKeyRotationRunbook/restart_bound (0.01s)` ("ca-rotation.md (ops_rotation)
+lacks the restart bound ..."). The sentence was restored, the sha256
+1aa92d65f2b6504a92a6117457e7dcee07f807be5138f50e178bb8565a97aed3 matched again, and the test
+passed.
+
+**Full suite and lint**, once for O9 and O10 together, on 0f7c707:
+- `go test -race -count=1 -timeout 15m ./...` exited 0. All 36 packages with tests passed;
+  the slowest were internal/agent/apply (645.9 s), internal/signer (593.3 s) and
+  cmd/certlease (328.3 s).
+- golangci-lint v2.14.0 ran with the repository's configuration on `./...`, as CI runs it,
+  once each for linux, `GOOS=windows` and `GOOS=darwin`. Each run reported 0 issues.
+
+**UNVERIFIED.**
+- The procedure on a real signer host and fleet. The drill is 03-16's.
+- The window of a server that is not restarted across the install, end to end. The runbook
+  says so.
+- An older agent across an ops rotation.
+- The CI lanes' times: this record precedes the pull request's checks.
+
+**Deviations.**
+1. docs/runbooks/server-install.md is not in O10's file list. Its line 323 named 03-13c,
+   which the plan's verify (`git grep -n '03-13c' -- docs` empty) does not allow. The
+   owner's coordinator approved adding the file and removing only ", 03-13c". No pin held
+   that sentence.
+2. Step 1 of "Rotating the ops key" points at step 1 of "Rotating the log key" instead of
+   repeating its export block. A fourth export-log block would break the existing pin
+   `TestCARotationSwitchRunbook/exports_leave_the_box`, which counts three, and that test
+   is not among the pins O10 may change.
+3. The ops install block is pinned by its own subtest, `install_block_no_previous`, not
+   by a new row in TestCARotationInstallBlocks, for the same reason.
+4. One existing sentence was reworded beyond the plan's list, in host-setup.md's Limits
+   bullet: "The hour counts only once ..." became "With an older signer, the hour counts
+   only once ...". It was not pinned.
+
+Changed lines (committed, against the base 8f6e048, O9 and O10 together, without
+.planning): 10 files, 950 insertions, 23 deletions. O10's commit alone: 8 files, 568
+insertions, 21 deletions. go.mod and go.sum are unchanged.

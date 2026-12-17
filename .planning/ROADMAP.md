@@ -294,7 +294,7 @@ Plans:
 - [x] 03-13r-PLAN.md — Rename the product from keyroster to certlease (clean break in every signed and stored format), before 03-13c and so before the 03-15 ceremony: test and CI variables, module path, formats, agent, signer, server, CLI, bare name, comments, docs, repository URLs (in eleven slices; A0, A, B, C1 to C6, D and E done)
 
 **Wave 44** *(blocked on Wave 43 completion)*
-- [ ] 03-13c-PLAN.md — Key rotation, the ops key (D-14, KEY-08): root-signed ops-key rotation, the KRL and the server across it (in ten slices; O1, the builder's ops field, O2, audit verify across an ops-key change, O3, the start publish under the ops key in force, O4, certlease-server across an ops-key change, O5, every signer walk's ops-key rule, O6, install-bundle installs an ops-key change, O7, ca-rotate prepare --role ops, O8, root sign --ops-rotate, and O9, TestOpsKeyRotation end to end through certlease-server, done)
+- [x] 03-13c-PLAN.md — Key rotation, the ops key (D-14, KEY-08): root-signed ops-key rotation, the KRL and the server across it (in ten slices, all done; O1, the builder's ops field, O2, audit verify across an ops-key change, O3, the start publish under the ops key in force, O4, certlease-server across an ops-key change, O5, every signer walk's ops-key rule, O6, install-bundle installs an ops-key change, O7, ca-rotate prepare --role ops, O8, root sign --ops-rotate, O9, TestOpsKeyRotation end to end through certlease-server, and O10, the runbook procedure)
 
 **Wave 45** *(blocked on Wave 44 completion)*
 - [ ] 03-13d-PLAN.md — Key rotation, restore cases and old keys (D-14, KEY-08): lost bundle and generation after a restore, removal of retired keys from the backend
@@ -376,7 +376,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Trust Core | 21/21 | In Progress|  |
 | 2. Passkey Login MVP | 14/14 | Complete    | 2026-10-23 |
-| 3. Linux Agent and Revocation | 44/49 | In Progress | - |
+| 3. Linux Agent and Revocation | 45/49 | In Progress | - |
 | 4. Insider Resistance and Web UI | 0/TBD | Not started | - |
 | 5. Visibility and Cross-Platform Agents | 0/TBD | Not started | - |
 | 6. Hardening and Release | 0/TBD | Not started | - |
