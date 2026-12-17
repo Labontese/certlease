@@ -10,7 +10,7 @@ affects: [03-13d]
 requirements-completed: [KEY-08]
 actuals:
   tasks: 10        # O1 to O10 of 10
-  commits: 13      # git rev-list --count 845a90a..HEAD with this record: O1 to O8 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168), b3d26eb (#169), cb8d750 (#170) and 8f6e048 (#171), then O9's test commit and record, O10's runbook commit and this record
+  commits: 15      # git rev-list --count 845a90a..HEAD with this record: O1 to O8 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168), b3d26eb (#169), cb8d750 (#170) and 8f6e048 (#171), then O9's test commit and record, O10's runbook commit and record, the fix round's runbook commit and this addendum
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
@@ -1652,3 +1652,45 @@ passed.
 Changed lines (committed, against the base 8f6e048, O9 and O10 together, without
 .planning): 10 files, 950 insertions, 23 deletions. O10's commit alone: 8 files, 568
 insertions, 21 deletions. go.mod and go.sum are unchanged.
+
+**Fix round** (2c4edb4, after the pull request opened). Docs and pins only; no production
+code. Each change was checked against the code first.
+1. Step 5 now checks the start publish: `systemctl is-active certlease-signer`, and the
+   signer's journal line `msg="KRL published under the ops key in force before serving"
+   ops_generation=<N>`, with its `ops_key=` and `bundle_version=`. Under `Type=exec`,
+   `systemctl start` returns once the binary starts. doctor has no KRL check, and the
+   export and audit verify pass without the publish.
+2. A persisting "earlier trust bundle" line on the server now names its cause: a signer
+   serving the new bundle skipped the start publish, because its binary is older or was
+   downgraded. A signer that has not started sends no status, so the server cannot log that
+   line.
+3. The upgrade rule is renamed "Every agent upgraded before the rotation". The order stays
+   the repository's usual one: signer and server first, then agents with their fetchers.
+   T-03-484 needs only that every agent runs this version before the rotation.
+4. In both runbooks, systemd restarts every failed exit except 78, not only transient sign
+   failures. A `krl_too_large` start therefore needs `systemctl reset-failed
+   certlease-signer` once the revocation set has shrunk.
+5. `bundle_key_unavailable`:
+   - Step 4 names it as the install's refusal for the log key in force, which every install
+     opens (internal/signer/drain.go). It tells the operator not to start into the same
+     failure.
+   - The restart advice now covers only `ops_key_not_newer` from the install and
+     `rotated_key_unavailable`.
+   - At start, the refusal names either key by its role.
+
+The pins changed with the text:
+- TestOpsKeyRotationRunbook gains six leaves. Seven of its leaves and the `restart_bound`
+  sentence are updated.
+- `replaced_sentences_gone` now holds the five wrong phrasings.
+
+Checks run:
+- `go test -race -count=1 -timeout 15m ./cmd/certlease/` passed in 296.0 s.
+- Pin check, never committed: with the journal line removed from step 5,
+  `--- FAIL: TestOpsKeyRotationRunbook/start_publish_check_journal (0.00s)`. After the
+  restore, the sha256 was equal (050212d3...02ec87) and the test passed.
+
+Left for the backlog:
+- the comment of TestOpsKeyRotation on its step order;
+- `RestartPreventExitStatus=78` in the `restart_bound` pin;
+- the word "burned" for `rotated_key_unavailable`;
+- the `--prev-sha256` wording shared with four earlier sections.
