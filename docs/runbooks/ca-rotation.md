@@ -28,7 +28,8 @@ is cut off early. Neither ceremony changes a root or the installation
 ID, so no CLI pin changes.
 
 The audit log's own key rotates in one ceremony of its own, in
-"Rotating the log key" below.
+"Rotating the log key" below, and so does the ops key, which signs every
+KRL, in "Rotating the ops key".
 
 Every CA entry stays in every later bundle: an aborted key stays listed
 as `retired`, a drained key as `draining` with its end, its generation
@@ -1375,6 +1376,247 @@ request; do not apply that request to a signer that holds the trust
 bundle from before the change: stop, that is the lost-bundle case of
 03-13d.
 
+## Rotating the ops key
+
+The ops key signs every KRL the signer publishes, and certlease-server
+and every host agent check each KRL under the ops key of the trust bundle
+they hold. One root ceremony replaces it with the next generation,
+prepared in the same backend with the custody of ops generation 1. The CA
+keys and the log key stay as they are, and certificates and logins do not
+change. The install never opens the old ops key. From its first start
+under the new bundle the signer publishes every KRL under the new key,
+and a host retires the old key once it has verified the new bundle.
+
+Before you start, five rules:
+
+- **One change per ceremony.** Do not combine an ops-key rotation with a
+  log-key rotation or a CA change in one successor, even where
+  `root sign` would build it: each change is read on its own, and a
+  refused install burns one change, not two.
+- **No way back.** The signer and audit verify refuse an ops key that is
+  not a higher generation than the one in force (`ops_key_not_newer`). An
+  installed change is never undone: the only way to another ops key is a
+  new prepare and a new ceremony.
+- **Agents first.** An agent older than this version gets no KRL it can
+  verify after the rotation, because every new KRL is signed by the new
+  key, so its revocations stop until it is upgraded, and it reports
+  `bundle_behind`. Upgrade the signer and the server, then every agent
+  together with its fetcher, before the prepare (UNVERIFIED for an older
+  build).
+- **The attacker must be out first.** A rotation never changes custody
+  (`rotation_custody_mismatch`), so the new ops key is created in the
+  backend that holds the old one. After a wholly compromised backend,
+  replace the keys one ceremony each, in this order: the CA keys (the
+  emergency above), then the ops key, then the log key. The replacement
+  helps only once the attacker no longer reaches the signer host, its
+  backend or the unlock secret.
+- **The export comes first**, kept off the box, as below.
+
+### 1. The export first
+
+The install of an ops-only change reads no `--previous`. The export taken
+now, kept off the box, is the `--previous` of the audit verify after the
+install (step 5), which shows that the log across the change extends the
+log before it.
+
+Run step 1 of "Rotating the log key" as it stands: move the earlier
+export aside and keep it, take the new export onto the medium as the
+signer's user, and run both audit verify commands. Go on only when each
+exits 0 with a verified report; otherwise stop and escalate, as for a
+fork.
+
+### 2. Prepare the next ops key
+
+Run [signer-install.md](signer-install.md) "Prepare a CA key generation"
+with `--role ops` and `--out` naming a new file `ops-g<N>.json` in
+`incoming`, `<N>` the generation it prepares. It prints
+`role ops generation <N> <fingerprint> <alg> <custody>` on the signer
+console and does not open the ops key in force. As for the log key,
+prepare makes the generation above the highest one stored for the role,
+also after a burned bundle, and `--out` refuses a file that exists. The
+examples below use `ops-g2.json`. Read the fingerprint aloud to the
+second person, who did not run prepare and writes it in the transcript's
+`Ops key rotation` row as the new ops key fingerprint as read from the
+signer console. Nobody copies it from a file. Read the prepare file onto
+the medium as the signer's user:
+
+```
+S=/var/lib/certlease-signer
+runuser -u certlease-signer -- cat "$S/incoming/ops-g2.json" >/media/transfer/ops-g2.json
+```
+
+### 3. Sign the ops successor
+
+On the offline ceremony machine, every root that signs runs the same
+command and flags, with the fingerprint the second person wrote down:
+
+```
+certlease root sign --prev /media/transfer/prev --prev-sha256 <recorded sha256> \
+  --roots roots.pub --threshold <N> --policy /media/transfer/prev/policy.json \
+  --out-dir /media/transfer/succ --agent-key SHA256:<root> \
+  --ops-rotate /media/transfer/ops-g2.json \
+  --ops-rotate-fingerprint SHA256:<read aloud>
+```
+
+`--ops-rotate-fingerprint` is mandatory. `root sign` compares it with the
+prepare file's key before anything is written or signed, and refuses a
+different one with `ops_rotate_fingerprint_mismatch`: then stop, the file
+on the medium is not the key that was prepared. A prepare file of another
+role is refused naming the flag that takes it.
+
+Run it first without `--confirm` and read the whole output. Check, and
+answer no to the prompt if anything differs:
+
+- **The CA-change section** comes right after `Successor of trust bundle`,
+  `Previous root keys` and `signatures needed:`, and reads
+  `CA entries: unchanged`.
+- **The root set.** `Root set: unchanged`. The `Root keys (threshold` line
+  of the summary lists the roots of the bundle in force at the agreed
+  threshold.
+- **The two key lines** right after it: `Log key change: unchanged`, and
+  `Ops key change: CHANGED SHA256:<old> -> SHA256:<new>`, whose new
+  fingerprint is the one in the transcript's `Ops key rotation` row, the
+  new ops key fingerprint as read from the signer console, and whose old
+  one is the ops key in force. The second person writes both fingerprints
+  in that row as read from this output. The summary's
+  `Ops key (KRL authority):` line names the new key.
+- **The policy block**: `Policy in force:` names the policy version and
+  SHA-256 you pinned with `--prev-sha256`, and the next line reads
+  `Successor policy: unchanged, every field carried over`, with no
+  `WARNING: this successor changes` line.
+- **The PoP and WebAuthn lines** read as in force: `pop hosts=` or
+  `pop: none (`, and `webauthn rp_id ` with the origins in force.
+
+A confirmation given with `--confirm` skips this read point, so the first
+run of a ceremony never carries `--confirm`. The checks describe the
+output of this tool version; if `root sign` prints something these checks
+do not name, do not apply there: stop and answer no. Then verify the
+signed successor with `certlease trust verify --prev` as after
+ceremony 1; it prints the same CA-change section and the same two key
+lines.
+
+### 4. Install, with no `--previous`
+
+Stop the signer and install as the signer's user: the earlier files are
+removed first, each copy refuses to overwrite, and an ops-only change
+takes no export.
+
+```
+S=/var/lib/certlease-signer
+systemctl stop certlease-signer.service
+runuser -u certlease-signer -- rm -f "$S/incoming/bundle.json" "$S/incoming/bundle.json.sigs" \
+  "$S/incoming/policy.json" "$S/incoming/policy.json.sigs" &&
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/bundle.json" <"/media/transfer/succ/bundle.json" &&
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/bundle.json.sigs" <"/media/transfer/succ/bundle.json.sigs" &&
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/policy.json" <"/media/transfer/succ/policy.json" &&
+runuser -u certlease-signer -- sh -c 'umask 077 && set -C && cat >"$1"' sh "$S/incoming/policy.json.sigs" <"/media/transfer/succ/policy.json.sigs" &&
+runuser -u certlease-signer -g certlease-signer -G tss -- certlease-signer install-bundle --state-dir "$S" \
+  --bundle "$S/incoming/bundle.json" --policy "$S/incoming/policy.json"
+```
+
+`install-bundle` prints `installed bundle version <N>`, and its `ops`
+line names the new key. Before it writes anything, it opens the new ops
+key and has it sign a challenge that must verify under the key the bundle
+names. It writes the bundle and one install entry, and each of its
+refusals writes nothing:
+
+- `ops_key_not_newer`, from the install (its message says
+  `bundle refused` and names the change): the successor names an ops key
+  that is no stored ops generation above the one in force, or one stored
+  with another algorithm or custody (a key prepared on another signer,
+  which this one does not store, or an earlier generation). The bundle is
+  burned.
+- `rotated_key_unavailable`: the new ops key does not open, or its
+  signature of the challenge does not verify under the key the bundle
+  names. The bundle is burned; check the backend before the next prepare.
+- `ops_key_not_newer` from the walk (its message says
+  `log state mismatch` and names a leaf): a logged bundle changed the ops
+  key to no higher ops generation logged before it, so the database was
+  rewritten. Stop: the signer refuses to start on such a log too. Keep
+  the bundle and the state directory as they are and follow the restore
+  section of signer-install.md.
+
+A burned bundle is handled as in "Install the switch": destroy every copy
+of it, prepare again (step 2, the next generation) and repeat the
+ceremony from a fresh output directory. On a refusal of the install
+itself, start the signer again on the bundle in force, so that issuance
+is not left down; it signs every KRL with the old ops key, which the
+refusal left in force:
+
+```
+systemctl start certlease-signer.service
+```
+
+### 5. The start publish and the export after the install
+
+After the install, run the block at the end of "Remove the old key and
+restart", after moving the earlier export aside as it says: the start,
+doctor, the export onto the medium and its audit verify. Then verify that
+the new export extends the export of step 1:
+
+```
+certlease audit verify --pin SHA256:<A from paper> --pin SHA256:<B from paper> --threshold <N> --installation-id <installation id> \
+  --previous <the export of step 1> /media/transfer/export.jsonl
+```
+
+Before it accepts a connection, the first start under the new bundle
+publishes the KRL under the new ops key, whatever the age of the last
+publish, and logs `KRL published under the ops key in force before
+serving` with the ops generation and the bundle version. If that publish
+fails, the signer refuses to start with `ops_krl_not_published`, naming
+the ops generation, its fingerprint, the bundle version and the cause:
+`ops_key_unavailable`, `krl_too_large`, `revocations_not_logged` or a
+failed trust check. It has accepted no connection and issued nothing.
+systemd retries a transient sign failure every 5 s, at most 5 starts
+within 10 minutes, after which the unit stays failed until the operator
+runs `systemctl reset-failed certlease-signer` and starts it. A refused
+credential (a PIN or an auth value) is not retried: fix the secret file,
+then start it. A `krl_too_large` blocks the start until the revocation
+set shrinks, as the revoked certificates expire (UNVERIFIED: no test
+fills the KRL across an ops rotation). `bundle_key_unavailable` at the
+start means that the new ops key of the bundle in force does not open:
+the install cannot be undone, so make the key open in its backend (for
+the agent backend, load it into the ssh-agent again) and start again, or
+stop and escalate.
+
+The old ops key stays in the backend: `ca-rotate retire-key` does not
+take the ops role (`rotation_role_not_supported`) until a command for it
+exists (03-13d).
+
+### 6. The server and the hosts
+
+certlease-server needs no restart. One that runs across the install
+reads the signer's bundle again within 5 s and keeps a KRL for at most
+5 s, so for about 10 s it may answer the KRL route with 503 and log one
+of two lines:
+
+- `it names the later trust bundle v<N>: an ops-key change this server's
+  status at v<M> has not caught up with`: the signer already serves the
+  new key's KRL, and the server waits for its status.
+- `it names the earlier trust bundle v<N>: an ops-key change the signer
+  has not yet published a KRL for`: the server waits for the signer's
+  KRL under the new key. With this version's signer that ends at its
+  start; a line that persists means the signer has not started under the
+  new bundle.
+
+The window of a server that runs across the install is UNVERIFIED end to
+end: its unit tests run it against a test double of the signer, and
+`TestOpsKeyRotation` restarts the server.
+
+A server that is restarted keeps the KRL copy it served last as its
+version floor and logs `KRL copy kept as the version floor across an
+ops-key change`, naming the copy's version and both bundle versions,
+until the signer's KRL under the new key replaces it.
+
+Each host applies the new bundle and the KRL the new key signed at its
+next poll once the server serves them, and keeps its last KRL until then.
+Once it has verified the new bundle, it never applies a KRL the old key
+signed (`krl_signer_retired`). A root-signed bundle that names an earlier
+ops key again is refused by the signer and by audit verify
+(`ops_key_not_newer`), but a host given such a bundle by other means than
+this signer accepts it: an agent follows the ops key the newest bundle it
+verified names.
+
 ## Run in CI
 
 `TestSwitchTracer`, `TestDrainBinding`, `TestRetireKey`,
@@ -1417,6 +1659,19 @@ checkpoint's signer; then a restart and another issue.
 refuses a fork across it. UNVERIFIED: a log-key rotation on the TPM and
 PIV backends end to end (the e2e test runs the agent backend), every
 homelab signer, and the lost-bundle case (03-13d).
+
+`TestOpsKeyRotation` (the same job) rotates the ops key through
+certlease-server and an enrolled host: a revocation under the old key,
+the prepare of ops generation 2, the ceremony refused with a wrong
+fingerprint and signed with the right one, the install with no
+`--previous`, the start publish under the new key, a restart of
+certlease-server that keeps its copy as the floor and serves the new
+key's KRL within 30 s, a revocation under the new key that the host
+applies, and an export after the install that audit verify passes with
+and without the first export as `--previous`. UNVERIFIED: an ops-key
+rotation on the TPM and PIV backends end to end (the e2e test runs the
+agent backend), on a real host and network, across a server that is not
+restarted, with an older agent build, and on every homelab signer.
 
 CI runs the TPM path on swtpm over a Unix socket (custody `vtpm`) and the
 PIV path on an in-memory fake card. Real hardware is not exercised. In

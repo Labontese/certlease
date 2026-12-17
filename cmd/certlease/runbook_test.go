@@ -265,7 +265,10 @@ func successorSigningSections() []*signingSection {
 				"CA emergency: role, the retired fingerprint",
 				// The log-key rotation (03-13b).
 				"Log key rotation: the new log key fingerprint as read from the signer console by",
-				"the old and new fingerprints and the new origin on the `Log key change: CHANGED` line of `root sign`"}},
+				"the old and new fingerprints and the new origin on the `Log key change: CHANGED` line of `root sign`",
+				// The ops-key rotation.
+				"Ops key rotation: the new ops key fingerprint as read from the signer console by",
+				"the old and new fingerprints on the `Ops key change: CHANGED` line of `root sign`"}},
 		{id: "ca_next_sign", file: "ca-rotation.md", section: "Ceremony 1",
 			want: caChecks("none -> next", "fingerprint as read from the signer console")},
 		{id: "ca_abort_sign", file: "ca-rotation.md", section: "Abort",
@@ -289,6 +292,14 @@ func successorSigningSections() []*signingSection {
 			want: caChecks("CA entries: unchanged", "Log key change: CHANGED SHA256:<old> -> SHA256:<new>, new origin", "Ops key change: unchanged",
 				"`Log key:` line names the new key and the same origin", "the new log key fingerprint as read from the signer console",
 				"log_rotate_fingerprint_mismatch", "same CA-change section and the same two key lines")},
+		// The ops-key rotation: the checks of every successor signing, both
+		// key lines, the unchanged CA entries, the transcript row and the
+		// fingerprint refusal.
+		{id: "ops_rotate_sign", file: "ca-rotation.md", section: "Rotating the ops key",
+			start: "### 3. Sign the ops successor", end: "### 4. Install, with no `--previous`",
+			want: caChecks("CA entries: unchanged", "Log key change: unchanged", "Ops key change: CHANGED SHA256:<old> -> SHA256:<new>",
+				"`Ops key (KRL authority):` line names the new key", "the new ops key fingerprint as read from the signer console",
+				"in the transcript's `Ops key rotation` row", "ops_rotate_fingerprint_mismatch", "same CA-change section and the same two key lines")},
 		{id: "host_setup_pop", file: "host-setup.md", section: "Registering a host in the directory",
 			want: []string{"successor_pop", "CHANGED"}},
 		{id: "machine_identities_pop", file: "machine-identities.md", section: "Renewal needs pop.machines",
@@ -388,6 +399,8 @@ var policyCheckPrefixes = []string{
 	"active -> retired; EMERGENCY", "none -> active",
 	// The log-key rotation (03-13b).
 	"Log key change: CHANGED ", "Ops key change: unchanged",
+	// The ops-key rotation.
+	"Ops key change: CHANGED ", "Log key change: unchanged",
 }
 
 // TestRootCeremonyPolicyChecks (03-14b, F04, F14): every successor-signing
@@ -841,7 +854,7 @@ var switchSections = []string{"Install a successor bundle: stop, install, start"
 // it removes, why serve and doctor refuse while the key is held, and how
 // to recover a restore older than the last switch; it reads as written in
 // its end state, naming neither 03-12e nor 03-12f outside a code span (the
-// later 03-13b, 03-13c and 03-13d are named).
+// later 03-13b and 03-13d are named).
 func TestSignerInstallSwitchFences(t *testing.T) {
 	data := string(readTestFile(t, filepath.Join("..", "..", "docs", "runbooks", "signer-install.md")))
 	flat := normalizeSpace(strings.ReplaceAll(data, "\\\n", " "))
@@ -1154,9 +1167,11 @@ func TestCARotationSwitchRunbook(t *testing.T) {
 		}
 		bare := inlineSpan.ReplaceAllString(prose.String(), "")
 		for _, m := range planNumber.FindAllStringSubmatch(bare, -1) {
-			// 03-12f and 03-12f2 are described in their end state; 03-13b,
-			// 03-13c, 03-13d and 03-16 are still to come (03-13).
-			if !slices.Contains([]string{"03-13b", "03-13c", "03-13d", "03-16"}, m[1]) {
+			// 03-12f and 03-12f2 are described in their end state, and so
+			// is the ops-key rotation, which no doc names by its plan
+			// (TestOpsKeyRotationRunbook/no_doc_names_the_ops_plan);
+			// 03-13b, 03-13d and 03-16 are named (03-13).
+			if !slices.Contains([]string{"03-13b", "03-13d", "03-16"}, m[1]) {
 				t.Errorf("ca-rotation.md names plan %s outside a code span; describe the rotation in its end state", m[1])
 			}
 		}
@@ -2834,6 +2849,218 @@ func TestLogKeyRotationRunbook(t *testing.T) {
 		}
 		if strings.Contains(flat, "cannot be rolled back this way") {
 			t.Error("signer-install.md restore warning still says the keys cannot be rolled back this way")
+		}
+	})
+}
+
+// TestOpsKeyRotationRunbook: ca-rotation.md "Rotating the ops key" states
+// the procedure (the export first, the prepare read aloud, the install
+// with no --previous, the start publish and its refusal with systemd's
+// restart bound, the server's window, the hosts' wait), each refusal with
+// whether the bundle is burned or the operator stops, the rules (one
+// change per ceremony, no way back, agents first, the attacker out first,
+// the old key in the backend, an earlier ops key given to a host by other
+// means), and its Scope and "Run in CI" name the ops key and
+// TestOpsKeyRotation. signer-install.md names the ops refusals with what
+// the operator does and the PIV slots an abandoned ops prepare holds;
+// host-setup.md, revoke.md and ADR 0012 say what holds now; and no doc
+// names the plan that built the rotation. Each row is one sentence or
+// refusal name.
+func TestOpsKeyRotationRunbook(t *testing.T) {
+	read := func(t *testing.T, file string) string {
+		t.Helper()
+		return string(readTestFile(t, filepath.Join("..", "..", "docs", "runbooks", file)))
+	}
+	ca := &signingSection{id: "ops_rotation", file: "ca-rotation.md", section: "Rotating the ops key"}
+	scope := &signingSection{id: "scope", file: "ca-rotation.md", section: "Scope"}
+	ci := &signingSection{id: "ci", file: "ca-rotation.md", section: "Run in CI"}
+	prep := &signingSection{id: "prepare", file: "signer-install.md", section: "Prepare a CA key generation"}
+	si := &signingSection{id: "ops_key_change", file: "signer-install.md", section: "Install a successor bundle: stop, install, start",
+		start: "### Install an ops-key change"}
+	hs := &signingSection{id: "host_ops_rotation", file: "host-setup.md", section: "Running the agent",
+		start: "**An ops-key rotation**", end: "A host that is far behind reads past a version it cannot apply"}
+	rv := &signingSection{id: "revoke_refusals", file: "revoke.md", section: "5. Refusals"}
+	for _, r := range []struct {
+		name string
+		e    *signingSection
+		want string
+	}{
+		// ca-rotation.md, the procedure.
+		{"scope_names_ops_key", scope, "and so does the ops key, which signs every KRL, in \"Rotating the ops key\"."},
+		{"one_ceremony", ca, "One root ceremony replaces it with the next generation, prepared in the same backend with the custody of ops generation 1."},
+		{"old_key_never_opened", ca, "The install never opens the old ops key."},
+		{"one_change_per_ceremony", ca, "Do not combine an ops-key rotation with a log-key rotation or a CA change in one successor, even where `root sign` would build it"},
+		{"no_way_back", ca, "The signer and audit verify refuse an ops key that is not a higher generation than the one in force (`ops_key_not_newer`)."},
+		{"no_way_back_new_ceremony", ca, "An installed change is never undone: the only way to another ops key is a new prepare and a new ceremony."},
+		{"agents_first", ca, "An agent older than this version gets no KRL it can verify after the rotation, because every new KRL is signed by the new key, so its revocations stop until it is upgraded, and it reports `bundle_behind`."},
+		{"agents_first_order", ca, "Upgrade the signer and the server, then every agent together with its fetcher, before the prepare (UNVERIFIED for an older build)."},
+		{"custody_unchanged", ca, "A rotation never changes custody (`rotation_custody_mismatch`), so the new ops key is created in the backend that holds the old one."},
+		{"compromised_order", ca, "After a wholly compromised backend, replace the keys one ceremony each, in this order: the CA keys (the emergency above), then the ops key, then the log key."},
+		{"attacker_out", ca, "The replacement helps only once the attacker no longer reaches the signer host, its backend or the unlock secret."},
+		{"export_first", ca, "The export taken now, kept off the box, is the `--previous` of the audit verify after the install (step 5)"},
+		{"prepare_role_ops", ca, "with `--role ops` and `--out` naming a new file `ops-g<N>.json` in `incoming`, `<N>` the generation it prepares."},
+		{"prepare_read_aloud", ca, "writes it in the transcript's `Ops key rotation` row as the new ops key fingerprint as read from the signer console. Nobody copies it from a file."},
+		{"install_no_previous", ca, "an ops-only change takes no export."},
+		{"install_ops_line", ca, "`install-bundle` prints `installed bundle version <N>`, and its `ops` line names the new key."},
+		{"install_challenge", ca, "Before it writes anything, it opens the new ops key and has it sign a challenge that must verify under the key the bundle names."},
+		{"refusal_not_newer_install", ca, "`ops_key_not_newer`, from the install (its message says `bundle refused` and names the change): the successor names an ops key that is no stored ops generation above the one in force, or one stored with another algorithm or custody (a key prepared on another signer, which this one does not store, or an earlier generation). The bundle is burned."},
+		{"refusal_rotated_key_unavailable", ca, "`rotated_key_unavailable`: the new ops key does not open, or its signature of the challenge does not verify under the key the bundle names. The bundle is burned; check the backend before the next prepare."},
+		{"refusal_not_newer_walk", ca, "`ops_key_not_newer` from the walk (its message says `log state mismatch` and names a leaf): a logged bundle changed the ops key to no higher ops generation logged before it, so the database was rewritten. Stop: the signer refuses to start on such a log too."},
+		{"refusal_burned", ca, "A burned bundle is handled as in \"Install the switch\": destroy every copy of it, prepare again (step 2, the next generation) and repeat the ceremony from a fresh output directory."},
+		{"refusal_restart", ca, "On a refusal of the install itself, start the signer again on the bundle in force, so that issuance is not left down; it signs every KRL with the old ops key, which the refusal left in force"},
+		{"start_publish", ca, "Before it accepts a connection, the first start under the new bundle publishes the KRL under the new ops key, whatever the age of the last publish, and logs `KRL published under the ops key in force before serving` with the ops generation and the bundle version."},
+		{"start_publish_refused", ca, "If that publish fails, the signer refuses to start with `ops_krl_not_published`, naming the ops generation, its fingerprint, the bundle version and the cause"},
+		{"start_refused_nothing_issued", ca, "It has accepted no connection and issued nothing."},
+		{"start_refused_credential", ca, "A refused credential (a PIN or an auth value) is not retried: fix the secret file, then start it."},
+		{"start_krl_too_large", ca, "A `krl_too_large` blocks the start until the revocation set shrinks, as the revoked certificates expire"},
+		{"start_bundle_key_unavailable", ca, "`bundle_key_unavailable` at the start means that the new ops key of the bundle in force does not open: the install cannot be undone, so make the key open in its backend"},
+		{"old_key_stays", ca, "The old ops key stays in the backend: `ca-rotate retire-key` does not take the ops role (`rotation_role_not_supported`) until a command for it exists (03-13d)."},
+		{"server_no_restart", ca, "certlease-server needs no restart."},
+		{"server_window", ca, "One that runs across the install reads the signer's bundle again within 5 s and keeps a KRL for at most 5 s, so for about 10 s it may answer the KRL route with 503 and log one of two lines"},
+		{"server_window_later", ca, "`it names the later trust bundle v<N>: an ops-key change this server's status at v<M> has not caught up with`"},
+		{"server_window_earlier", ca, "`it names the earlier trust bundle v<N>: an ops-key change the signer has not yet published a KRL for`"},
+		{"server_window_persists", ca, "a line that persists means the signer has not started under the new bundle."},
+		{"server_window_unverified", ca, "The window of a server that runs across the install is UNVERIFIED end to end"},
+		{"server_floor", ca, "A server that is restarted keeps the KRL copy it served last as its version floor and logs `KRL copy kept as the version floor across an ops-key change`"},
+		{"hosts_wait", ca, "Each host applies the new bundle and the KRL the new key signed at its next poll once the server serves them, and keeps its last KRL until then."},
+		{"hosts_retire", ca, "Once it has verified the new bundle, it never applies a KRL the old key signed (`krl_signer_retired`)."},
+		{"earlier_key_by_other_means", ca, "A root-signed bundle that names an earlier ops key again is refused by the signer and by audit verify (`ops_key_not_newer`), but a host given such a bundle by other means than this signer accepts it"},
+		{"run_in_ci", ci, "`TestOpsKeyRotation` (the same job) rotates the ops key through certlease-server and an enrolled host"},
+		{"run_in_ci_unverified", ci, "UNVERIFIED: an ops-key rotation on the TPM and PIV backends end to end (the e2e test runs the agent backend), on a real host and network"},
+		// signer-install.md, the prepare section and the refusals.
+		{"si_prepare_ops", prep, "`--role ops` prepares the next generation of the ops key in the same way"},
+		{"si_prepare_ops_piv_slot", prep, "A prepared ops generation that no installed bundle names cannot be removed (03-13d), and with the piv backend it holds one of the shared generation slots, so prepare the ops key only for a ceremony that is planned."},
+		{"si_no_previous", si, "An ops-only change needs no `--previous`."},
+		{"si_not_newer_install", si, "`ops_key_not_newer`, at the install (its message says `bundle refused`): the successor names an ops key that is no stored ops generation above the one in force"},
+		{"si_not_newer_install_action", si, "The bundle is burned: prepare again on this signer and repeat the ceremony."},
+		{"si_rotated_key_unavailable", si, "`rotated_key_unavailable`, for the ops key: the new ops key does not open, or its signature of the challenge does not verify under the key the bundle names."},
+		{"si_not_newer_walk", si, "`ops_key_not_newer`, in a walk (its message says `log state mismatch` and names a leaf)"},
+		{"si_ops_krl_not_published", si, "`ops_krl_not_published`, at start: the start owed a KRL under the ops key in force and could not publish it."},
+		{"si_ops_krl_not_published_action", si, "Fix the cause the message names, then start the signer"},
+		// host-setup.md: what holds now.
+		{"hs_start_publish", hs, "The signer publishes one under the new key before it serves, at its first start under the newer bundle"},
+		{"hs_window_of_seconds", hs, "certlease-server serves it after a window of seconds, so the host gets it at its next poll after that."},
+		{"hs_hour_fallback", hs, "Only when the start publish was bypassed by an older signer does the wait last until its next revocation or its hourly republish"},
+		{"hs_run_in_ci", hs, "An ops-key rotation runs end to end in CI in `TestOpsKeyRotation`"},
+		{"hs_unverified_real_host", hs, "UNVERIFIED on a real host: the wait for the new key's KRL across a real network"},
+		// revoke.md: the 503 row names the start refusal.
+		{"revoke_503_row", rv, "or `ops_krl_not_published` (after an ops-key change the signer could not publish the KRL under the new key, so it refused to start"},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			win, err := sectionWindow(read(t, r.e.file), r.e)
+			if err != nil {
+				t.Fatalf("%s %s: %v", r.e.file, r.e.id, err)
+			}
+			if !strings.Contains(normalizeSpace(win), r.want) {
+				t.Errorf("%s (%q) lacks %q", r.e.file, "## "+r.e.section, r.want)
+			}
+		})
+	}
+	// The restart bound of the start refusal: systemd's interval, its
+	// burst within its window, and the command that clears a failed unit,
+	// as deploy/systemd/certlease-signer.service sets them.
+	t.Run("restart_bound", func(t *testing.T) {
+		const want = "systemd retries a transient sign failure every 5 s, at most 5 starts within 10 minutes, after which the unit stays failed until the operator runs `systemctl reset-failed certlease-signer` and starts it."
+		for _, e := range []*signingSection{ca, si} {
+			win, err := sectionWindow(read(t, e.file), e)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(normalizeSpace(win), want) {
+				t.Errorf("%s (%s) lacks the restart bound %q", e.file, e.id, want)
+			}
+		}
+		unit := normalizeSpace(string(readTestFile(t, filepath.Join("..", "..", "deploy", "systemd", "certlease-signer.service"))))
+		for _, line := range []string{"RestartSec=5s", "StartLimitBurst=5", "StartLimitIntervalSec=10min", "Restart=on-failure"} {
+			if !strings.Contains(unit, line) {
+				t.Errorf("certlease-signer.service lacks %q, which the restart bound states", line)
+			}
+		}
+	})
+	// The install block: the earlier files removed first as the signer's
+	// user, each copied under set -C, then install-bundle on the copied
+	// files with no --previous, every line before it ending in &&.
+	t.Run("install_block_no_previous", func(t *testing.T) {
+		win, err := sectionWindow(read(t, ca.file), ca)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var blocks [][]string
+		for _, b := range fencedBlocks(win) {
+			if slices.ContainsFunc(b, func(l string) bool { return strings.Contains(l, `"$S/incoming/`) && strings.Contains(l, "set -C") }) {
+				blocks = append(blocks, joinContinued(b))
+			}
+		}
+		if len(blocks) != 1 {
+			t.Fatalf("%d blocks copy into incoming under set -C, want exactly 1", len(blocks))
+		}
+		files := []string{`"$S/incoming/bundle.json"`, `"$S/incoming/bundle.json.sigs"`, `"$S/incoming/policy.json"`, `"$S/incoming/policy.json.sigs"`}
+		lines := blocks[0]
+		rm := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "runuser -u certlease-signer -- rm -f ") })
+		if rm < 0 {
+			t.Fatalf("the block removes nothing as the signer's user first:\n%s", strings.Join(lines, "\n"))
+		}
+		removed := strings.Fields(strings.TrimSuffix(strings.TrimPrefix(lines[rm], "runuser -u certlease-signer -- rm -f "), " &&"))
+		if !strings.HasSuffix(lines[rm], " &&") || !slices.Equal(slices.Sorted(slices.Values(removed)), slices.Sorted(slices.Values(files))) {
+			t.Fatalf("the rm line removes %q and must end in &&; want exactly %q", removed, files)
+		}
+		var copied []string
+		i := rm + 1
+		for ; i < len(lines); i++ {
+			m := installCopy.FindStringSubmatch(lines[i])
+			if m == nil {
+				break
+			}
+			copied = append(copied, m[1])
+		}
+		if !slices.Equal(slices.Sorted(slices.Values(copied)), slices.Sorted(slices.Values(files))) {
+			t.Fatalf("the consecutive copy lines after the rm write %q, want %q", copied, files)
+		}
+		if i >= len(lines) || !strings.HasPrefix(lines[i], switchRunuser+"certlease-signer install-bundle ") {
+			t.Fatalf("the line after the copies is not install-bundle behind %q:\n%s", switchRunuser, strings.Join(lines, "\n"))
+		}
+		if strings.Contains(lines[i], "--previous") {
+			t.Errorf("the ops-key install passes --previous: %s", lines[i])
+		}
+	})
+	// The sentences O10 replaced are gone.
+	t.Run("replaced_sentences_gone", func(t *testing.T) {
+		for _, g := range []struct {
+			file, gone string
+		}{
+			{"host-setup.md", "at most about an hour"},
+			{"host-setup.md", "no ceremony on main rotates the ops key yet"},
+		} {
+			if strings.Contains(normalizeSpace(read(t, g.file)), g.gone) {
+				t.Errorf("%s still says %q", g.file, g.gone)
+			}
+		}
+		adr := normalizeSpace(string(readTestFile(t, filepath.Join("..", "..", "docs", "adr", "0012-log-key-change-sealed-by-old-key.md"))))
+		if !strings.Contains(adr, "The ops key rotates by a plan of its own, now done: its procedure is `docs/runbooks/ca-rotation.md` \"Rotating the ops key\".") {
+			t.Error("ADR 0012 does not say that the ops-key rotation is done")
+		}
+	})
+	// No doc names the plan that built the ops-key rotation: it is
+	// complete, and every doc describes it in its end state, in prose and
+	// in code spans alike.
+	t.Run("no_doc_names_the_ops_plan", func(t *testing.T) {
+		plan := "03-13" + "c"
+		root := filepath.Join("..", "..", "docs")
+		n := 0
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			n++
+			for i, l := range strings.Split(string(readTestFile(t, path)), "\n") {
+				if strings.Contains(l, plan) {
+					t.Errorf("%s:%d names %s: %s", path, i+1, plan, strings.TrimSpace(l))
+				}
+			}
+			return nil
+		})
+		if err != nil || n == 0 {
+			t.Fatalf("walking docs: %d files, %v", n, err)
 		}
 	})
 }
