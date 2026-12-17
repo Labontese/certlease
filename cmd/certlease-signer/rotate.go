@@ -22,7 +22,7 @@ import (
 func init() {
 	register(command{
 		Name:    "ca-rotate",
-		Summary: "key rotation: prepare records the next key generation of a CA role or of the log key; retire-key removes a CA role's draining keys after a switch (signer stopped)",
+		Summary: "key rotation: prepare records the next key generation of a CA role, the log key or the ops key; retire-key removes a CA role's draining keys after a switch (signer stopped)",
 		Run:     runCARotate,
 	})
 }
@@ -134,14 +134,15 @@ func writeRetireResult(w io.Writer, res *signer.RetireResult) error {
 	return err
 }
 
-// runCARotatePrepare records the next key generation of a CA role (03-12)
-// or of the log key (03-13b) with signer.PrepareGeneration and writes the
-// prepare file a later root ceremony reads.
+// runCARotatePrepare records the next key generation of a CA role (03-12),
+// of the log key (03-13b) or of the ops key (03-13c) with
+// signer.PrepareGeneration and writes the prepare file a later root
+// ceremony reads.
 func runCARotatePrepare(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("ca-rotate prepare", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	stateDir := flags.String("state-dir", "", "state directory initialised by ca-init (required)")
-	role := flags.String("role", "", "the role to prepare a key generation for: user, host or machine (a CA key), or log (the log key) (required)")
+	role := flags.String("role", "", "the role to prepare a key generation for: user, host or machine (a CA key), or log (the log key) or ops (the ops key) (required)")
 	keyFP := flags.String("key", "", "SHA256:... selects the new key in the backend (agent; software and tpm: a key file you placed; piv refuses it); without it the backend creates one (software, tpm, piv)")
 	out := flags.String("out", "", "the prepare file for the root ceremony; must not exist (required)")
 	var backendOpts listFlag
