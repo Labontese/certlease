@@ -3,8 +3,8 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-13c-PLAN.md slices O1 to O7 of 10 done, O1 to O6 and the O4 follow-up merged, O7 not yet merged (O1 (#163): the builder's ops field, SuccessorOptions.OpsRotate. O2 (#164): audit verify accepts an ops-key change only to a newer logged ops generation, else ops_key_not_newer. O3 (#165): the first start after an ops change publishes the KRL under the ops key in force before the first connection, or refuses ops_krl_not_published. O4 (#166): certlease-server keeps a kept KRL copy under the previous ops key as its floor after a restart, names the window of an ops-key change in its log, and never serves a cached KRL under another ops key than the status bundle's. O5 (#167): every signer walk refuses an ops change to no newer logged ops generation (ops_key_not_newer) and a first logged bundle not naming ops generation 1. O4 follow-up (#168): a request that joins or starts a KRL refresh gets no KRL the refresh kept under another ops key than the one the request read, 503 instead. O6 (#169): install-bundle installs an ops-key change to a stored ops generation above the one in force, with the same algorithm and custody (else ops_key_not_newer), after the new key opens and signs a challenge that verifies under the bundle's ops key (else rotated_key_unavailable); no --previous, one bundle_install leaf, and the next start publishes the KRL under the new key. O7: ca-rotate prepare --role ops records the next ops generation without opening the ops key in force; retire-key of ops stays rotation_role_not_supported, naming 03-13d). 03-13b and 03-13r are complete; KEY-08 stays pending until 03-13c's last slice, O10"
-last_updated: "2026-12-16T23:36:40.000Z"
+stopped_at: "03-13c-PLAN.md complete: all ten slices done, O1 to O8 and the O4 follow-up merged, O9 and O10 in one pull request not yet merged (O1 (#163): the builder's ops field, SuccessorOptions.OpsRotate. O2 (#164): audit verify accepts an ops-key change only to a newer logged ops generation, else ops_key_not_newer. O3 (#165): the first start after an ops change publishes the KRL under the ops key in force before the first connection, or refuses ops_krl_not_published. O4 (#166): certlease-server keeps a kept KRL copy under the previous ops key as its floor after a restart, names the window of an ops-key change in its log, and never serves a cached KRL under another ops key than the status bundle's. O5 (#167): every signer walk refuses an ops change to no newer logged ops generation (ops_key_not_newer) and a first logged bundle not naming ops generation 1. O4 follow-up (#168): a request that joins or starts a KRL refresh gets no KRL the refresh kept under another ops key than the one the request read, 503 instead. O6 (#169): install-bundle installs an ops-key change to a stored ops generation above the one in force, with the same algorithm and custody (else ops_key_not_newer), after the new key opens and signs a challenge that verifies under the bundle's ops key (else rotated_key_unavailable); no --previous, one bundle_install leaf, and the next start publishes the KRL under the new key. O7 (#171): ca-rotate prepare --role ops records the next ops generation without opening the ops key in force; retire-key of ops stays rotation_role_not_supported, naming 03-13d. O8 (#170): root sign --ops-rotate FILE --ops-rotate-fingerprint builds an ops-key successor from the ops prepare file, refusing a wrong fingerprint (ops_rotate_fingerprint_mismatch) before anything is written. O9: TestOpsKeyRotation rotates the ops key end to end through certlease-server, an enrolled host and a server restart, in the e2e-keyrotation lane. O10: docs/runbooks/ca-rotation.md \"Rotating the ops key\" is the procedure, signer-install.md names the ops refusals, and no doc names 03-13c any more; O9 and O10 share one pull request). 03-13b, 03-13r and 03-13c are complete, and KEY-08 is complete; next in Phase 3 is 03-13d (restore cases and old keys)"
+last_updated: "2026-12-17T08:30:00.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
 state_head: cd1c98795c963feba8894048b12d113b32caecb8
@@ -12,7 +12,7 @@ progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 84
-  completed_plans: 79
+  completed_plans: 80
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-10-04)
 ## Current Position
 
 Phase: 03 (Linux Agent and Revocation) — EXECUTING
-Plan: 44 of 49
+Plan: 45 of 49
 Status: Ready to execute
 Last activity: 2026-10-24 — Phase 03 execution started
 

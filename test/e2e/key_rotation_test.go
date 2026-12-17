@@ -5,10 +5,14 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -16,6 +20,8 @@ import (
 
 	"github.com/Labontese/certlease/internal/agent/spool"
 	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/serverclient"
 	"github.com/Labontese/certlease/internal/signerclient"
 	"github.com/Labontese/certlease/internal/trust"
 	"github.com/Labontese/certlease/internal/wire"
@@ -621,4 +627,378 @@ func TestLogKeyRotation(t *testing.T) {
 		t.Fatalf("step 6: audit verify --previous E2 of the export after the second restart exited %d:\n%s", code, out)
 	}
 	t.Log(logRotLine)
+}
+
+// opsRotLine is logged once, as TestOpsKeyRotation's last statement, so
+// that the lane's log shows the test ran to its end (03-13c).
+const opsRotLine = "ops-key rotation: ops generation 2 took over through one ceremony, certlease-server kept its old-key copy as the floor across a restart, and the host followed with revocations on both sides"
+
+// opsRotKRLBound is how long after certlease-server's restart its KRL
+// route may take to answer 200 with a KRL under the new ops key: the design
+// bound is about 10 s (statusTTL plus krlTTL), and 30 s is the test's
+// (03-13c).
+const opsRotKRLBound = 30 * time.Second
+
+// keyRotKRLPublished is the KRL version in certlease revoke's answer line.
+var keyRotKRLPublished = regexp.MustCompile(`revoked: KRL v([0-9]+) published`)
+
+// keyRotServe starts certlease-signer serve on env's state as
+// serveStoppable does, and also returns the signer's log, which the
+// ops-key rotation reads for its start publish (03-13c).
+func keyRotServe(t *testing.T, env *signerEnv) (stop func(), log *syncBuffer) {
+	t.Helper()
+	cmd, log, done := startDaemon(t, "certlease-signer", envWithout("SSH_AUTH_SOCK"), signerBin,
+		"serve", "--state-dir", env.StateDir, "--socket", env.Socket, "--allow-uid", strconv.Itoa(os.Getuid()))
+	waitFor(t, "signer socket", done, log, func() bool { return isSocket(env.Socket) })
+	return func() {
+		t.Helper()
+		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+			t.Fatalf("stop serve: %v", err)
+		}
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+			t.Fatalf("serve did not exit after SIGTERM:\n%s", log.String())
+		}
+	}, log
+}
+
+// keyRotStopServer stops env's certlease-server with SIGTERM and waits
+// for it to exit (03-13c).
+func keyRotStopServer(t *testing.T, env *serverEnv) {
+	t.Helper()
+	if err := env.Cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("stop certlease-server: %v", err)
+	}
+	select {
+	case <-env.Done:
+	case <-time.After(15 * time.Second):
+		t.Fatalf("certlease-server did not exit after SIGTERM:\n%s", env.Stderr.String())
+	}
+}
+
+// keyRotStartServer starts certlease-server again with startServerEnv's
+// arguments: the same port, agent port, TLS leaf, signer socket and state
+// directory, so the enrolled host's fetcher and the admin's CLI reach it as
+// before and it reads the KRL copy it kept. It waits until /healthz
+// answers 200 and returns the moment the process was started (03-13c).
+func keyRotStartServer(t *testing.T, env *serverEnv) time.Time {
+	t.Helper()
+	args := []string{"serve", "--listen", "127.0.0.1:" + strconv.Itoa(env.Port), "--tls-cert", env.CA.CertPath, "--tls-key", env.CA.KeyPath,
+		"--signer-socket", env.Signer.Socket, "--state-dir", env.StateDir}
+	if env.AgentPort != 0 {
+		args = append(args, "--agent-listen", "127.0.0.1:"+strconv.Itoa(env.AgentPort))
+	}
+	started := time.Now()
+	env.Cmd, env.Stderr, env.Done = startDaemon(t, "certlease-server (restarted)", envWithout("SSH_AUTH_SOCK"), serverBin, args...)
+	waitFor(t, "certlease-server /healthz after the restart", env.Done, env.Stderr, func() bool {
+		r, err := env.get("/healthz")
+		return err == nil && r.code == http.StatusOK
+	})
+	return started
+}
+
+// keyRotKRLDoc decodes a KRL document (the KRL route's 200 answer, or
+// certlease-server's kept copy) and verifies it under b with b's
+// installation ID (03-13c).
+func keyRotKRLDoc(data []byte, b *trust.Bundle) (*krl.Manifest, error) {
+	doc, err := serverclient.DecodeKRLDocument(data)
+	if err != nil {
+		return nil, err
+	}
+	return krl.VerifyManifest(doc.Manifest, doc.Sig, doc.KRL, b, b.InstallationID, 0)
+}
+
+// keyRotApply is what the ops-key rotation reads of the applier's
+// last_apply, the bundle version included (03-13c).
+type keyRotApply struct {
+	BundleVersion uint64   `json:"bundle_version"`
+	KRLVersion    uint64   `json:"krl_version"`
+	SelfTest      string   `json:"self_test"`
+	Errors        []string `json:"errors"`
+}
+
+// keyRotLastApply is the last_apply of h's status.json, or nil.
+func keyRotLastApply(t *testing.T, h *agentHost) *keyRotApply {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(h.state, "status.json")) //nolint:gosec // test fixture
+	if err != nil {
+		return nil
+	}
+	var s struct {
+		LastApply *keyRotApply `json:"last_apply"`
+	}
+	if json.Unmarshal(b, &s) != nil {
+		return nil
+	}
+	return s.LastApply
+}
+
+// keyRotWaitApply waits up to within for a last apply of eh that is
+// clean (self-test pass, no error) on bundle version bundle with KRL
+// version at least krlVersion, and returns it; it fails with what and the
+// last apply.
+func keyRotWaitApply(t *testing.T, eh *enrolledHost, what string, within time.Duration, bundle, krlVersion uint64) *keyRotApply {
+	t.Helper()
+	for deadline := time.Now().Add(within); ; time.Sleep(200 * time.Millisecond) {
+		r := keyRotLastApply(t, eh.agentHost)
+		if r != nil && r.BundleVersion == bundle && r.KRLVersion >= krlVersion && r.SelfTest == "pass" && len(r.Errors) == 0 {
+			return r
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: no clean apply of bundle v%d with KRL v%d or later within %s (last apply %+v)\nrun log:\n%s\nfetch log:\n%s",
+				what, bundle, krlVersion, within, r, eh.run.String(), eh.fetch.String())
+		}
+	}
+}
+
+// keyRotHostCertCommitted waits up to 60 s until eh's applier has
+// committed its first host certificate (state/hostcert.json: one
+// committed entry, no install in progress). The apply that installs it
+// reloads sshd and commits only after its self-test reached the reloaded
+// sshd, so no later login check meets sshd restarting (03-13c).
+func keyRotHostCertCommitted(t *testing.T, eh *enrolledHost) {
+	t.Helper()
+	for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		var rec struct {
+			Committed  []json.RawMessage `json:"committed"`
+			InProgress bool              `json:"in_progress"`
+		}
+		b, err := os.ReadFile(filepath.Join(eh.state, "hostcert.json")) //nolint:gosec // test fixture
+		if err == nil && json.Unmarshal(b, &rec) == nil && len(rec.Committed) == 1 && !rec.InProgress {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no committed host certificate within 60 s of the join (hostcert.json: %s, %v)\nrun log:\n%s\nfetch log:\n%s",
+				b, err, eh.run.String(), eh.fetch.String())
+		}
+	}
+}
+
+// keyRotRevoked returns the KRL version in certlease revoke serial's
+// answer, out.
+func keyRotRevoked(t *testing.T, out string) uint64 {
+	t.Helper()
+	m := keyRotKRLPublished.FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("certlease revoke serial printed no KRL version:\n%s", out)
+	}
+	v, err := strconv.ParseUint(m[1], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// TestOpsKeyRotation (03-13c, D-14, KEY-08, REVOKE-01) rotates the ops
+// key end to end with the real binaries, through certlease-server and one
+// enrolled host whose fetcher and applier drive a real sshd, as
+// docs/runbooks/ca-rotation.md does: a revocation R1 and an export E1
+// before anything of the rotation; ca-rotate prepare --role ops with the
+// signer stopped; root sign --ops-rotate (a wrong fingerprint refused
+// first); certlease-server stopped; install-bundle with no --previous; the
+// signer started, which publishes the KRL under ops generation 2 before it
+// serves; certlease-server started again on its state directory, whose kept
+// copy is under ops generation 1. The KRL route then answers 200 under the
+// new key within the bound (the measured window logged), the host takes
+// bundle v2 with that KRL, a certificate issued after the rotation logs in,
+// R1 stays refused, a revocation R2 after the rotation is refused once the
+// host applied it, and the exported log verifies across the change (the
+// e2e-keyrotation lane, 9.5p1 and 10.5p1).
+func TestOpsKeyRotation(t *testing.T) {
+	// 1. Setup: certlease-server in front of a stoppable signer, with the
+	// agent listener, and web1 enrolled through it. The admin routes share
+	// one bucket per client address that holds 20 requests and refills one
+	// a second (internal/server/ratelimit.go); every admin request of the
+	// test is counted below. joinHostCert spends admin requests 1 to 7 (role
+	// add, host-group add and host-group map, a GET and a POST of the
+	// directory each, then host join-token), one per host pending poll
+	// (every 0.5 s, the first answer naming web1 within one 5 s fetcher
+	// poll) and three for host approve (GET pending hosts, GET and POST
+	// directory). The fetcher polls every 5 s (hostCertPoll): a 1 s fetcher
+	// would draw down the agent routes' bucket in a test this long. The
+	// approved host then gets its host certificate, whose install reloads
+	// sshd; the logins start once it is committed.
+	login := currentUser(t)
+	env := startServerEnv(t, serverOpts{PoPHosts: true, AgentListen: true, StoppableSigner: true})
+	sg := env.Signer
+	kr := hostCertKR(t, env)
+	keys := t.TempDir()
+	rootFP, rootsPub := sg.RootFingerprints[0], filepath.Join(filepath.Dir(sg.BundleDir), "roots.pub")
+	eh := joinHostCert(t, env, kr, "web1")
+	h := eh.agentHost
+	keyRotHostCertCommitted(t, eh)
+	v1 := readFile(t, filepath.Join(sg.BundleDir, "bundle.json"))
+	b1, err := trust.ParseBundle(v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp1 := fingerprint(t, sg.OpsPub)
+	c0 := issueAgentCert(t, sg, "c0", "role:ops")
+	c1 := issueAgentCert(t, sg, "c1", "role:ops")
+	h.wantAccepted(t, "step 1: c0 after the first apply", c0, login)
+	h.wantAccepted(t, "step 1: c1 before its revocation", c1, login)
+
+	// 2. R1 through the admin CLI (admin request 11, after joinHostCert's
+	// ten and its host pending polls): the host takes its KRL under bundle
+	// v1, refuses c1 and keeps c0. The KRL the server serves, and the copy
+	// it kept, are under ops generation 1 and name bundle 1.
+	r1 := keyRotRevoked(t, kr("revoke", "serial", c1.serial, "--reason", "e2e R1 before the ops-key rotation"))
+	keyRotWaitApply(t, eh, "step 2: R1's KRL on the host", 30*time.Second, 1, r1)
+	h.wantRefused(t, "step 2: c1 after R1", c1, login, "127.0.0.2", logRevoked)
+	h.wantAccepted(t, "step 2: c0 after R1", c0, login)
+	route := env.mustGet(t, serverclient.KRLPath)
+	if m, err := keyRotKRLDoc([]byte(route.body), b1); route.code != http.StatusOK || err != nil || m.KRLVersion < r1 || m.BundleVersion != 1 {
+		t.Fatalf("step 2: the KRL route answers %d (%v, manifest %+v), want 200 with KRL v%d or later under bundle v1's ops key", route.code, err, m, r1)
+	}
+	kept := filepath.Join(env.StateDir, "krl-served.json")
+	keptM, err := keyRotKRLDoc(readFile(t, kept), b1)
+	if err != nil || keptM.KRLVersion < r1 || keptM.BundleVersion != 1 {
+		t.Fatalf("step 2: certlease-server's kept copy %s: %v (manifest %+v), want KRL v%d or later under bundle v1's ops key", kept, err, keptM, r1)
+	}
+
+	// 3. E1 before anything of the rotation, then ops generation 2 prepared
+	// with the signer stopped (its key in the role agent).
+	e1 := sg.exportLog(t)
+	env.StopSigner()
+	k2 := filepath.Join(keys, "ops_g2")
+	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", "ops-g2", "-f", k2)
+	sshAdd(t, sg.RoleAgent, k2)
+	fp2 := fingerprint(t, k2+".pub")
+	prepared := filepath.Join(keys, "ops-g2.json")
+	if code, out := sg.signerCmd(t, "ca-rotate", "prepare", "--state-dir", sg.StateDir, "--role", "ops", "--key", fp2, "--out", prepared); code != 0 ||
+		!strings.Contains(out, "role ops generation 2 "+fp2) {
+		t.Fatalf("step 3: ca-rotate prepare --role ops exited %d:\n%s", code, out)
+	}
+
+	// 4. The ceremony: a wrong fingerprint is refused before anything is
+	// written; the right one signs, and root sign and trust verify each
+	// print the ops key's change and the unchanged log key.
+	wrong := filepath.Join(keys, "succ-wrong-fp")
+	if code, out := certleaseWithAgent(t, sg.RootAgent, "root", "sign", "--prev", sg.BundleDir, "--prev-sha256", trust.SHA256Hex(v1),
+		"--roots", rootsPub, "--threshold", "1", "--policy", filepath.Join(sg.BundleDir, "policy.json"), "--out-dir", wrong,
+		"--agent-key", rootFP, "--ops-rotate", prepared, "--ops-rotate-fingerprint", rootFP, "--confirm", "00000000"); code != 1 ||
+		!strings.Contains(out, "ops_rotate_fingerprint_mismatch") {
+		t.Fatalf("step 4: root sign with a wrong --ops-rotate-fingerprint exited %d, want 1 and ops_rotate_fingerprint_mismatch:\n%s", code, out)
+	}
+	if _, err := os.Stat(wrong); !os.IsNotExist(err) {
+		t.Fatalf("step 4: %s exists after the refused root sign (stat error %v)", wrong, err)
+	}
+	succ := filepath.Join(keys, "succ-ops-rotate")
+	out := keyRotCeremony(t, sg.RootAgent, rootFP, rootsPub, sg.BundleDir, trust.SHA256Hex(v1), succ,
+		"--ops-rotate", prepared, "--ops-rotate-fingerprint", fp2)
+	for _, want := range []string{"Ops key change: CHANGED " + fp1 + " -> " + fp2 + "\n", "Log key change: unchanged\n", "CA entries: unchanged\n"} {
+		if n := strings.Count(out, want); n != 2 {
+			t.Fatalf("step 4: root sign and trust verify print %q %d times, want once each:\n%s", want, n, out)
+		}
+	}
+	b2, err := trust.ParseBundle(readFile(t, filepath.Join(succ, "bundle.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 5. certlease-server stopped, the install with no --previous, and the
+	// signer started: it publishes the KRL under ops generation 2 before it
+	// serves (03-13c O3). A missing log line is an error, not the end of the
+	// test, so a run without the start publish also shows what it costs
+	// end to end in the steps below.
+	keyRotStopServer(t, env)
+	if code, out := sg.signerCmd(t, "install-bundle", "--state-dir", sg.StateDir,
+		"--bundle", filepath.Join(succ, "bundle.json"), "--policy", filepath.Join(succ, "policy.json")); code != 0 ||
+		!strings.Contains(out, "installed bundle version 2") || !strings.Contains(out, "ops         "+fp2+" ") {
+		t.Fatalf("step 5: install-bundle of the ops-key change exited %d, want version 2 with ops key %s:\n%s", code, fp2, out)
+	}
+	stop, signerLog := keyRotServe(t, sg)
+	env.StopSigner = stop
+	startPublish := `msg="KRL published under the ops key in force before serving" ops_generation=2 ops_key=` + fp2 + " bundle_version=2 "
+	for deadline := time.Now().Add(10 * time.Second); !strings.Contains(signerLog.String(), startPublish); time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Errorf("step 5: the signer's log has no start publish under ops generation 2 (%q):\n%s", startPublish, signerLog.String())
+			break
+		}
+	}
+
+	// 6. certlease-server started again on its state directory, whose kept
+	// copy is under ops generation 1: the KRL route answers 200 with a KRL
+	// under ops generation 2 within opsRotKRLBound of the restart, never
+	// 503 for good. The route's bucket per client address holds 30
+	// requests and refills one a second (internal/server/revoke.go), and the
+	// restarted server's starts full: a poll every 600 ms, about 50 within
+	// the bound, stays inside the 60 it allows. The server's log names the
+	// old-key copy kept as its floor (03-13c O4).
+	started := keyRotStartServer(t, env)
+	var (
+		m2    *krl.Manifest
+		codes []int
+	)
+	for {
+		r, err := env.get(serverclient.KRLPath)
+		if err == nil {
+			if r.code == http.StatusOK {
+				if m, verr := keyRotKRLDoc([]byte(r.body), b2); verr == nil && m.BundleVersion == 2 {
+					m2 = m
+					break
+				}
+			}
+			if len(codes) == 0 || codes[len(codes)-1] != r.code {
+				codes = append(codes, r.code)
+			}
+		}
+		if time.Since(started) > opsRotKRLBound {
+			t.Fatalf("step 6: no KRL under ops generation 2 on the KRL route within %s of certlease-server's restart (answers %v)\nserver log:\n%s",
+				opsRotKRLBound, codes, env.Stderr.String())
+		}
+		time.Sleep(600 * time.Millisecond)
+	}
+	window := time.Since(started)
+	if _, err := keyRotKRLDoc([]byte(env.mustGet(t, serverclient.KRLPath).body), b1); !errors.Is(err, krl.ErrSigner) {
+		t.Fatalf("step 6: the KRL the route serves verifies under bundle v1's ops key (%v), want krl.ErrSigner", err)
+	}
+	t.Logf("step 6: the KRL route answered 200 with KRL v%d under ops generation 2 %s after certlease-server's restart (earlier answers %v)",
+		m2.KRLVersion, window.Round(time.Millisecond), codes)
+	floor := "the copy " + kept + " this server kept (version " + strconv.FormatUint(keptM.KRLVersion, 10) +
+		") is signed by the ops key of the earlier trust bundle v1, not by that of the signer's trust bundle v2"
+	if !strings.Contains(env.Stderr.String(), floor) {
+		t.Fatalf("step 6: certlease-server's log does not name its kept copy as the floor (%q):\n%s", floor, env.Stderr.String())
+	}
+
+	// 7. The host takes bundle v2 with that KRL, with no krl_signer_retired
+	// (keyRotWaitApply wants a last apply with no error at all).
+	keyRotWaitApply(t, eh, "step 7: bundle v2 and the new-key KRL on the host", 30*time.Second, 2, m2.KRLVersion)
+
+	// 8. A certificate issued after the rotation logs in; R1 stays refused.
+	c2 := issueAgentCert(t, sg, "c2", "role:ops")
+	h.wantAccepted(t, "step 8: c2, issued after the rotation", c2, login)
+	h.wantRefused(t, "step 8: c1 (R1) after the rotation", c1, login, "127.0.0.3", logRevoked)
+
+	// 9. R2 through the admin CLI (admin request 1 of the restarted
+	// server, whose bucket starts full): the CLI exits 0 only when the KRL
+	// the server then serves verifies under its root-pinned bundle, and that
+	// KRL is under ops generation 2 alone. The host refuses c2 once it
+	// applied it, and keeps c0.
+	out = kr("revoke", "serial", c2.serial, "--reason", "e2e R2 after the ops-key rotation")
+	r2 := keyRotRevoked(t, out)
+	if !strings.Contains(out, "Checked: the server serves KRL v") || !strings.Contains(out, ", signed by the ops key of your root-pinned trust bundle") {
+		t.Fatalf("step 9: certlease revoke serial printed no confirmation against the root-pinned bundle:\n%s", out)
+	}
+	route = env.mustGet(t, serverclient.KRLPath)
+	if m, err := keyRotKRLDoc([]byte(route.body), b2); route.code != http.StatusOK || err != nil || m.KRLVersion < r2 || m.BundleVersion != 2 {
+		t.Fatalf("step 9: the KRL route answers %d (%v, manifest %+v), want 200 with KRL v%d or later under bundle v2's ops key", route.code, err, m, r2)
+	}
+	if _, err := keyRotKRLDoc([]byte(route.body), b1); !errors.Is(err, krl.ErrSigner) {
+		t.Fatalf("step 9: R2's KRL verifies under bundle v1's ops key (%v), want krl.ErrSigner", err)
+	}
+	keyRotWaitApply(t, eh, "step 9: R2's KRL on the host", 30*time.Second, 2, r2)
+	h.wantRefused(t, "step 9: c2 after R2", c2, login, "127.0.0.4", logRevoked)
+	h.wantAccepted(t, "step 9: c0 after R2", c0, login)
+
+	// 10. The export taken at the end verifies against the pinned root,
+	// alone and with --previous E1, and names trust bundle v2.
+	export := sg.exportLog(t)
+	for _, extra := range [][]string{nil, {"--previous", e1}} {
+		if code, out := auditVerify(t, sg, export, extra...); code != 0 || !strings.Contains(out, "trust bundle v2") {
+			t.Fatalf("step 10: audit verify %v of the export after the rotation exited %d, want 0 naming trust bundle v2:\n%s", extra, code, out)
+		}
+	}
+	t.Log(opsRotLine)
 }

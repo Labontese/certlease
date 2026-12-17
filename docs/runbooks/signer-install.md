@@ -490,6 +490,18 @@ cannot be removed (03-13d), and with the piv backend it holds one of the
 shared generation slots, so prepare the log key only for a ceremony that
 is planned.
 
+`--role ops` prepares the next generation of the ops key in the same way:
+the new key must have the custody of ops generation 1, prepare does not
+open the ops key in force, and the output line reads
+`role ops generation <N> ...`. The root ceremony reads its prepare file
+with `certlease root sign --ops-rotate`, and the install of that
+successor makes the new key the ops key: the procedure is "Rotating the
+ops key" in docs/runbooks/ca-rotation.md, and its refusals are in
+"Install an ops-key change" below. A prepared ops generation that no
+installed bundle names cannot be removed (03-13d), and with the piv
+backend it holds one of the shared generation slots, so prepare the ops
+key only for a ceremony that is planned.
+
 The refusals, by name, and what to do:
 
 - `rotation_role_not_supported`: prepare takes the roles user, host,
@@ -889,6 +901,51 @@ TestLogWalkRules, TestInstallBundlePreviousSeals, TestDoctorLogKeyInForce
 and, end to end with the real binaries, TestLogKeyRotation in the
 `e2e-keyrotation` job. UNVERIFIED: a log-key change on a real signer host
 and on the TPM and PIV backends.)
+
+### Install an ops-key change
+
+A successor signed with `certlease root sign --ops-rotate` changes the
+ops key, which signs the KRL (docs/runbooks/ca-rotation.md, "Rotating the
+ops key"). An ops-only change needs no `--previous`. Before anything is
+written, the install opens the new ops key and has it sign a challenge
+that must verify under the key the bundle names; it never opens the old
+ops key. It writes the bundle and one install entry, and the next start
+publishes the KRL under the new key before it accepts a connection. The
+refusals of an ops-key change, by name, and what to do:
+
+- `ops_key_not_newer`, at the install (its message says
+  `bundle refused`): the successor names an ops key that is no stored ops
+  generation above the one in force, or one stored with another algorithm
+  or custody. Nothing was written. The bundle is burned: prepare again on
+  this signer and repeat the ceremony.
+- `rotated_key_unavailable`, for the ops key: the new ops key does not
+  open, or its signature of the challenge does not verify under the key
+  the bundle names. Nothing was written. Check the backend. The bundle is
+  burned: prepare again and repeat the ceremony.
+- `ops_key_not_newer`, in a walk (its message says `log state mismatch`
+  and names a leaf): a logged bundle changes the ops key to no higher ops
+  generation logged before it. The database was rewritten: stop, do not edit
+  `signer.db`, keep the state directory as it is and do what "Install a
+  log-key change" above says for the log refusals of a walk.
+- `ops_krl_not_published`, at start: the start owed a KRL under the ops
+  key in force and could not publish it. The message names the ops
+  generation, its fingerprint, the bundle version and the cause
+  (`ops_key_unavailable`, `krl_too_large`, `revocations_not_logged` or a
+  failed trust check). The signer accepted no connection and issued
+  nothing. systemd restarts the signer after every failed exit except a
+  refused credential (exit 78), every 5 s, at most 5 starts within 10
+  minutes, after which the unit stays failed until the operator runs
+  `systemctl reset-failed certlease-signer` and starts it. A refused
+  credential is not restarted: fix the secret file first. Fix the cause
+  the message names, then run `systemctl reset-failed certlease-signer`
+  and start the signer; with `krl_too_large` that waits until the
+  revocation set shrinks, because the unit does not clear by itself.
+
+(Run in CI: TestOpsKeyRotationInstall, TestStartPublishUnderOpsKey,
+TestOpsWalkRules, TestDoctorOpsKeyRotation, TestPrepareOpsGeneration and,
+end to end with the real binaries, TestOpsKeyRotation in the
+`e2e-keyrotation` job. UNVERIFIED: an ops-key change on a real signer
+host and on the TPM and PIV backends.)
 
 ## Snapshot restore: check the clock first
 

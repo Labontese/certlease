@@ -23,6 +23,7 @@ transcript. Nothing below is secret, but the storage section is private.
 | CA switch: role, new active fingerprint, draining fingerprint, trusted until and install by as read by <name> from `root sign`; and the earliest trusted_until on doctor's pre-switch line for the same key, which the trusted until must be at or after | |
 | CA emergency: role, the retired fingerprint and, for a prepared key, the new active fingerprint as read from the signer console by <name>, who did not run prepare | |
 | Log key rotation: the new log key fingerprint as read from the signer console by <name>, who did not run prepare; and the old and new fingerprints and the new origin on the `Log key change: CHANGED` line of `root sign`, as read by <name> | |
+| Ops key rotation: the new ops key fingerprint as read from the signer console by <name>, who did not run prepare; and the old and new fingerprints on the `Ops key change: CHANGED` line of `root sign`, as read by <name> | |
 
 For a policy change, every custodian takes the changed field names from the
 `Agreed policy change` row and checks every value in the policy block of `root sign --prev`
