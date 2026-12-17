@@ -1397,12 +1397,12 @@ Before you start, five rules:
   not a higher generation than the one in force (`ops_key_not_newer`). An
   installed change is never undone: the only way to another ops key is a
   new prepare and a new ceremony.
-- **Agents first.** An agent older than this version gets no KRL it can
-  verify after the rotation, because every new KRL is signed by the new
-  key, so its revocations stop until it is upgraded, and it reports
-  `bundle_behind`. Upgrade the signer and the server, then every agent
-  together with its fetcher, before the prepare (UNVERIFIED for an older
-  build).
+- **Every agent upgraded before the rotation.** An agent older than this
+  version gets no KRL it can verify after the rotation, because every new
+  KRL is signed by the new key, so its revocations stop until it is
+  upgraded, and it reports `bundle_behind`. Upgrade in the usual order,
+  the signer and the server first, then every agent together with its
+  fetcher, and finish before the prepare (UNVERIFIED for an older build).
 - **The attacker must be out first.** A rotation never changes custody
   (`rotation_custody_mismatch`), so the new ops key is created in the
   backend that holds the old one. After a wholly compromised backend,
@@ -1529,6 +1529,14 @@ refusals writes nothing:
 - `rotated_key_unavailable`: the new ops key does not open, or its
   signature of the challenge does not verify under the key the bundle
   names. The bundle is burned; check the backend before the next prepare.
+- `bundle_key_unavailable`: the log key in force, which every install
+  opens to sign its entry, does not open; the message names the role and
+  the generation. The bundle is not burned. Do not start the signer: it
+  opens the same key at start and refuses the same way. Make the key open
+  in its backend (for the agent backend, load it into the ssh-agent
+  again) and run the install block again; if it cannot be made to open,
+  stop and escalate, as for a lost log key in force ("Rotating the log
+  key").
 - `ops_key_not_newer` from the walk (its message says
   `log state mismatch` and names a leaf): a logged bundle changed the ops
   key to no higher ops generation logged before it, so the database was
@@ -1538,10 +1546,10 @@ refusals writes nothing:
 
 A burned bundle is handled as in "Install the switch": destroy every copy
 of it, prepare again (step 2, the next generation) and repeat the
-ceremony from a fresh output directory. On a refusal of the install
-itself, start the signer again on the bundle in force, so that issuance
-is not left down; it signs every KRL with the old ops key, which the
-refusal left in force:
+ceremony from a fresh output directory. After `ops_key_not_newer` from
+the install or `rotated_key_unavailable`, start the signer again on the
+bundle in force, so that issuance is not left down; it signs every KRL
+with the old ops key, which the refusal left in force:
 
 ```
 systemctl start certlease-signer.service
@@ -1567,17 +1575,39 @@ fails, the signer refuses to start with `ops_krl_not_published`, naming
 the ops generation, its fingerprint, the bundle version and the cause:
 `ops_key_unavailable`, `krl_too_large`, `revocations_not_logged` or a
 failed trust check. It has accepted no connection and issued nothing.
-systemd retries a transient sign failure every 5 s, at most 5 starts
-within 10 minutes, after which the unit stays failed until the operator
-runs `systemctl reset-failed certlease-signer` and starts it. A refused
-credential (a PIN or an auth value) is not retried: fix the secret file,
-then start it. A `krl_too_large` blocks the start until the revocation
-set shrinks, as the revoked certificates expire (UNVERIFIED: no test
-fills the KRL across an ops rotation). `bundle_key_unavailable` at the
-start means that the new ops key of the bundle in force does not open:
-the install cannot be undone, so make the key open in its backend (for
-the agent backend, load it into the ssh-agent again) and start again, or
-stop and escalate.
+
+Neither `systemctl start` nor doctor, the export or audit verify shows
+whether the start publish happened: `systemctl start` returns once the
+binary has started, doctor does not check the KRL, and the export and its
+audit verify pass without the publish. So check it after the block, with
+`<N>` the new ops generation and `<V>` the new bundle version:
+
+```
+systemctl is-active certlease-signer
+journalctl -u certlease-signer -b --no-pager | grep -F 'msg="KRL published under the ops key in force before serving" ops_generation=<N> '
+```
+
+Go on only when the first prints `active` and the second prints one line,
+whose `ops_key=` is the new key's fingerprint and whose `bundle_version=`
+is `<V>`. Otherwise stop: the signer has not published under the new key.
+Read `journalctl -u certlease-signer` for `ops_krl_not_published` or
+`bundle_key_unavailable`.
+
+systemd restarts the signer after every failed exit except a refused
+credential (exit 78), every 5 s, at most 5 starts within 10 minutes,
+after which the unit stays failed until the operator runs
+`systemctl reset-failed certlease-signer` and starts it. A refused
+credential (a PIN or an auth value) is not restarted: fix the secret
+file, then start it. A `krl_too_large` refuses every start until the
+revocation set shrinks, as the revoked certificates expire, and the unit
+does not clear by itself: once it has shrunk, run
+`systemctl reset-failed certlease-signer` and start the signer
+(UNVERIFIED: no test fills the KRL across an ops rotation).
+`bundle_key_unavailable` at the start means that a key of the bundle in
+force does not open, the new ops key or the log key in force; the
+message names the role and the generation. The install cannot be undone,
+so make that key open in its backend (for the agent backend, load it
+into the ssh-agent again) and start again, or stop and escalate.
 
 The old ops key stays in the backend: `ca-rotate retire-key` does not
 take the ops role (`rotation_role_not_supported`) until a command for it
@@ -1596,8 +1626,9 @@ of two lines:
 - `it names the earlier trust bundle v<N>: an ops-key change the signer
   has not yet published a KRL for`: the server waits for the signer's
   KRL under the new key. With this version's signer that ends at its
-  start; a line that persists means the signer has not started under the
-  new bundle.
+  start. A line that persists means that a signer serving the new bundle
+  skipped the start publish: a binary older than this version, or one
+  downgraded after the install. Upgrade it and restart it.
 
 The window of a server that runs across the install is UNVERIFIED end to
 end: its unit tests run it against a test double of the signer, and

@@ -2893,7 +2893,8 @@ func TestOpsKeyRotationRunbook(t *testing.T) {
 		{"no_way_back", ca, "The signer and audit verify refuse an ops key that is not a higher generation than the one in force (`ops_key_not_newer`)."},
 		{"no_way_back_new_ceremony", ca, "An installed change is never undone: the only way to another ops key is a new prepare and a new ceremony."},
 		{"agents_first", ca, "An agent older than this version gets no KRL it can verify after the rotation, because every new KRL is signed by the new key, so its revocations stop until it is upgraded, and it reports `bundle_behind`."},
-		{"agents_first_order", ca, "Upgrade the signer and the server, then every agent together with its fetcher, before the prepare (UNVERIFIED for an older build)."},
+		{"agents_upgraded_rule", ca, "**Every agent upgraded before the rotation.**"},
+		{"agents_first_order", ca, "Upgrade in the usual order, the signer and the server first, then every agent together with its fetcher, and finish before the prepare (UNVERIFIED for an older build)."},
 		{"custody_unchanged", ca, "A rotation never changes custody (`rotation_custody_mismatch`), so the new ops key is created in the backend that holds the old one."},
 		{"compromised_order", ca, "After a wholly compromised backend, replace the keys one ceremony each, in this order: the CA keys (the emergency above), then the ops key, then the log key."},
 		{"attacker_out", ca, "The replacement helps only once the attacker no longer reaches the signer host, its backend or the unlock secret."},
@@ -2907,19 +2908,24 @@ func TestOpsKeyRotationRunbook(t *testing.T) {
 		{"refusal_rotated_key_unavailable", ca, "`rotated_key_unavailable`: the new ops key does not open, or its signature of the challenge does not verify under the key the bundle names. The bundle is burned; check the backend before the next prepare."},
 		{"refusal_not_newer_walk", ca, "`ops_key_not_newer` from the walk (its message says `log state mismatch` and names a leaf): a logged bundle changed the ops key to no higher ops generation logged before it, so the database was rewritten. Stop: the signer refuses to start on such a log too."},
 		{"refusal_burned", ca, "A burned bundle is handled as in \"Install the switch\": destroy every copy of it, prepare again (step 2, the next generation) and repeat the ceremony from a fresh output directory."},
-		{"refusal_restart", ca, "On a refusal of the install itself, start the signer again on the bundle in force, so that issuance is not left down; it signs every KRL with the old ops key, which the refusal left in force"},
+		{"refusal_bundle_key_unavailable", ca, "`bundle_key_unavailable`: the log key in force, which every install opens to sign its entry, does not open; the message names the role and the generation. The bundle is not burned. Do not start the signer: it opens the same key at start and refuses the same way."},
+		{"refusal_restart", ca, "After `ops_key_not_newer` from the install or `rotated_key_unavailable`, start the signer again on the bundle in force, so that issuance is not left down; it signs every KRL with the old ops key, which the refusal left in force"},
 		{"start_publish", ca, "Before it accepts a connection, the first start under the new bundle publishes the KRL under the new ops key, whatever the age of the last publish, and logs `KRL published under the ops key in force before serving` with the ops generation and the bundle version."},
 		{"start_publish_refused", ca, "If that publish fails, the signer refuses to start with `ops_krl_not_published`, naming the ops generation, its fingerprint, the bundle version and the cause"},
 		{"start_refused_nothing_issued", ca, "It has accepted no connection and issued nothing."},
-		{"start_refused_credential", ca, "A refused credential (a PIN or an auth value) is not retried: fix the secret file, then start it."},
-		{"start_krl_too_large", ca, "A `krl_too_large` blocks the start until the revocation set shrinks, as the revoked certificates expire"},
-		{"start_bundle_key_unavailable", ca, "`bundle_key_unavailable` at the start means that the new ops key of the bundle in force does not open: the install cannot be undone, so make the key open in its backend"},
+		{"start_publish_not_shown", ca, "Neither `systemctl start` nor doctor, the export or audit verify shows whether the start publish happened"},
+		{"start_publish_check_active", ca, "systemctl is-active certlease-signer"},
+		{"start_publish_check_journal", ca, "journalctl -u certlease-signer -b --no-pager | grep -F 'msg=\"KRL published under the ops key in force before serving\" ops_generation=<N> '"},
+		{"start_publish_check_go_on", ca, "Go on only when the first prints `active` and the second prints one line, whose `ops_key=` is the new key's fingerprint and whose `bundle_version=` is `<V>`. Otherwise stop: the signer has not published under the new key."},
+		{"start_refused_credential", ca, "A refused credential (a PIN or an auth value) is not restarted: fix the secret file, then start it."},
+		{"start_krl_too_large", ca, "A `krl_too_large` refuses every start until the revocation set shrinks, as the revoked certificates expire, and the unit does not clear by itself: once it has shrunk, run `systemctl reset-failed certlease-signer` and start the signer"},
+		{"start_bundle_key_unavailable", ca, "`bundle_key_unavailable` at the start means that a key of the bundle in force does not open, the new ops key or the log key in force; the message names the role and the generation."},
 		{"old_key_stays", ca, "The old ops key stays in the backend: `ca-rotate retire-key` does not take the ops role (`rotation_role_not_supported`) until a command for it exists (03-13d)."},
 		{"server_no_restart", ca, "certlease-server needs no restart."},
 		{"server_window", ca, "One that runs across the install reads the signer's bundle again within 5 s and keeps a KRL for at most 5 s, so for about 10 s it may answer the KRL route with 503 and log one of two lines"},
 		{"server_window_later", ca, "`it names the later trust bundle v<N>: an ops-key change this server's status at v<M> has not caught up with`"},
 		{"server_window_earlier", ca, "`it names the earlier trust bundle v<N>: an ops-key change the signer has not yet published a KRL for`"},
-		{"server_window_persists", ca, "a line that persists means the signer has not started under the new bundle."},
+		{"server_window_persists", ca, "A line that persists means that a signer serving the new bundle skipped the start publish: a binary older than this version, or one downgraded after the install."},
 		{"server_window_unverified", ca, "The window of a server that runs across the install is UNVERIFIED end to end"},
 		{"server_floor", ca, "A server that is restarted keeps the KRL copy it served last as its version floor and logs `KRL copy kept as the version floor across an ops-key change`"},
 		{"hosts_wait", ca, "Each host applies the new bundle and the KRL the new key signed at its next poll once the server serves them, and keeps its last KRL until then."},
@@ -2936,7 +2942,7 @@ func TestOpsKeyRotationRunbook(t *testing.T) {
 		{"si_rotated_key_unavailable", si, "`rotated_key_unavailable`, for the ops key: the new ops key does not open, or its signature of the challenge does not verify under the key the bundle names."},
 		{"si_not_newer_walk", si, "`ops_key_not_newer`, in a walk (its message says `log state mismatch` and names a leaf)"},
 		{"si_ops_krl_not_published", si, "`ops_krl_not_published`, at start: the start owed a KRL under the ops key in force and could not publish it."},
-		{"si_ops_krl_not_published_action", si, "Fix the cause the message names, then start the signer"},
+		{"si_ops_krl_not_published_action", si, "Fix the cause the message names, then run `systemctl reset-failed certlease-signer` and start the signer; with `krl_too_large` that waits until the revocation set shrinks, because the unit does not clear by itself."},
 		// host-setup.md: what holds now.
 		{"hs_start_publish", hs, "The signer publishes one under the new key before it serves, at its first start under the newer bundle"},
 		{"hs_window_of_seconds", hs, "certlease-server serves it after a window of seconds, so the host gets it at its next poll after that."},
@@ -2960,7 +2966,7 @@ func TestOpsKeyRotationRunbook(t *testing.T) {
 	// burst within its window, and the command that clears a failed unit,
 	// as deploy/systemd/certlease-signer.service sets them.
 	t.Run("restart_bound", func(t *testing.T) {
-		const want = "systemd retries a transient sign failure every 5 s, at most 5 starts within 10 minutes, after which the unit stays failed until the operator runs `systemctl reset-failed certlease-signer` and starts it."
+		const want = "systemd restarts the signer after every failed exit except a refused credential (exit 78), every 5 s, at most 5 starts within 10 minutes, after which the unit stays failed until the operator runs `systemctl reset-failed certlease-signer` and starts it."
 		for _, e := range []*signingSection{ca, si} {
 			win, err := sectionWindow(read(t, e.file), e)
 			if err != nil {
@@ -3029,6 +3035,12 @@ func TestOpsKeyRotationRunbook(t *testing.T) {
 			file, gone string
 		}{
 			{"host-setup.md", "at most about an hour"},
+			// The fix round: wrong statements of the first text.
+			{"ca-rotation.md", "a line that persists means the signer has not started under the new bundle"},
+			{"ca-rotation.md", "systemd retries a transient sign failure"},
+			{"signer-install.md", "systemd retries a transient sign failure"},
+			{"ca-rotation.md", "On a refusal of the install itself"},
+			{"ca-rotation.md", "**Agents first.**"},
 			{"host-setup.md", "no ceremony on main rotates the ops key yet"},
 		} {
 			if strings.Contains(normalizeSpace(read(t, g.file)), g.gone) {

@@ -932,12 +932,14 @@ refusals of an ops-key change, by name, and what to do:
   generation, its fingerprint, the bundle version and the cause
   (`ops_key_unavailable`, `krl_too_large`, `revocations_not_logged` or a
   failed trust check). The signer accepted no connection and issued
-  nothing. systemd retries a transient sign failure every 5 s, at most 5
-  starts within 10 minutes, after which the unit stays failed until the
-  operator runs `systemctl reset-failed certlease-signer` and starts it.
-  A refused credential is not retried: fix the secret file first. Fix the
-  cause the message names, then start the signer; with `krl_too_large`
-  the start waits until the revocation set shrinks.
+  nothing. systemd restarts the signer after every failed exit except a
+  refused credential (exit 78), every 5 s, at most 5 starts within 10
+  minutes, after which the unit stays failed until the operator runs
+  `systemctl reset-failed certlease-signer` and starts it. A refused
+  credential is not restarted: fix the secret file first. Fix the cause
+  the message names, then run `systemctl reset-failed certlease-signer`
+  and start the signer; with `krl_too_large` that waits until the
+  revocation set shrinks, because the unit does not clear by itself.
 
 (Run in CI: TestOpsKeyRotationInstall, TestStartPublishUnderOpsKey,
 TestOpsWalkRules, TestDoctorOpsKeyRotation, TestPrepareOpsGeneration and,
