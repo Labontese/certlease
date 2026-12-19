@@ -160,7 +160,7 @@ Plans:
   4. Users connect to enrolled hosts without a TOFU prompt: agents obtain and renew host certificates by proof of possession of the host key, and `sshcm` manages the `@cert-authority` known_hosts line and the revoked host keys list. Machine/automation identities obtain day-scale certificates within role caps.
   5. Admin rotates a CA key with no failed logins (old and new trusted in parallel until heartbeats show every host converged), and with the server down an offline break-glass CA still grants login to the dedicated emergency account and to nothing else.
 
-**Plans:** 44/49 plans executed in 48 waves. They execute and merge one at a time, each PR through an owner merge gate (01-SKELETON.md "Delivery Protocol", branches `p03/NN-slug`). Plan numbers are identifiers; waves decide order.
+**Plans:** 45/48 plans executed in 47 waves (03-13d moved to Phase 6 on 2026-12-17, see there). They execute and merge one at a time, each PR through an owner merge gate (01-SKELETON.md "Delivery Protocol", branches `p03/NN-slug`). Plan numbers are identifiers; waves decide order.
 
 Plans:
 **Wave 1**
@@ -297,15 +297,12 @@ Plans:
 - [x] 03-13c-PLAN.md — Key rotation, the ops key (D-14, KEY-08): root-signed ops-key rotation, the KRL and the server across it (in ten slices, all done; O1, the builder's ops field, O2, audit verify across an ops-key change, O3, the start publish under the ops key in force, O4, certlease-server across an ops-key change, O5, every signer walk's ops-key rule, O6, install-bundle installs an ops-key change, O7, ca-rotate prepare --role ops, O8, root sign --ops-rotate, O9, TestOpsKeyRotation end to end through certlease-server, and O10, the runbook procedure)
 
 **Wave 45** *(blocked on Wave 44 completion)*
-- [ ] 03-13d-PLAN.md — Key rotation, restore cases and old keys (D-14, KEY-08): lost bundle and generation after a restore, removal of retired keys from the backend
-
-**Wave 46** *(blocked on Wave 45 completion)*
 - [ ] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13)
 
-**Wave 47** *(blocked on Wave 46 completion)*
+**Wave 46** *(blocked on Wave 45 completion)*
 - [ ] 03-15-PLAN.md — D-01 checkpoint, rehearsal, then the owner's real offline v4 ceremony (closes KEY-07), directory rebind, TEST roots C and D destroyed
 
-**Wave 48** *(blocked on Wave 47 completion)*
+**Wave 47** *(blocked on Wave 46 completion)*
 - [ ] 03-16-PLAN.md — Homelab dogfood: enroll the owner's hosts, take over the 02-14 hosts, drills (revocation, no TOFU, corrupt file, break-glass, machine, rotation if chosen, forget and re-enrollment)
 
 **Phase close (after verification):** the README quickstart (install server, signer and agent, first certificate) on branch `p03/close`, per the documentation convention.
@@ -362,7 +359,8 @@ Plans:
   4. A new admin can install from the install guide and follow published runbooks for CA rotation, break-glass and restore, backed by a documented threat model.
   5. An external security review is completed and its findings are resolved or documented before the first public release.
 
-**Plans**: TBD
+**Plans**: TBD, plus one plan moved here from Phase 3:
+- [ ] 03-13d-PLAN.md — Key rotation, restore cases and old keys (D-14): lost bundle and generation after a restore, removal of retired keys from the backend. Moved from Phase 3 by the owner on 2026-12-17, so that Phase 3 closes with the ceremony and dogfood; it runs before the backup and restore work of OPS-03, which it feeds. The plan keeps its identifier and its file in the Phase 3 folder, so every runbook and refusal that names 03-13d stays correct.
 **UI hint**: no
 **Docs**: the collected documentation pass (install guide, CLI reference, architecture overview, user-facing threat model) with `gsd-doc-writer` and `gsd-doc-verifier`, per the documentation convention.
 **Research**: Standard patterns (GoReleaser, cosign, SLSA provenance, cyclonedx-gomod). Also run the PITFALLS "looks done but isn't" checklist and per-platform rotation and break-glass drills.
@@ -376,7 +374,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Trust Core | 21/21 | In Progress|  |
 | 2. Passkey Login MVP | 14/14 | Complete    | 2026-10-23 |
-| 3. Linux Agent and Revocation | 45/49 | In Progress | - |
+| 3. Linux Agent and Revocation | 45/48 | In Progress | - |
 | 4. Insider Resistance and Web UI | 0/TBD | Not started | - |
 | 5. Visibility and Cross-Platform Agents | 0/TBD | Not started | - |
 | 6. Hardening and Release | 0/TBD | Not started | - |
