@@ -19,8 +19,11 @@ import (
 // Break-glass certificates (03-14): the kbg1 key ID and the break-glass
 // profile in Build.
 
-// breakglassNow is the issuance time of every break-glass test request.
-var breakglassNow = time.Unix(1_700_000_000, 0)
+// breakglassUnix and breakglassNow are the issuance time of every
+// break-glass test request.
+const breakglassUnix = 1_700_000_000
+
+var breakglassNow = time.Unix(breakglassUnix, 0)
 
 // breakglassBudget is the key ID budget docs/format-registry.md derives
 // from sshd's log line.
@@ -37,7 +40,7 @@ func breakglassReq(t *testing.T) (Request, ssh.Signer) {
 		Principals:      []string{BreakglassPrincipal},
 		Now:             breakglassNow,
 		ValidFor:        time.Hour,
-		BreakglassKeyID: BreakglassKeyID{Operator: "owner", At: uint64(breakglassNow.Unix()), Serial: 42},
+		BreakglassKeyID: BreakglassKeyID{Operator: "owner", At: breakglassUnix, Serial: 42},
 		Serial:          42,
 	}, newEd25519Signer(t)
 }
@@ -148,7 +151,7 @@ func TestBuildBreakglass(t *testing.T) {
 		if !maps.Equal(c.Extensions, map[string]string{"permit-pty": ""}) || len(c.CriticalOptions) != 0 {
 			t.Fatalf("extensions %v, critical options %v", c.Extensions, c.CriticalOptions)
 		}
-		if c.ValidAfter != uint64(breakglassNow.Add(-backdate).Unix()) || c.ValidBefore != uint64(breakglassNow.Add(time.Hour).Unix()) {
+		if c.ValidAfter != breakglassUnix-uint64(backdate/time.Second) || c.ValidBefore != breakglassUnix+uint64(time.Hour/time.Second) {
 			t.Fatalf("valid %d to %d", c.ValidAfter, c.ValidBefore)
 		}
 	})
@@ -202,7 +205,7 @@ func TestBuildBreakglass(t *testing.T) {
 		wantRefused(t, c, err, ErrSerial)
 	})
 	t.Run("at_differs_from_now_refused", func(t *testing.T) {
-		for _, at := range []uint64{uint64(breakglassNow.Unix()) - 1, uint64(breakglassNow.Unix()) + 1, 0} {
+		for _, at := range []uint64{breakglassUnix - 1, breakglassUnix + 1, 0} {
 			req, ca := breakglassReq(t)
 			req.BreakglassKeyID.At = at
 			c, err := Build(req, ca, rand.Reader)
