@@ -163,6 +163,37 @@ func ParseKeyID(s string) (KeyID, error) {
 	return k, nil
 }
 
+// BreakglassKeyID is the key ID of a break-glass certificate (03-14):
+//
+//	kbg1/sub={operator}/at={unix seconds}/ser={serial}
+//
+// The operator follows kr1's subject grammar (at most 64 bytes); at, the
+// issuance time in Unix seconds, and the serial are decimals without
+// leading zeros, and the serial is not 0. The longest kbg1 key ID is 122
+// bytes, within the 211-byte key ID budget (docs/format-registry.md).
+// ParseKeyID never accepts it, so no path that asks whether a certificate
+// is one of the signer's takes a break-glass certificate for one;
+// ParseBreakglassKeyID reads it, and Build signs it only under
+// BreakglassProfile.
+type BreakglassKeyID struct {
+	Operator string
+	At       uint64
+	Serial   uint64
+}
+
+const keyIDPrefixKbg1 = "kbg1/"
+
+// String formats the key ID. It does not validate; use
+// ParseBreakglassKeyID on the result (Build does) to check it.
+func (k BreakglassKeyID) String() string {
+	return fmt.Sprintf("kbg1/sub=%s/at=%d/ser=%d", k.Operator, k.At, k.Serial)
+}
+
+// ParseBreakglassKeyID parses a kbg1 key ID strictly (03-14).
+func ParseBreakglassKeyID(s string) (BreakglassKeyID, error) {
+	return BreakglassKeyID{}, fmt.Errorf("%w: kbg1 is not parsed yet", ErrKeyID)
+}
+
 // parseRoles parses the roles field of a kr2 key ID: 1 to 16 role names,
 // sorted, unique, joined by "+".
 func parseRoles(s string) ([]string, error) {

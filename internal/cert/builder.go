@@ -33,6 +33,30 @@ type Profile struct {
 	// (TestReservedPrincipalsGuard), so Build signs the prefix, and
 	// CheckIssued passes it, for probe certificates alone.
 	ReservedPrincipals bool
+	// breakglass marks the break-glass profile (03-14). Only
+	// BreakglassProfile sets it, and only internal/breakglass calls that
+	// (TestBreakglassProfileGuard).
+	breakglass bool
+}
+
+// The break-glass certificate's fixed principal and longest lifetime
+// (03-14).
+const (
+	BreakglassPrincipal = "breakglass"
+	BreakglassMaxTTL    = time.Hour
+)
+
+// BreakglassProfile returns the break-glass profile (03-14): a user
+// certificate for principal BreakglassPrincipal, permit-pty only, no
+// critical options, valid for at most BreakglassMaxTTL, with a kbg1 key ID
+// (Request.BreakglassKeyID).
+func BreakglassProfile() Profile {
+	return Profile{
+		CertType:          ssh.UserCert,
+		MaxTTL:            BreakglassMaxTTL,
+		DefaultExtensions: map[string]string{"permit-pty": ""},
+		breakglass:        true,
+	}
 }
 
 // The names reserved for probe certificates (03-10, Q4): the principal
@@ -77,12 +101,15 @@ func DefaultUserProfile() Profile {
 // Request is everything Build needs. Every field must be set explicitly;
 // zero values are refused.
 type Request struct {
-	Profile         Profile
-	Subject         ssh.PublicKey
-	Principals      []string
-	Now             time.Time
-	ValidFor        time.Duration
-	KeyID           KeyID
+	Profile    Profile
+	Subject    ssh.PublicKey
+	Principals []string
+	Now        time.Time
+	ValidFor   time.Duration
+	KeyID      KeyID
+	// BreakglassKeyID is the kbg1 key ID of a break-glass certificate
+	// (03-14), set instead of KeyID and only under BreakglassProfile.
+	BreakglassKeyID BreakglassKeyID
 	Serial          uint64
 	ExtraExtensions map[string]string
 	CriticalOptions map[string]string
