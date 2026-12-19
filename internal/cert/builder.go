@@ -48,8 +48,11 @@ const (
 
 // BreakglassProfile returns the break-glass profile (03-14): a user
 // certificate for principal BreakglassPrincipal, permit-pty only, no
-// critical options, valid for at most BreakglassMaxTTL, with a kbg1 key ID
-// (Request.BreakglassKeyID).
+// critical options, valid until at most BreakglassMaxTTL after issuance
+// (the window starts 5 min earlier, as Build backdates every
+// certificate), with a kbg1 key ID (Request.BreakglassKeyID). It is the
+// only profile Build and CheckIssued accept principal
+// BreakglassPrincipal under.
 func BreakglassProfile() Profile {
 	return Profile{
 		CertType:          ssh.UserCert,
@@ -79,15 +82,17 @@ var ErrReservedPrincipal = fmt.Errorf("%w: the principal prefix %s is reserved f
 // the signer refuses it as bad_principal.
 var ErrBreakglassPrincipal = fmt.Errorf("%w: the principal %s is reserved for break-glass certificates", ErrPrincipal, BreakglassPrincipal)
 
-// checkReserved refuses a principal with ReservedPrincipalPrefix unless
-// allowed is set.
-func checkReserved(principals []string, allowed bool) error {
-	if allowed {
-		return nil
-	}
-	for i, p := range principals {
-		if strings.HasPrefix(p, ReservedPrincipalPrefix) {
+// checkReserved refuses a principal with ReservedPrincipalPrefix unless p
+// sets ReservedPrincipals, and the principal BreakglassPrincipal unless p
+// is BreakglassProfile (03-14). Build and CheckIssued both call it, so
+// they stay in step.
+func checkReserved(principals []string, p Profile) error {
+	for i, name := range principals {
+		if !p.ReservedPrincipals && strings.HasPrefix(name, ReservedPrincipalPrefix) {
 			return fmt.Errorf("%w (principal %d)", ErrReservedPrincipal, i)
+		}
+		if !p.breakglass && name == BreakglassPrincipal {
+			return fmt.Errorf("%w (principal %d)", ErrBreakglassPrincipal, i)
 		}
 	}
 	return nil
@@ -138,7 +143,7 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 	if err := ValidatePrincipals(req.Principals); err != nil {
 		return nil, err
 	}
-	if err := checkReserved(req.Principals, req.Profile.ReservedPrincipals); err != nil {
+	if err := checkReserved(req.Principals, req.Profile); err != nil {
 		return nil, err
 	}
 	if req.Serial == 0 {
@@ -343,7 +348,7 @@ func CheckIssued(c *ssh.Certificate, p Profile, issuedFrom, issuedTo time.Time) 
 	if err := ValidatePrincipals(c.ValidPrincipals); err != nil {
 		return err
 	}
-	if err := checkReserved(c.ValidPrincipals, p.ReservedPrincipals); err != nil {
+	if err := checkReserved(c.ValidPrincipals, p); err != nil {
 		return err
 	}
 	if c.Serial == 0 {

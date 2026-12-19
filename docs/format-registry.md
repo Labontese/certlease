@@ -227,14 +227,14 @@ Recorded exceptions (03-14d): an issue request v1 is accepted only where the sig
 
 ## Reserved names
 
-Names reserved for probe certificates (03-10). They are refused everywhere else:
+Names reserved for probe certificates (03-10) and break-glass certificates (03-14). They are refused everywhere else:
 
 | Name | Reserved for | Rule |
 |---|---|---|
 | `certlease-probe:` | principal prefix of a probe certificate (`certlease-probe:<host>`) | `cert.Build` and `cert.CheckIssued` refuse it unless the profile is `certprofile.ProbeProfile` (`cert.ReservedPrincipalPrefix`, `ErrReservedPrincipal`). The signer refuses a new directory with a role principal that has it (`principal_reserved`) |
 | `certlease-probe` | the probe account on a host | the signer refuses a new directory that maps it as a host-group account (`account_reserved`; `cert.ReservedAccountName`) |
 | `probe.` | key ID subject prefix of a probe certificate under `ca=machine` (`sub=probe.<host>`) | the signer refuses a new directory with a machine of that name and a machine request for one (`machine_name_reserved`, install and issuance); the signer and audit refuse a machine subject revoke of such a name (`subject_reserved`) (03-11) |
-| `breakglass` | the principal of every break-glass certificate (03-14; `cert.BreakglassPrincipal`) | `cert.Build` under the break-glass profile signs this principal and no other, with a kbg1 key ID, permit-pty alone and at most 1 h. Unlike the names above, it is not refused under other profiles: a host or machine may carry the name |
+| `breakglass` | the principal of every break-glass certificate (03-14; `cert.BreakglassPrincipal`) | `cert.Build` and `cert.CheckIssued` refuse it under every profile but `cert.BreakglassProfile`: user, host, machine and probe (`ErrBreakglassPrincipal`, an `ErrPrincipal`, which the signer reports as `bad_principal`). Under that profile Build signs this principal and no other, with a kbg1 key ID and permit-pty alone, valid until at most 1 h after issuance; the window starts 5 min earlier |
 
 A directory already stored with such a name still loads and verifies. A login that would carry the prefix is refused at issuance.
 
