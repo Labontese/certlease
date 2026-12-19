@@ -82,9 +82,9 @@ Recorded as FACT lines, never asserted:
 - An sk-ssh-ed25519@openssh.com CA created through sk-dummy, alone in the block's CA list,
   signing a break-glass certificate.
 
-**FACT lines (local runs, 2026-12-19).** The two OpenSSH builds from the local cache, each run
-inside the namespace wrapper (see "Verify"). CI's lines are added when P1's checks have run.
-`<dir>` stands for the test's temporary directory.
+**FACT lines (2026-12-19).** The two OpenSSH builds from the local cache, each run inside the
+namespace wrapper (see "Verify"). Both e2e lanes of P1's checks on 164c66b printed the same
+eight lines, byte for byte. `<dir>` stands for the test's temporary directory.
 
 ```
 FACT B1 KRL OpenSSH_9.5p1: as the Match block's RevokedKeys, a zero-byte file: accepted; a header-only KRL (internal/krl, no sections): accepted
@@ -105,8 +105,8 @@ What they settle for the later slices:
   the global file lists. The break-glass certificate still logs in with both lines.
 - **Q2 (Bsk).** Both builds accept a certificate from an sk-ed25519 CA through sk-dummy.
 
-No local FACT line contradicts owner decision Q2 or Q3. The outcome of the checkpoint after B1
-is recorded once CI's lines are in.
+**Checkpoint after B1.** No FACT line, local or in CI, contradicts owner decision Q2 or Q3, so
+the plan goes on without asking the owner again.
 
 **Verify.** The plan's B1 verify ran with two changes. The prefix named the local cache
 directory (deviation 1). The go commands ran inside the namespace wrapper of 03-13b S8: `unshare
@@ -139,7 +139,6 @@ call, after the last edit and before each commit: e2e.yml and breakglass_test.go
 this file, ROADMAP.md and STATE.md for this record.
 
 **UNVERIFIED.**
-- CI's FACT lines and the new PASS step on both lanes. This record precedes P1's checks.
 - An actual password login. A non-root sshd cannot check a password, so the FACT records the
   method list sshd offers (no `password` for the account), not a refused password.
 - An sk-ecdsa CA, and FIDO on real hardware: Bsk, 03-15 and 03-16.
