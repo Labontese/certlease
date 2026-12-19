@@ -92,7 +92,8 @@ func (k KeyID) Equal(o KeyID) bool {
 }
 
 // ParseKeyID parses a kr1, kr2 or kr3 key ID strictly. A kr3 key ID needs
-// ca host or machine.
+// ca host or machine. It refuses a kbg1 key ID (03-14), which only
+// ParseBreakglassKeyID reads.
 func ParseKeyID(s string) (KeyID, error) {
 	var k KeyID
 	if len(s) > MaxKeyIDLen {
@@ -109,6 +110,8 @@ func ParseKeyID(s string) (KeyID, error) {
 	case strings.HasPrefix(s, keyIDPrefixKr3):
 		rest, kr3 = s[len(keyIDPrefixKr3):], true
 		names = []string{"ca", "sub", "req", "pol", "dir", "ser"}
+	case strings.HasPrefix(s, keyIDPrefixKbg1):
+		return k, fmt.Errorf("%w: a kbg1 key ID names a break-glass certificate, never one of the signer's (03-14)", ErrKeyID)
 	default:
 		return k, fmt.Errorf("%w: missing kr1, kr2 or kr3 prefix", ErrKeyID)
 	}
@@ -189,9 +192,44 @@ func (k BreakglassKeyID) String() string {
 	return fmt.Sprintf("kbg1/sub=%s/at=%d/ser=%d", k.Operator, k.At, k.Serial)
 }
 
-// ParseBreakglassKeyID parses a kbg1 key ID strictly (03-14).
+// ParseBreakglassKeyID parses a kbg1 key ID strictly (03-14). It accepts
+// no kr1, kr2 or kr3 key ID.
 func ParseBreakglassKeyID(s string) (BreakglassKeyID, error) {
-	return BreakglassKeyID{}, fmt.Errorf("%w: kbg1 is not parsed yet", ErrKeyID)
+	if len(s) > MaxKeyIDLen {
+		return BreakglassKeyID{}, fmt.Errorf("%w: longer than %d bytes", ErrKeyID, MaxKeyIDLen)
+	}
+	rest, ok := strings.CutPrefix(s, keyIDPrefixKbg1)
+	if !ok {
+		return BreakglassKeyID{}, fmt.Errorf("%w: missing kbg1 prefix", ErrKeyID)
+	}
+	names := []string{"sub", "at", "ser"}
+	parts := strings.Split(rest, "/")
+	if len(parts) != len(names) {
+		return BreakglassKeyID{}, fmt.Errorf("%w: want %d fields, got %d", ErrKeyID, len(names), len(parts))
+	}
+	vals := map[string]string{}
+	for i, part := range parts {
+		name, val, ok := strings.Cut(part, "=")
+		if !ok || name != names[i] {
+			return BreakglassKeyID{}, fmt.Errorf("%w: field %d is not %q", ErrKeyID, i, names[i])
+		}
+		vals[name] = val
+	}
+	if !keyIDSubjectRE.MatchString(vals["sub"]) {
+		return BreakglassKeyID{}, fmt.Errorf("%w: invalid operator", ErrKeyID)
+	}
+	k := BreakglassKeyID{Operator: vals["sub"]}
+	var err error
+	if k.At, err = parseDecimal(vals["at"]); err != nil {
+		return BreakglassKeyID{}, fmt.Errorf("%w: invalid issuance time: %w", ErrKeyID, err)
+	}
+	if k.Serial, err = parseDecimal(vals["ser"]); err != nil {
+		return BreakglassKeyID{}, fmt.Errorf("%w: invalid serial: %w", ErrKeyID, err)
+	}
+	if k.Serial == 0 {
+		return BreakglassKeyID{}, fmt.Errorf("%w: serial 0", ErrKeyID)
+	}
+	return k, nil
 }
 
 // parseRoles parses the roles field of a kr2 key ID: 1 to 16 role names,

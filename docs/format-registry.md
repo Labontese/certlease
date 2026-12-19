@@ -234,6 +234,7 @@ Names reserved for probe certificates (03-10). They are refused everywhere else:
 | `certlease-probe:` | principal prefix of a probe certificate (`certlease-probe:<host>`) | `cert.Build` and `cert.CheckIssued` refuse it unless the profile is `certprofile.ProbeProfile` (`cert.ReservedPrincipalPrefix`, `ErrReservedPrincipal`). The signer refuses a new directory with a role principal that has it (`principal_reserved`) |
 | `certlease-probe` | the probe account on a host | the signer refuses a new directory that maps it as a host-group account (`account_reserved`; `cert.ReservedAccountName`) |
 | `probe.` | key ID subject prefix of a probe certificate under `ca=machine` (`sub=probe.<host>`) | the signer refuses a new directory with a machine of that name and a machine request for one (`machine_name_reserved`, install and issuance); the signer and audit refuse a machine subject revoke of such a name (`subject_reserved`) (03-11) |
+| `breakglass` | the principal of every break-glass certificate (03-14; `cert.BreakglassPrincipal`) | `cert.Build` under the break-glass profile signs this principal and no other, with a kbg1 key ID, permit-pty alone and at most 1 h. Unlike the names above, it is not refused under other profiles: a host or machine may carry the name |
 
 A directory already stored with such a name still loads and verifies. A login that would carry the prefix is refused at issuance.
 
@@ -297,6 +298,7 @@ The project's caps today (`internal/cert/keyid.go`):
 | kr2 (`ca=user`), 16 roles of 32 bytes | 726 | no |
 | kr3, `ca=host`, 64-byte subject | 192 | yes |
 | kr3, `ca=machine`, 70-byte `probe.` subject | 201 | yes |
+| kbg1 (03-14, break-glass: `kbg1/sub={operator}/at={unix seconds}/ser={serial}`), 64-byte operator, 20-digit time and serial | 122 | yes |
 
 kr3 (03-09) is the key ID of certificates a host or machine obtains by
 proof of possession:

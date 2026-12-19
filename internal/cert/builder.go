@@ -99,7 +99,8 @@ func DefaultUserProfile() Profile {
 }
 
 // Request is everything Build needs. Every field must be set explicitly;
-// zero values are refused.
+// zero values are refused. The key ID is KeyID, or BreakglassKeyID under
+// BreakglassProfile (03-14); the other one stays zero.
 type Request struct {
 	Profile    Profile
 	Subject    ssh.PublicKey
@@ -138,16 +139,9 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 	if req.Serial == 0 {
 		return nil, fmt.Errorf("%w: serial 0", ErrSerial)
 	}
-	if req.KeyID.Serial != req.Serial {
-		return nil, fmt.Errorf("%w: key ID serial differs from the certificate serial", ErrSerial)
-	}
-	keyID := req.KeyID.String()
-	parsed, err := ParseKeyID(keyID)
+	keyID, err := req.keyID()
 	if err != nil {
 		return nil, err
-	}
-	if !parsed.Equal(req.KeyID) {
-		return nil, fmt.Errorf("%w: key ID does not round-trip", ErrKeyID)
 	}
 
 	p := req.Profile
@@ -182,6 +176,11 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 		}
 		critical[k] = v
 	}
+	if p.breakglass {
+		if err := checkBreakglass(&req, extensions, critical); err != nil {
+			return nil, err
+		}
+	}
 
 	c := &ssh.Certificate{
 		Key:             req.Subject,
@@ -203,6 +202,84 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 		return nil, err
 	}
 	return c, nil
+}
+
+// keyID returns the key ID Build writes, chosen by the key ID the request
+// carries (03-14): a kbg1 key ID only under BreakglassProfile, a kr1, kr2
+// or kr3 key ID only under any other profile, and never both. Either is
+// parsed back and compared, and its serial must be the certificate's.
+func (req *Request) keyID() (string, error) {
+	if req.BreakglassKeyID != (BreakglassKeyID{}) {
+		if !req.Profile.breakglass {
+			return "", fmt.Errorf("%w: a kbg1 key ID is signed only under the break-glass profile", ErrKeyID)
+		}
+		if !req.KeyID.Equal(KeyID{}) {
+			return "", fmt.Errorf("%w: the request carries both a kr and a kbg1 key ID", ErrKeyID)
+		}
+		return req.breakglassKeyID()
+	}
+	if req.Profile.breakglass {
+		return "", fmt.Errorf("%w: the break-glass profile signs only kbg1 key IDs", ErrKeyID)
+	}
+	if req.KeyID.Serial != req.Serial {
+		return "", fmt.Errorf("%w: key ID serial differs from the certificate serial", ErrSerial)
+	}
+	keyID := req.KeyID.String()
+	parsed, err := ParseKeyID(keyID)
+	if err != nil {
+		return "", err
+	}
+	if !parsed.Equal(req.KeyID) {
+		return "", fmt.Errorf("%w: key ID does not round-trip", ErrKeyID)
+	}
+	return keyID, nil
+}
+
+// breakglassKeyID checks and formats the request's kbg1 key ID (03-14):
+// its serial is the certificate's, its issuance time the request's Now in
+// Unix seconds, and it round-trips through ParseBreakglassKeyID.
+func (req *Request) breakglassKeyID() (string, error) {
+	k := req.BreakglassKeyID
+	if k.Serial != req.Serial {
+		return "", fmt.Errorf("%w: key ID serial differs from the certificate serial", ErrSerial)
+	}
+	now := req.Now.Unix()
+	if now <= 0 || k.At != uint64(now) { //nolint:gosec // G115: now > 0, checked first
+		return "", fmt.Errorf("%w: the kbg1 issuance time %d is not the request's %d", ErrKeyID, k.At, now)
+	}
+	keyID := k.String()
+	parsed, err := ParseBreakglassKeyID(keyID)
+	if err != nil {
+		return "", err
+	}
+	if parsed != k {
+		return "", fmt.Errorf("%w: key ID does not round-trip", ErrKeyID)
+	}
+	return keyID, nil
+}
+
+// checkBreakglass holds a certificate under the break-glass profile to the
+// profile's fixed terms (03-14), whatever a copy of the profile changed: a
+// user certificate for principal BreakglassPrincipal alone, valid for at
+// most BreakglassMaxTTL, carrying the extension permit-pty and nothing
+// else, and no critical option.
+func checkBreakglass(req *Request, extensions, critical map[string]string) error {
+	if req.Profile.CertType != ssh.UserCert {
+		return fmt.Errorf("%w: a break-glass certificate is a user certificate", ErrProfile)
+	}
+	if len(req.Principals) != 1 || req.Principals[0] != BreakglassPrincipal {
+		return fmt.Errorf("%w: a break-glass certificate names principal %s and no other", ErrPrincipal, BreakglassPrincipal)
+	}
+	if req.ValidFor > BreakglassMaxTTL {
+		return fmt.Errorf("%w: a break-glass certificate is valid for at most %s", ErrValidity, BreakglassMaxTTL)
+	}
+	if pty, ok := extensions["permit-pty"]; len(extensions) != 1 || !ok || pty != "" {
+		return fmt.Errorf("%w: a break-glass certificate carries the extension permit-pty and no other", ErrExtension)
+	}
+	if len(critical) != 0 {
+		return fmt.Errorf("%w: a break-glass certificate carries no critical option", ErrExtension)
+	}
+	return nil
 }
 
 // buildExtensions returns the profile defaults plus the allowed extras. Host
