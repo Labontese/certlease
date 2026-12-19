@@ -63,6 +63,12 @@ jobs:
           mkdir -p e2e-logs
           CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/certlease/openssh-$OPENSSH_VERSION" \
             go test -tags e2e -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-$OPENSSH_VERSION.log"
+      # The break-glass tests (03-14) must have run and passed on this
+      # build: a test that compiles out or is renamed would otherwise leave
+      # the suite green without them.
+      - name: Check that the break-glass tests ran and passed
+        run: |
+          for t in TestBreakglassSSHDFacts; do grep -q -- "^--- PASS: $t (" "e2e-logs/go-test-$OPENSSH_VERSION.log" || { echo "the log has no PASS line for $t"; exit 1; }; done
       # The harness prints the sshd, signer and agent logs of every failed
       # test into the go test output captured above.
       - name: Upload the sshd logs
