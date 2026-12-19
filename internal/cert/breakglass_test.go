@@ -512,7 +512,7 @@ func profileFieldCount(t *testing.T, src []byte) int {
 // TestSignCertOnlyInBuild does.
 func TestBreakglassProfileGuard(t *testing.T) {
 	root := moduleRoot(t)
-	builderSrc, err := os.ReadFile(filepath.Join(root, "internal", "cert", "builder.go"))
+	builderSrc, err := os.ReadFile(filepath.Join(root, "internal", "cert", "builder.go")) //nolint:gosec // G304: the module's own source
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,21 +523,21 @@ func TestBreakglassProfileGuard(t *testing.T) {
 		}
 		const ctor = "func BreakglassProfile() Profile { return Profile{CertType: 1, breakglass: true} }\n"
 		for name, body := range map[string]string{
-			"assign":             "func f(p *Profile) { p.breakglass = true }",
-			"multi_assign":       "func f(p *Profile, x *int) { p.breakglass, *x = true, 1 }",
-			"multi_assign_last":  "func f(p *Profile, x *int) { *x, (p.breakglass) = 1, true }",
-			"embedded_selector":  "func f(r *Request) { r.Profile.breakglass = true }",
-			"range_assign":       "func f(p *Profile, bs []bool) { for _, p.breakglass = range bs {} }",
-			"keyed_elsewhere":    "func f() Profile { return Profile{breakglass: true} }",
-			"keyed_elided":       "var v = map[string]Profile{\"x\": {breakglass: true}}",
-			"unkeyed_literal":    "var v = Profile{1, 2, nil, nil, nil, false, true}",
-			"unkeyed_elided":     "var v = []Profile{{1, 2, nil, nil, nil, false, true}}",
-			"address_of":         "func f(p *Profile) { *(&p.breakglass) = true }",
-			"address_passed":     "func f(p *Profile) { set(&p.breakglass) }",
-			"second_wrapper":     ctor + "func Other() Profile { return BreakglassProfile() }",
-			"wrapper_func_value": ctor + "var Other = BreakglassProfile",
-			"wrapper_copy":       ctor + "var bg = BreakglassProfile()",
-			"unsafe_import":      "import \"unsafe\"\nvar _ = unsafe.Sizeof(0)",
+			"assign":              "func f(p *Profile) { p.breakglass = true }",
+			"multi_assign":        "func f(p *Profile, x *int) { p.breakglass, *x = true, 1 }",
+			"multi_assign_last":   "func f(p *Profile, x *int) { *x, (p.breakglass) = 1, true }",
+			"embedded_selector":   "func f(r *Request) { r.Profile.breakglass = true }",
+			"range_assign":        "func f(p *Profile, bs []bool) { for _, p.breakglass = range bs {} }",
+			"keyed_elsewhere":     "func f() Profile { return Profile{breakglass: true} }",
+			"keyed_elided":        "var v = map[string]Profile{\"x\": {breakglass: true}}",
+			"unkeyed_literal":     "var v = Profile{1, 2, nil, nil, nil, false, true}",
+			"unkeyed_elided":      "var v = []Profile{{1, 2, nil, nil, nil, false, true}}",
+			"address_of":          "func f(p *Profile) { *(&p.breakglass) = true }",
+			"address_as_argument": "func f(p *Profile) { set(&p.breakglass) }",
+			"second_wrapper":      ctor + "func Other() Profile { return BreakglassProfile() }",
+			"wrapper_func_value":  ctor + "var Other = BreakglassProfile",
+			"wrapper_copy":        ctor + "var bg = BreakglassProfile()",
+			"unsafe_import":       "import \"unsafe\"\nvar _ = unsafe.Sizeof(0)",
 		} {
 			g := markGuard{profileFields: fields}
 			if err := g.check(name+".go", []byte("package cert\n"+body+"\n")); err != nil {
