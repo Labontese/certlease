@@ -3,10 +3,14 @@ package cert
 import (
 	"crypto/rand"
 	"errors"
-	"go/scanner"
+	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/token"
 	"maps"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -157,7 +161,9 @@ func TestBuildBreakglass(t *testing.T) {
 	})
 	t.Run("kbg1_under_user_profile_refused", func(t *testing.T) {
 		req, ca := breakglassReq(t)
-		req.Profile = DefaultUserProfile()
+		// A principal the user profile signs, so only the kbg1 key ID
+		// is refused (breakglass itself is reserved).
+		req.Profile, req.Principals = DefaultUserProfile(), []string{"alice"}
 		c, err := Build(req, ca, rand.Reader)
 		wantRefused(t, c, err, ErrKeyID)
 	})
@@ -167,9 +173,9 @@ func TestBuildBreakglass(t *testing.T) {
 		req.KeyID = KeyID{CA: "user", Subject: "owner", Request: testRequestHex, Policy: 1, Serial: 42}
 		c, err := Build(req, ca, rand.Reader)
 		wantRefused(t, c, err, ErrKeyID)
-		// The same request under the user profile is signed, so the
-		// profile mark alone refused it.
-		req.Profile = DefaultUserProfile()
+		// The same request under the user profile, with a principal that
+		// profile signs, is signed, so the profile mark alone refused it.
+		req.Profile, req.Principals = DefaultUserProfile(), []string{"alice"}
 		if _, err := Build(req, ca, rand.Reader); err != nil {
 			t.Fatalf("control under the user profile: %v", err)
 		}
@@ -280,63 +286,292 @@ func TestBuildBreakglass(t *testing.T) {
 	})
 }
 
-// markSites returns the lines of src that set a struct field named name: a
-// composite literal key (name:) or an assignment to a selector (x.name =).
-func markSites(src []byte, name string) []int {
-	fset := token.NewFileSet()
-	file := fset.AddFile("src.go", fset.Base(), len(src))
-	var s scanner.Scanner
-	s.Init(file, src, nil, 0)
-	type tok struct {
-		pos token.Pos
-		tok token.Token
-		lit string
+// reservedProfiles are the profiles the principal breakglass is refused
+// under (03-14), each with the key ID CA it issues for.
+func reservedProfiles() map[string]struct {
+	p  Profile
+	ca string
+} {
+	return map[string]struct {
+		p  Profile
+		ca string
+	}{
+		"user":    {DefaultUserProfile(), "user"},
+		"host":    {Profile{CertType: ssh.HostCert, MaxTTL: time.Hour}, "host"},
+		"machine": {Profile{CertType: ssh.UserCert, MaxTTL: time.Hour, DefaultExtensions: map[string]string{"permit-pty": ""}}, "machine"},
+		"probe":   {Profile{CertType: ssh.UserCert, MaxTTL: time.Hour, ReservedPrincipals: true}, "machine"},
 	}
-	var toks []tok
+}
+
+// principalReq is a valid kr1 request under p for key ID CA ca with
+// principals ps, and its CA signer.
+func principalReq(t *testing.T, p Profile, ca string, ps []string) (Request, ssh.Signer) {
+	t.Helper()
+	return Request{
+		Profile: p, Subject: newEd25519Signer(t).PublicKey(), Principals: ps, Now: breakglassNow, ValidFor: time.Minute,
+		KeyID: KeyID{CA: ca, Subject: "web1", Request: testRequestHex, Policy: 1, Serial: 7}, Serial: 7,
+	}, newEd25519Signer(t)
+}
+
+// TestBreakglassPrincipalReserved (03-14): the principal breakglass is
+// reserved for break-glass certificates. Build and CheckIssued refuse it
+// under every profile without the break-glass mark, and sign and pass it
+// under BreakglassProfile.
+func TestBreakglassPrincipalReserved(t *testing.T) {
+	if !errors.Is(ErrBreakglassPrincipal, ErrPrincipal) {
+		t.Fatal("ErrBreakglassPrincipal is not an ErrPrincipal")
+	}
+	for name, rp := range reservedProfiles() {
+		t.Run("build_refuses_under_"+name+"_profile", func(t *testing.T) {
+			for _, ps := range [][]string{{BreakglassPrincipal}, {"web1", BreakglassPrincipal}} {
+				req, ca := principalReq(t, rp.p, rp.ca, ps)
+				c, err := Build(req, ca, rand.Reader)
+				if !errors.Is(err, ErrBreakglassPrincipal) || c != nil {
+					t.Errorf("principals %q: Build = (%v, %v), want ErrBreakglassPrincipal", ps, c != nil, err)
+				}
+			}
+		})
+		t.Run("check_issued_refuses_under_"+name+"_profile", func(t *testing.T) {
+			req, ca := principalReq(t, rp.p, rp.ca, []string{"web1"})
+			c, err := Build(req, ca, rand.Reader)
+			if err != nil {
+				t.Fatalf("control, principal web1: %v", err)
+			}
+			if err := CheckIssued(c, rp.p, breakglassNow, breakglassNow); err != nil {
+				t.Fatalf("CheckIssued of the control: %v", err)
+			}
+			c.ValidPrincipals = []string{BreakglassPrincipal}
+			if err := CheckIssued(c, rp.p, breakglassNow, breakglassNow); !errors.Is(err, ErrBreakglassPrincipal) {
+				t.Fatalf("CheckIssued with principal breakglass = %v, want ErrBreakglassPrincipal", err)
+			}
+		})
+	}
+	t.Run("exact_name_only", func(t *testing.T) {
+		for _, p := range []string{"breakglass2", "xbreakglass", "break-glass", "breakglas"} {
+			req, ca := principalReq(t, DefaultUserProfile(), "user", []string{p})
+			if _, err := Build(req, ca, rand.Reader); err != nil {
+				t.Errorf("%q refused: %v", p, err)
+			}
+		}
+	})
+	t.Run("signed_and_checked_under_breakglass_profile", func(t *testing.T) {
+		req, ca := breakglassReq(t)
+		c, err := Build(req, ca, rand.Reader)
+		if err != nil {
+			t.Fatalf("Build: %v", err)
+		}
+		if err := CheckIssued(c, BreakglassProfile(), breakglassNow, breakglassNow); err != nil {
+			t.Fatalf("CheckIssued under the break-glass profile: %v", err)
+		}
+	})
+}
+
+// markGuard checks internal/cert source files on their syntax trees for
+// TestBreakglassProfileGuard (03-14). It counts the writes of the
+// break-glass mark inside BreakglassProfile (ctorFiles names the file of
+// each), and records as a violation every other write of the mark in any
+// form, every reference to BreakglassProfile but its declaration (so no
+// second constructor can wrap it), and an import of unsafe. A write is:
+//
+//   - x.breakglass in any left-hand position of an assignment or of a
+//     range clause with =;
+//   - the key breakglass in any composite literal;
+//   - an unkeyed Profile literal, which sets every field, or an unkeyed
+//     literal of elided type with as many elements as Profile has fields;
+//   - the address of x.breakglass, through which it can be written.
+type markGuard struct {
+	profileFields int
+	ctorFiles     []string
+	violations    []string
+}
+
+// isMarkExpr reports whether e is a selector of the field breakglass.
+func isMarkExpr(e ast.Expr) bool {
 	for {
-		pos, t, lit := s.Scan()
-		if t == token.EOF {
+		p, ok := e.(*ast.ParenExpr)
+		if !ok {
 			break
 		}
-		toks = append(toks, tok{pos, t, lit})
+		e = p.X
 	}
-	var lines []int
-	for i, t := range toks {
-		if t.tok != token.IDENT || t.lit != name || i+1 >= len(toks) {
-			continue
-		}
-		next := toks[i+1].tok
-		selector := i > 0 && toks[i-1].tok == token.PERIOD
-		if next == token.COLON || (selector && next == token.ASSIGN) {
-			lines = append(lines, fset.Position(t.pos).Line)
+	s, ok := e.(*ast.SelectorExpr)
+	return ok && s.Sel.Name == "breakglass"
+}
+
+// isProfileType reports whether t names the type Profile.
+func isProfileType(t ast.Expr) bool {
+	switch t := t.(type) {
+	case *ast.Ident:
+		return t.Name == "Profile"
+	case *ast.SelectorExpr:
+		return t.Sel.Name == "Profile"
+	}
+	return false
+}
+
+func (g *markGuard) check(name string, src []byte) error {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
+	if err != nil {
+		return err
+	}
+	for _, imp := range f.Imports {
+		if imp.Path.Value == `"unsafe"` {
+			g.violations = append(g.violations, fmt.Sprintf("%s: imports unsafe", fset.Position(imp.Pos())))
 		}
 	}
-	return lines
+	for _, decl := range f.Decls {
+		var ctorName *ast.Ident
+		if fd, ok := decl.(*ast.FuncDecl); ok && fd.Recv == nil && fd.Name.Name == "BreakglassProfile" {
+			ctorName = fd.Name
+		}
+		write := func(n ast.Node, what string) {
+			if ctorName != nil {
+				g.ctorFiles = append(g.ctorFiles, name)
+				return
+			}
+			g.violations = append(g.violations, fmt.Sprintf("%s: %s", fset.Position(n.Pos()), what))
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.Ident:
+				if n.Name == "BreakglassProfile" && n != ctorName {
+					g.violations = append(g.violations, fmt.Sprintf("%s: references BreakglassProfile", fset.Position(n.Pos())))
+				}
+			case *ast.AssignStmt:
+				for _, lhs := range n.Lhs {
+					if isMarkExpr(lhs) {
+						write(lhs, "assigns the break-glass mark")
+					}
+				}
+			case *ast.RangeStmt:
+				for _, e := range []ast.Expr{n.Key, n.Value} {
+					if n.Tok == token.ASSIGN && e != nil && isMarkExpr(e) {
+						write(e, "assigns the break-glass mark in a range clause")
+					}
+				}
+			case *ast.UnaryExpr:
+				if n.Op == token.AND && isMarkExpr(n.X) {
+					write(n, "takes the address of the break-glass mark")
+				}
+			case *ast.KeyValueExpr:
+				if id, ok := n.Key.(*ast.Ident); ok && id.Name == "breakglass" {
+					write(n, "sets the break-glass mark in a composite literal")
+				}
+			case *ast.CompositeLit:
+				unkeyed := len(n.Elts) > 0
+				if unkeyed {
+					_, keyed := n.Elts[0].(*ast.KeyValueExpr)
+					unkeyed = !keyed
+				}
+				if unkeyed && (isProfileType(n.Type) || (n.Type == nil && len(n.Elts) == g.profileFields)) {
+					write(n, "an unkeyed Profile literal sets the break-glass mark")
+				}
+			}
+			return true
+		})
+	}
+	return nil
+}
+
+// profileFieldCount returns the number of fields of the type Profile
+// declared in src.
+func profileFieldCount(t *testing.T, src []byte) int {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), "builder.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	ast.Inspect(f, func(node ast.Node) bool {
+		ts, ok := node.(*ast.TypeSpec)
+		if !ok || ts.Name.Name != "Profile" {
+			return true
+		}
+		st, ok := ts.Type.(*ast.StructType)
+		if !ok {
+			t.Fatal("Profile is not a struct")
+		}
+		for _, fld := range st.Fields.List {
+			n += max(len(fld.Names), 1)
+		}
+		return false
+	})
+	if n == 0 {
+		t.Fatal("no type Profile in builder.go")
+	}
+	return n
 }
 
 // TestBreakglassProfileGuard (03-14): only BreakglassProfile marks a
-// profile as break-glass, and no code but internal/cert and
-// internal/breakglass names BreakglassProfile, so no other package can
-// sign a kbg1 key ID. The mark is unexported, so code outside
-// internal/cert cannot set it at all; inside, it is set once. Each walk
-// asserts that it visited files, as TestSignCertOnlyInBuild does.
+// profile as break-glass, nothing in internal/cert wraps it, and no code
+// but internal/cert and internal/breakglass names BreakglassProfile, so
+// no other package can sign a kbg1 key ID. The mark is unexported, so
+// code outside internal/cert cannot set it at all; inside, markGuard
+// finds every write. Each walk asserts that it visited files, as
+// TestSignCertOnlyInBuild does.
 func TestBreakglassProfileGuard(t *testing.T) {
 	root := moduleRoot(t)
-	t.Run("mark_set_only_in_constructor", func(t *testing.T) {
-		if got, want := markSites([]byte("package x\nvar p = P{breakglass: true}\nfunc f(p *P) { p.breakglass = true; _ = p.breakglass }\n"), "breakglass"), []int{2, 3}; !slices.Equal(got, want) {
-			t.Fatalf("markSites self-check: lines %v, want %v", got, want)
+	builderSrc, err := os.ReadFile(filepath.Join(root, "internal", "cert", "builder.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := profileFieldCount(t, builderSrc)
+	t.Run("checker_catches_planted_writes", func(t *testing.T) {
+		if fields != 7 {
+			t.Fatalf("Profile has %d fields; the planted unkeyed literals below assume 7", fields)
 		}
-		sites := map[string]int{}
+		const ctor = "func BreakglassProfile() Profile { return Profile{CertType: 1, breakglass: true} }\n"
+		for name, body := range map[string]string{
+			"assign":             "func f(p *Profile) { p.breakglass = true }",
+			"multi_assign":       "func f(p *Profile, x *int) { p.breakglass, *x = true, 1 }",
+			"multi_assign_last":  "func f(p *Profile, x *int) { *x, (p.breakglass) = 1, true }",
+			"embedded_selector":  "func f(r *Request) { r.Profile.breakglass = true }",
+			"range_assign":       "func f(p *Profile, bs []bool) { for _, p.breakglass = range bs {} }",
+			"keyed_elsewhere":    "func f() Profile { return Profile{breakglass: true} }",
+			"keyed_elided":       "var v = map[string]Profile{\"x\": {breakglass: true}}",
+			"unkeyed_literal":    "var v = Profile{1, 2, nil, nil, nil, false, true}",
+			"unkeyed_elided":     "var v = []Profile{{1, 2, nil, nil, nil, false, true}}",
+			"address_of":         "func f(p *Profile) { *(&p.breakglass) = true }",
+			"address_passed":     "func f(p *Profile) { set(&p.breakglass) }",
+			"second_wrapper":     ctor + "func Other() Profile { return BreakglassProfile() }",
+			"wrapper_func_value": ctor + "var Other = BreakglassProfile",
+			"wrapper_copy":       ctor + "var bg = BreakglassProfile()",
+			"unsafe_import":      "import \"unsafe\"\nvar _ = unsafe.Sizeof(0)",
+		} {
+			g := markGuard{profileFields: fields}
+			if err := g.check(name+".go", []byte("package cert\n"+body+"\n")); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if len(g.violations) == 0 {
+				t.Errorf("%s: the checker found nothing in %q", name, body)
+			}
+		}
+		// Controls: the constructor alone, and reads of the mark.
+		g := markGuard{profileFields: fields}
+		src := "package cert\n" + ctor + "func r(p Profile) bool { if p.breakglass { return true }; return p.breakglass && len(p.DefaultExtensions) == 1 }\n"
+		if err := g.check("control.go", []byte(src)); err != nil {
+			t.Fatal(err)
+		}
+		if len(g.violations) != 0 || len(g.ctorFiles) != 1 {
+			t.Fatalf("control: violations %v, constructor writes %v; want none and one", g.violations, g.ctorFiles)
+		}
+	})
+	t.Run("mark_set_only_in_constructor", func(t *testing.T) {
+		g := markGuard{profileFields: fields}
 		visited := walkGoFiles(t, root, func(rel string, src []byte) {
 			if !strings.HasPrefix(rel, "internal/cert/") {
 				return
 			}
-			if n := len(markSites(src, "breakglass")); n > 0 {
-				sites[rel] = n
+			if err := g.check(rel, src); err != nil {
+				t.Errorf("%s: %v", rel, err)
 			}
 		})
-		if visited == 0 || len(sites) != 1 || sites["internal/cert/builder.go"] != 1 {
-			t.Fatalf("visited %d files; the break-glass mark is set at %v, want once in internal/cert/builder.go", visited, sites)
+		for _, v := range g.violations {
+			t.Errorf("%s; only BreakglassProfile may set the break-glass mark, and nothing in internal/cert may wrap it", v)
+		}
+		if visited == 0 || !slices.Equal(g.ctorFiles, []string{"internal/cert/builder.go"}) {
+			t.Fatalf("visited %d files; the mark is set inside BreakglassProfile in %v, want once in internal/cert/builder.go", visited, g.ctorFiles)
 		}
 	})
 	t.Run("constructor_named_only_in_cert_and_breakglass", func(t *testing.T) {

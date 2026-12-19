@@ -74,6 +74,11 @@ const (
 // refuses it as bad_principal.
 var ErrReservedPrincipal = fmt.Errorf("%w: the principal prefix %s is reserved for probe certificates", ErrPrincipal, ReservedPrincipalPrefix)
 
+// ErrBreakglassPrincipal is the principal BreakglassPrincipal under a
+// profile other than BreakglassProfile (03-14). It is an ErrPrincipal, so
+// the signer refuses it as bad_principal.
+var ErrBreakglassPrincipal = fmt.Errorf("%w: the principal %s is reserved for break-glass certificates", ErrPrincipal, BreakglassPrincipal)
+
 // checkReserved refuses a principal with ReservedPrincipalPrefix unless
 // allowed is set.
 func checkReserved(principals []string, allowed bool) error {
