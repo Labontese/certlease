@@ -300,7 +300,7 @@ Plans:
 - [ ] 03-13d-PLAN.md — Key rotation, restore cases and old keys (D-14, KEY-08): lost bundle and generation after a restore, removal of retired keys from the backend
 
 **Wave 46** *(blocked on Wave 45 completion)*
-- [ ] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13)
+- [ ] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13) (in twelve slices and eleven pull requests; B1, the sshd facts for a break-glass Match block on both OpenSSH builds, done in P1)
 
 **Wave 47** *(blocked on Wave 46 completion)*
 - [ ] 03-15-PLAN.md — D-01 checkpoint, rehearsal, then the owner's real offline v4 ceremony (closes KEY-07), directory rebind, TEST roots C and D destroyed
