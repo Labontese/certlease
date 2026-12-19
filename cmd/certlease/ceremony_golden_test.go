@@ -427,6 +427,28 @@ func checkInvariants(t invariantT, kind, got string) {
 		}
 	}
 
+	// The break-glass lines (03-14): every output's summary holds exactly
+	// one "Break-glass key: " line, directly after its "Log key: " line; a
+	// successor output also holds exactly one "Break-glass key change: "
+	// line, after the ops-key line and before the "Trust bundle version"
+	// line, and a genesis output none. A missing ops-key line is reported
+	// above, not again here.
+	const bgLine, bgChange = "Break-glass key: ", "Break-glass key change: "
+	if n, at, logAt := count(bgLine), first(bgLine), first("Log key: "); n != 1 {
+		t.Errorf("invariant: %d %q lines, want exactly 1", n, bgLine)
+	} else if logAt < 0 || at != logAt+1 {
+		t.Errorf("invariant: the %q line (line %d) does not directly follow the summary's log key line (%d)", bgLine, at+1, logAt+1)
+	}
+	if n, at := count(bgChange), first(bgChange); kind == kindGenesis {
+		if n != 0 {
+			t.Errorf("invariant: a genesis output has %d %q lines, want none", n, bgChange)
+		}
+	} else if ops, tbv := first("Ops key change: "), first("Trust bundle version"); n != 1 {
+		t.Errorf("invariant: %d %q lines, want exactly 1", n, bgChange)
+	} else if tbv < 0 || at > tbv || (ops >= 0 && at < ops) {
+		t.Errorf("invariant: the %q line (line %d) is not after the ops-key line (%d) and before the Trust bundle version line (%d)", bgChange, at+1, ops+1, tbv+1)
+	}
+
 	block := first("Policy in force:")
 	switch kind {
 	case kindSuccessorRootSign:
@@ -786,7 +808,9 @@ func (r *invariantRecorder) Fatalf(format string, args ...any) {
 // TestCeremonyKeyLineInvariants (03-13b): checkInvariants accepts a
 // successor output with its one log-key and one ops-key line and refuses
 // one that misses, doubles or misplaces either, and a genesis output that
-// holds one. The outputs are the committed goldens, edited line by line.
+// holds one. It does the same for the break-glass change line and the
+// summary's break-glass line (03-14), which a genesis output holds as well.
+// The outputs are the committed goldens, edited line by line.
 func TestCeremonyKeyLineInvariants(t *testing.T) {
 	golden := func(name string) []string {
 		t.Helper()
@@ -820,9 +844,14 @@ func TestCeremonyKeyLineInvariants(t *testing.T) {
 	} {
 		lines := golden(kind.name)
 		logAt, opsAt := find(lines, "Log key change: "), find(lines, "Ops key change: ")
+		bgChangeAt := find(lines, "Break-glass key change: ")
 		rootSet, tbv := find(lines, "Root set: "), find(lines, "Trust bundle version")
-		if rootSet >= logAt || logAt >= opsAt || opsAt >= tbv {
+		if rootSet >= logAt || logAt >= opsAt || opsAt >= bgChangeAt || bgChangeAt >= tbv {
 			t.Fatalf("%s: the key lines are not between the root-set line and the Trust bundle version line", kind.name)
+		}
+		bgAt, summaryLogAt := find(lines, "Break-glass key: "), find(lines, "Log key: ")
+		if bgAt != summaryLogAt+1 {
+			t.Fatalf("%s: the summary's break-glass line does not follow its log key line", kind.name)
 		}
 		t.Run(kind.kind+"/accepted", func(t *testing.T) {
 			if errs := check(kind.kind, lines); len(errs) != 0 {
@@ -851,7 +880,57 @@ func TestCeremonyKeyLineInvariants(t *testing.T) {
 				t.Fatalf("errors = %q, want one naming the log-key line", errs)
 			}
 		})
+		// The break-glass lines (03-14): the change line after the ops-key
+		// line, and the summary's line directly after its log key line.
+		const bgChange, bgLine = `"Break-glass key change: "`, `"Break-glass key: "`
+		t.Run(kind.kind+"/missing_breakglass_change_line_refused", func(t *testing.T) {
+			if errs := check(kind.kind, without(lines, bgChangeAt)); len(errs) != 1 || !strings.Contains(errs[0], bgChange) {
+				t.Fatalf("errors = %q, want one naming the break-glass change line", errs)
+			}
+		})
+		t.Run(kind.kind+"/doubled_breakglass_change_line_refused", func(t *testing.T) {
+			doubled := slices.Insert(slices.Clone(lines), bgChangeAt+1, lines[bgChangeAt])
+			if errs := check(kind.kind, doubled); len(errs) != 1 || !strings.Contains(errs[0], bgChange) {
+				t.Fatalf("errors = %q, want one naming the break-glass change line", errs)
+			}
+		})
+		t.Run(kind.kind+"/breakglass_change_line_before_ops_line_refused", func(t *testing.T) {
+			moved := slices.Insert(without(lines, bgChangeAt), opsAt, lines[bgChangeAt])
+			if errs := check(kind.kind, moved); len(errs) != 1 || !strings.Contains(errs[0], bgChange) {
+				t.Fatalf("errors = %q, want one naming the break-glass change line", errs)
+			}
+		})
+		t.Run(kind.kind+"/missing_breakglass_line_refused", func(t *testing.T) {
+			if errs := check(kind.kind, without(lines, bgAt)); len(errs) != 1 || !strings.Contains(errs[0], bgLine) {
+				t.Fatalf("errors = %q, want one naming the summary's break-glass line", errs)
+			}
+		})
+		t.Run(kind.kind+"/doubled_breakglass_line_refused", func(t *testing.T) {
+			doubled := slices.Insert(slices.Clone(lines), bgAt+1, lines[bgAt])
+			if errs := check(kind.kind, doubled); len(errs) != 1 || !strings.Contains(errs[0], bgLine) {
+				t.Fatalf("errors = %q, want one naming the summary's break-glass line", errs)
+			}
+		})
+		t.Run(kind.kind+"/breakglass_line_before_log_line_refused", func(t *testing.T) {
+			moved := slices.Insert(without(lines, bgAt), summaryLogAt, lines[bgAt])
+			if errs := check(kind.kind, moved); len(errs) != 1 || !strings.Contains(errs[0], bgLine) {
+				t.Fatalf("errors = %q, want one naming the summary's break-glass line", errs)
+			}
+		})
 	}
+	t.Run("genesis_with_a_breakglass_change_line_refused", func(t *testing.T) {
+		lines := golden("genesis_pop.root_sign")
+		with := slices.Insert(slices.Clone(lines), find(lines, "Trust bundle version"), "Break-glass key change: unchanged")
+		if errs := check(kindGenesis, with); len(errs) != 1 || !strings.Contains(errs[0], `"Break-glass key change: "`) {
+			t.Fatalf("errors = %q, want one naming the break-glass change line", errs)
+		}
+	})
+	t.Run("genesis_without_breakglass_line_refused", func(t *testing.T) {
+		lines := golden("genesis_pop.root_sign")
+		if errs := check(kindGenesis, without(lines, find(lines, "Break-glass key: "))); len(errs) != 1 || !strings.Contains(errs[0], `"Break-glass key: "`) {
+			t.Fatalf("errors = %q, want one naming the summary's break-glass line", errs)
+		}
+	})
 	t.Run("genesis_with_a_line_refused", func(t *testing.T) {
 		lines := golden("genesis_pop.root_sign")
 		if errs := check(kindGenesis, lines); len(errs) != 0 {

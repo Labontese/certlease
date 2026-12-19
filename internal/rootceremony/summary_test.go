@@ -2,7 +2,11 @@ package rootceremony
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"flag"
 	"fmt"
 	"os"
@@ -476,6 +480,72 @@ func TestSummaryBreakglass(t *testing.T) {
 	t.Run("line_none", func(t *testing.T) {
 		if l := line(t, Summary(genesis(), p)); l != "Break-glass key: none" {
 			t.Fatalf("break-glass line %q, want %q", l, "Break-glass key: none")
+		}
+	})
+
+	// The line renders the entry's own key, algorithm and custody: each
+	// field changed alone from one entry changes the line, and a P-256 key
+	// in hardware custody renders as such. Summary does not validate, so an
+	// algorithm that is not the key's type is rendered as given.
+	t.Run("line_fields", func(t *testing.T) {
+		key1, fp1 := seededKey(t, 81)
+		key2, fp2 := seededKey(t, 82)
+		ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ecPub, err := ssh.NewPublicKey(&ec.PublicKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ecKey, ecFP := trust.FormatKey(ecPub), ssh.FingerprintSHA256(ecPub)
+		for _, tc := range []struct {
+			name  string
+			entry trust.KeyEntry
+			want  string
+		}{
+			{"base", trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoED25519, Custody: "pkcs11"}, "Break-glass key: " + fp1 + "  ssh-ed25519  custody=pkcs11"},
+			{"key_changed", trust.KeyEntry{Key: key2, Alg: ssh.KeyAlgoED25519, Custody: "pkcs11"}, "Break-glass key: " + fp2 + "  ssh-ed25519  custody=pkcs11"},
+			{"alg_changed", trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoECDSA256, Custody: "pkcs11"}, "Break-glass key: " + fp1 + "  ecdsa-sha2-nistp256  custody=pkcs11"},
+			{"custody_changed", trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoED25519, Custody: "fido"}, "Break-glass key: " + fp1 + "  ssh-ed25519  custody=fido"},
+			{"ecdsa_p256_piv", trust.KeyEntry{Key: ecKey, Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}, "Break-glass key: " + ecFP + "  ecdsa-sha2-nistp256  custody=piv"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				b := genesis()
+				b.Breakglass = &tc.entry
+				if l := line(t, Summary(b, p)); l != tc.want {
+					t.Fatalf("break-glass line %q, want %q", l, tc.want)
+				}
+			})
+		}
+	})
+
+	// A break-glass key in software custody is flagged as a software root
+	// is, on the line after its own; a key in any other custody, and no key,
+	// are not.
+	t.Run("software_warning", func(t *testing.T) {
+		const warning = "  WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media"
+		key1, _ := seededKey(t, 81)
+		for _, custody := range []string{"software", "piv", "pkcs11", "fido", ""} {
+			t.Run("custody_"+cmp.Or(custody, "none"), func(t *testing.T) {
+				b := genesis()
+				if custody != "" {
+					b.Breakglass = &trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoED25519, Custody: custody}
+				}
+				out := Summary(b, p)
+				lines := strings.Split(out, "\n")
+				at := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Break-glass key: ") })
+				n := strings.Count(out, "WARNING: SOFTWARE BREAK-GLASS KEY")
+				if custody == "software" {
+					if n != 1 || at < 0 || at+1 >= len(lines) || lines[at+1] != warning {
+						t.Fatalf("a software break-glass key: %d warnings, want exactly %q directly after the break-glass line:\n%s", n, warning, out)
+					}
+					return
+				}
+				if n != 0 {
+					t.Fatalf("custody %q: %d software break-glass warnings, want none:\n%s", custody, n, out)
+				}
+			})
 		}
 	})
 

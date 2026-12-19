@@ -12,6 +12,7 @@ CA keys:
 Ops key (KRL authority): SHA256:xdYOYfAqW54EuhVfwuwJx8AAoYAbm1chG9ehYfe8Jdw  ecdsa-sha2-nistp256  custody=vtpm
 Log key: SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc  ecdsa-sha2-nistp256  custody=vtpm  origin=certlease/log/7d58328f490e72a5
 Break-glass key: SHA256:X+/sQs7HbTvoKz8PN6jky9pWRE+/NA7eda+0q0KDoew  ssh-ed25519  custody=software
+  WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media
 Policy version 1:
   admin quorum 1 of 1
   admin alice            SHA256:Sy7Qz9Ql8tk5vYkt3wypNP4pnGftzz06aeXKZcuFbxw  ssh-ed25519
