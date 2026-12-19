@@ -194,6 +194,10 @@ func OpsKeyLine(prev, next *trust.Bundle) string {
 	return onlineKeyLine("Ops key change: ", prev.OpsKey.Key, prev.OpsKey.Alg, prev.OpsKey.Custody, next.OpsKey.Key, next.OpsKey.Alg, next.OpsKey.Custody, "")
 }
 
+// BreakglassLine is the break-glass line of a successor (03-14), not yet
+// printed.
+func BreakglassLine(prev, next *trust.Bundle) string { return "" }
+
 // onlineKeyLine renders one key line. suffix ends a CHANGED line.
 func onlineKeyLine(prefix, oldKey, oldAlg, oldCustody, newKey, newAlg, newCustody, suffix string) string {
 	if oldKey == newKey && oldAlg == newAlg && oldCustody == newCustody {

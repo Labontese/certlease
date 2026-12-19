@@ -7,6 +7,7 @@ CA entries: unchanged
 Root set: unchanged
 Log key change: unchanged
 Ops key change: unchanged
+Break-glass key change: unchanged
 Trust bundle version 2, issued 2026-10-06T00:00:00Z
   prev:          29130a514be6b53eac1900d53f4f55f23eabc37001a559e36549667a02edc468
   policy sha256: 0a51aad1cfc6d23f359d712113e87fbc8e22334257b1602dd448267d35b65b1c
@@ -20,6 +21,7 @@ CA keys:
   machine  gen 1   active   SHA256:tbmF+7/My1dBY4FK74G3CxiYKMI4NP39WrM3r2Gj9uw  ecdsa-sha2-nistp256  custody=vtpm
 Ops key (KRL authority): SHA256:xdYOYfAqW54EuhVfwuwJx8AAoYAbm1chG9ehYfe8Jdw  ecdsa-sha2-nistp256  custody=vtpm
 Log key: SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc  ecdsa-sha2-nistp256  custody=vtpm  origin=certlease/log/7d58328f490e72a5
+Break-glass key: none
 Policy version 2:
   admin quorum 2 of 3
   admin carol            SHA256:Sy7Qz9Ql8tk5vYkt3wypNP4pnGftzz06aeXKZcuFbxw  ssh-ed25519

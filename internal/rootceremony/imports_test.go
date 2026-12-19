@@ -103,10 +103,11 @@ func TestExportedAPI(t *testing.T) {
 		t.Fatal("no source files parsed")
 	}
 	slices.Sort(exported)
-	// LogKeyLine and OpsKeyLine (03-13b) are line functions over two
-	// bundles: they print fingerprints and hand out no key.
+	// LogKeyLine and OpsKeyLine (03-13b), and BreakglassLine (03-14), are
+	// line functions over two bundles: they print fingerprints and hand
+	// out no key.
 	want := []string{
-		"BundleHash", "CAChanges", "GenerateRoot", "LogKeyLine", "OpenRoot", "OpsKeyLine", "ReadPassphrase", "Root",
+		"BreakglassLine", "BundleHash", "CAChanges", "GenerateRoot", "LogKeyLine", "OpenRoot", "OpsKeyLine", "ReadPassphrase", "Root",
 		"Root.Close", "Root.PublicKey", "Root.SignBundle", "Root.SignPolicy", "RootSetLine",
 		"SignBundle", "SignPolicy", "Summary", "ValidatePassphrase",
 	}

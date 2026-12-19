@@ -73,6 +73,9 @@ type Bundle struct {
 	// so every Phase 1 and 2 bundle keeps its exact bytes and
 	// "installation_id":"" is refused as non-canonical.
 	InstallationID string `json:"installation_id,omitempty"`
+	// Breakglass is the offline break-glass CA key (03-14). Not yet part of
+	// the encoding.
+	Breakglass *KeyEntry `json:"-"`
 }
 
 // RootSet is the set of root keys and how many of them must sign.

@@ -29,6 +29,7 @@ func seedVector(f *testing.F, name string) {
 func FuzzParseBundle(f *testing.F) {
 	seedVector(f, "bundle_genesis_v1.json")
 	seedVector(f, "bundle_rotation_v1.json")
+	seedVector(f, "bundle_breakglass_v1.json") // 03-14
 	f.Fuzz(func(t *testing.T, data []byte) {
 		b, err := ParseBundle(data)
 		if err != nil {
@@ -218,6 +219,22 @@ func onlineFuzzModel(changed [2]bool, keys [2]string, prevAll, taken map[string]
 	return true
 }
 
+// breakglassFuzzModel is the rule for the break-glass entry (03-14), stated
+// on its own: next's entry is absent (never added, or removed), or keeps
+// prev's key with prev's algorithm and custody, or has a key that is none of
+// prevAll, the keys of the previous bundle (its break-glass key included),
+// and none of taken, the keys the successor adds for a CA, the ops key or
+// the log key.
+func breakglassFuzzModel(prev, next *KeyEntry, prevAll, taken map[string]bool) bool {
+	switch {
+	case next == nil:
+		return true
+	case prev != nil && next.Key == prev.Key:
+		return *next == *prev
+	}
+	return !prevAll[next.Key] && !taken[next.Key]
+}
+
 // FuzzCATransitions (03-12b): checkCATransitions agrees with the rule by
 // enumeration (caFuzzModel) on every pair of a previous bundle and a
 // successor's CA entries, and every successor it accepts validates. The
@@ -231,8 +248,15 @@ func onlineFuzzModel(changed [2]bool, keys [2]string, prevAll, taken map[string]
 // entry (03-13b): 0 keeps the previous entry, so every earlier input keeps
 // its meaning; any other byte picks a key from the previous log key, the
 // previous ops key, root B and the pool, in custody software when bit 6 is
-// set and vtpm otherwise, and a log entry gets its key's origin. The rule
-// must then agree with caFuzzModel and onlineFuzzModel together.
+// set and vtpm otherwise, and a log entry gets its key's origin. Two more
+// bytes, read after those, set the break-glass entries (03-14): first the
+// previous bundle's, where 0 is none and any other byte picks a pool key the
+// previous bundle does not hold, in custody piv when bit 7 is set and
+// software otherwise; then the successor's, where 0 carries the previous
+// entry, 1 removes it, and any other byte picks a key as the ops and log
+// bytes do, in custody piv when bit 6 is set and software otherwise. The
+// rule must then agree with caFuzzModel, onlineFuzzModel and
+// breakglassFuzzModel together.
 func FuzzCATransitions(f *testing.F) {
 	pool := make([]string, caFuzzPool)
 	for i := range pool {
@@ -334,6 +358,20 @@ func FuzzCATransitions(f *testing.F) {
 	f.Add(seed(plain, nextRole(0, 0), nextRole(0, 1), nextRole(0, 2), []byte{0, 0x40}))                          // log key in new custody
 	f.Add(seed(plain, nextRole(0, 0, [3]byte{2, 1, 7}), nextRole(0, 1), nextRole(0, 2), []byte{0, 3 + 7}))       // log key added as a CA key too
 	f.Add(seed(plain, nextRole(2, 0, [3]byte{2, 0, 7}), nextRole(0, 1), nextRole(0, 2), []byte{3 + 12, 3 + 13})) // both rotate beside an emergency
+
+	// The break-glass entries (03-14): the last two bytes, prev's then
+	// next's. Byte 5 gives the previous bundle pool key 5 in custody
+	// software (the plain lists hold pool keys 0 to 2).
+	unchanged := seed(plain, nextRole(0, 0), nextRole(0, 1), nextRole(0, 2))
+	f.Add(seed(unchanged, []byte{0, 0, 0, 3 + 9}))                                                           // break-glass added
+	f.Add(seed(unchanged, []byte{0, 0, 5, 0}))                                                               // break-glass carried
+	f.Add(seed(unchanged, []byte{0, 0, 5, 1}))                                                               // break-glass removed
+	f.Add(seed(unchanged, []byte{0, 0, 5, 3 + 9}))                                                           // break-glass replaced
+	f.Add(seed(unchanged, []byte{0, 0, 5, (3 + 5) | 0x40}))                                                  // break-glass key relabelled piv
+	f.Add(seed(unchanged, []byte{0, 0, 5, 3}))                                                               // break-glass replaced by a CA key in force
+	f.Add(seed(plain, nextRole(0, 0, [3]byte{2, 1, 5}), nextRole(0, 1), nextRole(0, 2), []byte{0, 0, 5, 1})) // prev's break-glass key added as a CA key
+	f.Add(seed(unchanged, []byte{3 + 5, 0, 5, 1}))                                                           // prev's break-glass key as the new ops key
+	f.Add(seed(unchanged, []byte{3 + 9, 0, 5, 3 + 9}))                                                       // one new key for the ops key and break-glass
 	f.Fuzz(func(t *testing.T, data []byte) {
 		in := &caFuzzInput{data: data}
 		held := map[string]bool{}
@@ -391,8 +429,34 @@ func FuzzCATransitions(f *testing.F) {
 			return &e
 		}
 		newOps, newLog := online(), online()
+		// The break-glass entries (03-14): the previous bundle's, a pool key
+		// it does not hold yet, which joins held; then the successor's.
+		var prevBG *KeyEntry
+		if c := in.next(); c != 0 {
+			i := int(c&0x7f) % caFuzzPool
+			for held[pool[i]] {
+				i = (i + 1) % caFuzzPool
+			}
+			held[pool[i]] = true
+			prevBG = &KeyEntry{Key: pool[i], Alg: ssh.KeyAlgoECDSA256, Custody: "software"}
+			if c&0x80 != 0 {
+				prevBG.Custody = "piv"
+			}
+		}
+		nextBG := cloneKeyEntry(prevBG)
+		switch c := in.next(); c {
+		case 0:
+		case 1:
+			nextBG = nil
+		default:
+			nextBG = &KeyEntry{Key: onlineKeys[int(c&0x3f)%len(onlineKeys)], Alg: ssh.KeyAlgoECDSA256, Custody: "software"}
+			if c&0x40 != 0 {
+				nextBG.Custody = "piv"
+			}
+		}
 		prev := goldenBundle(t, policy)
 		prev.CAs = slices.Concat(prevLists[0], prevLists[1], prevLists[2])
+		prev.Breakglass = prevBG
 		if err := prev.Validate(); err != nil {
 			t.Fatalf("the previous bundle does not validate: %v", err)
 		}
@@ -406,6 +470,7 @@ func FuzzCATransitions(f *testing.F) {
 		if newLog != nil {
 			next.Log = LogEntry{Key: newLog.Key, Alg: newLog.Alg, Custody: newLog.Custody, Origin: origins[newLog.Key]}
 		}
+		next.Breakglass = nextBG
 		err := checkCATransitions(prev, &next, goldenPolicy(t), goldenPolicy(t))
 		// The online model's inputs: the keys of the previous bundle, and
 		// the CA keys the successor adds, which are its CA keys the previous
@@ -424,11 +489,14 @@ func FuzzCATransitions(f *testing.F) {
 			}
 		}
 		changed := [2]bool{next.OpsKey != prev.OpsKey, next.Log != prev.Log}
+		// onlineFuzzModel adds the changed ops and log keys to taken before
+		// breakglassFuzzModel reads it, as the rule adds them to added.
 		want := caFuzzModel(prevLists, nextLists, pool, held, switchEnds) &&
-			onlineFuzzModel(changed, [2]string{next.OpsKey.Key, next.Log.Key}, prevAll, taken)
+			onlineFuzzModel(changed, [2]string{next.OpsKey.Key, next.Log.Key}, prevAll, taken) &&
+			breakglassFuzzModel(prevBG, nextBG, prevAll, taken)
 		if (err == nil) != want {
-			t.Fatalf("checkCATransitions = %v, the model accepts %t\nprev %+v\nnext %+v\nops %+v -> %+v\nlog %+v -> %+v",
-				err, want, prev.CAs, next.CAs, prev.OpsKey, next.OpsKey, prev.Log, next.Log)
+			t.Fatalf("checkCATransitions = %v, the model accepts %t\nprev %+v\nnext %+v\nops %+v -> %+v\nlog %+v -> %+v\nbreakglass %+v -> %+v",
+				err, want, prev.CAs, next.CAs, prev.OpsKey, next.OpsKey, prev.Log, next.Log, prevBG, nextBG)
 		}
 		if err != nil && !errors.Is(err, ErrVersionChain) {
 			t.Fatalf("checkCATransitions = %v, want ErrVersionChain", err)

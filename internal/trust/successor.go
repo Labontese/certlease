@@ -45,6 +45,10 @@ type SuccessorOptions struct {
 	// OpsRotate, when set, is the successor's new ops key, its algorithm
 	// and custody (03-13c).
 	OpsRotate *KeyEntry
+	// Breakglass and BreakglassRemove: the break-glass change (03-14), not
+	// yet applied.
+	Breakglass       *KeyEntry
+	BreakglassRemove bool
 }
 
 // CAEmergency is the emergency replacement of role's active CA key in one
@@ -119,6 +123,7 @@ func BuildSuccessor(prev *Bundle, prevCanonical, prevPolicy []byte, o SuccessorO
 		Log:            prev.Log,
 		PolicySHA256:   SHA256Hex(o.Policy),
 		InstallationID: o.InstallationID,
+		Breakglass:     cloneKeyEntry(prev.Breakglass),
 	}
 	if err := applySwitch(next, prevPolicy, o); err != nil {
 		return nil, err
@@ -197,6 +202,15 @@ func rotatedOpsEntry(prev *Bundle, rotate KeyEntry) (KeyEntry, error) {
 		return KeyEntry{}, fmt.Errorf("%w: ops key: the new ops key is the ops key in force (%s)", ErrVersionChain, ssh.FingerprintSHA256(pub))
 	}
 	return rotate, nil
+}
+
+// cloneKeyEntry returns a copy of e, or nil (03-14).
+func cloneKeyEntry(e *KeyEntry) *KeyEntry {
+	if e == nil {
+		return nil
+	}
+	c := *e
+	return &c
 }
 
 // checkEmergencies refuses the misuses of o.CAEmergency before anything is
