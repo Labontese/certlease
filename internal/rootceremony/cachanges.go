@@ -194,9 +194,31 @@ func OpsKeyLine(prev, next *trust.Bundle) string {
 	return onlineKeyLine("Ops key change: ", prev.OpsKey.Key, prev.OpsKey.Alg, prev.OpsKey.Custody, next.OpsKey.Key, next.OpsKey.Alg, next.OpsKey.Custody, "")
 }
 
-// BreakglassLine is the break-glass line of a successor (03-14), not yet
-// printed.
-func BreakglassLine(prev, next *trust.Bundle) string { return "" }
+// BreakglassLine is the break-glass line of a successor (03-14), one of
+//
+//	Break-glass key change: unchanged
+//	Break-glass key change: ADDED <fingerprint> <alg> custody=<custody>
+//	Break-glass key change: REMOVED <fingerprint>
+//	Break-glass key change: CHANGED <old fingerprint> -> <new fingerprint>
+//
+// where a CHANGED line whose key stays (which the chain rule refuses, so
+// only a hand-built successor shows it) also names what differs, as
+// LogKeyLine does. The prefix is one no Summary line starts with.
+func BreakglassLine(prev, next *trust.Bundle) string {
+	const prefix = "Break-glass key change: "
+	old, cur := prev.Breakglass, next.Breakglass
+	switch {
+	case old == nil && cur == nil:
+		return prefix + "unchanged\n"
+	case old == nil:
+		fp, _ := describe(cur.Key)
+		return fmt.Sprintf("%sADDED %s %s custody=%s\n", prefix, fp, cur.Alg, cur.Custody)
+	case cur == nil:
+		fp, _ := describe(old.Key)
+		return fmt.Sprintf("%sREMOVED %s\n", prefix, fp)
+	}
+	return onlineKeyLine(prefix, old.Key, old.Alg, old.Custody, cur.Key, cur.Alg, cur.Custody, "")
+}
 
 // onlineKeyLine renders one key line. suffix ends a CHANGED line.
 func onlineKeyLine(prefix, oldKey, oldAlg, oldCustody, newKey, newAlg, newCustody, suffix string) string {

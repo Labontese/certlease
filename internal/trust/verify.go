@@ -342,8 +342,10 @@ var errIssuedBeforePrev = fmt.Errorf("%w", ErrVersionChain)
 // (CheckPoPSuccessor); a root in both prev and next keeps its custody
 // label; the CA entries change only as checkCATransitions allows, by
 // adding one next entry or aborting one per role (03-12b), and the ops and
-// log entries only to a key prev never held (03-13b); and no policy
-// admin is a root of next or of prev. It returns the parsed policy.
+// log entries only to a key prev never held (03-13b); the break-glass entry
+// is added, replaced or removed only as checkBreakglassTransition allows,
+// keeping its custody while its key stays (03-14); and no policy admin is a
+// root of next or of prev. It returns the parsed policy.
 func checkSuccessorChain(prev *Bundle, prevCanonical, prevPolicy []byte, next *Bundle, policy []byte) (*Policy, error) {
 	if prev == nil {
 		return nil, fmt.Errorf("%w: no previous bundle", ErrVersionChain)

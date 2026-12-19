@@ -195,7 +195,8 @@ func RoleMaxTTL(p *Policy, role string) (uint64, bool) {
 //     generation the role has in prev (retired ones included), while the
 //     role has no next entry in prev, with a key that equals no key of
 //     prev (any CA entry in any state, the ops key, the log key, any root
-//     key) and no key added for another role in this successor;
+//     key, the break-glass key) and no key added for another role in this
+//     successor;
 //   - one next entry becomes retired (an abort) with every other field
 //     unchanged;
 //   - the switch (03-12e): the role's next entry becomes active and its
@@ -223,7 +224,9 @@ func RoleMaxTTL(p *Policy, role string) (uint64, bool) {
 // draining entry, once made, changes only in an emergency: its
 // trusted_until is immutable and it never becomes active again. After the
 // CA roles it runs checkOnlineKeyTransitions, the rule for the ops and log
-// entries, on the same key sets (03-13b).
+// entries, on the same key sets (03-13b), and then checkBreakglassTransition,
+// the rule for the break-glass entry, whose previous key is in prevKeys too
+// (03-14).
 // checkSuccessorChain runs it for the signer, every agent, audit, root
 // sign --prev and trust verify --prev; the client commands that only
 // verify a served bundle against the pins run no chain rule. prevPol and
@@ -255,13 +258,79 @@ func checkCATransitions(prev, next *Bundle, prevPol, nextPol *Policy) error {
 			return err
 		}
 	}
+	// The break-glass key is one of prev's keys like any other (03-14): no
+	// role of the successor may take it up.
+	if bg := prev.Breakglass; bg != nil {
+		if err := addKey("break-glass key", bg.Key); err != nil {
+			return err
+		}
+	}
 	added := map[string]bool{}
 	for _, role := range caRoles {
 		if err := checkRoleTransition(role, prev, next, prevPol, nextPol, prevKeys, added); err != nil {
 			return err
 		}
 	}
-	return checkOnlineKeyTransitions(prev, next, prevKeys, added)
+	if err := checkOnlineKeyTransitions(prev, next, prevKeys, added); err != nil {
+		return err
+	}
+	return checkBreakglassTransition(prev, next, prevKeys, added)
+}
+
+// checkBreakglassTransition is the chain rule for the break-glass entry
+// (03-14), run last by checkCATransitions on the same key sets: prevKeys
+// holds every key of prev (its break-glass key included) and added the keys
+// the successor adds for a CA, the ops key or the log key. The entry may be
+// added, replaced or removed in any successor. When next keeps prev's
+// break-glass key, the entry keeps its algorithm and custody: a key moved
+// into new custody is a new key, as for a root (checkCarriedCustody). A new
+// break-glass key is in neither set, so it was never one of prev's keys in
+// any role and is not added elsewhere in this successor. And prev's
+// break-glass key is none of next's root keys, the one role prevKeys does
+// not guard. Anything else is ErrVersionChain, which for a relabelled key
+// also wraps ErrCustody.
+func checkBreakglassTransition(prev, next *Bundle, prevKeys, added map[string]bool) error {
+	if old := prev.Breakglass; old != nil {
+		for _, rk := range next.Root.Keys {
+			if rk.Key == old.Key {
+				return fmt.Errorf("%w: breakglass: the previous bundle's break-glass key becomes a root key (%s)", ErrVersionChain, describeKey(old.Key))
+			}
+		}
+	}
+	cur := next.Breakglass
+	if cur == nil {
+		return nil
+	}
+	pub, err := ParseKey(cur.Key)
+	if err != nil {
+		return fmt.Errorf("%w: breakglass: %w", ErrInvalid, err)
+	}
+	if old := prev.Breakglass; old != nil && old.Key == cur.Key {
+		if cur.Alg != old.Alg || cur.Custody != old.Custody {
+			return fmt.Errorf("%w: breakglass key %s is carried over from the previous bundle but changes from %s custody=%s to %s custody=%s; a key moved into new custody is a new key (%w)",
+				ErrVersionChain, ssh.FingerprintSHA256(pub), old.Alg, old.Custody, cur.Alg, cur.Custody, ErrCustody)
+		}
+		return nil
+	}
+	k := string(pub.Marshal())
+	switch {
+	case prevKeys[k]:
+		return fmt.Errorf("%w: breakglass: the new key equals a key of the previous bundle (%s)", ErrVersionChain, ssh.FingerprintSHA256(pub))
+	case added[k]:
+		return fmt.Errorf("%w: breakglass: the new key is also added elsewhere in this successor (%s)", ErrVersionChain, ssh.FingerprintSHA256(pub))
+	}
+	added[k] = true
+	return nil
+}
+
+// describeKey names a key in an error by its SHA256 fingerprint, or as
+// "<invalid key>".
+func describeKey(key string) string {
+	pub, err := ParseKey(key)
+	if err != nil {
+		return "<invalid key>"
+	}
+	return ssh.FingerprintSHA256(pub)
 }
 
 // checkRoleTransition applies checkCATransitions's rule to one role. added

@@ -45,8 +45,10 @@ type SuccessorOptions struct {
 	// OpsRotate, when set, is the successor's new ops key, its algorithm
 	// and custody (03-13c).
 	OpsRotate *KeyEntry
-	// Breakglass and BreakglassRemove: the break-glass change (03-14), not
-	// yet applied.
+	// Breakglass, when set, is the successor's break-glass key, its
+	// algorithm and custody: an addition, or a replacement of prev's
+	// (03-14). BreakglassRemove removes prev's. With neither, the successor
+	// carries prev's entry, or none.
 	Breakglass       *KeyEntry
 	BreakglassRemove bool
 }
@@ -98,7 +100,9 @@ type CARef struct {
 // the ops key in force is refused, Validate refuses a key the successor
 // also holds elsewhere, and the chain rule a key prev holds anywhere. Whether
 // a new ops or log key is a newer stored generation is the signer's and
-// audit's rule, not the builder's.
+// audit's rule, not the builder's. The break-glass entry is prev's, a copy,
+// unless o.Breakglass sets a new one or o.BreakglassRemove removes it
+// (03-14, applyBreakglass).
 //
 // The result satisfies every rule of VerifySuccessor that does not involve
 // a signature (checkSuccessorChain, which the two share), and is refused
@@ -174,6 +178,9 @@ func BuildSuccessor(prev *Bundle, prevCanonical, prevPolicy []byte, o SuccessorO
 		}
 		next.Log = entry
 	}
+	if err := applyBreakglass(next, prev, o); err != nil {
+		return nil, err
+	}
 	// Structure first, as VerifySuccessor parses next before the chain
 	// check; then the chain rule the verifier enforces.
 	if err := next.Validate(); err != nil {
@@ -204,13 +211,38 @@ func rotatedOpsEntry(prev *Bundle, rotate KeyEntry) (KeyEntry, error) {
 	return rotate, nil
 }
 
-// cloneKeyEntry returns a copy of e, or nil (03-14).
+// cloneKeyEntry returns a copy of e, or nil, so a successor never shares
+// its break-glass entry with prev (03-14).
 func cloneKeyEntry(e *KeyEntry) *KeyEntry {
 	if e == nil {
 		return nil
 	}
 	c := *e
 	return &c
+}
+
+// applyBreakglass applies o's break-glass change to next, which carries
+// prev's entry (03-14): o.Breakglass becomes the entry, an addition or a
+// replacement, and o.BreakglassRemove removes it. Both at once, a removal
+// when prev has no break-glass key, and prev's own key as the new one (with
+// any custody) are refused; every other check of the new key is Validate's
+// and the chain rule's.
+func applyBreakglass(next, prev *Bundle, o SuccessorOptions) error {
+	switch {
+	case o.Breakglass != nil && o.BreakglassRemove:
+		return fmt.Errorf("%w: breakglass: a successor either sets or removes the break-glass key, not both", ErrInvalid)
+	case o.BreakglassRemove:
+		if prev.Breakglass == nil {
+			return fmt.Errorf("%w: breakglass: the bundle in force has no break-glass key to remove", ErrVersionChain)
+		}
+		next.Breakglass = nil
+	case o.Breakglass != nil:
+		if prev.Breakglass != nil && o.Breakglass.Key == prev.Breakglass.Key {
+			return fmt.Errorf("%w: breakglass: the new break-glass key is the break-glass key in force (%s)", ErrVersionChain, describeKey(prev.Breakglass.Key))
+		}
+		next.Breakglass = cloneKeyEntry(o.Breakglass)
+	}
+	return nil
 }
 
 // checkEmergencies refuses the misuses of o.CAEmergency before anything is

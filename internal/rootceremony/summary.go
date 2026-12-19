@@ -12,7 +12,8 @@ import (
 
 // Summary renders what a root signature over b and p would vouch for, for
 // the operator to read before confirming: every root, CA, ops and log key
-// with fingerprint, role, algorithm and custody, the root threshold, the
+// with fingerprint, role, algorithm and custody, the break-glass key or
+// "none" (03-14), the root threshold, the
 // admins and quorum, the CA profiles, the WebAuthn relying party (a
 // one-way setting) and the bundle hash. Software-held
 // roots are flagged loudly (D-10, D-11). It also renders the policy's
@@ -45,6 +46,14 @@ func Summary(b *trust.Bundle, p *trust.Policy) string {
 	fmt.Fprintf(&w, "Ops key (KRL authority): %s  %s  custody=%s\n", fp, b.OpsKey.Alg, b.OpsKey.Custody)
 	fp, _ = describe(b.Log.Key)
 	fmt.Fprintf(&w, "Log key: %s  %s  custody=%s  origin=%s\n", fp, b.Log.Alg, b.Log.Custody, b.Log.Origin)
+	// The break-glass key, or its absence (03-14): the key every host trusts
+	// for its emergency account alone.
+	if bg := b.Breakglass; bg != nil {
+		fp, _ = describe(bg.Key)
+		fmt.Fprintf(&w, "Break-glass key: %s  %s  custody=%s\n", fp, bg.Alg, bg.Custody)
+	} else {
+		w.WriteString("Break-glass key: none\n")
+	}
 	if p != nil {
 		fmt.Fprintf(&w, "Policy version %d:\n", p.Version)
 		fmt.Fprintf(&w, "  admin quorum %d of %d\n", p.AdminQuorum, len(p.Admins))
