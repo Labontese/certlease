@@ -156,7 +156,9 @@ func bgMustStartSSHD(t *testing.T, dropIn string, extra ...string) *bgSSHD {
 func (s *bgSSHD) dump(t *testing.T, account string) (map[string]string, error) {
 	t.Helper()
 	spec := "user=" + account + ",host=127.0.0.1,addr=127.0.0.1,laddr=127.0.0.1,lport=" + strconv.Itoa(s.port)
-	cmd := exec.Command(filepath.Join(opensshPrefix(t), "sbin", "sshd"), "-T", "-f", s.cfg, "-C", spec) //nolint:gosec // G204: the harness build
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, filepath.Join(opensshPrefix(t), "sbin", "sshd"), "-T", "-f", s.cfg, "-C", spec) //nolint:gosec // G204: the harness build
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -182,12 +184,13 @@ type bgTry struct {
 }
 
 // outcome is accepted (exit 0), refused (255 with sshd's authentication
-// refusal) or failed with the exit code and the last output line.
+// refusal and its method list, bgMethodsRE) or failed with the exit code
+// and the last output line.
 func (r bgTry) outcome() string {
 	switch {
 	case r.code == 0:
 		return "accepted"
-	case r.code == 255 && strings.Contains(r.out, "Permission denied"):
+	case r.code == 255 && bgMethodsRE.MatchString(r.out):
 		return "refused"
 	}
 	lines := strings.Split(strings.TrimSpace(r.out), "\n")
@@ -260,13 +263,16 @@ func bgOpenSSHVersion(t *testing.T) string {
 //
 // Asserted, each in its own subtest: under A the break-glass certificate
 // logs in and a user-CA certificate is refused; under A it still logs in
-// with a corrupt main KRL, with the main KRL missing and with a garbage
-// first line in the main CA list, while each of these breaks the
-// user-CA login under B (the control); under B the break-glass
-// certificate is refused and the user-CA certificate logs in; and sshd -T
-// shows a line placed after the Include in effect for another account,
-// with the main trust paths, and the break-glass paths for the runner
-// under A.
+// with a corrupt main KRL, with the main KRL missing, with a garbage
+// first line in the main CA list and with the runner's main principals
+// file emptied, while each of these breaks the user-CA login under B
+// (the control); under A it is refused while the block's own KRL is
+// missing or corrupt or its principals file is empty, and logs in again
+// once the file is restored, so sshd reads the block's files at login;
+// under B the break-glass certificate is refused and the user-CA
+// certificate logs in; and sshd -T shows a line placed after the Include
+// in effect for another account, with the main trust paths, and the
+// break-glass paths for the runner under A.
 //
 // Recorded as FACT lines and never asserted: which empty KRL forms the
 // block accepts; whether the owner's two lines (AuthenticationMethods
@@ -327,7 +333,10 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 	bBG := bgSSH(t, b, src(), runner, bgCert...)
 	bUser := bgSSH(t, b, src(), runner, userCert...)
 
-	// The main files broken three ways, each read under A (break-glass
+	// A KRL with a section of unknown type, which sshd refuses as a whole.
+	corruptKRL := append(append([]byte{}, healthyKRL...), 0x7f, 0, 0, 0, 0)
+
+	// The main files broken four ways, each read under A (break-glass
 	// and user CA) and under B (user CA, the control), then restored.
 	type broken struct {
 		name              string
@@ -336,7 +345,7 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 	}
 	brokens := []*broken{
 		{name: "a_main_krl_corrupt", breakIt: func() {
-			bgWrite(t, f.mainKRL, append(append([]byte{}, healthyKRL...), 0x7f, 0, 0, 0, 0)) // a section of unknown type
+			bgWrite(t, f.mainKRL, corruptKRL)
 		}},
 		{name: "a_main_krl_missing", breakIt: func() {
 			if err := os.Remove(f.mainKRL); err != nil {
@@ -346,6 +355,9 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 		{name: "a_main_ca_list_garbage_first_line", breakIt: func() {
 			bgWrite(t, f.mainCA, []byte("garbage\n"+userCAPub))
 		}},
+		{name: "a_main_principals_emptied", breakIt: func() {
+			bgWrite(t, strings.ReplaceAll(f.mainPrinc, "%u", runner), nil)
+		}},
 	}
 	for _, c := range brokens {
 		c.breakIt()
@@ -353,6 +365,35 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 		c.aUser = bgSSH(t, a, src(), runner, userCert...)
 		c.bUser = bgSSH(t, b, src(), runner, userCert...)
 		writeMain()
+	}
+
+	// The block's own files, each broken for one login under A and then
+	// restored: a refusal of the break-glass certificate while broken and
+	// its login once restored show that sshd reads that file at login.
+	// The CA list and the other file stay intact, so each refusal comes
+	// from the broken file alone.
+	type blockFault struct {
+		name             string
+		breakIt, restore func()
+		broken, restored bgTry
+	}
+	restoreKRL := func() { bgWrite(t, f.bgKRL, nil) }
+	faults := []*blockFault{
+		{name: "a_block_krl_missing_refuses", breakIt: func() {
+			if err := os.Remove(f.bgKRL); err != nil {
+				t.Fatal(err)
+			}
+		}, restore: restoreKRL},
+		{name: "a_block_krl_corrupt_refuses", breakIt: func() { bgWrite(t, f.bgKRL, corruptKRL) }, restore: restoreKRL},
+		{name: "a_block_principals_emptied_refuses", breakIt: func() { bgWrite(t, f.bgPrinc, nil) }, restore: func() {
+			bgWrite(t, f.bgPrinc, []byte(bgPrincipal+"\n"))
+		}},
+	}
+	for _, c := range faults {
+		c.breakIt()
+		c.broken = bgSSH(t, a, src(), runner, bgCert...)
+		c.restore()
+		c.restored = bgSSH(t, a, src(), runner, bgCert...)
 	}
 
 	aOther, aOtherErr := a.dump(t, bgOther)
@@ -416,6 +457,12 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 			want(t, "a user-CA certificate under B (the control: the main files are broken)", c.bUser, "refused", b)
 		})
 	}
+	for _, c := range faults {
+		t.Run(c.name, func(t *testing.T) {
+			want(t, "the break-glass certificate under A with the block's file broken", c.broken, "refused", a)
+			want(t, "the break-glass certificate under A with the block's file restored", c.restored, "accepted", a)
+		})
+	}
 	t.Run("include_does_not_leak", func(t *testing.T) {
 		if aOtherErr != nil || aRunnerErr != nil {
 			t.Fatalf("sshd -T: %v; %v", aOtherErr, aRunnerErr)
@@ -475,11 +522,28 @@ func bgQ3Facts(t *testing.T, f bgFiles, runner string, q3Lines, q3Globals []stri
 		}
 		return "unknown (" + r.outcome() + ")"
 	}
-	passwordOffered := "no"
-	if strings.Contains(","+cPassword.methods()+",", ",password,") {
-		passwordOffered = "yes"
+	// "no" only when both method lists were read, D's offers a password
+	// method (so the globals do) and C's offers none; "yes" when C's
+	// offers one; otherwise unknown, with the reason.
+	passwordMethod := func(m string) bool {
+		m = "," + m + ","
+		return strings.Contains(m, ",password,") || strings.Contains(m, ",keyboard-interactive,")
 	}
-	am := fmt.Sprintf("sshd -t accepts it in the block: yes; sshd -T for the account: %s (outside the block: %s); methods offered to the account: %s (outside the block: %s); password offered to the account: %s; the break-glass certificate with both lines: %s",
+	cM, dM := cPassword.methods(), dPassword.methods()
+	var passwordOffered string
+	switch {
+	case cM != "" && passwordMethod(cM):
+		passwordOffered = "yes"
+	case cM == "":
+		passwordOffered = "unknown (no method list for the account: " + cPassword.outcome() + ")"
+	case dM == "":
+		passwordOffered = "unknown (no method list outside the block: " + dPassword.outcome() + ")"
+	case !passwordMethod(dM):
+		passwordOffered = "unknown (outside the block the globals offer neither: " + dM + ")"
+	default:
+		passwordOffered = "no"
+	}
+	am := fmt.Sprintf("sshd -t accepts it in the block: yes; sshd -T for the account: %s (outside the block: %s); methods offered to the account: %s (outside the block: %s); password or keyboard-interactive offered to the account: %s; the break-glass certificate with both lines: %s",
 		show(c, "authenticationmethods"), show(d, "authenticationmethods"), offered(cPassword), offered(dPassword), passwordOffered, cBG.outcome())
 	ak := fmt.Sprintf("sshd -t accepts it in the block: yes; sshd -T for the account: %s (outside the block: %s); a plain key the global AuthorizedKeysFile lists, for the account: %s (outside the block: %s)",
 		show(c, "authorizedkeysfile"), show(d, "authorizedkeysfile"), cPlain.outcome(), dPlain.outcome())
