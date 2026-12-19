@@ -67,8 +67,9 @@ func CountPinnedSigners(doc, sigs []byte, namespace string, pinned map[string]ss
 // widen its own trust (Pitfall 4); at least threshold distinct pinned roots
 // must have signed each document under its namespace; and policy_sha256
 // must be the SHA-256 of the policy bytes; and no policy admin may be a root
-// key (CheckAdminsNotRoots). Non-canonical documents are refused before any
-// signature is checked.
+// key (CheckAdminsNotRoots) or the bundle's break-glass key
+// (checkAdminsNotBreakglass, 03-14). Non-canonical documents are refused
+// before any signature is checked.
 func VerifyGenesisBundle(bundle, bundleSigs, policy, policySigs []byte, pins []string, threshold int) (*Bundle, *Policy, error) {
 	if err := CheckPins(pins, threshold); err != nil {
 		return nil, nil, err
@@ -98,6 +99,9 @@ func VerifyGenesisBundle(bundle, bundleSigs, policy, policySigs []byte, pins []s
 		return nil, nil, ErrPolicyHash
 	}
 	if err := CheckAdminsNotRoots(p, b.Root.Keys); err != nil {
+		return nil, nil, err
+	}
+	if err := checkAdminsNotBreakglass(p, b); err != nil {
 		return nil, nil, err
 	}
 	if err := requireSigners(bundle, bundleSigs, NamespaceBundle, roots, threshold, "bundle"); err != nil {
@@ -204,6 +208,36 @@ func (s RootKeySet) Add(set []RootKey) error {
 			return fmt.Errorf("%w: root key: %w", ErrInvalid, err)
 		}
 		s[string(pub.Marshal())] = true
+	}
+	return nil
+}
+
+// checkAdminsNotBreakglass refuses a policy that names the break-glass key
+// of any of bundles as an admin (03-14, T-03-518). The break-glass key is
+// held offline and opens the emergency account alone; an admin authorizes
+// issuance online, so one key in both roles would put the break-glass key
+// to routine use. A nil bundle, or one without a break-glass key, adds
+// nothing. Keys are compared by their wire encoding.
+func checkAdminsNotBreakglass(p *Policy, bundles ...*Bundle) error {
+	breakglass := map[string]bool{}
+	for _, b := range bundles {
+		if b == nil || b.Breakglass == nil {
+			continue
+		}
+		pub, err := ParseKey(b.Breakglass.Key)
+		if err != nil {
+			return fmt.Errorf("%w: breakglass: %w", ErrInvalid, err)
+		}
+		breakglass[string(pub.Marshal())] = true
+	}
+	for _, a := range p.Admins {
+		pub, err := ParseKey(a.Key)
+		if err != nil {
+			return fmt.Errorf("%w: admin %s: %w", ErrInvalid, a.Name, err)
+		}
+		if breakglass[string(pub.Marshal())] {
+			return fmt.Errorf("%w: policy admin %s is the break-glass key %s", ErrDuplicateKey, a.Name, ssh.FingerprintSHA256(pub))
+		}
 	}
 	return nil
 }
@@ -344,8 +378,9 @@ var errIssuedBeforePrev = fmt.Errorf("%w", ErrVersionChain)
 // adding one next entry or aborting one per role (03-12b), and the ops and
 // log entries only to a key prev never held (03-13b); the break-glass entry
 // is added, replaced or removed only as checkBreakglassTransition allows,
-// keeping its custody while its key stays (03-14); and no policy admin is a
-// root of next or of prev. It returns the parsed policy.
+// keeping its custody while its key stays (03-14); no policy admin is a
+// root of next or of prev; and no admin of policy or of prevPolicy is the
+// break-glass key of next or of prev (03-14). It returns the parsed policy.
 func checkSuccessorChain(prev *Bundle, prevCanonical, prevPolicy []byte, next *Bundle, policy []byte) (*Policy, error) {
 	if prev == nil {
 		return nil, fmt.Errorf("%w: no previous bundle", ErrVersionChain)
@@ -407,6 +442,14 @@ func checkSuccessorChain(prev *Bundle, prevCanonical, prevPolicy []byte, next *B
 	// admin either.
 	if err := CheckAdminsNotRoots(p, next.Root.Keys, prev.Root.Keys); err != nil {
 		return nil, err
+	}
+	// Nor may an admin of either policy be the break-glass key of either
+	// bundle (03-14): a previous admin never becomes the break-glass key,
+	// and a previous break-glass key never becomes an admin.
+	for _, pol := range []*Policy{p, pp} {
+		if err := checkAdminsNotBreakglass(pol, next, prev); err != nil {
+			return nil, err
+		}
 	}
 	return p, nil
 }

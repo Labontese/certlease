@@ -16,7 +16,8 @@ import (
 // "none" (03-14), the root threshold, the
 // admins and quorum, the CA profiles, the WebAuthn relying party (a
 // one-way setting) and the bundle hash. Software-held
-// roots are flagged loudly (D-10, D-11). It also renders the policy's
+// roots are flagged loudly (D-10, D-11), and so is a software-held
+// break-glass key (03-14). It also renders the policy's
 // proof-of-possession switches; pop.hosts is one-way, like the WebAuthn RP
 // (03-14b, F14).
 func Summary(b *trust.Bundle, p *trust.Policy) string {
@@ -51,6 +52,9 @@ func Summary(b *trust.Bundle, p *trust.Policy) string {
 	if bg := b.Breakglass; bg != nil {
 		fp, _ = describe(bg.Key)
 		fmt.Fprintf(&w, "Break-glass key: %s  %s  custody=%s\n", fp, bg.Alg, bg.Custody)
+		if bg.Custody == "software" {
+			w.WriteString("  WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media\n")
+		}
 	} else {
 		w.WriteString("Break-glass key: none\n")
 	}
