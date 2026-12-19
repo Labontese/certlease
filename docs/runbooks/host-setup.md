@@ -1162,11 +1162,14 @@ it.
   revocation is lost, and the refusal is reported. Run in CI:
   `retired_in_force_key_krl_under_a_held_step_is_refused`,
   `held_step_krl_signed_by_a_retired_key_is_refused`. The host waits for
-  a KRL the new key signs. The signer publishes one at its next
-  revocation, or at its hourly republish once it runs with the newer
-  bundle (signer side: `TestKRLStartupAndRepublish`), so with an honest
-  server the wait is at most about an hour; that end-to-end wait is
-  UNVERIFIED on a real host. Run in CI:
+  a KRL the new key signs. The signer publishes one under the new key
+  before it serves, at its first start under the newer bundle (signer
+  side: `TestStartPublishUnderOpsKey`), and certlease-server serves it
+  after a window of seconds, so the host gets it at its next poll after
+  that. Only when the start publish was bypassed by an older signer does
+  the wait last until its next revocation or its hourly republish once it
+  runs with the newer bundle (signer side: `TestKRLStartupAndRepublish`),
+  up to about an hour with an honest server. Run in CI:
   `retired_key_krl_on_the_krl_step_is_refused`,
   `retired_key_krl_after_a_refused_directory_is_refused`,
   `retired_key_krl_during_a_wait_is_refused`,
@@ -1185,10 +1188,10 @@ it.
   `held_bundle_krl_signed_by_the_newest_key_lands_with_the_held_step`,
   `catch_up_across_policy_rotation`.
 - Limits.
-  - The hour counts only once a signer process runs with the newer
-    bundle. One started before the bundle was installed publishes
-    nothing, and the hour runs from the last publish. UNVERIFIED on a
-    real host.
+  - With an older signer, the hour counts only once a signer process
+    runs with the newer bundle. One started before the bundle was
+    installed publishes nothing, and the hour runs from the last publish.
+    UNVERIFIED on a real host.
   - After a bundle step refused above a verified rotation, with no
     record, no KRL lands until the bundle chain verifies: the old key is
     retired, and the new key has no successor in that apply. Before this
@@ -1228,7 +1231,13 @@ it.
     is the same withholding risk. UNVERIFIED: no test keeps an old-key
     KRL newest in the spool.
 
-UNVERIFIED on a real host: no ceremony on main rotates the ops key yet.
+An ops-key rotation runs end to end in CI in `TestOpsKeyRotation` (the
+`e2e-keyrotation` job, against real sshd on OpenSSH 9.5p1 and 10.5p1):
+the host refuses a certificate revoked under the old key and one revoked
+under the new key, and its last apply under the new bundle is clean.
+UNVERIFIED on a real host: the wait for the new key's KRL across a real
+network, and the procedure in docs/runbooks/ca-rotation.md "Rotating the
+ops key".
 
 A host that is far behind reads past a version it cannot apply (PR #76
 review F8, 03-08j). An apply reads at most 64 versions of each kind past

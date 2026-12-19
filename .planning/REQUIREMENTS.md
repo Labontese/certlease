@@ -27,7 +27,7 @@ Requirements for the first public release. Each maps to roadmap phases.
 - [x] **KEY-05**: Admin can store CA keys in a YubiKey PIV slot
 - [x] **KEY-06**: Admin can use an encrypted software CA key for evaluation, with a loud warning in CLI and UI
 - [ ] **KEY-07**: Admin can perform an offline trust-root ceremony (M-of-N root keys at the security level the admin chooses: software keys on offline media, or hardware keys such as FIDO/PIV) producing a root that signs only trust bundles, KRL authority and policy
-- [ ] **KEY-08**: Admin can rotate a CA key without fleet outage (old and new trusted in parallel until all hosts converge)
+- [x] **KEY-08**: Admin can rotate a CA key without fleet outage (old and new trusted in parallel until all hosts converge)
 
 ### Identity & Login (AUTH)
 
@@ -181,7 +181,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | KEY-05 | Phase 1 | Complete |
 | KEY-06 | Phase 2 | Complete |
 | KEY-07 | Phase 1 | Pending |
-| KEY-08 | Phase 3 | Pending |
+| KEY-08 | Phase 3 | Complete |
 | AUTH-01 | Phase 2 | Complete |
 | AUTH-02 | Phase 2 | Complete |
 | AUTH-03 | Phase 2 | Pending: partially met. Linux and Windows verified end to end (02-14); Windows removal at expiry timed from a cold start on 2026-10-23 (key gone between 3.9 s before and 1.1 s after valid_before, 5 s resolution; the owner's workstation's clock against server clock, skew unmeasured); macOS browser leg UNVERIFIED, phase 2 closed without it by owner decision 2026-10-23 (02-VERIFICATION.md override) |

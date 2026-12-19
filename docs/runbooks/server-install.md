@@ -320,7 +320,7 @@ floor:`, up to `. It was not written by this server`:
   their last KRL.
 
 What CI runs, in the internal/server tests (03-06b; across an ops-key change
-`TestKRLServedCopy` and `TestAgentState`, 03-13c), all against a test double
+`TestKRLServedCopy` and `TestAgentState`), all against a test double
 of the signer:
 - The refusal for every text above except `does not parse`: 503, with the
   copy kept unchanged, and the log line's head up to `so it is not used as

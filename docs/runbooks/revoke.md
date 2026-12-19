@@ -544,7 +544,7 @@ restore with a pending disable.
 | `.../api/v1/admin/revoke: admin authentication failed` (HTTP 401) | certlease-server refused the request's admin signature before the signer saw it: the key is not a policy admin, or your clock differs from the server's by more than 2 minutes (the CLI then adds `your clock differs from the server by Ns`). | Use an admin key from the root-signed policy (`--admin-key SHA256:...`), or fix the clock. |
 | `the signer refused the revocation; nothing was revoked: ... HTTP 403: [peer text: "REASON"]` | The signer refused it for REASON. The one an operator can hit is `request_time_skew`: the request was created more than 5 minutes before the signer saw it (ssh-agent took that long to sign, say while waiting for a touch, or the clocks differ). | Run the command again; for another REASON, read the signer's log (`journalctl -u certlease-signer`). |
 | `the signer has already accepted a request with this ID` (`duplicate_request`) | The signer saw this request ID before; the CLI picks a fresh random one each run, so only a resent request gets this. | Run the command again. |
-| `the server cannot reach its signer (HTTP 503) ... The signer's log names the reason` | The signer could not decide. Its log names `krl_no_installation_id` (the bundle in force has no installation ID), `krl_too_large` or `revocations_not_logged` (both below), `ops_key_unavailable` (the ops key could not sign the KRL manifest) or `trust_changed` (another trust bundle was installed under the running signer; restart it). | Read the signer's log (`journalctl -u certlease-signer`). |
+| `the server cannot reach its signer (HTTP 503) ... The signer's log names the reason` | The signer could not decide. Its log names `krl_no_installation_id` (the bundle in force has no installation ID), `krl_too_large` or `revocations_not_logged` (both below), `ops_key_unavailable` (the ops key could not sign the KRL manifest), `trust_changed` (another trust bundle was installed under the running signer; restart it) or `ops_krl_not_published` (after an ops-key change the signer could not publish the KRL under the new key, so it refused to start; signer-install.md "Install an ops-key change"). | Read the signer's log (`journalctl -u certlease-signer`). |
 
 The CLI's text in every row ran in the CLI tests against a stub server
 (`TestRevokeRefusalText`; the two KRL rows in `TestRevokeKRLCheck`), the
@@ -596,8 +596,8 @@ To confirm the outcome:
   target. If the rerun gets the same 503, either the signer is still
   busy, or it refused for a reason its log names that no rerun gets past
   until it is fixed: `krl_no_installation_id`, `krl_too_large`,
-  `revocations_not_logged`, `ops_key_unavailable` or `trust_changed`
-  (see the table above), or `state_unavailable` after an `audit log
+  `revocations_not_logged`, `ops_key_unavailable`, `trust_changed` or
+  `ops_krl_not_published` (see the table above), or `state_unavailable` after an `audit log
   unavailable` line (the signer stopped after a failed transaction;
   restart it). Read `journalctl -u certlease-signer` before you run it
   again.

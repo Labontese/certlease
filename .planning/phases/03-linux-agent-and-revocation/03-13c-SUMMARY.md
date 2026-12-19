@@ -2,22 +2,24 @@
 phase: 03-linux-agent-and-revocation
 plan: 13c
 subsystem: trust
-tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server]
-status: in-progress
+tags: [ops-key-rotation, key-rotation, builder, audit, krl, signer, server, e2e, runbooks]
+status: complete
 requires: [03-13b, 03-13r]
-provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign), ca-rotate prepare --role ops]
+provides: [SuccessorOptions.OpsRotate in BuildSuccessor, ops_key_not_newer in audit verify, the start publish under the ops key in force and ops_krl_not_published, certlease-server's KRL floor across an ops-key change and the KRL cache's ops-key rule, ops_key_not_newer in every signer walk, install-bundle's install of an ops-key change (ops_key_not_newer, and rotated_key_unavailable for a new ops key that does not open or sign), ca-rotate prepare --role ops, root sign --ops-rotate and ops_rotate_fingerprint_mismatch, TestOpsKeyRotation in the e2e-keyrotation lane, the ops-key runbook procedure (ca-rotation.md "Rotating the ops key") and TestOpsKeyRotationRunbook]
 affects: [03-13d]
-requirements-completed: []
+requirements-completed: [KEY-08]
 actuals:
-  tasks: 7         # O1 to O7 of 10
-  commits: 10      # git rev-list --count 845a90a..HEAD with this record: O1 to O6 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168) and b3d26eb (#169), then O7's RED, GREEN and this record
+  tasks: 10        # O1 to O10 of 10
+  commits: 15      # git rev-list --count 845a90a..HEAD with this record: O1 to O8 and the O4 follow-up squashed into db14171 (#163), 3f8d7d5 (#164), 7fd309d (#165), 79e16e4 (#166), 3d50872 (#167), 9eb554f (#168), b3d26eb (#169), cb8d750 (#170) and 8f6e048 (#171), then O9's test commit and record, O10's runbook commit and record, the fix round's runbook commit and this addendum
 plan_head_before: 845a90a9e765f80e1f82b78dc829196e41b5523d
 ---
 
 # Phase 03 Plan 13c: the ops-key rotation Summary
 
 The plan runs in ten slices, one pull request each, merged in the order O1 to O10 (see the
-plan). 03-13c stays open until O10.
+plan), except that O8 merged before O7, and O9 and O10 share one pull request (the owner's
+choice for the two light slices). The sections below follow the merge order. With O10 the
+plan and KEY-08 are complete.
 
 ## O1: the builder's ops field
 
@@ -1077,6 +1079,186 @@ for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
 Changed lines (committed, against the base, before this record): 8 files, 670 insertions,
 121 deletions. go.mod and go.sum are unchanged.
 
+## O8: root sign --ops-rotate
+
+Base: `b3d26eb117fe5789ccf7c69f9ef9d8fe91f34346` (origin/main, PR #169). Branch
+`p03/13c-o8-ops-root-sign`. Light class. Written in parallel with O7, so this section
+was not committed with the slice. O9's record adds it.
+
+**What changed.** `certlease root sign` takes `--ops-rotate FILE` and
+`--ops-rotate-fingerprint SHA256:...` (cmd/certlease/root.go). FILE is the ops prepare
+file that `certlease-signer ca-rotate prepare --role ops` writes. Its key, algorithm and
+custody become the successor's ops key through O1's `SuccessorOptions.OpsRotate`, so the
+builder's own refusal of the ops key in force and 03-13b's chain rule decide as for any
+successor. The ops flags have the same usage rules as the log flags: each flag needs
+`--prev`, the file needs the fingerprint, and the fingerprint needs the file. Each of
+these refusals exits 2.
+
+A fingerprint that is not the file's key is refused as `ops_rotate_fingerprint_mismatch`,
+exit 1. The check runs before `successorBuilder` and `prepareBundle`, so nothing is
+written or signed. The ops flags work beside `--log-rotate` and every CA flag. They are
+inputs of the bundle like every other successor flag: a co-signer who leaves them out is
+refused, and nothing is signed. The refusal's input list keeps its earlier text, as it
+did for the log flags in 03-13b, because `successorInputs` pins it.
+
+The log and ops prepare files now share one parser (`parseRotateFile` in
+cmd/certlease/canext.go, behind `parseLogRotateFile` and the new `parseOpsRotateFile`
+and `readOpsRotateFile`). A file of another role is refused, exit 1, naming the flag that
+takes it: a CA role's file names `--ca-next or --ca-emergency`, and the other online
+key's file names `--log-rotate` or `--ops-rotate`. Every refusal text of `--log-rotate`
+is unchanged except one: its refusal of an ops file now says
+`give it to --ops-rotate, not --log-rotate` and no longer names 03-13c. Root sign and
+`trust verify --prev` print the change through the existing `OpsKeyLine`. `--log-rotate`,
+the CA flags, `OpsKeyLine` and the key-line format are unchanged, and no existing golden
+changed.
+
+docs/cli-reference.md changes in its `root sign` section only: the synopsis, a prose
+paragraph on the ops rotation and its refusal name, and the two flag rows, whose text is
+the flag help word for word.
+
+**Tests.**
+- TestRootSignOpsRotate (cmd/certlease/root_test.go), 9 leaves, on the golden fixture.
+  The new ops key is seed 60 at generation 2.
+  - `ops_rotate_fingerprint_mismatch`, exit 1. The out-dir does not exist after the
+    refusal.
+  - `ops_rotate_needs_fingerprint` and `ops_rotate_fingerprint_without_file`, each exit
+    2 with no out-dir.
+  - `ops_rotate_needs_prev`, exit 2, on a genesis argument set that is otherwise
+    complete, for each flag alone and both together.
+  - `ops_rotate_file_of_ca_role_refused` (user, host and machine) and
+    `ops_rotate_file_of_log_role_refused`, each exit 1 with no out-dir. Each is given the
+    right fingerprint, so the role is what refuses the file.
+  - `log_rotate_file_of_ops_role_names_ops_rotate`: the refusal names `--ops-rotate`,
+    and `--ops-rotate` then takes the same file and fingerprint and prints the `CHANGED`
+    line.
+  - `ops_rotate_with_log_rotate_ok`: both key lines are `CHANGED`, with the new origin
+    on the log line. The successor's ops and log entries are the two prepare files'
+    keys.
+  - `ops_rotate_with_ca_next_ok`: the CA line, `Log key change: unchanged` and the ops
+    `CHANGED` line appear in root sign's display and in `trust verify --prev`. A
+    co-signer without the ops flags is refused with nothing signed. The successor's log
+    entry is the one in force.
+- TestParseOpsRotateFile (cmd/certlease/canext_test.go), 6 leaves:
+  - `ops_file_parses`;
+  - `log_file_refused_names_log_rotate`;
+  - `ca_file_refused_names_ca_flags`;
+  - `unknown_role_refused`;
+  - `prepare_file_rules_apply`: the rows of `prepareFileRefusals`, on an ops file. Its
+    comment says "every rule", which is more than it tests. The ops copy of the
+    `oversize_refused` row is 4,096 bytes, because "ops" is one byte shorter than
+    "user", so the strict decoder refuses it for its trailing spaces and the size bound
+    never runs. The size bound sits in the shared `parsePrepareFile` and is pinned by
+    `TestParseCANextFile/oversize_refused` and `TestReadCANextFile`. The comment is
+    left for a later slice to correct, because the slice was pushed once;
+  - `log_rotate_file_of_ops_role_names_ops_rotate`: the parser-level twin of the CLI
+    leaf.
+- TestCeremonyGolden/successor_ops_rotate with two new goldens,
+  `successor_ops_rotate.root_sign.golden` and `successor_ops_rotate.trust_verify.golden`.
+  They were written by the repository's `-update-golden` flag, with `-run` restricted to
+  that group, so no other golden was rewritten. Beside the goldens, the leaves assert
+  `Log key change: unchanged`, `Ops key change: CHANGED ... -> <the file's fingerprint>`
+  and `CA entries: unchanged`.
+- The one existing assertion changed is the pin at root_test.go:2586,
+  `TestRootSignLogRotate/log_rotate_file_of_ops_role_refused`. It changed in the feat
+  commit, with its text. No other existing test or golden changed.
+
+**RED** (507689b). The commit carried a `parseOpsRotateFile` stub that refused every
+file, so canext_test.go compiled. The run was
+`go test -race -count=1 -timeout 15m -v -run '^(TestRootSignOpsRotate|TestParseOpsRotateFile|TestCeremonyGolden|TestRootSignLogRotate)$' ./cmd/certlease/`.
+It exited 1. Every failure was an assertion, with no panic and no build failure.
+- All 9 TestRootSignOpsRotate leaves failed. The flag was undefined, so root sign exited
+  2 with `flag provided but not defined`, and `log_rotate_file_of_ops_role_names_ops_rotate`
+  met the old refusal text.
+- 5 of the 6 TestParseOpsRotateFile leaves failed: the stub's error was not the wanted
+  entry or refusal. `prepare_file_rules_apply` passed, because the stub refuses
+  everything.
+- `TestCeremonyGolden/successor_ops_rotate` failed in the `display` helper (exit 2), so
+  its two leaves did not run. Every other TestCeremonyGolden group passed, and so did
+  TestRootSignLogRotate, whose pin was still the old text in that commit.
+
+**GREEN** (634109e). The same run exited 0 with 60 subtests passing.
+
+**Verify.** The plan's command was run on the committed tree at 634109e with
+`B=b3d26eb117fe5789ccf7c69f9ef9d8fe91f34346` and exited 0. `./cmd/certlease/` passed
+under `-race` in 355.5 s. The slice adds exactly two files under
+cmd/certlease/testdata/ceremony/ and changes no existing golden.
+
+**Before the push**, `go test -race -count=1 -timeout 15m ./cmd/certlease/ ./internal/trust/`
+exited 0: cmd/certlease took 383.9 s and internal/trust 3.4 s. The full `./...` suite
+was not run locally, because O7's executor was running it on the same machine. CI runs
+it.
+
+**Mutants.** Each mutant is one exact replacement on 634109e and was never committed.
+Each ran
+`go test -race -count=1 -timeout 5m -v -run '^(TestRootSignOpsRotate|TestParseOpsRotateFile|TestCeremonyGolden|TestRootSignLogRotate)$' ./cmd/certlease/`.
+The sha256 of root.go, 9250cc4d5cac7e78ca43f9fa3a7f20fb4c3b165f6e3b1c5488d6612588a9729d,
+and of canext.go, 9ae63b8c92bfb478f31378b76996979bb44df1f07a9c79dcc0a528082b6d1d2a, were
+equal before each mutant and after each restore.
+1. The fingerprint was compared with the wrong flag's value:
+   `ssh.FingerprintSHA256(pub), *opsRotateFP; got != want {` →
+   `ssh.FingerprintSHA256(pub), *logRotateFP; got != want {`. Killed by
+   `--- FAIL: TestRootSignOpsRotate/ops_rotate_fingerprint_mismatch`. It also failed
+   `log_rotate_file_of_ops_role_names_ops_rotate`, `ops_rotate_with_log_rotate_ok`,
+   `ops_rotate_with_ca_next_ok` and `TestCeremonyGolden/successor_ops_rotate`.
+2. The check ran after a write: `got != want {` →
+   `got != want && os.MkdirAll(*outDir, 0o750) == nil {`. The out-dir was written before
+   the refusal. Killed by `--- FAIL: TestRootSignOpsRotate/ops_rotate_fingerprint_mismatch`
+   ("out-refused exists after a refusal").
+3. `--prev` was no longer required:
+   `if !successor && (*opsRotate != "" || *opsRotateFP != "") {` →
+   `if false && !successor && (*opsRotate != "" || *opsRotateFP != "") {`. Killed by
+   `--- FAIL: TestRootSignOpsRotate/ops_rotate_needs_prev`.
+4. An ops file was accepted by `--log-rotate` (canext.go): `case role == want:` →
+   `case role == want || role == opsRole:`. Killed by
+   `--- FAIL: TestRootSignOpsRotate/log_rotate_file_of_ops_role_names_ops_rotate`. It
+   also failed `TestParseOpsRotateFile/log_rotate_file_of_ops_role_names_ops_rotate` and
+   the changed pin `TestRootSignLogRotate/log_rotate_file_of_ops_role_refused`.
+5. The entry was never handed to the builder: `base.OpsRotate = &opsEntry` →
+   `_ = opsEntry`. Killed by
+   `--- FAIL: TestCeremonyGolden/successor_ops_rotate/root_sign`. It also failed
+   `TestCeremonyGolden/successor_ops_rotate/trust_verify`,
+   `log_rotate_file_of_ops_role_names_ops_rotate`, `ops_rotate_with_log_rotate_ok` and
+   `ops_rotate_with_ca_next_ok`.
+6. The fingerprint became optional:
+   `if *opsRotate != "" && *opsRotateFP == "" {` → `if false {`. Killed by
+   `--- FAIL: TestRootSignOpsRotate/ops_rotate_needs_fingerprint`.
+7. A log file was accepted by `--ops-rotate` (canext.go): `case role == want:` →
+   `case role == want || role == logRole:`. Killed by
+   `--- FAIL: TestRootSignOpsRotate/ops_rotate_file_of_log_role_refused`. It also failed
+   `TestParseOpsRotateFile/log_file_refused_names_log_rotate`.
+
+No mutant survived, so no test was added after GREEN.
+
+**Lint.** golangci-lint v2.14.0 ran with the repository's configuration on `./...`, once
+each for linux, `GOOS=windows` and `GOOS=darwin`. Each run reported 0 issues.
+
+**Deviations.**
+1. The RED commit adds a `parseOpsRotateFile` stub to canext.go that refuses every file,
+   because canext_test.go does not compile without it. The feat commit replaces the stub.
+2. The plan's file list for O8 names "the two flag rows" of docs/cli-reference.md. The
+   slice also changes the `root sign` synopsis and adds a prose paragraph in the same
+   section, as the brief allows.
+3. Beyond the plan's list of leaves:
+   - `ops_rotate_file_of_log_role_refused`;
+   - TestParseOpsRotateFile;
+   - in `log_rotate_file_of_ops_role_names_ops_rotate`, the check that `--ops-rotate`
+     takes the refused file.
+4. The plan's `log_rotate_file_of_ops_role_names_ops_rotate` exists twice, as a CLI leaf
+   in TestRootSignOpsRotate and as a parser leaf in TestParseOpsRotateFile. The existing
+   leaf `TestRootSignLogRotate/log_rotate_file_of_ops_role_refused` keeps its name; only
+   its pinned text changed.
+5. This SUMMARY section and the ROADMAP and STATE updates were left out of the slice so
+   that it shares no file with O7. O9's record adds them.
+
+6. The comment on `TestParseOpsRotateFile/prepare_file_rules_apply` claims more than the
+   leaf tests: see Tests above.
+
+**Pull request.** #170 shows 33 checks, all passing, including both e2e-keyrotation
+lanes and fuzz. GitHub verified the signatures of both commits.
+
+Changed lines (committed, against the base): 8 files, 425 insertions, 17 deletions. The
+two goldens account for 71 of the insertions. go.mod and go.sum are unchanged.
+
 ## O7: ca-rotate prepare --role ops
 
 Base: `b3d26eb117fe5789ccf7c69f9ef9d8fe91f34346` (origin/main, PR #169). Branch
@@ -1223,3 +1405,292 @@ for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
 
 Changed lines (committed, against the base, before this record): 8 files, 263 insertions,
 54 deletions. go.mod and go.sum are unchanged.
+
+## O9: TestOpsKeyRotation end to end, and the lane
+
+Base: `8f6e048b362508ce48ee226bc81fd9a83f531ca9` (origin/main, PR #171). Branch
+`p03/13c-o9o10-ops-e2e-runbook`, shared with O10 in one pull request. Light class: the
+test and the lane change are one commit (592c919), with no RED pair, because O1 to O8
+built the path and the test passes against main.
+
+**What changed.**
+- test/e2e/key_rotation_test.go (tags `e2e e2ekeyrotation`): TestOpsKeyRotation and its
+  `keyRot` helpers. The helpers are a signer start that also returns the signer's log
+  (`keyRotServe`), a stop and a restart of certlease-server with startServerEnv's
+  arguments on the same ports and state directory (`keyRotStopServer`,
+  `keyRotStartServer`), a KRL document verified under a given bundle (`keyRotKRLDoc`), the
+  applier's last apply with its bundle version (`keyRotLastApply`, `keyRotWaitApply`), the
+  wait for the host's first committed host certificate (`keyRotHostCertCommitted`) and the
+  KRL version of a revoke answer (`keyRotRevoked`). The test reuses `joinHostCert` and
+  `hostCertKR` (test/e2e/hostcert_test.go) unedited; no other e2e file changed.
+- .github/workflows/e2e.yml: the e2e-keyrotation lane's `-run` list and PASS loop name
+  `TestEmergencyCARotation|TestLogKeyRotation|TestOpsKeyRotation`. No job, matrix,
+  timeout or check changed.
+
+**The test, step by step.** certlease-server runs in front of a stoppable signer, with
+the agent listener, and web1 is enrolled through it (`joinHostCert`, fetcher poll 5 s).
+1. The host's first host certificate is committed before any login, because its
+   install reloads sshd. c0 and c1 log in.
+2. R1 (c1) is revoked through the admin CLI. The host applies its KRL under bundle v1
+   and refuses c1, and c0 still logs in. The KRL route's document and certlease-server's
+   kept copy (krl-served.json) verify under bundle v1's ops key and name bundle 1.
+3. E1 is exported. The signer stops, and `ca-rotate prepare --role ops` records ops
+   generation 2 (a new key in the role agent).
+4. `root sign --ops-rotate` with a wrong fingerprint exits 1 with
+   `ops_rotate_fingerprint_mismatch`, and its out dir does not exist. The right
+   fingerprint signs. Root sign and trust verify each print
+   `Ops key change: CHANGED <gen 1> -> <gen 2>`, `Log key change: unchanged` and
+   `CA entries: unchanged`.
+5. certlease-server stops. install-bundle with no `--previous` installs version 2 with
+   the new ops key. The signer starts, and its log names the start publish under ops
+   generation 2 of bundle v2. A missing line is `t.Errorf`, so a run without the start
+   publish also shows what it costs in the steps after it.
+6. certlease-server starts again on its state directory. The KRL route answers 200 with
+   a KRL that verifies under bundle v2 and names it within 30 s of the restart, and that
+   KRL fails under bundle v1 with `krl.ErrSigner`. The poll runs every 600 ms, inside the
+   route's limiter. The server's log names its kept copy, at the version step 2 read, as
+   the floor under the ops key of the earlier trust bundle v1.
+7. The host's last apply is clean on bundle v2, with that KRL version or later and no
+   error at all, so no `krl_signer_retired`.
+8. c2, issued after the rotation, logs in. c1 (R1) stays refused.
+9. R2 (c2) is revoked through the admin CLI, which prints its check against the
+   root-pinned bundle. The route's KRL at R2's version or later verifies under bundle v2
+   and fails under v1. Once the host applied it, c2 is refused and c0 still logs in.
+10. The export taken at the end passes `certlease audit verify` with `--pin`, alone and
+    with `--previous E1`, naming trust bundle v2.
+
+Every refusal comes from its own loopback source (127.0.0.2 to .4). Admin requests: in
+the first server process, joinHostCert spends ten (role add, host-group add and map, two
+each; join-token, one; approve, three) plus one per host pending poll, and R1 is the
+eleventh. The restarted server's limiter starts full, and R2 is its first. All of this
+stays inside the bucket of 20, which refills one a second.
+
+**Local pre-check.** The e2e loop of the plan's verify ran inside the namespace wrapper of
+03-13b S8: `unshare -rm` bind-mounts a copy of /etc/hosts that maps certlease.localhost to
+127.0.0.1, then `unshare -U` maps back to the caller's uid and gid. go test times on the
+committed test (592c919), beside 03-13b S8's:
+
+| OpenSSH | TestEmergencyCARotation | TestLogKeyRotation | TestOpsKeyRotation | package |
+|---|---|---|---|---|
+| 9.5p1 | 73.61 s (S8: 76.22 s) | 0.55 s (S8: 0.64 s) | 37.24 s | 127.15 s (S8: 99.06 s) |
+| 10.5p1 | 72.91 s (S8: 76.95 s) | 0.55 s (S8: 0.59 s) | 34.04 s | 119.30 s (S8: 137.30 s) |
+
+Each run had one `--- PASS:` line per test. The two workflow greps of the verify passed
+as written, outside the wrapper. TestOpsKeyRotation alone, `-count=4` on 10.5p1: four
+passes, 32.08 to 36.79 s.
+
+**The measured KRL window.** From certlease-server's restart (just before its process
+starts) to the first 200 with a generation-2 KRL: 33 ms on 9.5p1 and 34 ms on 10.5p1.
+The first poll after /healthz answered already got it, with no 503 before it. In the
+earlier runs of the same test it was between 32 and 35 ms. The signer published under the
+new key before it served, so the restarted server's first KRL refresh found the new-key
+KRL. The design bound of about 10 s (statusTTL plus krlTTL) applies when a server
+was not restarted and still holds the old status; this test does not run that case.
+
+**Mutants** (never committed). Each was one exact replacement on 592c919, run through the
+e2e loop on 9.5p1 in the wrapper:
+`go test -tags 'e2e e2ekeyrotation' -run '^(TestEmergencyCARotation|TestLogKeyRotation|TestOpsKeyRotation)$' -count=1 -timeout 12m -v ./test/e2e/...`.
+1. O4's fallback removed, in internal/server/revoke.go (sha256
+   f5753f34676ba71dab01281928897c8801ba5c0879be08318d9d7fafc7470a03 before and after):
+   `if errors.Is(err, krl.ErrSigner) {` → `if false && errors.Is(err, krl.ErrSigner) {`.
+   It was killed at step 6, by `--- FAIL: TestOpsKeyRotation (56.13s)` with "step 6: no
+   KRL under ops generation 2 on the KRL route within 30s of certlease-server's restart
+   (answers [503])". The other two tests passed.
+2. O3's start publish removed, in internal/signer/krl.go (sha256
+   aea6e2bab1d572fcaa957b1d4e7b3795cbb677392f6311bbb22879a8975870e3 before and after):
+   `if !owed {` → `if !owed || true {`. It was killed by
+   `--- FAIL: TestOpsKeyRotation (70.63s)`:
+   - step 5's error: the signer's log has no start publish under ops generation 2;
+   - step 6's fatal: no generation-2 KRL on the KRL route within 30 s (answers [503]).
+
+   The restarted server's log repeated "KRL not served: ... it names the earlier trust
+   bundle v1: an ops-key change the signer has not yet published a KRL for; waiting for
+   its KRL under the ops key of v2". The plan names the host's step for this mutant. The
+   route step comes first and fails for the same cause, the host step's source, so the
+   run never reaches the host.
+
+**Lint.** golangci-lint v2.14.0 with `--build-tags e2e,e2ekeyrotation` on ./test/e2e/...
+reports no issue in key_rotation_test.go. Its 18 issues are all in other e2e files and
+predate this slice. CI's lint runs without e2e tags. The full suite and CI's lint
+invocation ran once for O9 and O10 together; the results are in O10's section.
+
+**UNVERIFIED.**
+- The window on a real host and network, and on a server whose disk or signer is slow:
+  O9 measures it on loopback (the plan's list).
+- The window of a certlease-server that is not restarted across the install (status
+  cached at bundle v1, the new-key KRL refused until the status refresh). O4's
+  `new_key_krl_waits_for_status` covers it in unit tests; no e2e run does.
+- The CI lanes' times: this record precedes the pull request's checks.
+
+**Deviations.**
+1. The local OpenSSH builds sit in the cache directory made before the rename (03-13r),
+   so `CERTLEASE_OPENSSH_PREFIX` named that directory, not the plan's
+   `$HOME/.cache/certlease/openssh-$v`. CI builds into the plan's path.
+2. The plan names the host's step as the killer of O3's mutant. It was killed one step
+   earlier, at the KRL route, as mutant 2 above says.
+3. Beyond the plan's list:
+   - c0 as the control of every refusal;
+   - the kept copy's check before the restart and the floor's log line after it;
+   - each new-key KRL's refusal under bundle v1.
+4. The wait for the committed host certificate (step 1) was added after the first run of
+   mutant 2 failed at step 2 for another cause. The host's host-certificate install
+   reloaded sshd while the refusal of c1 ran, so the refused login never reached
+   authentication and sshd logged no "revoked by file". That race was in the test, not
+   in the mutant: the joined host asks for its host certificate on a later poll than its
+   first apply. The test was then changed before any push, and the pre-check and both
+   mutants above ran on the changed, committed test.
+5. The commit that records this slice also adds the O8 section (written in parallel with
+   O7, not committed with it) and the ROADMAP and STATE entries O8 left out.
+
+Changed lines (committed, against the base, before this record): 2 files, 382
+insertions, 2 deletions. go.mod and go.sum are unchanged.
+
+## O10: the runbook procedure, the hand-offs and completion
+
+Base: O9's record (b795454), on the same branch and in the same pull request. Light class:
+one commit (0f7c707) changes the docs and their pins together. No production Go code
+changed.
+
+**What changed.**
+- docs/runbooks/ca-rotation.md:
+  - Scope now names the ops key's own ceremony.
+  - "Rotating the ops key" is new. It opens with five rules: one change per ceremony, no
+    way back (`ops_key_not_newer`), agents first, and the attacker out first. The last
+    rule says custody never changes, and after a wholly compromised backend the order is
+    CA emergency, then ops, then log. The procedure then has six steps:
+    1. The export, kept off the box.
+    2. The prepare, with the fingerprint read aloud into the transcript.
+    3. The ceremony, reading `Log key change: unchanged` and `Ops key change: CHANGED`.
+    4. The install with no `--previous`, and each refusal marked burned or stop.
+    5. The start publish and `ops_krl_not_published`, with systemd's restart bound.
+    6. The server's window with its two log lines, the restarted server's floor line, and
+       the hosts' wait.
+
+    Two more rules close the section: the old ops key stays in the backend until 03-13d,
+    and a host given an earlier ops key by other means accepts it.
+  - "Run in CI" names TestOpsKeyRotation and what it leaves UNVERIFIED.
+- docs/runbooks/signer-install.md:
+  - The prepare section gains `--role ops`, with the sentence that an abandoned ops
+    prepare holds one of the shared PIV generation slots until 03-13d removes old keys.
+  - "Install an ops-key change" is new. It names `ops_key_not_newer` (install and walk),
+    the ops form of `rotated_key_unavailable` and `ops_krl_not_published`, each with
+    what the operator does.
+- docs/runbooks/host-setup.md: the hour is no longer the end-to-end bound. The signer
+  publishes under the new key before it serves, and the server's window is seconds. The
+  hour stays only for an older signer that bypassed the start publish. The UNVERIFIED
+  line now says "on a real host" and names TestOpsKeyRotation in CI.
+- docs/runbooks/revoke.md: both 503 places name `ops_krl_not_published`.
+- docs/runbooks/ceremony-transcript-template.md gains the `Ops key rotation` row.
+- docs/adr/0012: the line on the ops key says its rotation is done and points at the
+  procedure.
+- docs/runbooks/server-install.md:323 drops ", 03-13c" (deviation 1).
+- cmd/certlease/runbook_test.go:
+  - TestOpsKeyRotationRunbook (new), with 56 sentence leaves and four subtests:
+    `restart_bound`, `install_block_no_previous`, `replaced_sentences_gone` and
+    `no_doc_names_the_ops_plan`. `restart_bound` pins the sentence in ca-rotation.md and
+    signer-install.md, and the unit file's `RestartSec=5s`, `StartLimitBurst=5`,
+    `StartLimitIntervalSec=10min` and `Restart=on-failure`. `no_doc_names_the_ops_plan`
+    walks every file under docs/.
+  - TestRootCeremonyPolicyChecks:
+    - the `ops_rotate_sign` window;
+    - the ops transcript row in the `transcript_template` window;
+    - the prefixes `Ops key change: CHANGED ` and `Log key change: unchanged`. The
+      ceremony goldens of O8 print both.
+  - The plan-name allowlist of `TestCARotationSwitchRunbook/no_plan_numbers` drops
+    03-13c.
+  - The comment of TestSignerInstallSwitchFences no longer lists 03-13c.
+
+  No other existing assertion changed.
+
+**Verify.** The plan's command ran on the tree before the commit and exited 0:
+- `go vet ./cmd/certlease/`;
+- `go test -race -count=1 -timeout 15m ./cmd/certlease/`, which passed in 278.6 s;
+- `git grep -n '03-13c' -- docs`, which is empty;
+- the grep of `ops_krl_not_published` in signer-install.md, which matches.
+
+After the last text change (one sentence dropped from step 6), the runbook tests ran again
+and passed.
+
+**Pin check** (never committed). In ca-rotation.md the sentence "systemd retries a transient
+sign failure every 5 s, at most 5 starts within 10 minutes, after which the unit stays failed
+until the operator runs `systemctl reset-failed certlease-signer` and starts it." was removed.
+`go test -run '^TestOpsKeyRotationRunbook$'` then failed with
+`--- FAIL: TestOpsKeyRotationRunbook/restart_bound (0.01s)` ("ca-rotation.md (ops_rotation)
+lacks the restart bound ..."). The sentence was restored, the sha256
+1aa92d65f2b6504a92a6117457e7dcee07f807be5138f50e178bb8565a97aed3 matched again, and the test
+passed.
+
+**Full suite and lint**, once for O9 and O10 together, on 0f7c707:
+- `go test -race -count=1 -timeout 15m ./...` exited 0. All 36 packages with tests passed;
+  the slowest were internal/agent/apply (645.9 s), internal/signer (593.3 s) and
+  cmd/certlease (328.3 s).
+- golangci-lint v2.14.0 ran with the repository's configuration on `./...`, as CI runs it,
+  once each for linux, `GOOS=windows` and `GOOS=darwin`. Each run reported 0 issues.
+
+**UNVERIFIED.**
+- The procedure on a real signer host and fleet. The drill is 03-16's.
+- The window of a server that is not restarted across the install, end to end. The runbook
+  says so.
+- An older agent across an ops rotation.
+- The CI lanes' times: this record precedes the pull request's checks.
+
+**Deviations.**
+1. docs/runbooks/server-install.md is not in O10's file list. Its line 323 named 03-13c,
+   which the plan's verify (`git grep -n '03-13c' -- docs` empty) does not allow. The
+   owner's coordinator approved adding the file and removing only ", 03-13c". No pin held
+   that sentence.
+2. Step 1 of "Rotating the ops key" points at step 1 of "Rotating the log key" instead of
+   repeating its export block. A fourth export-log block would break the existing pin
+   `TestCARotationSwitchRunbook/exports_leave_the_box`, which counts three, and that test
+   is not among the pins O10 may change.
+3. The ops install block is pinned by its own subtest, `install_block_no_previous`, not
+   by a new row in TestCARotationInstallBlocks, for the same reason.
+4. One existing sentence was reworded beyond the plan's list, in host-setup.md's Limits
+   bullet: "The hour counts only once ..." became "With an older signer, the hour counts
+   only once ...". It was not pinned.
+
+Changed lines (committed, against the base 8f6e048, O9 and O10 together, without
+.planning): 10 files, 950 insertions, 23 deletions. O10's commit alone: 8 files, 568
+insertions, 21 deletions. go.mod and go.sum are unchanged.
+
+**Fix round** (2c4edb4, after the pull request opened). Docs and pins only; no production
+code. Each change was checked against the code first.
+1. Step 5 now checks the start publish: `systemctl is-active certlease-signer`, and the
+   signer's journal line `msg="KRL published under the ops key in force before serving"
+   ops_generation=<N>`, with its `ops_key=` and `bundle_version=`. Under `Type=exec`,
+   `systemctl start` returns once the binary starts. doctor has no KRL check, and the
+   export and audit verify pass without the publish.
+2. A persisting "earlier trust bundle" line on the server now names its cause: a signer
+   serving the new bundle skipped the start publish, because its binary is older or was
+   downgraded. A signer that has not started sends no status, so the server cannot log that
+   line.
+3. The upgrade rule is renamed "Every agent upgraded before the rotation". The order stays
+   the repository's usual one: signer and server first, then agents with their fetchers.
+   T-03-484 needs only that every agent runs this version before the rotation.
+4. In both runbooks, systemd restarts every failed exit except 78, not only transient sign
+   failures. A `krl_too_large` start therefore needs `systemctl reset-failed
+   certlease-signer` once the revocation set has shrunk.
+5. `bundle_key_unavailable`:
+   - Step 4 names it as the install's refusal for the log key in force, which every install
+     opens (internal/signer/drain.go). It tells the operator not to start into the same
+     failure.
+   - The restart advice now covers only `ops_key_not_newer` from the install and
+     `rotated_key_unavailable`.
+   - At start, the refusal names either key by its role.
+
+The pins changed with the text:
+- TestOpsKeyRotationRunbook gains six leaves. Seven of its leaves and the `restart_bound`
+  sentence are updated.
+- `replaced_sentences_gone` now holds the five wrong phrasings.
+
+Checks run:
+- `go test -race -count=1 -timeout 15m ./cmd/certlease/` passed in 296.0 s.
+- Pin check, never committed: with the journal line removed from step 5,
+  `--- FAIL: TestOpsKeyRotationRunbook/start_publish_check_journal (0.00s)`. After the
+  restore, the sha256 was equal (050212d3...02ec87) and the test passed.
+
+Left for the backlog:
+- the comment of TestOpsKeyRotation on its step order;
+- `RestartPreventExitStatus=78` in the `restart_bound` pin;
+- the word "burned" for `rotated_key_unavailable`;
+- the `--prev-sha256` wording shared with four earlier sections.
