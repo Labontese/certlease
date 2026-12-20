@@ -110,6 +110,30 @@ func mustCanonical(t testing.TB, v any) []byte {
 	return b
 }
 
+// Seeds of the break-glass fixture keys (03-14).
+const (
+	seedBreakglass     = 80
+	seedBreakglassNext = 81
+)
+
+// breakglassEntry is the break-glass entry of the golden Ed25519 key of
+// seed n in custody (03-14).
+func breakglassEntry(t testing.TB, n byte, custody string) *KeyEntry {
+	t.Helper()
+	return &KeyEntry{Key: keyOf(edKey(t, n)), Alg: ssh.KeyAlgoED25519, Custody: custody}
+}
+
+// goldenBreakglassBundle is the genesis bundle of
+// test/vectors/bundle_breakglass_v1.json (03-14): the golden bundle with an
+// Ed25519 break-glass key in software custody, as an offline age key file
+// holds one.
+func goldenBreakglassBundle(t testing.TB, policy []byte) *Bundle {
+	t.Helper()
+	b := goldenBundle(t, policy)
+	b.Breakglass = breakglassEntry(t, seedBreakglass, "software")
+	return b
+}
+
 // Seeds of the rotation vector's user CA keys (03-12c).
 const (
 	seedRotUser1 = 40

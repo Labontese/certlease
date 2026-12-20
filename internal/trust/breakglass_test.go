@@ -1,0 +1,522 @@
+package trust
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/ssh"
+)
+
+// skEd25519Key returns the canonical sk-ssh-ed25519@openssh.com public key
+// whose Ed25519 part has seed byte n repeated, with application "ssh:"
+// (03-14).
+func skEd25519Key(t *testing.T, n byte) string {
+	t.Helper()
+	pub := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{n}, ed25519.SeedSize)).Public().(ed25519.PublicKey)
+	k, err := ssh.ParsePublicKey(ssh.Marshal(struct {
+		Name string
+		Key  []byte
+		App  string
+	}{ssh.KeyAlgoSKED25519, pub, "ssh:"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return FormatKey(k)
+}
+
+// TestBundleBreakglass (03-14): the bundle's optional break-glass entry is
+// the last field, absent from every earlier bundle's bytes, and Validate
+// admits only an Ed25519 or ECDSA P-256 key, of the algorithm it names,
+// under the root custody rule, equal to no other key of the bundle.
+func TestBundleBreakglass(t *testing.T) {
+	policy := mustCanonical(t, goldenPolicy(t))
+	with := func(e *KeyEntry) *Bundle {
+		b := goldenBundle(t, policy)
+		b.Breakglass = e
+		return b
+	}
+	refused := func(t *testing.T, e *KeyEntry, want error) {
+		t.Helper()
+		err := with(e).Validate()
+		if !errors.Is(err, want) {
+			t.Fatalf("Validate with break-glass entry %+v = %v, want %v", e, err, want)
+		}
+	}
+
+	t.Run("field_round_trips", func(t *testing.T) {
+		b := goldenBreakglassBundle(t, policy)
+		data := mustCanonical(t, b)
+		last := `,"breakglass":{"key":"` + b.Breakglass.Key + `","alg":"ssh-ed25519","custody":"software"}}` + "\n"
+		if !bytes.HasSuffix(data, []byte(last)) {
+			t.Fatalf("the canonical bundle does not end with the break-glass entry %q:\n%s", last, data)
+		}
+		got, err := ParseBundle(data)
+		if err != nil {
+			t.Fatalf("ParseBundle: %v", err)
+		}
+		if got.Breakglass == nil || *got.Breakglass != *b.Breakglass {
+			t.Fatalf("parsed break-glass entry %+v, want %+v", got.Breakglass, b.Breakglass)
+		}
+		re, err := got.Canonical()
+		if err != nil || !bytes.Equal(re, data) {
+			t.Fatalf("the parsed bundle re-encodes to %q (%v), want %q", re, err, data)
+		}
+	})
+
+	t.Run("absent_keeps_bytes", func(t *testing.T) {
+		for _, name := range []string{"bundle_genesis_v1.json", "bundle_rotation_v1.json"} {
+			data, err := os.ReadFile(filepath.Join(vectorDir, name)) //nolint:gosec // G304: fixed test vector path
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := ParseBundle(data)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if b.Breakglass != nil {
+				t.Fatalf("%s: a break-glass entry %+v appeared", name, b.Breakglass)
+			}
+			re, err := b.Canonical()
+			if err != nil || !bytes.Equal(re, data) {
+				t.Fatalf("%s re-encodes to other bytes (%v)", name, err)
+			}
+			if bytes.Contains(re, []byte("breakglass")) {
+				t.Fatalf("%s re-encodes with a breakglass field", name)
+			}
+		}
+	})
+
+	t.Run("empty_object_refused", func(t *testing.T) {
+		data, err := os.ReadFile(filepath.Join(vectorDir, "bundle_genesis_v1.json")) //nolint:gosec // G304: fixed test vector path
+		if err != nil {
+			t.Fatal(err)
+		}
+		withField := func(v string) []byte {
+			return append(bytes.TrimSuffix(data, []byte("}\n")), []byte(`,"breakglass":`+v+"}\n")...)
+		}
+		// The control: a valid entry at the same place parses, so a refusal
+		// below is the empty value's, not the field's.
+		e := breakglassEntry(t, seedBreakglass, "software")
+		if _, err := ParseBundle(withField(`{"key":"` + e.Key + `","alg":"ssh-ed25519","custody":"software"}`)); err != nil {
+			t.Fatalf("the control, a valid break-glass entry, is refused: %v", err)
+		}
+		for _, v := range []string{`{}`, `null`} {
+			_, err := ParseBundle(withField(v))
+			if !errors.Is(err, ErrNotCanonical) || strings.Contains(err.Error(), "unknown field") {
+				t.Fatalf(`"breakglass":%s: %v, want ErrNotCanonical for the value, not an unknown field`, v, err)
+			}
+		}
+		// Empty strings are canonical, and Validate refuses them.
+		if _, err := ParseBundle(withField(`{"key":"","alg":"","custody":""}`)); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("an entry of empty strings: %v, want ErrInvalid", err)
+		}
+	})
+
+	t.Run("rsa_refused", func(t *testing.T) {
+		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pub, err := ssh.NewPublicKey(&priv.PublicKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused(t, &KeyEntry{Key: FormatKey(pub), Alg: ssh.KeyAlgoRSA, Custody: "software"}, ErrAlgorithm)
+	})
+
+	t.Run("sk_refused_without_bsk", func(t *testing.T) {
+		refused(t, &KeyEntry{Key: skEd25519Key(t, seedBreakglass), Alg: ssh.KeyAlgoSKED25519, Custody: "fido"}, ErrAlgorithm)
+	})
+
+	t.Run("alg_not_the_key_type_refused", func(t *testing.T) {
+		e := breakglassEntry(t, seedBreakglass, "software")
+		e.Alg = ssh.KeyAlgoECDSA256
+		refused(t, e, ErrAlgorithm)
+	})
+
+	t.Run("custody_rule_refused", func(t *testing.T) {
+		// fido is for sk-* keys only, and vtpm is an online custody.
+		refused(t, breakglassEntry(t, seedBreakglass, "fido"), ErrCustody)
+		refused(t, breakglassEntry(t, seedBreakglass, "vtpm"), ErrCustody)
+	})
+
+	t.Run("custodies_accepted", func(t *testing.T) {
+		for _, custody := range []string{"software", "piv", "pkcs11"} {
+			for _, e := range []*KeyEntry{
+				breakglassEntry(t, seedBreakglass, custody),
+				{Key: keyOf(p256Key(t, seedBreakglass)), Alg: ssh.KeyAlgoECDSA256, Custody: custody},
+			} {
+				if err := with(e).Validate(); err != nil {
+					t.Fatalf("Validate with break-glass entry %+v: %v", e, err)
+				}
+			}
+		}
+	})
+
+	t.Run("equal_to_ca_key_refused", func(t *testing.T) {
+		refused(t, &KeyEntry{Key: keyOf(p256Key(t, seedUserCA)), Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}, ErrDuplicateKey)
+	})
+
+	t.Run("equal_to_root_key_refused", func(t *testing.T) {
+		refused(t, breakglassEntry(t, seedRootA, "software"), ErrKeyIsRoot)
+	})
+
+	t.Run("equal_to_ops_or_log_key_refused", func(t *testing.T) {
+		refused(t, &KeyEntry{Key: keyOf(p256Key(t, seedOps)), Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}, ErrDuplicateKey)
+		refused(t, &KeyEntry{Key: keyOf(p256Key(t, seedLog)), Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}, ErrDuplicateKey)
+	})
+
+	// The entry carries the key, its algorithm and its custody only (owner
+	// decision Q1): an account member, first or last, is an unknown field.
+	t.Run("account_member_refused", func(t *testing.T) {
+		data, err := os.ReadFile(filepath.Join(vectorDir, "bundle_breakglass_v1.json")) //nolint:gosec // G304: fixed test vector path
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseBundle(data); err != nil {
+			t.Fatalf("the control, the break-glass vector, is refused: %v", err)
+		}
+		e := breakglassEntry(t, seedBreakglass, "software")
+		entry := `"breakglass":{"key":"` + e.Key + `","alg":"ssh-ed25519","custody":"software"}`
+		if !bytes.Contains(data, []byte(entry)) {
+			t.Fatalf("the break-glass vector does not hold the entry %q", entry)
+		}
+		for _, edited := range []string{
+			`"breakglass":{"key":"` + e.Key + `","alg":"ssh-ed25519","custody":"software","account":"root"}`,
+			`"breakglass":{"account":"root","key":"` + e.Key + `","alg":"ssh-ed25519","custody":"software"}`,
+		} {
+			_, err := ParseBundle(bytes.Replace(data, []byte(entry), []byte(edited), 1))
+			if err == nil || !strings.Contains(err.Error(), `unknown field "account"`) {
+				t.Fatalf("ParseBundle with %s = %v, want an unknown field \"account\"", edited, err)
+			}
+		}
+	})
+}
+
+// TestBreakglassAdminKeys (03-14, T-03-518): no policy admin is a
+// break-glass key. A genesis bundle's policy may not name its break-glass
+// key, and in a successor neither the policy in force nor the new one may
+// name the previous or the new break-glass key, so the key never moves
+// between the offline break-glass role and the online admin role.
+func TestBreakglassAdminKeys(t *testing.T) {
+	// The seed of an admin key no other fixture uses.
+	const seedOtherAdmin = 82
+	adminKey := func(t *testing.T, n byte) string { return keyOf(edKey(t, n)) }
+	bgOf := func(t *testing.T, n byte) *KeyEntry { return breakglassEntry(t, n, "piv") }
+	withAdmin := func(name, key string) func(p *Policy) {
+		return func(p *Policy) { p.Admins = append(p.Admins, AdminKey{Name: name, Key: key}) }
+	}
+	refused := func(t *testing.T, next *Bundle, err error) {
+		t.Helper()
+		if !errors.Is(err, ErrDuplicateKey) || !strings.Contains(err.Error(), "break-glass") {
+			t.Fatalf("BuildSuccessor = %+v, %v; want ErrDuplicateKey naming the break-glass key", next, err)
+		}
+	}
+
+	t.Run("genesis_admin_is_breakglass_refused", func(t *testing.T) {
+		rootA := edKey(t, seedRootA)
+		pins := goldenPins(t)
+		genesis := func(t *testing.T, pol *Policy) error {
+			t.Helper()
+			policy := mustCanonical(t, pol)
+			doc := mustCanonical(t, goldenBreakglassBundle(t, policy))
+			_, _, err := VerifyGenesisBundle(doc, signAll(t, NamespaceBundle, doc, rootA), policy, signAll(t, NamespacePolicy, policy, rootA), pins, 1)
+			return err
+		}
+		if err := genesis(t, goldenPolicy(t)); err != nil {
+			t.Fatalf("the control, the break-glass genesis bundle, is refused: %v", err)
+		}
+		pol := goldenPolicy(t)
+		withAdmin("bg", adminKey(t, seedBreakglass))(pol)
+		if err := genesis(t, pol); !errors.Is(err, ErrDuplicateKey) || !strings.Contains(err.Error(), "break-glass") {
+			t.Fatalf("VerifyGenesisBundle with the break-glass key as an admin = %v, want ErrDuplicateKey naming the break-glass key", err)
+		}
+	})
+
+	t.Run("admin_change_beside_breakglass_ok", func(t *testing.T) {
+		r := bgRotation(t, bgOf(t, seedBreakglass))
+		pol := r.policyV2(t, withAdmin("bob", adminKey(t, seedOtherAdmin)))
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Policy = pol })
+		if err != nil {
+			t.Fatalf("BuildSuccessor: %v", err)
+		}
+		if err := r.verify(t, r.prevBytes, r.policy, mustCanonical(t, next), pol, r.a); err != nil {
+			t.Fatalf("VerifySuccessor: %v", err)
+		}
+	})
+
+	t.Run("breakglass_is_admin_refused", func(t *testing.T) {
+		r := bgRotation(t, nil)
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = bgOf(t, seedAdmin) })
+		refused(t, next, err)
+	})
+
+	t.Run("breakglass_is_new_admin_refused", func(t *testing.T) {
+		r := bgRotation(t, nil)
+		pol := r.policyV2(t, withAdmin("carol", adminKey(t, seedBreakglass)))
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Policy, o.Breakglass = pol, bgOf(t, seedBreakglass) })
+		refused(t, next, err)
+	})
+
+	t.Run("breakglass_was_previous_admin_refused", func(t *testing.T) {
+		r := bgRotation(t, nil)
+		pol := r.policyV2(t, func(p *Policy) { p.Admins = []AdminKey{{Name: "dave", Key: adminKey(t, seedOtherAdmin)}} })
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Policy, o.Breakglass = pol, bgOf(t, seedAdmin) })
+		refused(t, next, err)
+	})
+
+	t.Run("previous_breakglass_as_new_admin_refused", func(t *testing.T) {
+		r := bgRotation(t, bgOf(t, seedBreakglass))
+		pol := r.policyV2(t, withAdmin("erin", adminKey(t, seedBreakglass)))
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Policy, o.BreakglassRemove = pol, true })
+		refused(t, next, err)
+	})
+
+	t.Run("carried_breakglass_as_new_admin_refused", func(t *testing.T) {
+		r := bgRotation(t, bgOf(t, seedBreakglass))
+		pol := r.policyV2(t, withAdmin("erin", adminKey(t, seedBreakglass)))
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Policy = pol })
+		refused(t, next, err)
+	})
+
+	// VerifySuccessor, which shares the chain rule, refuses a hand-built
+	// successor that BuildSuccessor would not have built.
+	t.Run("verify_successor_refuses_admin_as_breakglass", func(t *testing.T) {
+		r := bgRotation(t, nil)
+		pol := r.policyV2(t, withAdmin("carol", adminKey(t, seedBreakglass)))
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Policy = pol })
+		if err != nil {
+			t.Fatalf("BuildSuccessor of the successor without a break-glass key: %v", err)
+		}
+		next.Breakglass = bgOf(t, seedBreakglass)
+		err = r.verify(t, r.prevBytes, r.policy, mustCanonical(t, next), pol, r.a)
+		if !errors.Is(err, ErrDuplicateKey) || !strings.Contains(err.Error(), "break-glass") {
+			t.Fatalf("VerifySuccessor = %v, want ErrDuplicateKey naming the break-glass key", err)
+		}
+	})
+}
+
+// bgRotation is newRotation with bg as the previous bundle's break-glass
+// entry (03-14).
+func bgRotation(t *testing.T, bg *KeyEntry) *rotation {
+	t.Helper()
+	r := newRotation(t)
+	r.prev.Breakglass = bg
+	r.prevBytes = mustCanonical(t, r.prev)
+	return r
+}
+
+// buildBG builds r's successor under the previous roots, threshold and
+// policy with o's break-glass options, edited by edit when it is not nil
+// (03-14).
+func (r *rotation) buildBG(t *testing.T, edit func(o *SuccessorOptions)) (*Bundle, error) {
+	t.Helper()
+	o := SuccessorOptions{Roots: rootKeysOf(r.a, r.b), Threshold: 1, Policy: r.policy, IssuedAt: rotationIssued}
+	if edit != nil {
+		edit(&o)
+	}
+	return BuildSuccessor(r.prev, r.prevBytes, r.policy, o)
+}
+
+// verifyBG signs next with root A, which is a previous and a new root at
+// threshold 1, and runs VerifySuccessor on it (03-14).
+func (r *rotation) verifyBG(t *testing.T, next *Bundle) error {
+	t.Helper()
+	return r.verify(t, r.prevBytes, r.policy, mustCanonical(t, next), r.policy, r.a)
+}
+
+// TestBuildSuccessorBreakglass (03-14): BuildSuccessor carries, adds,
+// replaces and removes the break-glass entry, and the chain rule, which
+// VerifySuccessor shares, refuses a key that crosses roles, a relabelled
+// key, and prev's own key as the new one.
+func TestBuildSuccessorBreakglass(t *testing.T) {
+	bg1 := func() *KeyEntry { return breakglassEntry(t, seedBreakglass, "piv") }
+	bg2 := func() *KeyEntry {
+		return &KeyEntry{Key: keyOf(p256Key(t, seedBreakglassNext)), Alg: ssh.KeyAlgoECDSA256, Custody: "software"}
+	}
+	accepted := func(t *testing.T, r *rotation, next *Bundle, err error, want *KeyEntry) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("BuildSuccessor: %v", err)
+		}
+		switch {
+		case want == nil && next.Breakglass != nil:
+			t.Fatalf("the successor's break-glass entry %+v, want none", next.Breakglass)
+		case want != nil && (next.Breakglass == nil || *next.Breakglass != *want):
+			t.Fatalf("the successor's break-glass entry %+v, want %+v", next.Breakglass, want)
+		}
+		if err := r.verifyBG(t, next); err != nil {
+			t.Fatalf("VerifySuccessor refuses the built successor: %v", err)
+		}
+	}
+
+	t.Run("add_ok", func(t *testing.T) {
+		r := bgRotation(t, nil)
+		set := bg1()
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = set })
+		accepted(t, r, next, err, bg1())
+		if next.Breakglass == set {
+			t.Fatal("the successor shares its break-glass entry with the options")
+		}
+	})
+
+	t.Run("carried_without_options", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		next, err := r.buildBG(t, nil)
+		accepted(t, r, next, err, bg1())
+		if next.Breakglass == r.prev.Breakglass {
+			t.Fatal("the successor shares its break-glass entry with the previous bundle")
+		}
+	})
+
+	t.Run("replace_ok", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = bg2() })
+		accepted(t, r, next, err, bg2())
+	})
+
+	t.Run("remove_ok", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		next, err := r.buildBG(t, func(o *SuccessorOptions) { o.BreakglassRemove = true })
+		accepted(t, r, next, err, nil)
+	})
+
+	t.Run("remove_without_breakglass_refused", func(t *testing.T) {
+		r := bgRotation(t, nil)
+		if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.BreakglassRemove = true }); !errors.Is(err, ErrVersionChain) {
+			t.Fatalf("removing an absent break-glass key: %v, want ErrVersionChain", err)
+		}
+	})
+
+	t.Run("set_and_remove_refused", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass, o.BreakglassRemove = bg2(), true }); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("setting and removing the break-glass key: %v, want ErrInvalid", err)
+		}
+	})
+
+	t.Run("same_as_prev_refused", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		for _, custody := range []string{"piv", "software"} {
+			e := breakglassEntry(t, seedBreakglass, custody)
+			if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = e }); !errors.Is(err, ErrVersionChain) {
+				t.Fatalf("the break-glass key in force as the new one (custody %s): %v, want ErrVersionChain", custody, err)
+			}
+		}
+	})
+
+	t.Run("prev_ca_key_as_breakglass_refused", func(t *testing.T) {
+		// Every CA entry is carried, so Validate refuses it as a duplicate.
+		r := bgRotation(t, nil)
+		ca := &KeyEntry{Key: keyOf(p256Key(t, seedUserCA)), Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}
+		if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = ca }); !errors.Is(err, ErrDuplicateKey) {
+			t.Fatalf("the user CA key as the break-glass key: %v, want ErrDuplicateKey", err)
+		}
+	})
+
+	t.Run("prev_key_in_other_role_as_breakglass_refused", func(t *testing.T) {
+		// Keys prev held and the successor drops: a retired root and a
+		// rotated ops key. Only the chain rule's prevKeys sees them.
+		r := bgRotation(t, nil)
+		root := breakglassEntry(t, seedSuccRootB, "software")
+		_, err := r.buildBG(t, func(o *SuccessorOptions) { o.Roots, o.Breakglass = rootKeysOf(r.a, r.c), root })
+		if !errors.Is(err, ErrVersionChain) {
+			t.Fatalf("a retired root key as the break-glass key: %v, want ErrVersionChain", err)
+		}
+		ops := &KeyEntry{Key: r.prev.OpsKey.Key, Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}
+		_, err = r.buildBG(t, func(o *SuccessorOptions) {
+			o.OpsRotate = &KeyEntry{Key: keyOf(edKey(t, seedOpsNext)), Alg: ssh.KeyAlgoED25519, Custody: "software"}
+			o.Breakglass = ops
+		})
+		if !errors.Is(err, ErrVersionChain) {
+			t.Fatalf("the rotated ops key as the break-glass key: %v, want ErrVersionChain", err)
+		}
+	})
+
+	t.Run("prev_breakglass_key_as_new_ca_refused", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		ca := CAEntry{Role: RoleUser, Key: bg1().Key, Alg: ssh.KeyAlgoED25519, Custody: "software", Generation: 2}
+		for _, edit := range map[string]func(o *SuccessorOptions){
+			"removed":  func(o *SuccessorOptions) { o.BreakglassRemove = true },
+			"replaced": func(o *SuccessorOptions) { o.Breakglass = bg2() },
+		} {
+			_, err := r.buildBG(t, func(o *SuccessorOptions) {
+				edit(o)
+				o.CANext = []CAEntry{ca}
+			})
+			if !errors.Is(err, ErrVersionChain) {
+				t.Fatalf("the previous break-glass key as a new user CA key: %v, want ErrVersionChain", err)
+			}
+		}
+	})
+
+	t.Run("prev_breakglass_key_as_new_ops_key_refused", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		_, err := r.buildBG(t, func(o *SuccessorOptions) {
+			o.BreakglassRemove = true
+			o.OpsRotate = &KeyEntry{Key: bg1().Key, Alg: ssh.KeyAlgoED25519, Custody: "software"}
+		})
+		if !errors.Is(err, ErrVersionChain) {
+			t.Fatalf("the previous break-glass key as the new ops key: %v, want ErrVersionChain", err)
+		}
+	})
+
+	t.Run("prev_breakglass_key_as_new_root_refused", func(t *testing.T) {
+		r := bgRotation(t, bg1())
+		_, err := r.buildBG(t, func(o *SuccessorOptions) {
+			o.BreakglassRemove = true
+			o.Roots = append(rootKeysOf(r.a), RootKey{Key: bg1().Key, Custody: "piv"})
+		})
+		if !errors.Is(err, ErrVersionChain) {
+			t.Fatalf("the previous break-glass key as a new root key: %v, want ErrVersionChain", err)
+		}
+	})
+
+	t.Run("custody_relabel_refused", func(t *testing.T) {
+		// The builder refuses the key in force as the new key, so the
+		// relabelled successor is made by hand, as a hand-built document
+		// would reach the verifier.
+		r := bgRotation(t, bg1())
+		next, err := r.buildBG(t, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.verifyBG(t, next); err != nil {
+			t.Fatalf("the control, the carried entry, is refused: %v", err)
+		}
+		next.Breakglass.Custody = "software"
+		if err := r.verifyBG(t, next); !errors.Is(err, ErrCustody) {
+			t.Fatalf("the break-glass key in force relabelled software: %v, want ErrCustody", err)
+		}
+	})
+
+	t.Run("with_root_rotation_installation_id_and_ca_next_ok", func(t *testing.T) {
+		// 03-15's v4 shape: new roots, an installation ID added, a changed
+		// policy, a user CA next entry and the break-glass key, in one
+		// successor.
+		r := bgRotation(t, nil)
+		policy := r.policyV2(t, func(*Policy) {})
+		const id = "00112233445566778899aabbccddeeff"
+		caNext := CAEntry{Role: RoleUser, Key: keyOf(p256Key(t, seedCANext)), Alg: ssh.KeyAlgoECDSA256, Custody: "vtpm", Generation: 2}
+		next, err := BuildSuccessor(r.prev, r.prevBytes, r.policy, SuccessorOptions{
+			Roots: rootKeysOf(r.c, r.d), Threshold: 1, Policy: policy, IssuedAt: rotationIssued, InstallationID: id,
+			CANext: []CAEntry{caNext}, Breakglass: bg1(),
+		})
+		if err != nil {
+			t.Fatalf("BuildSuccessor: %v", err)
+		}
+		if next.Breakglass == nil || *next.Breakglass != *bg1() || next.InstallationID != id || len(next.CAs) != 4 {
+			t.Fatalf("the successor's break-glass entry %+v, installation ID %q, %d CA entries", next.Breakglass, next.InstallationID, len(next.CAs))
+		}
+		if err := r.verify(t, r.prevBytes, r.policy, mustCanonical(t, next), policy, r.a, r.c); err != nil {
+			t.Fatalf("VerifySuccessor: %v", err)
+		}
+	})
+}

@@ -2,7 +2,11 @@ package rootceremony
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"flag"
 	"fmt"
 	"os"
@@ -276,6 +280,7 @@ var pinnedBundleTypes = map[reflect.Type][]string{
 		"Log trust.LogEntry log",
 		"PolicySHA256 string policy_sha256",
 		"InstallationID string installation_id,omitempty",
+		"Breakglass *trust.KeyEntry breakglass,omitempty",
 	},
 	reflect.TypeFor[trust.RootSet](): {"Keys []trust.RootKey keys", "Threshold uint32 threshold"},
 	reflect.TypeFor[trust.RootKey](): {"Key string key", "Custody string custody"},
@@ -319,6 +324,10 @@ func TestBundleReflectGate(t *testing.T) {
 			b.Log = trust.LogEntry{Key: other(32), Alg: ssh.KeyAlgoED25519, Custody: "software", Origin: b.Log.Origin}
 		},
 		"Bundle.PolicySHA256": func(b *trust.Bundle) { b.PolicySHA256 = trust.SHA256Hex([]byte("another policy")) },
+		// 03-14: the genesis vector has no break-glass key; one appears.
+		"Bundle.Breakglass": func(b *trust.Bundle) {
+			b.Breakglass = &trust.KeyEntry{Key: other(38), Alg: ssh.KeyAlgoED25519, Custody: "software"}
+		},
 		"RootSet.Keys": func(b *trust.Bundle) {
 			b.Root.Keys = append(b.Root.Keys, trust.RootKey{Key: other(33), Custody: "software"})
 		},
@@ -415,4 +424,169 @@ func TestBundleReflectGate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSummaryBreakglass (03-14): Summary prints one break-glass line, the
+// key's fingerprint, algorithm and custody or "none", directly after the log
+// key's line and before the policy; and BreakglassLine prints the
+// successor's change to it in each of its four forms.
+func TestSummaryBreakglass(t *testing.T) {
+	p := summaryPolicy(t, "policy_genesis_v1.json", nil)
+	genesis := func() *trust.Bundle {
+		b, err := trust.ParseBundle(readVector(t, "bundle_genesis_v1.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	// line returns the one line of out that starts with "Break-glass key: "
+	// and checks its place.
+	line := func(t *testing.T, out string) string {
+		t.Helper()
+		var found []string
+		at, logAt, policyAt := -1, -1, -1
+		for i, l := range strings.Split(out, "\n") {
+			switch {
+			case strings.HasPrefix(l, "Break-glass key: "):
+				found, at = append(found, l), i
+			case strings.HasPrefix(l, "Log key: "):
+				logAt = i
+			case strings.HasPrefix(l, "Policy version "):
+				policyAt = i
+			}
+		}
+		if len(found) != 1 {
+			t.Fatalf("%d break-glass lines %q, want exactly one:\n%s", len(found), found, out)
+		}
+		if logAt < 0 || policyAt < 0 || at != logAt+1 || at > policyAt {
+			t.Fatalf("the break-glass line (line %d) does not directly follow the log key line (%d) before the policy (%d):\n%s", at+1, logAt+1, policyAt+1, out)
+		}
+		return found[0]
+	}
+
+	t.Run("line_present", func(t *testing.T) {
+		b, err := trust.ParseBundle(readVector(t, "bundle_breakglass_v1.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp, _ := describe(b.Breakglass.Key)
+		got := Summary(b, p)
+		if l, want := line(t, got), "Break-glass key: "+fp+"  ssh-ed25519  custody=software"; l != want {
+			t.Fatalf("break-glass line %q, want %q", l, want)
+		}
+		checkGolden(t, "breakglass", got)
+	})
+
+	t.Run("line_none", func(t *testing.T) {
+		if l := line(t, Summary(genesis(), p)); l != "Break-glass key: none" {
+			t.Fatalf("break-glass line %q, want %q", l, "Break-glass key: none")
+		}
+	})
+
+	// The line renders the entry's own key, algorithm and custody: each
+	// field changed alone from one entry changes the line, and a P-256 key
+	// in hardware custody renders as such. Summary does not validate, so an
+	// algorithm that is not the key's type is rendered as given.
+	t.Run("line_fields", func(t *testing.T) {
+		key1, fp1 := seededKey(t, 81)
+		key2, fp2 := seededKey(t, 82)
+		ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ecPub, err := ssh.NewPublicKey(&ec.PublicKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ecKey, ecFP := trust.FormatKey(ecPub), ssh.FingerprintSHA256(ecPub)
+		for _, tc := range []struct {
+			name  string
+			entry trust.KeyEntry
+			want  string
+		}{
+			{"base", trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoED25519, Custody: "pkcs11"}, "Break-glass key: " + fp1 + "  ssh-ed25519  custody=pkcs11"},
+			{"key_changed", trust.KeyEntry{Key: key2, Alg: ssh.KeyAlgoED25519, Custody: "pkcs11"}, "Break-glass key: " + fp2 + "  ssh-ed25519  custody=pkcs11"},
+			{"alg_changed", trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoECDSA256, Custody: "pkcs11"}, "Break-glass key: " + fp1 + "  ecdsa-sha2-nistp256  custody=pkcs11"},
+			{"custody_changed", trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoED25519, Custody: "fido"}, "Break-glass key: " + fp1 + "  ssh-ed25519  custody=fido"},
+			{"ecdsa_p256_piv", trust.KeyEntry{Key: ecKey, Alg: ssh.KeyAlgoECDSA256, Custody: "piv"}, "Break-glass key: " + ecFP + "  ecdsa-sha2-nistp256  custody=piv"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				b := genesis()
+				b.Breakglass = &tc.entry
+				if l := line(t, Summary(b, p)); l != tc.want {
+					t.Fatalf("break-glass line %q, want %q", l, tc.want)
+				}
+			})
+		}
+	})
+
+	// A break-glass key in software custody is flagged as a software root
+	// is, on the line after its own; a key in any other custody, and no key,
+	// are not.
+	t.Run("software_warning", func(t *testing.T) {
+		const warning = "  WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media"
+		key1, _ := seededKey(t, 81)
+		for _, custody := range []string{"software", "piv", "pkcs11", "fido", ""} {
+			t.Run("custody_"+cmp.Or(custody, "none"), func(t *testing.T) {
+				b := genesis()
+				if custody != "" {
+					b.Breakglass = &trust.KeyEntry{Key: key1, Alg: ssh.KeyAlgoED25519, Custody: custody}
+				}
+				out := Summary(b, p)
+				lines := strings.Split(out, "\n")
+				at := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "Break-glass key: ") })
+				n := strings.Count(out, "WARNING: SOFTWARE BREAK-GLASS KEY")
+				if custody == "software" {
+					if n != 1 || at < 0 || at+1 >= len(lines) || lines[at+1] != warning {
+						t.Fatalf("a software break-glass key: %d warnings, want exactly %q directly after the break-glass line:\n%s", n, warning, out)
+					}
+					return
+				}
+				if n != 0 {
+					t.Fatalf("custody %q: %d software break-glass warnings, want none:\n%s", custody, n, out)
+				}
+			})
+		}
+	})
+
+	t.Run("change_lines", func(t *testing.T) {
+		key1, fp1 := seededKey(t, 81)
+		key2, fp2 := seededKey(t, 82)
+		entry := func(key, custody string) *trust.KeyEntry {
+			return &trust.KeyEntry{Key: key, Alg: ssh.KeyAlgoED25519, Custody: custody}
+		}
+		for _, tc := range []struct {
+			name     string
+			old, cur *trust.KeyEntry
+			want     string
+		}{
+			{"unchanged", nil, nil, "Break-glass key change: unchanged\n"},
+			{"added", nil, entry(key1, "software"), "Break-glass key change: ADDED " + fp1 + " ssh-ed25519 custody=software\n"},
+			{"removed", entry(key1, "piv"), nil, "Break-glass key change: REMOVED " + fp1 + "\n"},
+			{"replaced", entry(key1, "piv"), entry(key2, "software"), "Break-glass key change: CHANGED " + fp1 + " -> " + fp2 + "\n"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				prev, next := genesis(), genesis()
+				prev.Breakglass, next.Breakglass = tc.old, tc.cur
+				if got := BreakglassLine(prev, next); got != tc.want {
+					t.Fatalf("BreakglassLine = %q, want %q", got, tc.want)
+				}
+			})
+		}
+		t.Run("carried_key_unchanged", func(t *testing.T) {
+			prev, next := genesis(), genesis()
+			prev.Breakglass, next.Breakglass = entry(key1, "piv"), entry(key1, "piv")
+			if got, want := BreakglassLine(prev, next), "Break-glass key change: unchanged\n"; got != want {
+				t.Fatalf("BreakglassLine = %q, want %q", got, want)
+			}
+		})
+		t.Run("same_key_other_custody", func(t *testing.T) {
+			prev, next := genesis(), genesis()
+			prev.Breakglass, next.Breakglass = entry(key1, "piv"), entry(key1, "software")
+			want := "Break-glass key change: CHANGED " + fp1 + " -> " + fp1 + ", custody piv -> software\n"
+			if got := BreakglassLine(prev, next); got != want {
+				t.Fatalf("BreakglassLine = %q, want %q", got, want)
+			}
+		})
+	})
 }

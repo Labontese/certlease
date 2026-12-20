@@ -21,8 +21,9 @@ const vectorDir = "../../test/vectors"
 var rotationCAFileAt = time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)
 
 // TestGoldenVectors pins the canonical encoding byte for byte: the genesis
-// policy and bundle, and the rotation bundle (03-12c), built from the fixed
-// test keys must equal the files in test/vectors, each file must parse and
+// policy and bundle, the rotation bundle (03-12c) and the break-glass bundle
+// (03-14), built from the fixed test keys, must equal the files in
+// test/vectors, each file must parse and
 // re-marshal to itself, and each must end in exactly one newline. Any
 // change to the encoding or field set is a format change that every agent
 // pins (D-01) and shows up here. user_ca_keys_rotation_v1.txt is the
@@ -58,6 +59,8 @@ func TestGoldenVectors(t *testing.T) {
 		}, false},
 		{"bundle_genesis_v1.json", bundle, parseBundle, false},
 		{"bundle_rotation_v1.json", mustCanonical(t, rotation), parseBundle, false},
+		// 03-14: a genesis bundle with a break-glass key.
+		{"bundle_breakglass_v1.json", mustCanonical(t, goldenBreakglassBundle(t, policy)), parseBundle, false},
 		{"user_ca_keys_rotation_v1.txt", caFile, func(b []byte) ([]byte, error) {
 			var out []byte
 			for rest := b; len(rest) > 0; {

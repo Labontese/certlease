@@ -46,7 +46,7 @@ var caRoles = []string{RoleUser, RoleHost, RoleMachine}
 // operators can tell them apart.
 var (
 	ErrInvalid      = errors.New("trust: invalid document")
-	ErrKeyIsRoot    = errors.New("trust: a CA, ops, log or policy admin key equals a root key")
+	ErrKeyIsRoot    = errors.New("trust: a CA, ops, log, break-glass or policy admin key equals a root key")
 	ErrDuplicateKey = errors.New("trust: the same key appears twice")
 	ErrAlgorithm    = errors.New("trust: algorithm not allowed or not the key's type")
 	ErrCustody      = errors.New("trust: custody value not allowed")
@@ -73,6 +73,13 @@ type Bundle struct {
 	// so every Phase 1 and 2 bundle keeps its exact bytes and
 	// "installation_id":"" is refused as non-canonical.
 	InstallationID string `json:"installation_id,omitempty"`
+	// Breakglass is the offline break-glass CA key (D-13, BREAK-01, 03-14):
+	// the one key every host agent trusts for its emergency account alone.
+	// Only the root set grants it; the bundle names no account (each agent
+	// takes the account from its own flag). It is the last field with
+	// omitempty, so every earlier bundle keeps its exact bytes, and
+	// "breakglass":{} and "breakglass":null are refused as non-canonical.
+	Breakglass *KeyEntry `json:"breakglass,omitempty"`
 }
 
 // RootSet is the set of root keys and how many of them must sign.
@@ -264,7 +271,44 @@ func (b *Bundle) Validate() error {
 	if b.InstallationID != "" && !IsInstallationID(b.InstallationID) {
 		return fmt.Errorf("%w: installation_id must be 32 lowercase hex digits", ErrInvalid)
 	}
+	if bg := b.Breakglass; bg != nil {
+		pub, err := checkBreakglassKey(*bg)
+		if err != nil {
+			return err
+		}
+		// The break-glass key equals no root, CA, ops or log key (03-14).
+		if err := use("breakglass", pub); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// breakglassKeyTypes are the key types a break-glass key may have (03-14):
+// the CA key types cert.CheckCAKey accepts. Security-key (sk-*) types are
+// not among them.
+var breakglassKeyTypes = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256)
+
+// checkBreakglassKey checks the bundle's break-glass entry on its own
+// (03-14): the key parses, is of a break-glass key type, alg names its type,
+// and its custody follows the root rule (checkRootCustody: software, piv,
+// pkcs11 or fido, and fido exactly for sk-* keys), since the key is held
+// offline as a root is.
+func checkBreakglassKey(e KeyEntry) (ssh.PublicKey, error) {
+	pub, err := ParseKey(e.Key)
+	if err != nil {
+		return nil, fmt.Errorf("%w: breakglass: %w", ErrInvalid, err)
+	}
+	if !breakglassKeyTypes[pub.Type()] {
+		return nil, fmt.Errorf("%w: breakglass: key type %s (want ssh-ed25519 or ecdsa-sha2-nistp256)", ErrAlgorithm, pub.Type())
+	}
+	if e.Alg != pub.Type() {
+		return nil, fmt.Errorf("%w: breakglass: alg %q for a %s key", ErrAlgorithm, e.Alg, pub.Type())
+	}
+	if err := checkRootCustody(pub, e.Custody); err != nil {
+		return nil, fmt.Errorf("breakglass: %w", err)
+	}
+	return pub, nil
 }
 
 // checkTrustedUntil applies the trusted_until rules of Validate to the
