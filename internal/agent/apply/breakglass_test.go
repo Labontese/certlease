@@ -30,9 +30,9 @@ import (
 var bgTrio = []string{BreakglassCAFile, BreakglassPrincipalsFile, BreakglassKRLFile}
 
 // bgKey is the i-th test break-glass key (seeds no other fixture uses).
-func bgKey(t testing.TB, i int) ssh.PublicKey {
+func bgKey(t testing.TB, i byte) ssh.PublicKey {
 	t.Helper()
-	return seedKey(t, byte(160+i)).PublicKey()
+	return seedKey(t, 160+i).PublicKey()
 }
 
 func bgEntry(pub ssh.PublicKey) *trust.KeyEntry {
