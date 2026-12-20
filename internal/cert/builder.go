@@ -33,6 +33,33 @@ type Profile struct {
 	// (TestReservedPrincipalsGuard), so Build signs the prefix, and
 	// CheckIssued passes it, for probe certificates alone.
 	ReservedPrincipals bool
+	// breakglass marks the break-glass profile (03-14). Only
+	// BreakglassProfile sets it, and only internal/breakglass calls that
+	// (TestBreakglassProfileGuard).
+	breakglass bool
+}
+
+// The break-glass certificate's fixed principal and longest lifetime
+// (03-14).
+const (
+	BreakglassPrincipal = "breakglass"
+	BreakglassMaxTTL    = time.Hour
+)
+
+// BreakglassProfile returns the break-glass profile (03-14): a user
+// certificate for principal BreakglassPrincipal, permit-pty only, no
+// critical options, valid until at most BreakglassMaxTTL after issuance
+// (the window starts 5 min earlier, as Build backdates every
+// certificate), with a kbg1 key ID (Request.BreakglassKeyID). It is the
+// only profile Build and CheckIssued accept principal
+// BreakglassPrincipal under.
+func BreakglassProfile() Profile {
+	return Profile{
+		CertType:          ssh.UserCert,
+		MaxTTL:            BreakglassMaxTTL,
+		DefaultExtensions: map[string]string{"permit-pty": ""},
+		breakglass:        true,
+	}
 }
 
 // The names reserved for probe certificates (03-10, Q4): the principal
@@ -50,15 +77,22 @@ const (
 // refuses it as bad_principal.
 var ErrReservedPrincipal = fmt.Errorf("%w: the principal prefix %s is reserved for probe certificates", ErrPrincipal, ReservedPrincipalPrefix)
 
-// checkReserved refuses a principal with ReservedPrincipalPrefix unless
-// allowed is set.
-func checkReserved(principals []string, allowed bool) error {
-	if allowed {
-		return nil
-	}
-	for i, p := range principals {
-		if strings.HasPrefix(p, ReservedPrincipalPrefix) {
+// ErrBreakglassPrincipal is the principal BreakglassPrincipal under a
+// profile other than BreakglassProfile (03-14). It is an ErrPrincipal, so
+// the signer refuses it as bad_principal.
+var ErrBreakglassPrincipal = fmt.Errorf("%w: the principal %s is reserved for break-glass certificates", ErrPrincipal, BreakglassPrincipal)
+
+// checkReserved refuses a principal with ReservedPrincipalPrefix unless p
+// sets ReservedPrincipals, and the principal BreakglassPrincipal unless p
+// is BreakglassProfile (03-14). Build and CheckIssued both call it, so
+// they stay in step.
+func checkReserved(principals []string, p Profile) error {
+	for i, name := range principals {
+		if !p.ReservedPrincipals && strings.HasPrefix(name, ReservedPrincipalPrefix) {
 			return fmt.Errorf("%w (principal %d)", ErrReservedPrincipal, i)
+		}
+		if !p.breakglass && name == BreakglassPrincipal {
+			return fmt.Errorf("%w (principal %d)", ErrBreakglassPrincipal, i)
 		}
 	}
 	return nil
@@ -75,14 +109,18 @@ func DefaultUserProfile() Profile {
 }
 
 // Request is everything Build needs. Every field must be set explicitly;
-// zero values are refused.
+// zero values are refused. The key ID is KeyID, or BreakglassKeyID under
+// BreakglassProfile (03-14); the other one stays zero.
 type Request struct {
-	Profile         Profile
-	Subject         ssh.PublicKey
-	Principals      []string
-	Now             time.Time
-	ValidFor        time.Duration
-	KeyID           KeyID
+	Profile    Profile
+	Subject    ssh.PublicKey
+	Principals []string
+	Now        time.Time
+	ValidFor   time.Duration
+	KeyID      KeyID
+	// BreakglassKeyID is the kbg1 key ID of a break-glass certificate
+	// (03-14), set instead of KeyID and only under BreakglassProfile.
+	BreakglassKeyID BreakglassKeyID
 	Serial          uint64
 	ExtraExtensions map[string]string
 	CriticalOptions map[string]string
@@ -105,22 +143,15 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 	if err := ValidatePrincipals(req.Principals); err != nil {
 		return nil, err
 	}
-	if err := checkReserved(req.Principals, req.Profile.ReservedPrincipals); err != nil {
+	if err := checkReserved(req.Principals, req.Profile); err != nil {
 		return nil, err
 	}
 	if req.Serial == 0 {
 		return nil, fmt.Errorf("%w: serial 0", ErrSerial)
 	}
-	if req.KeyID.Serial != req.Serial {
-		return nil, fmt.Errorf("%w: key ID serial differs from the certificate serial", ErrSerial)
-	}
-	keyID := req.KeyID.String()
-	parsed, err := ParseKeyID(keyID)
+	keyID, err := req.keyID()
 	if err != nil {
 		return nil, err
-	}
-	if !parsed.Equal(req.KeyID) {
-		return nil, fmt.Errorf("%w: key ID does not round-trip", ErrKeyID)
 	}
 
 	p := req.Profile
@@ -155,6 +186,11 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 		}
 		critical[k] = v
 	}
+	if p.breakglass {
+		if err := checkBreakglass(&req, extensions, critical); err != nil {
+			return nil, err
+		}
+	}
 
 	c := &ssh.Certificate{
 		Key:             req.Subject,
@@ -176,6 +212,84 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 		return nil, err
 	}
 	return c, nil
+}
+
+// keyID returns the key ID Build writes, chosen by the key ID the request
+// carries (03-14): a kbg1 key ID only under BreakglassProfile, a kr1, kr2
+// or kr3 key ID only under any other profile, and never both. Either is
+// parsed back and compared, and its serial must be the certificate's.
+func (req *Request) keyID() (string, error) {
+	if req.BreakglassKeyID != (BreakglassKeyID{}) {
+		if !req.Profile.breakglass {
+			return "", fmt.Errorf("%w: a kbg1 key ID is signed only under the break-glass profile", ErrKeyID)
+		}
+		if !req.KeyID.Equal(KeyID{}) {
+			return "", fmt.Errorf("%w: the request carries both a kr and a kbg1 key ID", ErrKeyID)
+		}
+		return req.breakglassKeyID()
+	}
+	if req.Profile.breakglass {
+		return "", fmt.Errorf("%w: the break-glass profile signs only kbg1 key IDs", ErrKeyID)
+	}
+	if req.KeyID.Serial != req.Serial {
+		return "", fmt.Errorf("%w: key ID serial differs from the certificate serial", ErrSerial)
+	}
+	keyID := req.KeyID.String()
+	parsed, err := ParseKeyID(keyID)
+	if err != nil {
+		return "", err
+	}
+	if !parsed.Equal(req.KeyID) {
+		return "", fmt.Errorf("%w: key ID does not round-trip", ErrKeyID)
+	}
+	return keyID, nil
+}
+
+// breakglassKeyID checks and formats the request's kbg1 key ID (03-14):
+// its serial is the certificate's, its issuance time the request's Now in
+// Unix seconds, and it round-trips through ParseBreakglassKeyID.
+func (req *Request) breakglassKeyID() (string, error) {
+	k := req.BreakglassKeyID
+	if k.Serial != req.Serial {
+		return "", fmt.Errorf("%w: key ID serial differs from the certificate serial", ErrSerial)
+	}
+	now := req.Now.Unix()
+	if now <= 0 || k.At != uint64(now) { //nolint:gosec // G115: now > 0, checked first
+		return "", fmt.Errorf("%w: the kbg1 issuance time %d is not the request's %d", ErrKeyID, k.At, now)
+	}
+	keyID := k.String()
+	parsed, err := ParseBreakglassKeyID(keyID)
+	if err != nil {
+		return "", err
+	}
+	if parsed != k {
+		return "", fmt.Errorf("%w: key ID does not round-trip", ErrKeyID)
+	}
+	return keyID, nil
+}
+
+// checkBreakglass holds a certificate under the break-glass profile to the
+// profile's fixed terms (03-14), whatever a copy of the profile changed: a
+// user certificate for principal BreakglassPrincipal alone, valid for at
+// most BreakglassMaxTTL, carrying the extension permit-pty and nothing
+// else, and no critical option.
+func checkBreakglass(req *Request, extensions, critical map[string]string) error {
+	if req.Profile.CertType != ssh.UserCert {
+		return fmt.Errorf("%w: a break-glass certificate is a user certificate", ErrProfile)
+	}
+	if len(req.Principals) != 1 || req.Principals[0] != BreakglassPrincipal {
+		return fmt.Errorf("%w: a break-glass certificate names principal %s and no other", ErrPrincipal, BreakglassPrincipal)
+	}
+	if req.ValidFor > BreakglassMaxTTL {
+		return fmt.Errorf("%w: a break-glass certificate is valid for at most %s", ErrValidity, BreakglassMaxTTL)
+	}
+	if pty, ok := extensions["permit-pty"]; len(extensions) != 1 || !ok || pty != "" {
+		return fmt.Errorf("%w: a break-glass certificate carries the extension permit-pty and no other", ErrExtension)
+	}
+	if len(critical) != 0 {
+		return fmt.Errorf("%w: a break-glass certificate carries no critical option", ErrExtension)
+	}
+	return nil
 }
 
 // buildExtensions returns the profile defaults plus the allowed extras. Host
@@ -234,7 +348,7 @@ func CheckIssued(c *ssh.Certificate, p Profile, issuedFrom, issuedTo time.Time) 
 	if err := ValidatePrincipals(c.ValidPrincipals); err != nil {
 		return err
 	}
-	if err := checkReserved(c.ValidPrincipals, p.ReservedPrincipals); err != nil {
+	if err := checkReserved(c.ValidPrincipals, p); err != nil {
 		return err
 	}
 	if c.Serial == 0 {
