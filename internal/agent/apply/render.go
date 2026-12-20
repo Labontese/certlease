@@ -26,6 +26,21 @@ const (
 	PrincipalsDir = "principals"
 )
 
+// The break-glass files (03-14, D-13): the bundle's break-glass CA key, the
+// principals file holding the one break-glass principal, and the emergency
+// account's own revocation list, always zero bytes (a break-glass key is
+// revoked only by a root ceremony that replaces or removes it). Every
+// rendered generation holds the three while the verified bundle has a
+// break-glass key, and none of them otherwise.
+const (
+	BreakglassCAFile         = "breakglass_ca_keys"
+	BreakglassPrincipalsFile = "breakglass_principals"
+	BreakglassKRLFile        = "breakglass.krl"
+)
+
+// breakglassHeader heads the rendered break-glass principals file.
+const breakglassHeader = "# certlease: break-glass principals; do not edit\n"
+
 // intermediateHeader heads every principals file of an intermediate
 // generation: every principal line below it comes from both rendered
 // files (RenderPrincipalsFile output), Intermediate only drops lines.
