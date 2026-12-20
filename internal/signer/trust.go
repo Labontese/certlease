@@ -222,7 +222,8 @@ func newLogWriterWith(ctx context.Context, db *signerdb.DB, logKey keystore.CAKe
 // cases the bundle's CA keys, algorithms and custody must be stored
 // generations (checkBundleKeys), its ops and log keys must be the
 // generations in force, generation 1 for a genesis install (03-13b),
-// none of them may be a root key, no policy
+// none of them may be a root key, the break-glass key may be no key the
+// signer stores (03-14), no policy
 // admin may be a root of this or of any bundle the log records, and the
 // log origin must be the log key's. The bundle, the policy and their
 // signatures are stored with a bundle_install log entry carrying all four
@@ -263,8 +264,9 @@ func checkIssuedNotAhead(b *trust.Bundle, now time.Time) error {
 // number, key, algorithm and custody (03-12b, 03-12e), whatever the
 // backend holds. Then an ops and a log key that are each a stored
 // generation of the role with the same key, algorithm and custody
-// (keyInForce, 03-13b), and no root key equal to any stored key or
-// generation of any role (03-12). Which stored generation is active is
+// (keyInForce, 03-13b), no root key equal to any stored key or generation
+// of any role (03-12), and no break-glass key equal to one either
+// (checkBreakglassOffline, 03-14). Which stored generation is active is
 // the chain rule's (trust.checkSuccessorChain): only the switch makes a
 // later generation active (03-12e).
 func checkBundleKeys(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.CAGeneration) error {
@@ -354,6 +356,32 @@ func checkBundleKeys(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.C
 			}
 		}
 	}
+	return checkBreakglassOffline(b, caKeys, gens)
+}
+
+// checkBreakglassOffline refuses a bundle whose break-glass key equals any
+// key or generation the signer stores, of any role, prepared generations
+// and those no longer in the bundle included (03-14, T-03-518): the
+// break-glass key opens the emergency account offline, so it must never be
+// a key the signer holds or may hold. A bundle without one passes.
+func checkBreakglassOffline(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.CAGeneration) error {
+	if b.Breakglass == nil {
+		return nil
+	}
+	bg, err := trust.ParseKey(b.Breakglass.Key)
+	if err != nil {
+		return fmt.Errorf("%w: break-glass key: %w", ErrBundleKeys, err)
+	}
+	for _, k := range caKeys {
+		if bytes.Equal(bg.Marshal(), k.PublicKey) {
+			return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is the signer's stored %s key", ErrBundleKeys, ssh.FingerprintSHA256(bg), b.Version, k.Role)
+		}
+	}
+	for _, g := range gens {
+		if bytes.Equal(bg.Marshal(), g.PublicKey) {
+			return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is the signer's stored %s generation %d", ErrBundleKeys, ssh.FingerprintSHA256(bg), b.Version, g.Role, g.Generation)
+		}
+	}
 	return nil
 }
 
@@ -362,9 +390,9 @@ func checkBundleKeys(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.C
 // log key, prepared generations included, 03-12) or any key of the bundle
 // in any state. The keys that sign certificates must never also authorize
 // them (D-13). Nor may an admin be one of the bundle's roots (KEY-07,
-// trust.CheckAdminsNotRoots); the trust.Verify* functions check that on
-// install already, and this repeats it for a stored record loaded at
-// start.
+// trust.CheckAdminsNotRoots) or the bundle's break-glass key (03-14); the
+// trust.Verify* functions check both on install already, and this repeats
+// them for a stored record loaded at start.
 func checkPolicyAdmins(b *trust.Bundle, p *trust.Policy, gens []signerdb.CAGeneration) error {
 	if err := trust.CheckAdminsNotRoots(p, b.Root.Keys); err != nil {
 		return err
@@ -372,6 +400,10 @@ func checkPolicyAdmins(b *trust.Bundle, p *trust.Policy, gens []signerdb.CAGener
 	bundleKeys := []string{b.OpsKey.Key, b.Log.Key}
 	for _, ca := range b.CAs {
 		bundleKeys = append(bundleKeys, ca.Key)
+	}
+	// The break-glass key never authorizes anything online (03-14).
+	if bg := b.Breakglass; bg != nil {
+		bundleKeys = append(bundleKeys, bg.Key)
 	}
 	for _, a := range p.Admins {
 		pub, err := trust.ParseKey(a.Key)

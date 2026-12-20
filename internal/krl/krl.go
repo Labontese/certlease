@@ -421,7 +421,8 @@ func RoleCAKeys(b *trust.Bundle, role string) ([][]byte, error) {
 }
 
 // InstallationKeys returns the SSH wire encodings of every key b names:
-// each CA key in any state, the ops key, the log key and each root key.
+// each CA key in any state, the ops key, the log key, each root key and
+// the break-glass key when b has one (03-14).
 // None of them may be revoked as an explicit key through a revoke request
 // (key_is_ca_of_this_installation): an explicit-key entry on a CA key
 // refuses every certificate it signed, so only a retired or draining CA
@@ -456,13 +457,21 @@ func InstallationKeys(b *trust.Bundle) (map[string]bool, error) {
 			return nil, err
 		}
 	}
+	// The break-glass key is held offline and opens the emergency account
+	// alone (03-14), so no machine or probe key may be it.
+	if b.Breakglass != nil {
+		if err := add("break-glass", b.Breakglass.Key); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
 }
 
 // UnrevocableKeys returns the SSH wire encodings of the keys that a revoke
 // request may never name as an explicit key
 // (key_is_ca_of_this_installation): each active or next CA key of b, the
-// ops key, the log key, each root key, and each key of stored (the CA key
+// ops key, the log key, each root key, the break-glass key when b has one
+// (03-14), and each key of stored (the CA key
 // generations the signer stores or the log records) that b does not name
 // as a retired or draining CA entry, such as a prepared key that no
 // ceremony installed. A retired or draining CA key may be revoked by key
@@ -509,6 +518,14 @@ func UnrevocableKeys(b *trust.Bundle, stored [][]byte) (map[string]bool, error) 
 	}
 	for _, rk := range b.Root.Keys {
 		if err := keep("root", rk.Key); err != nil {
+			return nil, err
+		}
+	}
+	// Revoking the break-glass key here would do nothing: the emergency
+	// account has its own KRL, and only a root ceremony replaces or
+	// removes the key (03-14).
+	if bg := b.Breakglass; bg != nil {
+		if err := keep("break-glass", bg.Key); err != nil {
 			return nil, err
 		}
 	}
