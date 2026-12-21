@@ -69,11 +69,13 @@ func checkLimitsFixed(g *Generation, fixed string) error {
 		maxFiles += fixedPrincipalsFiles
 	}
 	for _, name := range fileNames(g) {
-		class, _ := ClassOf(name)
+		class, known := ClassOf(name)
 		limit := classCap(class)
-		// Only an account's file counts as one; the break-glass principals
-		// file is a fixed name outside principals/ (03-14).
-		if strings.HasPrefix(name, PrincipalsDir+"/") {
+		// An account's file counts as one, and so does a name
+		// GenerationFiles does not register, as before 03-14. Only the
+		// registered fixed names (the CA lists, the KRLs and the
+		// break-glass principals file) are exempt.
+		if !known || strings.HasPrefix(name, PrincipalsDir+"/") {
 			accounts++
 		}
 		if n := int64(len(g.Files[name])); n > limit {
