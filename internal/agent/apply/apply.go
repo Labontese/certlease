@@ -36,6 +36,8 @@ import (
 	probecert "github.com/Labontese/certlease/internal/agent/probe"
 	"github.com/Labontese/certlease/internal/agent/spool"
 	"github.com/Labontese/certlease/internal/agent/state"
+	certpkg "github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/directory"
 	"github.com/Labontese/certlease/internal/trust"
 )
 
@@ -424,6 +426,9 @@ func (e *engine) apply(ctx context.Context) error {
 	if err := checkProbeAccountName(e.cfg.ProbeAccount); err != nil {
 		return err
 	}
+	if err := CheckBreakglassAccount(e.cfg.BreakglassAccount, e.cfg.ProbeAccount); err != nil {
+		return err
+	}
 	if err := CheckReload(e.cfg.Reload); err != nil {
 		return err
 	}
@@ -603,6 +608,27 @@ func (e *engine) dropInIsWanted() (bool, error) {
 		return false, err
 	}
 	return bytes.Equal(old, w.Bytes), nil
+}
+
+// dropInIsWantedButBlock reports whether the drop-in on disk is
+// wantDropIn()'s bytes, or those bytes without the Match block while
+// wantDropIn()'s has one (03-14): the agent's own drop-in from before the
+// block, as a host updated from a build without it, or the window after an
+// addition's swap, leaves it. It names no break-glass file, so never one
+// the generation in force lacks. The reverse, a block wantDropIn() lacks,
+// is never accepted.
+func (e *engine) dropInIsWantedButBlock() (bool, error) {
+	old, err := e.readDropIn()
+	if err != nil {
+		return false, err
+	}
+	w, err := e.wantDropIn()
+	if err != nil {
+		return false, err
+	}
+	spec := w.Spec
+	spec.Breakglass = ""
+	return bytes.Equal(old, w.Bytes) || (w.Spec.Breakglass != "" && bytes.Equal(old, DropIn(e.l, spec))), nil
 }
 
 // preRepairDropInLocked is preRepairDropIn's write, with apply.lock held:
@@ -1194,6 +1220,9 @@ func (e *engine) forward(ctx context.Context) error {
 				break
 			}
 		}
+		if err := e.blockBeforeSwap(ctx, from, target); err != nil {
+			return e.rollback(ctx, err, lg)
+		}
 		e.swapRecord = tv
 		mid, err := e.Transition(ctx, from, target, swapPolled)
 		e.swapRecord = nil
@@ -1332,8 +1361,13 @@ func (e *engine) forward(ctx context.Context) error {
 // runs in a dry run, before a first install, or when nothing is due.
 //
 // Nor while the drop-in on disk is not the agent's (dropInIsWanted, the
-// comparison preflightApply makes; PR #108 review), whatever the route.
-// dropDue never writes the drop-in, so its commit would make last-good a
+// comparison preflightApply makes; PR #108 review), whatever the route;
+// the agent's own drop-in without the break-glass Match block that
+// current calls for counts as the agent's (dropInIsWantedButBlock, 03-14).
+// dropDue writes the drop-in only to drop the Match block before a swap
+// that removes the break-glass CA list (blockBeforeSwap, 03-14), from a
+// drop-in that is the agent's; otherwise it never writes it, so its
+// commit would make last-good a
 // generation running under a drop-in the agent did not write, and the
 // commit removes dropin.prev. A narrowed user_ca_keys is then not known to
 // narrow what sshd trusts either. A drop-in that does not read counts as
@@ -1352,7 +1386,7 @@ func (e *engine) dropDue(ctx context.Context, stored *state.Stored, cause error)
 	if err != nil || lg.kind != linkAgent {
 		return cause
 	}
-	if ok, err := e.dropInIsWanted(); err != nil || !ok {
+	if ok, err := e.dropInIsWantedButBlock(); err != nil || !ok {
 		return cause
 	}
 	cur, curLink, err := e.readCurrent()
@@ -1383,6 +1417,9 @@ func (e *engine) dropDue(ctx context.Context, stored *state.Stored, cause error)
 		return errors.Join(cause, err)
 	}
 	e.base = cur
+	if err := e.blockBeforeSwap(ctx, cur, g); err != nil {
+		return errors.Join(cause, e.rollback(ctx, err, lg))
+	}
 	if _, err := e.Transition(ctx, cur, g, swapChecked); err != nil {
 		return errors.Join(cause, e.rollback(ctx, err, lg))
 	}
@@ -2140,6 +2177,9 @@ func (e *engine) backToLastGood(ctx context.Context, lg link, keep bool, bounds 
 		return err
 	}
 	if from != nil && (cur.kind != linkAgent || cur.n != to.N) {
+		if err := e.blockBeforeSwap(ctx, from, to); err != nil {
+			return err
+		}
 		if _, err := e.Transition(ctx, from, to, swapChecked); err != nil {
 			return err
 		}
@@ -2436,6 +2476,9 @@ func (e *engine) recoverToLastGood(ctx context.Context, m *marker, cur, lg link)
 	switch {
 	case cur.kind == linkAgent && cur.n == lg.n:
 	case x == nil || x.Files[KRLFile] == nil:
+		if err := e.blockBeforeSwap(ctx, x, to); err != nil {
+			return err
+		}
 		if err := e.writeMarker(0, lg.n, 0, "final"); err != nil {
 			return err
 		}
@@ -2457,6 +2500,9 @@ func (e *engine) recoverToLastGood(ctx context.Context, m *marker, cur, lg link)
 			}
 		}
 		if cur.kind != linkAgent || cur.n != to.N {
+			if err := e.blockBeforeSwap(ctx, x, to); err != nil {
+				return err
+			}
 			if _, err := e.Transition(ctx, x, to, swapChecked); err != nil {
 				return err
 			}
@@ -2576,9 +2622,14 @@ var ErrBreakglassAccountInvalid = errors.New("breakglass_account_invalid")
 
 // DropIn is the agent's sshd drop-in for layout l and spec s, its only
 // renderer (D1): a header comment, the three trust lines naming only
-// current/... paths, then one HostCertificate line per path of s, sorted.
-// The empty spec renders the drop-in of 03-05 byte for byte. The agent
-// never writes /etc/ssh/sshd_config (D-07).
+// current/... paths, then one HostCertificate line per path of s, sorted,
+// then, for s.Breakglass, the closing Match User block (03-14): the three
+// trust lines naming only current's break-glass files, and the owner's two
+// lines (Q3), AuthenticationMethods publickey and AuthorizedKeysFile none,
+// so the emergency account logs in with a certificate alone. Nothing
+// follows the block: every line after a Match line belongs to it. The
+// empty spec renders the drop-in of 03-05 byte for byte. The agent never
+// writes /etc/ssh/sshd_config (D-07).
 func DropIn(l Layout, s DropInSpec) []byte {
 	cur := l.Current()
 	b := dropInHeader +
@@ -2588,7 +2639,159 @@ func DropIn(l Layout, s DropInSpec) []byte {
 	for _, p := range slices.Sorted(slices.Values(s.HostCertificates)) {
 		b += "HostCertificate " + p + "\n"
 	}
+	if s.Breakglass != "" {
+		b += "Match User " + s.Breakglass + "\n" +
+			"\tTrustedUserCAKeys " + filepath.Join(cur, BreakglassCAFile) + "\n" +
+			"\tRevokedKeys " + filepath.Join(cur, BreakglassKRLFile) + "\n" +
+			"\tAuthorizedPrincipalsFile " + filepath.Join(cur, BreakglassPrincipalsFile) + "\n" +
+			"\tAuthenticationMethods publickey\n" +
+			"\tAuthorizedKeysFile none\n"
+	}
 	return []byte(b)
+}
+
+// CheckBreakglassAccount refuses, at start and before anything is read or
+// written, an emergency account (account, "" for DefaultBreakglassAccount)
+// that is not a valid account name or is the probe account (probe, "" for
+// the reserved probe account): the Match User block names it verbatim, so
+// it must match one account exactly, and the probe account's own trust
+// must stay the main CA list's (03-14).
+func CheckBreakglassAccount(account, probe string) error {
+	if account == "" {
+		account = DefaultBreakglassAccount
+	}
+	if probe == "" {
+		probe = certpkg.ReservedAccountName
+	}
+	if !directory.ValidAccountName(account) {
+		return fmt.Errorf("%w: %w: %q is not a valid account name", ErrConfig, ErrBreakglassAccountInvalid, account)
+	}
+	if account == probe {
+		return fmt.Errorf("%w: %w: %q is the probe account", ErrConfig, ErrBreakglassAccountInvalid, account)
+	}
+	return nil
+}
+
+// breakglassAccount is the emergency account's name.
+func (e *engine) breakglassAccount() string {
+	if e.cfg.BreakglassAccount != "" {
+		return e.cfg.BreakglassAccount
+	}
+	return DefaultBreakglassAccount
+}
+
+// holdsBreakglass reports whether g holds the break-glass CA list, empty or
+// not: the drop-in's Match block follows that presence alone (03-14,
+// T-03-520, owner decision 2026-12-21), so an intermediate whose list holds
+// no key still has the block.
+func holdsBreakglass(g *Generation) bool {
+	if g == nil {
+		return false
+	}
+	_, ok := g.Files[BreakglassCAFile]
+	return ok
+}
+
+// breakglassFor is the account the drop-in's Match block names while g is
+// in force, "" for none, and the account guard's code when it withholds
+// the block (03-14): none while g lacks the break-glass CA list; withheld
+// as breakglass_account_mapped while g holds a principals file for the
+// account (the directory grants it access through the main CA list), and
+// as breakglass_account_privileged while <root>/etc/passwd gives it uid 0,
+// holds more than one line for it, or cannot be read or parsed. An account
+// passwd does not list still gets the block: sshd refuses a login to it,
+// and the account check reports it.
+func (e *engine) breakglassFor(g *Generation) (account, withheld string) {
+	if !holdsBreakglass(g) {
+		return "", ""
+	}
+	a := e.breakglassAccount()
+	if _, ok := g.Files[PrincipalsDir+"/"+a]; ok {
+		return "", CodeBreakglassMapped
+	}
+	switch reason, _ := checkProbeAccount(e.l.Root, a); reason {
+	case accountUIDZero, accountUnparsable:
+		return "", CodeBreakglassPrivileged
+	}
+	return a, ""
+}
+
+// breakglassInForce is breakglassFor of the generation current names (none
+// for a current that is not the agent's or does not read), with a withheld
+// block recorded in the report and logged when its code first appears in
+// the run.
+func (e *engine) breakglassInForce() string {
+	cur, l, err := e.readCurrent()
+	if err != nil || l.kind != linkAgent {
+		return ""
+	}
+	a, withheld := e.breakglassFor(cur)
+	if e.report != nil {
+		if withheld != "" && e.report.BreakglassWithheld != withheld {
+			e.logf("WARNING %s: the drop-in's Match block for %s is withheld; the break-glass files stay in force unused", withheld, e.breakglassAccount())
+		}
+		e.report.BreakglassWithheld = withheld
+	}
+	return a
+}
+
+// blockBeforeSwap keeps the order of the drop-in's Match block against
+// the generation in force (03-14, T-03-520, owner decision 2026-12-21):
+// the drop-in never names a break-glass CA list the generation in force
+// lacks. Before a swap from from to to that removes the list, it writes
+// the drop-in to calls for (no block), keeping dropin.prev and the marker
+// as writeDropIn does for the run's first change, checks it with sshd -t
+// and reloads sshd, the reload even when the drop-in on disk is that
+// already: a crash may have come between its write and the reload. A host
+// without the drop-in is left alone. An addition needs nothing here: the
+// block is written after its swap, from the generation then in force
+// (wantDropIn).
+func (e *engine) blockBeforeSwap(ctx context.Context, from, to *Generation) error {
+	if !holdsBreakglass(from) || holdsBreakglass(to) {
+		return nil
+	}
+	old, err := e.readDropIn()
+	if err != nil || old == nil {
+		return err
+	}
+	w, err := e.wantDropIn()
+	if err != nil {
+		return err
+	}
+	spec := w.Spec
+	spec.Breakglass, _ = e.breakglassFor(to)
+	if want := DropIn(e.l, spec); !bytes.Equal(old, want) {
+		if !e.dropinChanged {
+			if err := e.writeState(dropinPrevFile, old); err != nil {
+				return err
+			}
+			e.dropinChanged = true
+			if e.pending != nil {
+				if err := e.writeMarker(e.pending.From, e.pending.To, e.pending.Intermediate, e.pending.Step); err != nil {
+					return err
+				}
+			}
+		}
+		if err := e.fault("dropin"); err != nil {
+			return err
+		}
+		if err := e.writeFile(e.l.DropInDir(), paths.DropInName, want, 0o644); err != nil {
+			return err
+		}
+	}
+	if err := e.sshdTest(ctx); err != nil {
+		return err
+	}
+	if err := e.fault("reload"); err != nil {
+		return err
+	}
+	reloaded, err := e.reload(ctx, e.dump)
+	if err != nil {
+		return err
+	}
+	e.report.Reloaded = e.report.Reloaded || reloaded
+	e.grace, err = e.observeLoginGrace(e.rawGrace, true)
+	return err
 }
 
 // Record codes of wantDropIn (03-09, D1): what is wrong with the
@@ -2612,9 +2815,12 @@ type dropInWant struct {
 }
 
 // wantDropIn is the only reader of the persisted spec (D1): the committed
-// set of <state>/hostcert.json. It writes nothing. Every compare site uses
-// Bytes. It returns an error only when the state directory itself cannot
-// be read; every record problem is the empty spec and a code:
+// set of <state>/hostcert.json; the Match block's account comes from the
+// generation in force (breakglassInForce, 03-14), in every spec it
+// returns. It writes nothing but the report's breakglass_withheld. Every
+// compare site uses Bytes. It returns an error only when the state
+// directory itself cannot be read; every record problem is the empty spec
+// (with the block) and a code:
 //   - no state directory open (a preflight without one): the empty spec;
 //   - no record: hostcert_record_missing when a certificate file is in the
 //     host-certificate directory, else the legacy empty spec;
@@ -2625,7 +2831,8 @@ type dropInWant struct {
 //     hostcert_in_match (HostCertificate is a global keyword, fatal inside
 //     Match in upstream servconf.c; UNVERIFIED in this repository).
 func (e *engine) wantDropIn() (dropInWant, error) {
-	empty := dropInWant{Bytes: DropIn(e.l, DropInSpec{})}
+	bg := e.breakglassInForce()
+	empty := dropInWant{Bytes: DropIn(e.l, DropInSpec{Breakglass: bg}), Spec: DropInSpec{Breakglass: bg}}
 	if e.stateFd < 0 {
 		return empty, nil
 	}
@@ -2645,9 +2852,12 @@ func (e *engine) wantDropIn() (dropInWant, error) {
 		}
 	}
 	spec := specOf(e.l.HostCertDir(), rec.Committed)
+	spec.Breakglass = bg
 	w := dropInWant{Bytes: DropIn(e.l, spec), Spec: spec}
 	if rec.InProgress {
-		w.InstallBytes = DropIn(e.l, specOf(e.l.HostCertDir(), rec.Candidate))
+		cand := specOf(e.l.HostCertDir(), rec.Candidate)
+		cand.Breakglass = bg
+		w.InstallBytes = DropIn(e.l, cand)
 	}
 	return w, nil
 }
@@ -2665,7 +2875,10 @@ func specOf(dir string, entries []hostcert.Entry) DropInSpec {
 // writeDropInSpec writes DropIn(l, s) as the drop-in, for HostCerts'
 // install and rollback (03-09). Unlike writeDropIn it writes no
 // dropin.prev and no marker: the host-certificate record is its journal.
+// The Match block's account is the generation in force's (03-14), whatever
+// s says: a host-certificate write keeps the block.
 func (e *engine) writeDropInSpec(s DropInSpec) error {
+	s.Breakglass = e.breakglassInForce()
 	return e.writeFile(e.l.DropInDir(), paths.DropInName, DropIn(e.l, s), 0o644)
 }
 
@@ -2812,7 +3025,10 @@ const hostCertificateKeyword = "hostcertificate"
 // AuthorizedPrincipalsCommand (D-R3), and so does sshd -T -C
 // for every account current holds a principals file for (03-06,
 // T-03-34: a Match block that overrides a trust setting for a managed
-// account makes the drop-in not effective for that account).
+// account makes the drop-in not effective for that account). With the
+// break-glass Match block in spec (03-14), sshd -T -C must also show the
+// block in force for the emergency account (checkBlockEffective), and the
+// main paths for the probe account when current holds no principals file.
 func (e *engine) checkDropInEffective(ctx context.Context, dump Dump, spec DropInSpec) error {
 	want := ourValues(e.l)
 	for _, k := range trustKeywords {
@@ -2835,12 +3051,23 @@ func (e *engine) checkDropInEffective(ctx context.Context, dump Dump, spec DropI
 		return err
 	}
 	accounts := principalAccounts(cur)
-	if len(accounts) == 0 {
+	if spec.Breakglass != "" {
+		if len(accounts) == 0 {
+			// A block that matches more than its account shows on the
+			// probe account here when no managed account would show it.
+			accounts = []string{e.probeAccount()}
+		}
+	} else if len(accounts) == 0 {
 		return nil
 	}
 	laddr, lport, err := firstLoopback(dump)
 	if err != nil {
 		return err
+	}
+	if spec.Breakglass != "" {
+		if err := e.checkBlockEffective(ctx, spec.Breakglass, laddr, lport); err != nil {
+			return err
+		}
 	}
 	for _, a := range accounts {
 		d, err := e.sshdDump(ctx, accountSpec(a, laddr, lport))
@@ -2859,11 +3086,57 @@ func (e *engine) checkDropInEffective(ctx context.Context, dump Dump, spec DropI
 	return nil
 }
 
+// breakglassValues are the values sshd -T -C must report for trustKeywords
+// for the emergency account while the drop-in's Match block names it
+// (03-14): current's three break-glass files.
+func breakglassValues(l Layout) map[string]string {
+	cur := l.Current()
+	return map[string]string{
+		"trustedusercakeys":        filepath.Join(cur, BreakglassCAFile),
+		"revokedkeys":              filepath.Join(cur, BreakglassKRLFile),
+		"authorizedprincipalsfile": filepath.Join(cur, BreakglassPrincipalsFile),
+	}
+}
+
+// blockLines are the owner's two lines of the Match block (Q3), by sshd
+// -T keyword and value.
+var blockLines = [][2]string{{"authenticationmethods", "publickey"}, {"authorizedkeysfile", "none"}}
+
+// checkBlockEffective checks that sshd -T -C for the emergency account
+// reports the Match block's three break-glass paths, its two lines and no
+// AuthorizedPrincipalsCommand (03-14): a Match block read before the
+// agent's, or a file that sets one of them for the account first, makes
+// the block not effective, and the apply refuses it.
+func (e *engine) checkBlockEffective(ctx context.Context, account, laddr, lport string) error {
+	d, err := e.sshdDump(ctx, accountSpec(account, laddr, lport))
+	if err != nil {
+		return err
+	}
+	want := breakglassValues(e.l)
+	for _, k := range trustKeywords {
+		if got := d.One(k); got != want[k] {
+			return fmt.Errorf("%w: sshd -T -C user=%s reports %s %q, want %q; the drop-in's break-glass Match block is not in force for that account", ErrDropInNotEffective, account, k, got, want[k])
+		}
+	}
+	for _, kv := range blockLines {
+		if got := d.One(kv[0]); got != kv[1] {
+			return fmt.Errorf("%w: sshd -T -C user=%s reports %s %q, want %q; the drop-in's break-glass Match block is not in force for that account", ErrDropInNotEffective, account, kv[0], got, kv[1])
+		}
+	}
+	if got := d.One(principalsCommand); !isDefault(got) {
+		return fmt.Errorf("%w: sshd -T -C user=%s reports %s %q, want none; a Match block sets a principals command for that account", ErrDropInNotEffective, account, principalsCommand, got)
+	}
+	return nil
+}
+
 // activateDropIn checks a changed drop-in with sshd -t, checks that
 // sshd -T now reports its three paths, globally and for every managed
 // account (a drop-in read after another file that sets them, or a Match
-// block that overrides them, is not effective), and reloads sshd.
+// block that overrides them, is not effective), and reloads sshd. The Match
+// block's account is the generation in force's (03-14), as writeDropInSpec
+// writes it.
 func (e *engine) activateDropIn(ctx context.Context, spec DropInSpec) error {
+	spec.Breakglass = e.breakglassInForce()
 	if err := e.sshdTest(ctx); err != nil {
 		return err
 	}

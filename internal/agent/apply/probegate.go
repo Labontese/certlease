@@ -318,7 +318,7 @@ type probeClass int
 
 const (
 	classFirstInstall  probeClass = iota // no last-good, or no current
-	classTrustOnly                       // the generation holds no principals file
+	classTrustOnly                       // the generation holds no principals file and adds no break-glass key (03-14)
 	classNarrowing                       // only removes (the KRL may change)
 	classProbeFileOnly                   // adds only the probe account's generated file
 	classWidening                        // anything else, a mixed change included
@@ -335,7 +335,8 @@ const probeSkippedNotReady = "skipped:not_ready"
 
 // classify is the class of moving current from cur to g, with lg the
 // last-good link and account the probe account (Contracts frozen by
-// 03-10b, owner decision Q2): first install, trust-only, narrowing,
+// 03-10b, owner decision Q2): first install, trust-only (g holds no
+// principals file and adds no break-glass key, 03-14), narrowing,
 // probe-file-only (g's file at principals/<account> is the generated probe
 // file for g.Host and cur's is absent or one isCurProbeFile accepts, and
 // with cur's file in its place g only removes), else widening. Any other
@@ -345,7 +346,7 @@ func classify(lg link, cur, g *Generation, account string) probeClass {
 	switch {
 	case lg.kind == linkNone || cur == nil:
 		return classFirstInstall
-	case len(principalAccounts(g)) == 0:
+	case len(principalAccounts(g)) == 0 && !addsBreakglass(cur, g):
 		return classTrustOnly
 	case isNarrowing(cur, g):
 		return classNarrowing
@@ -366,6 +367,20 @@ func classify(lg link, cur, g *Generation, account string) probeClass {
 		}
 	}
 	return classWidening
+}
+
+// addsBreakglass reports whether g's break-glass CA list holds a key cur's
+// lacks (03-14, owner decision 2026-12-21). The emergency account logs in
+// without a principals/ file, so on a host with none such an addition still
+// widens access and is not trust-only.
+func addsBreakglass(cur, g *Generation) bool {
+	have := lineSet(cur.Files[BreakglassCAFile], caKey)
+	for _, l := range lines(g.Files[BreakglassCAFile]) {
+		if k, ok := caKey(l); ok && !have[k] {
+			return true
+		}
+	}
+	return false
 }
 
 // needsGate reports whether a change of class c waits for the probes: a
@@ -993,6 +1008,9 @@ func (e *engine) settleFailedAddition(ctx context.Context, cause error, lg link,
 		return e.rollback(ctx, errors.Join(cause, err), lg)
 	}
 	if m.N != target.N {
+		if err := e.blockBeforeSwap(ctx, target, m); err != nil {
+			return e.rollback(ctx, errors.Join(cause, err), lg)
+		}
 		if _, err := e.Transition(ctx, target, m, swapChecked); err != nil {
 			return e.rollback(ctx, errors.Join(cause, err), lg)
 		}

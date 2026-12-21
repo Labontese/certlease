@@ -110,10 +110,11 @@ func runRun(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 	return err
 }
 
-// probeFlags are run's and apply's probe self-test flags (03-10b, D-06);
-// preflight and check have the account alone (03-10c), mode nil.
+// probeFlags are run's and apply's probe self-test flags (03-10b, D-06)
+// and their --breakglass-account (03-14); preflight and check have the
+// probe account alone (03-10c), mode and breakglass nil.
 type probeFlags struct {
-	account, mode *string
+	account, mode, breakglass *string
 }
 
 // addProbeAccountFlag registers --probe-account alone (03-10c: preflight
@@ -123,21 +124,31 @@ func addProbeAccountFlag(fset *flag.FlagSet) probeFlags {
 	return probeFlags{account: fset.String("probe-account", cert.ReservedAccountName, "the probe account the probe self-test authenticates as")}
 }
 
-// addProbeFlags registers --probe-account and --probe-self-test.
+// addProbeFlags registers --probe-account, --probe-self-test and
+// --breakglass-account.
 func addProbeFlags(fset *flag.FlagSet) probeFlags {
 	p := addProbeAccountFlag(fset)
 	p.mode = fset.String("probe-self-test", "required", "the probe self-test: required (off exists only in the e2e test build)")
+	p.breakglass = fset.String("breakglass-account", apply.DefaultBreakglassAccount, "the emergency account the drop-in's break-glass Match block names")
 	return p
 }
 
 // check refuses, right after the flags are parsed and before anything is
 // resolved, read or written, a probe account outside
-// directory.ValidAccountName, a mode other than required or off, and, in
-// every default build, off (checkProbeOff, T-03-243).
+// directory.ValidAccountName, an emergency account outside it or equal to
+// the probe account (apply.CheckBreakglassAccount, 03-14), a mode other
+// than required or off, and, in every default build, off (checkProbeOff,
+// T-03-243).
 func (p probeFlags) check(stderr io.Writer) error {
 	if !directory.ValidAccountName(*p.account) {
 		_, _ = fmt.Fprintf(stderr, "--probe-account %q is not a valid account name\n", *p.account)
 		return errUsage
+	}
+	if p.breakglass != nil {
+		if err := apply.CheckBreakglassAccount(*p.breakglass, *p.account); err != nil {
+			_, _ = fmt.Fprintf(stderr, "--breakglass-account: %v\n", err)
+			return errUsage
+		}
 	}
 	if p.mode == nil {
 		return nil
@@ -155,6 +166,9 @@ func (p probeFlags) check(stderr io.Writer) error {
 // apply copies the checked flags into cfg.
 func (p probeFlags) apply(cfg *apply.Config) {
 	cfg.ProbeAccount = *p.account
+	if p.breakglass != nil {
+		cfg.BreakglassAccount = *p.breakglass
+	}
 	if p.mode != nil && *p.mode == "off" {
 		disableProbes(cfg)
 	}
