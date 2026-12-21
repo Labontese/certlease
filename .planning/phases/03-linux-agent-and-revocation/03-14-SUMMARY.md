@@ -5,12 +5,12 @@ subsystem: agent
 tags: [break-glass, sshd, match-block, e2e]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the kbg1 key ID and the break-glass profile (B4), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
+provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
-  tasks: 4         # B1, B2 and B4 merged (#175, #177, #176); B6a in P6, open
-  commits: 13      # P1's 6, counted as P1 recorded them, and P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record); P2's and P3's commits were squash-merged before their sections were recorded and are not counted here
+  tasks: 6         # B1, B2, B3, B4 and B6a merged (#175, #177, #178, #176, #179); Bsk in P5, open
+  commits: 16      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), and P5's 3 (Bsk RED, Bsk GREEN, this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -417,6 +417,274 @@ three packages for linux, `GOOS=windows` and `GOOS=darwin`: 0 issues each.
 Changed lines (committed, against c0d3f06): 45 files, 1,222 insertions, 31 deletions; the same
 without .planning. The goldens changed by added lines only. go.mod and go.sum are unchanged.
 
+## B3: the break-glass key in the installation's key set, never online (P4, #178)
+
+Base: `b1676ff8eb3805a2b864b14a18a8a996853d4d7d` (origin/main after PR #177, P2). Branch
+`p03/14-p4-keyset`. Full slice: RED first, the plan's four mutants and one more.
+
+**What changed.**
+- `krl.InstallationKeys` and `krl.UnrevocableKeys` (internal/krl/krl.go) add the bundle's
+  break-glass key when it has one. The signer and audit read them, so both refuse the key:
+  - as a machine key (`machine_key_unusable`) and as a probe key (`probe_key_unusable`);
+  - as an explicit-key revocation target (`key_is_ca_of_this_installation`). Revoking it in
+    the main KRL would do nothing, because the emergency account has its own KRL.
+- `checkBundleKeys` (internal/signer/trust.go) ends with the new `checkBreakglassOffline`.
+  It refuses a bundle whose break-glass key equals any `ca_keys` row or stored generation
+  of any role, prepared generations and those no longer in the bundle included.
+  - The refusal is `ErrBundleKeys` with the key's fingerprint, the bundle version and the
+    stored role (and generation). Nothing is written.
+  - The same check runs on the stored record at start (`checkStoredTrust`) and on the drain
+    path, as the root check does.
+- `checkPolicyAdmins` counts the break-glass key among the bundle's keys, so a stored
+  record whose policy names it as an admin is refused at start. On install, trust's
+  `checkAdminsNotBreakglass` (P2) refuses it first.
+- `reservedNames` (internal/signer/directory.go) refuses `account_reserved` for a
+  host-group account named `breakglassAccountName` (`certlease-breakglass`, unexported).
+  internal/cert and internal/directory are not touched.
+
+**Tests** (all new; no existing test edited):
+- internal/krl/krl_test.go, `TestInstallationKeysBreakglass`: `includes_breakglass` and
+  `unrevocable_includes_breakglass`. Each set holds the key with the field, lacks it
+  without, and is exactly one key larger.
+- internal/signer/breakglass_test.go (tag linux, as the helpers it uses):
+  - `TestInstallBundleBreakglass`:
+    - `breakglass_equal_to_stored_generation_refused`: ops generation 1 after an ops-key
+      change, a key neither the bundle in force nor its successor names, so only the
+      signer's store can refuse it.
+    - `breakglass_equal_to_prepared_generation_refused`: a prepared user generation.
+    - `add_replace_remove_install_ok`: through `trust.BuildSuccessor`; the signer starts
+      after each install, and audit verify of the export reports v4.
+  - `TestSubjectKeyBreakglass`:
+    - `issue_with_breakglass_subject_key_refused`, with leaves `probe` and `machine`.
+    - `revoke_breakglass_key_refused`.
+  - `TestDirectoryReservedBreakglass`: `maps_breakglass_account_refused`, and
+    `similar_names_fine` (`certlease-breakglas`, `certlease-breakglass2`).
+  - `TestPolicyAdminsBreakglass`: `admin_equal_to_breakglass_refused`.
+- internal/audit/breakglass_test.go, `TestVerifyBreakglass`:
+  - `export_with_breakglass_add_and_remove_verifies`: genesis without the field, then v2
+    adds, v3 replaces and v4 removes, with an issuance after each.
+  - `revoke_breakglass_key_in_log_refused`.
+
+**RED** (31254f3, tests only, no stub needed). The plan's run plus TestPolicyAdminsBreakglass
+exited 1, every failure an assertion, with no build failure and no panic.
+
+Failing, 9 leaves:
+- `includes_breakglass` and `unrevocable_includes_breakglass`: the key left out, and the
+  set size equal with and without it.
+- `breakglass_equal_to_stored_generation_refused` and
+  `breakglass_equal_to_prepared_generation_refused`: `install = <nil>`.
+- `probe` and `machine`: a serial issued.
+- `revoke_breakglass_key_refused`: the revoke accepted.
+- `maps_breakglass_account_refused`: the directory installed as v2.
+- `admin_equal_to_breakglass_refused`: `checkPolicyAdmins = <nil>`.
+- `revoke_breakglass_key_in_log_refused`: `Verify = <nil>`.
+
+Passing already: TestUnrevocableKeys (7 leaves), `add_replace_remove_install_ok`,
+`similar_names_fine` and `export_with_breakglass_add_and_remove_verifies`.
+
+**GREEN** (21c62e4, no test changed): the same run exited 0, every leaf passing.
+
+**Verify.** The plan's command without its final `go test ./...` (vet, gofmt and the `-v`
+run of the six named tests) exited 0 on 21c62e4: 26 `--- PASS` lines, with no FAIL or SKIP
+line. Before the push, `go test -race -count=1 -timeout 15m` on the three packages, on
+b042067:
+- internal/krl: ok in 7.9 s.
+- internal/audit: ok in 104.6 s.
+- internal/signer: ok in 689.0 s.
+
+**Mutants** (single lines on 21c62e4, never committed; `-timeout 5m`). Each unmutated
+command passed first, `go vet` of the mutated package exited 0, and each file's sha256 was
+equal before the mutant and after the restore. sha256 values:
+- krl.go: 37b6f52c3bc347337debf318b5617095b53edaed20163dbc4e4e2fb065746f01
+- trust.go: 19b3a28bdae0e9be0c88bf9aad845bebc4886296432d61ba8861486cf047acda
+- directory.go: deab0a55b397c268af5b4932bb41f8784f83a3f9e1b8f45dae2224f730208fc3
+
+1. `InstallationKeys` without the break-glass key, `if b.Breakglass != nil {` →
+   `if b.Breakglass != nil && false {`:
+   `--- FAIL: TestSubjectKeyBreakglass/issue_with_breakglass_subject_key_refused` (both
+   leaves: a serial issued).
+2. `UnrevocableKeys` without it, `if bg := b.Breakglass; bg != nil {` →
+   `if bg := b.Breakglass; bg != nil && false {` (krl.go):
+   `--- FAIL: TestSubjectKeyBreakglass/revoke_breakglass_key_refused`.
+3. `checkBundleKeys` skipping it, `if b.Breakglass == nil {` →
+   `if b.Breakglass == nil || true {` (trust.go, `checkBreakglassOffline`):
+   `--- FAIL: TestInstallBundleBreakglass/breakglass_equal_to_stored_generation_refused`.
+4. `reservedNames` without the emergency account, `if a.Account == breakglassAccountName {` →
+   `if a.Account == breakglassAccountName && false {`:
+   `--- FAIL: TestDirectoryReservedBreakglass/maps_breakglass_account_refused`.
+5. (own) `checkPolicyAdmins` without it, `if bg := b.Breakglass; bg != nil {` →
+   `if bg := b.Breakglass; bg != nil && false {` (trust.go):
+   `--- FAIL: TestPolicyAdminsBreakglass/admin_equal_to_breakglass_refused`.
+
+None survived.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration, over ./internal/krl/...,
+./internal/signer/... and ./internal/audit/..., for linux, `GOOS=windows` and `GOOS=darwin`:
+0 issues each, on b042067. The first run on 21c62e4 found 0 issues for linux and a
+typecheck failure for windows and darwin; b042067 fixes it.
+
+**Deviations.**
+1. Beyond the plan's list: TestPolicyAdminsBreakglass and mutant 5. The P4 brief asked
+   whether the signer's admin checks refuse an admin equal to the break-glass key. They
+   did not, so `checkPolicyAdmins` (in B3's files) now does, for the stored record at
+   start; on install, trust refused it already.
+2. The leaves `probe` and `machine` under `issue_with_breakglass_subject_key_refused`, and
+   `similar_names_fine`.
+3. The windows and darwin typecheck failure. breakglass_test.go uses helpers from
+   linux-only test files, so it needs `//go:build linux`. It came in a further test commit
+   (b042067) after GREEN: the build tag only, no assertion changed.
+4. Not fixed, outside B3's files, and UNVERIFIED (found by reading, no test exercises it):
+   `loggedInstalls.checkAdmins` (internal/signer/logstate.go) refuses as an admin every
+   root of every logged bundle, but no earlier break-glass key. trust's install check
+   covers the new bundle and its predecessor only. So a break-glass key removed two or
+   more bundles back appears able to become an admin.
+
+Changed lines (committed, against the base): 6 files, 456 insertions, 9 deletions. No
+file under `.planning/` changed. go.mod and go.sum are unchanged.
+
+### B3 fix round: break-glass keys of earlier bundles (owner decision 2026-12-21)
+
+The owner widened P4 to cover every break-glass key the log records, not only the one in
+force. Two commits on b042067: RED 3222773 (tests only), then fix 8fcc46b (no test edited).
+
+**What changed.**
+- The signer's log walk (`loggedInstalls`, internal/signer/logstate.go) now records two sets,
+  filled by `recordKeys` beside the root sets:
+  - the break-glass key of every logged bundle;
+  - every admin key of every logged policy.
+- Audit's `anchor` (internal/audit/verify.go) keeps the same two sets per accepted bundle
+  (`recordBreakglass`).
+- Generations: `checkGenerationDistinct` (internal/signer/rotate.go) refuses `ErrBundleKeys`
+  for a key that any logged bundle named as its break-glass key, before anything is written.
+  Audit's `addGeneration` mirrors it.
+- Install, retired keys:
+  - `checkBreakglass` (new, logstate.go) refuses `ErrBundleKeys` when the bundle's
+    break-glass key equals a root of any logged bundle or an admin of any logged policy.
+    install-bundle calls it once, in internal/signer/drain.go after `checkAdmins` and
+    before anything is written.
+  - `loggedInstalls.checkAdmins` also refuses an admin equal to any logged break-glass key.
+  - Audit's `checkBreakglassHistory` (called by `installAt`) mirrors both.
+  - This closes round deviation 4 above.
+- Subject keys: `New` (internal/signer/signer.go) adds the logged break-glass keys to
+  `installationKeys`, so machine and probe keys refuse them. `Issue` and `LoginIssue` refuse
+  them as user subject keys with `bad_subject_key`. Audit mirrors each path:
+  - machine: `machine_key_unusable`;
+  - probe: `probe_key_unusable` (`checkProbeKey` takes the set);
+  - issue and login entries: `checkUserSubject`, called at those two sites only, because
+    host certificates share `checkIssue`.
+- Out of scope: user certificates are still not checked against ops, log or root keys.
+
+**Tests** (new, no existing test edited):
+- internal/signer/breakglass_history_test.go (tag linux), `TestBreakglassHistory`, 11 leaves:
+  - `prepare_equal_to_breakglass_in_force_refused`, `prepare_equal_to_removed_breakglass_refused`;
+  - `admin_equal_to_removed_breakglass_refused`;
+  - `breakglass_equal_to_retired_root_refused` (v2 replaces root R with R2, v3 signed by R2
+    names R);
+  - `breakglass_equal_to_earlier_admin_refused`;
+  - `machine_key_equal_to_removed_breakglass_refused`,
+    `probe_key_equal_to_removed_breakglass_refused`;
+  - `issue_subject_key_equal_to_breakglass_in_force_refused` and `..._removed_...`, each with
+    a fresh-key issue as control;
+  - `login_subject_key_equal_to_breakglass_in_force_refused` and `..._removed_...`, each with
+    a fresh-key login as control.
+- internal/audit/breakglass_test.go, `TestVerifyBreakglassHistory`, 11 leaves:
+  - `ca_generation_equal_to_breakglass_in_force_refused` and `..._removed_...`;
+  - the five above for admin, retired root, earlier admin, machine and probe;
+  - issue and login, each in force and removed.
+
+**RED** (3222773): all 22 leaves failed on assertions, with no build failure and no panic.
+- Signer: `PrepareGeneration ... = <nil>` (2), `install = <nil>` (3), a serial issued
+  (machine, probe), `request issued` (issue, 2) and `login issued` (2).
+- Audit: `Verify = <nil>` (11).
+
+**GREEN** (8fcc46b): the 22 leaves with the round's tests (`TestInstallBundleBreakglass`,
+`TestSubjectKeyBreakglass`, `TestPolicyAdminsBreakglass`, `TestVerifyBreakglass`) and
+`TestPrepareGeneration` exited 0. That is 57 `--- PASS` lines, with no FAIL or SKIP line.
+
+**Mutants** (single lines on 8fcc46b, never committed; `-timeout 5m`). Each unmutated leaf
+passed first, `go vet` of the mutated package exited 0, and each file's sha256 was equal
+before the mutant and after the restore. Killing leaves are under TestBreakglassHistory
+(signer) or TestVerifyBreakglassHistory (audit). sha256 values:
+- internal/signer/logstate.go: f299df654ee1e6d0e16da01075389b62ec1f6027123d304651eb80cc690377a4
+- internal/signer/drain.go: a50374486538b6cb30a0d75cf0d0c504c0d3cba4724d8d1a14c13b12e1d3d643
+- internal/signer/rotate.go: c50361f57f5021cb6d3a805ff5772dc1e76a795c3463469867f800bdfad8e3b8
+- internal/signer/signer.go: ea7bb1c7b394cb0cd0e7f8e8f80407c87248edf9324b2007b770183b6aba69cc
+- internal/signer/issue.go: 61e7b20fd229960c207837269c4b6f7ebe222286646b5466befd363f4aefaf92
+- internal/signer/login.go: f6605677f424ce39f480186c71a9e403106e117448cd528d013fa086c61acb90
+- internal/audit/verify.go: ef1842798c309f7bf4c53f859c80cf3d7494b41303f6e873bdc2d0ad1bce8eca
+- internal/audit/machineissue.go: e265832b3d57c59c2a81259978fc6dd2c4ecb60164fb2982c889f6833142baea
+- internal/audit/probeissue.go: 4990050679c2014de56a4c3a68e285906d4e9dcfef2643af99c8294d9de78d1e
+
+Signer:
+1. logstate.go `checkAdmins`, `if li.breakglass[string(pub.Marshal())] {` + `&& false`:
+   `admin_equal_to_removed_breakglass_refused`.
+2. logstate.go `checkBreakglass`, `if roots[string(pub.Marshal())] {` + `&& false`:
+   `breakglass_equal_to_retired_root_refused`.
+3. logstate.go `checkBreakglass`, `if li.admins[string(pub.Marshal())] {` + `&& false`:
+   `breakglass_equal_to_earlier_admin_refused`.
+4. logstate.go `recordKeys`, `li.breakglass[string(pub.Marshal())] = true` →
+   `li.breakglass[pub.Type()] = true`: `prepare_equal_to_removed_breakglass_refused`.
+5. drain.go, `if err := lw.loaded.checkBreakglass(b); err != nil {` + `&& false`:
+   `breakglass_equal_to_retired_root_refused`.
+6. rotate.go, `if breakglass[string(pub)] {` + `&& false`:
+   `prepare_equal_to_removed_breakglass_refused`.
+7. signer.go, `s.installationKeys[k] = true` → `s.installationKeys[k] = s.installationKeys[k]`:
+   `machine_key_equal_to_removed_breakglass_refused`.
+8. issue.go, `if s.breakglassKeys[string(subject.Marshal())] {` + `&& false`:
+   `issue_subject_key_equal_to_breakglass_in_force_refused`.
+9. login.go, the same line + `&& false`: `login_subject_key_equal_to_breakglass_in_force_refused`.
+
+Audit:
+10. verify.go `checkBreakglassHistory`, `if a.breakglass[string(key.Marshal())] {` + `&& false`:
+    `admin_equal_to_removed_breakglass_refused`.
+11. `if a.roots[string(bg.Marshal())] {` + `&& false`: `breakglass_equal_to_retired_root_refused`.
+12. `if a.admins[string(bg.Marshal())] {` + `&& false`: `breakglass_equal_to_earlier_admin_refused`.
+13. `addGeneration`, `if a.breakglass[string(pub.Marshal())] {` + `&& false`:
+    `ca_generation_equal_to_removed_breakglass_refused`.
+14. `recordBreakglass`, `a.breakglass[string(pub.Marshal())] = true` →
+    `a.breakglass[pub.Type()] = true`: `ca_generation_equal_to_breakglass_in_force_refused`.
+15. `checkUserSubject`, `if a.breakglass[string(c.Key.Marshal())] {` + `&& false`:
+    `issue_subject_key_equal_to_removed_breakglass_refused`.
+16. issue site, `if err := trustState.checkUserSubject(c); err != nil {` + `&& false`:
+    `issue_subject_key_equal_to_breakglass_in_force_refused`.
+17. login site, `if err := a.checkUserSubject(c); err != nil {` + `&& false`:
+    `login_subject_key_equal_to_removed_breakglass_refused`.
+18. machineissue.go, `if a.breakglass[string(key.Marshal())] {` + `&& false`:
+    `machine_key_equal_to_removed_breakglass_refused`.
+19. probeissue.go, `if breakglass[string(req.ProbeKey)] {` + `&& false`:
+    `probe_key_equal_to_removed_breakglass_refused`.
+
+None survived.
+
+**Race and lint** on 8fcc46b:
+- `go test -race -count=1 -timeout 15m`:
+  - internal/krl: ok in 8.3 s.
+  - internal/audit: ok in 112.0 s.
+  - internal/signer: ok in 498.5 s. An earlier run on the tree before the fix commit, before
+    the SA6001 change and a variable rename, also passed (599.4 s).
+- golangci-lint v2.14.0 over the three packages: 0 issues for linux, windows and darwin.
+  An earlier run, before the fix commit, found one staticcheck SA6001 in `checkBreakglass`;
+  it was fixed before that commit.
+
+**Remaining, not in scope, UNVERIFIED** (found by reading; no test exercises it):
+- A later bundle appears able to name a break-glass key from two or more bundles back as a
+  root key. trust's chain rule refuses this only for the predecessor's break-glass key.
+- New CA, ops and log keys mostly need a logged generation, which the generation check now
+  guards. Whether every CA entry state needs one was not checked.
+- Audit's `installAt` does not compare the break-glass key with the logged generations, as
+  round 1's signer check `checkBreakglassOffline` does with the stored ones. A log in which a
+  bundle names an unused logged generation key as break-glass key may pass audit while the
+  signer refuses the install.
+- The subject check in `Issue` and at audit's issue site runs for every CA role of the admin
+  path, not only for user certificates. Signer and audit agree, but only the user role is
+  tested.
+- At start, `New` repeats `checkAdmins` (now with the logged break-glass keys), but not
+  `checkBreakglass` on the stored bundle. The grant allowed only the install path.
+
+Changed lines (committed, against the base): 16 files, 1054 insertions, 20 deletions; the
+fix round alone is 11 files, 598 insertions, 11 deletions. No file under `.planning/`
+changed. go.mod and go.sum are unchanged.
+
 ## B4: the kbg1 key ID and the break-glass profile (P3, #176)
 
 Full process (owner decision Q4). Base c0d3f0663c25e636483d8643d8a7dc2c989c869b (main 4599195 plus the plan commit). Branch `p03/14-p3-kbg1`.
@@ -549,7 +817,202 @@ golangci-lint v2.14.0 on `./internal/cert/`, under GOOS linux, windows and darwi
 - **signcert_guard_test.go** is unchanged. It is in the plan's file list, but the guard needed nothing there.
 - **Size.** 873 changed lines against the base (846 added, 27 removed, in 4 files), the same with and without `.planning`. The second round alone is 357 lines (301 added, 56 removed). The total is above the 300-500 estimate and under the stop rule.
 
-## B6a: the break-glass files in every generation (P6)
+## Bsk: sk (FIDO) break-glass keys, proven with sk-dummy (P5)
+
+Full process. Base `8e3f809c715432378d6e1a93593ca708dbd2d348` (main after #178). Branch
+`p03/14-p5-sk`. The checkpoint after B1 is clear: both builds accept a certificate from an
+sk-ed25519 CA through sk-dummy (B1's FACT lines).
+
+**What changed.**
+- internal/trust/bundle.go: `breakglassKeyTypes` adds `sk-ssh-ed25519@openssh.com` and
+  `sk-ecdsa-sha2-nistp256@openssh.com`. `checkRootCustody` already ties sk-* keys to custody
+  fido, so a FIDO break-glass key is an sk-* key with custody fido, and an sk-* key with
+  software, piv or pkcs11 is refused as a custody error. `onlineAlgs` is unchanged, so CA, ops
+  and log entries still refuse both types. B2's chain and carried-custody rules apply as they
+  are; nothing in successor.go, castate.go or verify.go changed.
+- internal/cert/validate.go: the new unexported `checkCAKeyFor(pub, profile)`. Under the
+  break-glass profile it admits the two security-key types, never a certificate; otherwise,
+  and for every other key, it is `CheckCAKey`. It reads the profile's mark and does not name
+  `BreakglassProfile`, so TestBreakglassProfileGuard holds.
+- internal/cert/builder.go: `Build` calls `checkCAKeyFor` where it called `CheckCAKey`. The
+  constructor's doc names the rule. `CheckCAKey` is unchanged, so every keystore, the signer
+  and audit (recovery.go, verify.go) keep refusing sk CA keys.
+
+**The break-glass checks of B3 and an sk key.** Read for this slice; none needed a change:
+- signer: `checkBreakglassOffline` (trust.go); `checkPolicyAdmins` (trust.go);
+  `loggedInstalls.recordKeys`, `checkBreakglass` and `checkAdmins` (logstate.go);
+  `checkGenerationDistinct` (rotate.go); the subject-key refusals in `Issue` and `LoginIssue`
+  (issue.go, login.go); `installationKeys` in `New` (signer.go).
+- internal/krl: `InstallationKeys` and `UnrevocableKeys`.
+- audit, the mirrors: `checkBreakglassHistory`, `recordBreakglass`, `addGeneration`,
+  `checkUserSubject` (verify.go), machineissue.go and probeissue.go.
+
+Each parses the key with `trust.ParseKey`, which takes sk-* keys as it does sk roots, and
+compares SSH wire encodings (`Marshal`), with no type gate. So each catches an sk key that is
+byte for byte the same key, as for an Ed25519 one. None catches a key with another encoding
+over the same point; see "Open: an sk key over the point of another key" below. The agent's
+`renderTrust` writes the key with `trust.FormatKey` and checks no type. No `cert.CheckCAKey`
+caller receives the break-glass key.
+
+**Tests.**
+- internal/trust/breakglass_test.go:
+  - TestBundleBreakglass: `sk_accepted_with_fido` (both types with custody fido are accepted
+    and round-trip through ParseBundle), `sk_with_software_custody_refused` (both types with
+    software, piv and pkcs11: `ErrCustody`), `sk_alg_not_the_key_type_refused`, and
+    `sk_ca_entry_refused` (an sk key as the user CA, the ops key and the log key, with the
+    online custody `agent`, so only the algorithm can refuse it: `ErrAlgorithm`).
+    `sk_accepted_with_fido` replaces B2's `sk_refused_without_bsk`, whose name says it held
+    only until this slice.
+  - TestBuildSuccessorBreakglass: `sk_add_carry_replace_remove_ok` (for each type: add, carry,
+    replace by the other type and by a plain key, remove, each verified by VerifySuccessor),
+    `sk_same_as_prev_refused` and `sk_prev_breakglass_key_as_new_root_refused` (each with a
+    control that the same rotation without the reuse is accepted), and
+    `sk_custody_relabel_refused` (the carried sk entry relabelled software or piv:
+    `ErrCustody`).
+- internal/cert/breakglass_test.go, TestBuildBreakglass. In-process stand-ins for both
+  security-key types sign as a FIDO key does: Ed25519, or ECDSA P-256 over SHA-256, of
+  SHA-256(application), flags, counter and SHA-256(data).
+  - `sk_ca_signs_under_breakglass_profile`: both stand-ins sign a kbg1 certificate. The
+    signature key and format are the sk type, the signature verifies, and x/crypto's
+    CertChecker accepts the certificate.
+  - `sk_ca_under_user_profile_refused`: both stand-ins under the user, host, machine and probe
+    profiles: `ErrCAKeyAlgorithm` and no certificate. The control: the same CA signs under the
+    break-glass profile.
+  - `checkcakey_still_refuses_sk`: `CheckCAKey` called directly with sk-ed25519 and
+    sk-ecdsa256 keys: `ErrCAKeyAlgorithm`.
+  - `sk_certificate_as_ca_refused`: a certificate whose key is an sk key is refused as a CA
+    under the break-glass profile (`ErrCertificateKey`).
+- test/e2e/breakglass_test.go, TestBreakglassSSHDFacts: `a_sk_ed25519_breakglass_via_build_logs_in`
+  and `a_sk_ecdsa_breakglass_via_build_logs_in`. ssh-keygen creates an ed25519-sk and an
+  ecdsa-sk CA key through sk-dummy, and ssh-add loads them into a private ssh-agent that
+  accepts providers from the build only. `cert.Build` signs a kbg1 certificate under the
+  break-glass profile with the agent's signer, as `breakglass sign --agent-key` will. Under
+  configuration A, with that CA alone in the block's list, the certificate logs in, and sshd
+  logs `Accepted certificate ID "kbg1/..."`. All work happens in the parent body, as in B1,
+  and a missing sk-dummy fails the leaf instead of skipping it. B1's sk FACT line is
+  unchanged.
+
+**RED** (4a7bcd1, tests only). Vet (with and without `-tags e2e`) and gofmt were clean. Every
+failure was an assertion, with no build failure, panic or skip.
+- `go test -race -count=1 -timeout 15m -v -run "^(TestBundleBreakglass|TestBuildSuccessorBreakglass|TestBuildBreakglass)$" ./internal/trust/ ./internal/cert/`
+  exited 1:
+  - failing: `sk_accepted_with_fido` and `sk_with_software_custody_refused` ("trust: algorithm
+    not allowed"); `sk_add_carry_replace_remove_ok`, `sk_same_as_prev_refused`,
+    `sk_prev_breakglass_key_as_new_root_refused` and `sk_custody_relabel_refused` (the sk
+    entry refused by type); `sk_ca_signs_under_breakglass_profile` and
+    `sk_ca_under_user_profile_refused` (its control: "cert: CA key algorithm not allowed").
+  - passing already: `sk_alg_not_the_key_type_refused`, `sk_ca_entry_refused`,
+    `checkcakey_still_refuses_sk` and `sk_certificate_as_ca_refused`, the guards the mutants
+    below need.
+- TestBreakglassSSHDFacts on 9.5p1 and on 10.5p1: both new leaves failed ("cert.Build: cert:
+  CA key algorithm not allowed"); every B1 leaf passed.
+
+A first form of `sk_same_as_prev_refused` passed at RED, because a previous bundle with an sk
+break-glass key was refused for another reason. Its control was added before the RED commit,
+and `sk_prev_breakglass_key_as_new_root_refused` gained the same kind of control.
+
+**GREEN** (fafe409, no test changed). The plan's Bsk verify without its final `go test ./...`
+exited 0. It ran `go vet ./internal/trust/ ./internal/cert/`, then
+`go test -race -count=1 -timeout 15m -v -run "^(TestBundleBreakglass|TestBuildBreakglass)$"`
+on both packages, then TestBreakglassSSHDFacts on 9.5p1 (6.36 s) and 10.5p1 (4.54 s). It
+printed 64 `--- PASS` lines and no FAIL or SKIP; both sk FACT lines read "accepted", as at B1.
+
+**Race runs before the push** (`go test -race -count=1 -timeout 15m`, one package per run):
+- internal/trust: ok, 3.2 s.
+- internal/cert: ok, 9.1 s.
+- test/e2e, TestBreakglassSSHDFacts with `-tags e2e`: ok on 9.5p1 (24.2 s) and 10.5p1 (12.4 s).
+  The rest of the e2e package is left to CI.
+
+Also run without the race detector: internal/rootceremony and internal/krl, ok.
+
+**Mutants** (single lines on fafe409, never committed; `-timeout 5m`; the leaf's test run
+alone, `-run "^TestBundleBreakglass$"` or `-run "^TestBuildBreakglass$"`, which passed
+unmutated). Each file was restored with `git checkout --`, and its sha256 was the same before
+and after:
+- internal/trust/bundle.go: 5abb03ff9a2ae3637957cc33db458770dbca539224e762f010aa95e85a8c9621;
+- internal/cert/validate.go: 3755abc2fc148c704408ab9091bdf1c52e02aa74cd9735b85295424d130a28b6.
+
+1. sk accepted with custody software. In `checkRootCustody`, `if isSK != (custody == "fido") {`
+   became `if !isSK && custody == "fido" {`. Killed by
+   `--- FAIL: TestBundleBreakglass/sk_with_software_custody_refused`.
+2. sk accepted outside the break-glass field. `onlineAlgs    = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256)`
+   became `onlineAlgs    = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256)`.
+   Killed by `--- FAIL: TestBundleBreakglass/sk_ca_entry_refused`.
+3. Build accepting an sk CA key under the user profile. In `checkCAKeyFor`,
+   `if pub != nil && !isCertificate(pub) && p.breakglass {` became
+   `if pub != nil && !isCertificate(pub) {`. Killed by
+   `--- FAIL: TestBuildBreakglass/sk_ca_under_user_profile_refused`.
+4. `CheckCAKey` widened to admit sk types. `case ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256:`
+   became `case ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:`.
+   Killed by `--- FAIL: TestBuildBreakglass/checkcakey_still_refuses_sk`, and also by
+   `sk_ca_under_user_profile_refused`.
+
+None survived, so no test was added after GREEN.
+
+**Lint.** golangci-lint v2.14.0 with the repository's configuration over ./internal/trust/...
+and ./internal/cert/...: 0 issues for linux, windows and darwin. CI's lint runs without build
+tags, so it does not see the e2e file. A run with `--build-tags e2e` over ./test/e2e/...
+reported 18 issues, all in other e2e files and none in breakglass_test.go.
+
+**Staged diffs.** Each staged file was read in full with `git diff --cached`, one file per
+call, after its last edit and before its commit: the three test files for 4a7bcd1, and
+bundle.go, validate.go and builder.go for fafe409. For this record, ROADMAP.md, STATE.md and
+this file were each read in full, one per call, before the commit.
+
+**Open: an sk key over the point of another key** (left to the owner; not fixed). Every check
+that keeps the break-glass key apart from the installation's other keys compares SSH wire
+encodings: in trust, the bundle's `use` map and the chain's `prevKeys`; in the signer,
+`checkBreakglassOffline`, the logged sets in logstate.go, `checkGenerationDistinct` and the
+subject-key refusals; `krl.InstallationKeys` and `UnrevocableKeys`; and audit's mirrors. An
+sk-ed25519 key and an Ed25519 key over the same 32-byte point have different encodings and
+fingerprints. But whoever holds that Ed25519 private key can make valid sk-ed25519
+signatures, and the same holds for sk-ecdsa256 and ECDSA P-256. The cert stand-ins above are
+exactly that: plain private keys whose sk signatures x/crypto verifies.
+- Shown for trust: a throwaway leaf, run and deleted, never staged, set a FIDO break-glass
+  entry over the point of the golden user CA key, of the ops key (sk-ecdsa256 over their
+  P-256 points) and of root A (sk-ed25519 over its point). Validate returned nil for all
+  three.
+- Found by reading, UNVERIFIED: the signer, krl and audit sites above miss it the same way.
+  So does sshd: it would accept a certificate that such a key's holder signs, but no test
+  shows that.
+- So with Bsk, the holder of an online CA, ops or log key could sign break-glass
+  certificates if a bundle reused that key's point for its FIDO break-glass entry. Before Bsk,
+  every break-glass key had a plain type, and comparing encodings meant comparing keys.
+  Making such a bundle needs the root threshold. Nothing shows that an entry's public key
+  comes from a real token (as for roots, T-03-516). The same gap already exists between sk
+  root keys and plain keys.
+- A fix would compare one normalized signing identity (sk-ed25519 as its Ed25519 point,
+  sk-ecdsa256 as its P-256 point) in a shared helper at every site above. Of those sites,
+  only bundle.go is among this slice's files.
+
+**Deviations.**
+1. The local OpenSSH builds are in the cache directory made before the rename (03-13r), as in
+   B1, so `CERTLEASE_OPENSSH_PREFIX` named that directory, not the plan's
+   `$HOME/.cache/certlease/openssh-$v`. The e2e runs needed no e2e host name and ran without
+   the namespace wrapper; the test needs neither.
+2. `sk_accepted_with_fido` replaces B2's leaf `sk_refused_without_bsk`. This is the one
+   existing assertion this slice changed. The plan's Bsk behaviour contradicts it, and its
+   name marked it as holding only until Bsk.
+3. Beyond the plan's leaves: `sk_alg_not_the_key_type_refused`, `sk_certificate_as_ca_refused`,
+   the four TestBuildSuccessorBreakglass leaves, and an ecdsa-sk CA beside ed25519-sk in the
+   e2e leaves. P1's record left the sk-ecdsa CA to this slice. Both builds' sk-dummy create
+   ecdsa-sk keys.
+4. The B3 section was copied as P4's executor wrote it; only its heading changed, to name
+   #178. B6a's heading gained #179 the same way. This section stands in slice order, after B4
+   and before B6a.
+
+Changed lines against 8e3f809, without .planning (4a7bcd1 and fafe409): 6 files, 479
+insertions, 12 deletions.
+- internal/trust/breakglass_test.go: 170 insertions, 4 deletions;
+- internal/cert/breakglass_test.go: 152 insertions;
+- test/e2e/breakglass_test.go: 131 insertions, 1 deletion;
+- internal/cert/validate.go: 15 insertions;
+- internal/trust/bundle.go: 8 insertions, 5 deletions;
+- internal/cert/builder.go: 3 insertions, 2 deletions.
+
+No golden or vector changed. go.mod and go.sum are unchanged.
+
+## B6a: the break-glass files in every generation (P6, #179)
 
 Base: `b1676ff8eb3805a2b864b14a18a8a996853d4d7d` (main after #177). Branch `p03/14-p6-bg-files`.
 Full process by the owner's decision of 2026-12-20, which replaced the light class: RED first,
