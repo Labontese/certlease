@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Labontese/certlease/internal/agent/state"
+	certpkg "github.com/Labontese/certlease/internal/cert"
 	"github.com/Labontese/certlease/internal/directory"
 	"github.com/Labontese/certlease/internal/krl"
 	"github.com/Labontese/certlease/internal/trust"
@@ -25,6 +26,21 @@ const (
 	KRLFile       = "revoked.krl"
 	PrincipalsDir = "principals"
 )
+
+// The break-glass files (03-14, D-13): the bundle's break-glass CA key, the
+// principals file holding the one break-glass principal, and the emergency
+// account's own revocation list, always zero bytes (a break-glass key is
+// revoked only by a root ceremony that replaces or removes it). Every
+// rendered generation holds the three while the verified bundle has a
+// break-glass key, and none of them otherwise.
+const (
+	BreakglassCAFile         = "breakglass_ca_keys"
+	BreakglassPrincipalsFile = "breakglass_principals"
+	BreakglassKRLFile        = "breakglass.krl"
+)
+
+// breakglassHeader heads the rendered break-glass principals file.
+const breakglassHeader = "# certlease: break-glass principals; do not edit\n"
 
 // intermediateHeader heads every principals file of an intermediate
 // generation: every principal line below it comes from both rendered
@@ -74,15 +90,35 @@ type GenerationFile struct {
 	Class   FileClass
 }
 
-// GenerationFiles is the class registry Intermediate and the swap
-// classification walk. 03-10 (probe principals) and 03-14 (break-glass
-// files) add their files here and leave Intermediate and swap.go as they
-// are; TestIntermediate every_generation_field_classified fails for a
-// file Render writes that has no class.
+// GenerationFiles is the class registry Intermediate, the swap
+// classification and readGeneration walk: readGeneration reads every
+// fixed name here, and the files under principals/, each within its
+// class's cap (classCap). 03-10's probe principals file lives
+// under principals/; the break-glass files (03-14) are fixed names, so
+// Intermediate, RollbackTarget, RollbackKeeping and the swap
+// classification handle them by class with no code of their own;
+// TestIntermediate every_generation_field_classified and
+// every_breakglass_file_classified fail for a file Render writes that has
+// no class.
 var GenerationFiles = []GenerationFile{
 	{Pattern: KRLFile, Class: FileKRL},
 	{Pattern: CAFile, Class: FileCAList},
 	{Pattern: PrincipalsDir + "/*", Class: FilePrincipals},
+	{Pattern: BreakglassKRLFile, Class: FileKRL},
+	{Pattern: BreakglassCAFile, Class: FileCAList},
+	{Pattern: BreakglassPrincipalsFile, Class: FilePrincipals},
+}
+
+// classCap is the largest file of class c that a generation may hold and
+// readGeneration reads back.
+func classCap(c FileClass) int64 {
+	switch c {
+	case FileKRL:
+		return krl.MaxKRL
+	case FileCAList:
+		return maxCAFile
+	}
+	return maxPrincipalsFile
 }
 
 // ClassOf returns the class of a generation file name.
@@ -267,11 +303,13 @@ func RenderFallback(v *state.Verified, hostKeys []ssh.PublicKey, lastHost string
 	return g, status, nil
 }
 
-// keepPrincipals copies every principals-class file of lastGood into g,
-// unchanged.
+// keepPrincipals copies every account's principals file of lastGood (the
+// files under principals/) into g, unchanged. The break-glass principals
+// file is not an account's: renderTrust renders it from the bundle with
+// the rest of the break-glass trio (03-14).
 func keepPrincipals(g, lastGood *Generation) {
 	for n, b := range lastGood.Files {
-		if class, ok := ClassOf(n); ok && class == FilePrincipals {
+		if class, ok := ClassOf(n); ok && class == FilePrincipals && strings.HasPrefix(n, PrincipalsDir+"/") {
 			g.Files[n] = b
 		}
 	}
@@ -286,10 +324,16 @@ type RenderAt struct {
 }
 
 // renderTrust is the part of a generation that does not depend on the
-// host entry: user_ca_keys and revoked.krl. The CA file is
-// trust.UserCAKeysFileExcept at at.Now (03-12c): the bundle's keys trusted
-// at that time, one plain line each, without the entries at.Dropped names;
-// its error names the bundle's CA key that does not parse.
+// host entry: user_ca_keys and revoked.krl, and the break-glass trio. The
+// CA file is trust.UserCAKeysFileExcept at at.Now (03-12c): the bundle's
+// keys trusted at that time, one plain line each, without the entries
+// at.Dropped names; its error names the bundle's CA key that does not
+// parse. While the verified bundle has a break-glass key (03-14, D-13),
+// breakglass_ca_keys holds that key alone, as one plain line,
+// breakglass_principals the break-glass principal under its header, and
+// breakglass.krl zero bytes. Every render path goes through here, so the
+// trio follows the bundle alone: no directory state (unauthorized, a
+// removed or disabled host, none accepted yet) adds or removes it.
 func renderTrust(v *state.Verified, at RenderAt) (*Generation, error) {
 	ca, err := trust.UserCAKeysFileExcept(v.Bundle, at.Now, at.Dropped)
 	if err != nil {
@@ -298,6 +342,15 @@ func renderTrust(v *state.Verified, at RenderAt) (*Generation, error) {
 	g := &Generation{Files: map[string][]byte{}}
 	g.Files[CAFile] = ca
 	g.Files[KRLFile] = append([]byte{}, v.Next.KRL...)
+	if bg := v.Bundle.Breakglass; bg != nil {
+		pub, err := trust.ParseKey(bg.Key)
+		if err != nil {
+			return nil, fmt.Errorf("the bundle's break-glass key: %w", err)
+		}
+		g.Files[BreakglassCAFile] = []byte(trust.FormatKey(pub) + "\n")
+		g.Files[BreakglassPrincipalsFile] = []byte(breakglassHeader + certpkg.BreakglassPrincipal + "\n")
+		g.Files[BreakglassKRLFile] = []byte{}
+	}
 	return g, nil
 }
 
