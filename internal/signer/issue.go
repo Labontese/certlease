@@ -16,6 +16,7 @@ import (
 	"github.com/Labontese/certlease/internal/serial"
 	"github.com/Labontese/certlease/internal/signerdb"
 	"github.com/Labontese/certlease/internal/tlog"
+	"github.com/Labontese/certlease/internal/trust"
 	"github.com/Labontese/certlease/internal/wire"
 )
 
@@ -91,7 +92,7 @@ func (s *Signer) Issue(ctx context.Context, peer Peer, req *wire.IssueRequest) (
 	if err != nil {
 		return nil, refusalErr(wire.CodeRefused, "bad_subject_key", err)
 	}
-	if s.breakglassKeys[string(subject.Marshal())] {
+	if s.breakglassKeys[trust.SigningIdentity(subject)] {
 		return nil, refusalErr(wire.CodeRefused, "bad_subject_key", errSubjectBreakglass)
 	}
 	extra := make(map[string]string, len(req.Extensions))

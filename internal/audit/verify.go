@@ -197,11 +197,11 @@ type anchor struct {
 	// costs each bundle its own admins, not every earlier root again.
 	roots trust.RootKeySet
 	// breakglass holds the break-glass key of every accepted bundle and
-	// admins every admin key of every accepted policy, as wire encodings
-	// (03-14), as the signer's log walk keeps them: a key once named as
-	// the break-glass key stays offline after a later bundle removes or
-	// replaces it, and no break-glass key is an earlier root or admin
-	// (checkBreakglassHistory).
+	// admins every admin key of every accepted policy, as signing
+	// identities (03-14; trust.SigningIdentity, Bsk), as the signer's log
+	// walk keeps them: a key once named as the break-glass key stays
+	// offline after a later bundle removes or replaces it, and no
+	// break-glass key is an earlier root or admin (checkBreakglassHistory).
 	breakglass map[string]bool
 	admins     map[string]bool
 	// gens are the CA key generations the log records (03-12): the
@@ -318,7 +318,7 @@ func (a *anchor) checkBreakglassHistory(b *trust.Bundle, p *trust.Policy) error 
 		if err != nil {
 			return fmt.Errorf("policy admin %s: %w", adm.Name, err)
 		}
-		if a.breakglass[string(key.Marshal())] {
+		if a.breakglass[trust.SigningIdentity(key)] {
 			return fmt.Errorf("policy admin %s is the break-glass key %s of an earlier trust bundle", adm.Name, ssh.FingerprintSHA256(key))
 		}
 	}
@@ -329,17 +329,19 @@ func (a *anchor) checkBreakglassHistory(b *trust.Bundle, p *trust.Policy) error 
 	if err != nil {
 		return fmt.Errorf("break-glass key: %w", err)
 	}
-	if a.roots[string(bg.Marshal())] {
+	id := trust.SigningIdentity(bg)
+	if a.roots[id] {
 		return fmt.Errorf("the break-glass key %s is a root of an earlier trust bundle", ssh.FingerprintSHA256(bg))
 	}
-	if a.admins[string(bg.Marshal())] {
+	if a.admins[id] {
 		return fmt.Errorf("the break-glass key %s is an admin of an earlier policy", ssh.FingerprintSHA256(bg))
 	}
 	return nil
 }
 
 // recordBreakglass adds the break-glass key of the accepted bundle b and
-// the admins of its policy p to a (03-14).
+// the admins of its policy p to a (03-14), by their signing identities
+// (trust.SigningIdentity, Bsk).
 func (a *anchor) recordBreakglass(b *trust.Bundle, p *trust.Policy) error {
 	if a.breakglass == nil {
 		a.breakglass, a.admins = map[string]bool{}, map[string]bool{}
@@ -349,14 +351,14 @@ func (a *anchor) recordBreakglass(b *trust.Bundle, p *trust.Policy) error {
 		if err != nil {
 			return fmt.Errorf("break-glass key: %w", err)
 		}
-		a.breakglass[string(pub.Marshal())] = true
+		a.breakglass[trust.SigningIdentity(pub)] = true
 	}
 	for _, adm := range p.Admins {
 		pub, err := trust.ParseKey(adm.Key)
 		if err != nil {
 			return fmt.Errorf("policy admin %s: %w", adm.Name, err)
 		}
-		a.admins[string(pub.Marshal())] = true
+		a.admins[trust.SigningIdentity(pub)] = true
 	}
 	return nil
 }
@@ -365,7 +367,7 @@ func (a *anchor) recordBreakglass(b *trust.Bundle, p *trust.Policy) error {
 // key of an accepted trust bundle, in force, removed or replaced, as the
 // signer refuses the request bad_subject_key (03-14).
 func (a *anchor) checkUserSubject(c *ssh.Certificate) error {
-	if a.breakglass[string(c.Key.Marshal())] {
+	if a.breakglass[trust.SigningIdentity(c.Key)] {
 		return fmt.Errorf("certificate key %s is the break-glass key of an accepted trust bundle (bad_subject_key)", ssh.FingerprintSHA256(c.Key))
 	}
 	return nil
@@ -404,15 +406,16 @@ func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 	if prior, ok := a.gens.keys[string(body.PublicKey)]; ok {
 		return fmt.Errorf("the key %s of ca_generation %d of %s is %s", fp, body.Generation, body.Role, prior)
 	}
-	if a.roots[string(pub.Marshal())] {
+	id := trust.SigningIdentity(pub)
+	if a.roots[id] {
 		return fmt.Errorf("the key %s of ca_generation %d of %s is a root of an accepted trust bundle", fp, body.Generation, body.Role)
 	}
-	if a.breakglass[string(pub.Marshal())] {
+	if a.breakglass[id] {
 		return fmt.Errorf("the key %s of ca_generation %d of %s is the break-glass key of an accepted trust bundle", fp, body.Generation, body.Role)
 	}
 	equal := func(key string) bool {
 		k, err := trust.ParseKey(key)
-		return err == nil && bytes.Equal(k.Marshal(), pub.Marshal())
+		return err == nil && trust.SigningIdentity(k) == id
 	}
 	if b := a.bundle; b != nil {
 		for _, ca := range b.CAs {

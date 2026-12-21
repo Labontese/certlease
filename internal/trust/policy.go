@@ -162,10 +162,10 @@ func (p *Policy) Validate() error {
 		if !adminKeyTypes[pub.Type()] {
 			return fmt.Errorf("%w: %s: admin key type %s", ErrAlgorithm, where, pub.Type())
 		}
-		if keys[string(pub.Marshal())] {
+		if keys[SigningIdentity(pub)] {
 			return fmt.Errorf("%w: %s repeats an admin key", ErrDuplicateKey, where)
 		}
-		keys[string(pub.Marshal())] = true
+		keys[SigningIdentity(pub)] = true
 	}
 	if len(p.CAProfiles) != len(caRoles) {
 		return fmt.Errorf("%w: want one profile per role (user, host, machine), got %d", ErrCARole, len(p.CAProfiles))

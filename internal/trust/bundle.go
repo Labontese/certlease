@@ -186,18 +186,18 @@ func (b *Bundle) Validate() error {
 	if err != nil {
 		return err
 	}
-	seen := map[string]string{} // wire encoding -> where it was used
+	seen := map[string]string{} // SigningIdentity -> where it was used
 	for _, k := range rootKeys {
-		seen[string(k.Marshal())] = "root"
+		seen[SigningIdentity(k)] = "root"
 	}
 	use := func(where string, pub ssh.PublicKey) error {
-		if prior, ok := seen[string(pub.Marshal())]; ok {
+		if prior, ok := seen[SigningIdentity(pub)]; ok {
 			if prior == "root" {
 				return fmt.Errorf("%w: %s (%s)", ErrKeyIsRoot, where, ssh.FingerprintSHA256(pub))
 			}
 			return fmt.Errorf("%w: %s and %s (%s)", ErrDuplicateKey, prior, where, ssh.FingerprintSHA256(pub))
 		}
-		seen[string(pub.Marshal())] = where
+		seen[SigningIdentity(pub)] = where
 		return nil
 	}
 
@@ -384,10 +384,10 @@ func (r *RootSet) validate() ([]ssh.PublicKey, error) {
 		if err := checkRootCustody(pub, rk.Custody); err != nil {
 			return nil, fmt.Errorf("%s: %w", where, err)
 		}
-		if seen[string(pub.Marshal())] {
+		if seen[SigningIdentity(pub)] {
 			return nil, fmt.Errorf("%w: %s repeats a root key", ErrDuplicateKey, where)
 		}
-		seen[string(pub.Marshal())] = true
+		seen[SigningIdentity(pub)] = true
 		keys = append(keys, pub)
 	}
 	return keys, nil
@@ -451,6 +451,47 @@ func ParseKey(s string) (ssh.PublicKey, error) {
 		return nil, errors.New("key is not in canonical \"<type> <base64>\" form")
 	}
 	return pub, nil
+}
+
+// SigningIdentity returns the wire encoding of the key that signs as pub,
+// the form in which every rule that keeps two keys of the installation
+// apart, or matches a key against such a set, compares keys (03-14, Bsk):
+// an sk-ssh-ed25519@openssh.com key is the plain ssh-ed25519 key over the
+// same point, an sk-ecdsa-sha2-nistp256@openssh.com key the plain
+// ecdsa-sha2-nistp256 key over the same point, whatever their application
+// string, and every other key is its own wire encoding. A security-key
+// signature is a plain Ed25519 or ECDSA signature over the application
+// hash, the flags, the counter and the data hash, so whoever holds the
+// plain private key makes valid signatures as the sk key, and the two
+// must never pass for distinct keys: not as a break-glass key beside an
+// online key, a root or an admin, nor as two roots counted toward a
+// threshold. Only comparisons use it; what is stored, signed or written
+// into a KRL stays the key's own encoding.
+func SigningIdentity(pub ssh.PublicKey) string {
+	switch pub.Type() {
+	case ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
+		return SigningIdentityOfWire(pub.Marshal())
+	}
+	return string(pub.Marshal())
+}
+
+// SigningIdentityOfWire is SigningIdentity of the key whose SSH wire
+// encoding is blob. Bytes that are no key, or no security key, are their
+// own identity.
+func SigningIdentityOfWire(blob []byte) string {
+	pub, err := ssh.ParsePublicKey(blob)
+	if err != nil {
+		return string(blob)
+	}
+	if t := pub.Type(); t != ssh.KeyAlgoSKED25519 && t != ssh.KeyAlgoSKECDSA256 {
+		return string(blob)
+	}
+	if k, ok := pub.(ssh.CryptoPublicKey); ok {
+		if plain, err := ssh.NewPublicKey(k.CryptoPublicKey()); err == nil {
+			return string(plain.Marshal())
+		}
+	}
+	return string(blob)
 }
 
 // SHA256Hex returns the lowercase hex SHA-256 of data.

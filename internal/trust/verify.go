@@ -195,9 +195,10 @@ func CheckAdminsNotRoots(p *Policy, rootSets ...[]RootKey) error {
 	return CheckAdminsNotRootSet(p, roots)
 }
 
-// RootKeySet holds the wire encodings of root keys, for a caller that
-// checks policy after policy against a growing set of roots (audit verify
-// walking a log) without parsing every earlier root again each time.
+// RootKeySet holds the signing identities (SigningIdentity) of root keys,
+// for a caller that checks policy after policy against a growing set of
+// roots (audit verify walking a log) without parsing every earlier root
+// again each time. Look a key up by its SigningIdentity.
 type RootKeySet map[string]bool
 
 // Add adds the keys of set.
@@ -207,7 +208,7 @@ func (s RootKeySet) Add(set []RootKey) error {
 		if err != nil {
 			return fmt.Errorf("%w: root key: %w", ErrInvalid, err)
 		}
-		s[string(pub.Marshal())] = true
+		s[SigningIdentity(pub)] = true
 	}
 	return nil
 }
@@ -217,7 +218,7 @@ func (s RootKeySet) Add(set []RootKey) error {
 // held offline and opens the emergency account alone; an admin authorizes
 // issuance online, so one key in both roles would put the break-glass key
 // to routine use. A nil bundle, or one without a break-glass key, adds
-// nothing. Keys are compared by their wire encoding.
+// nothing. Keys are compared by their signing identity (SigningIdentity).
 func checkAdminsNotBreakglass(p *Policy, bundles ...*Bundle) error {
 	breakglass := map[string]bool{}
 	for _, b := range bundles {
@@ -228,14 +229,14 @@ func checkAdminsNotBreakglass(p *Policy, bundles ...*Bundle) error {
 		if err != nil {
 			return fmt.Errorf("%w: breakglass: %w", ErrInvalid, err)
 		}
-		breakglass[string(pub.Marshal())] = true
+		breakglass[SigningIdentity(pub)] = true
 	}
 	for _, a := range p.Admins {
 		pub, err := ParseKey(a.Key)
 		if err != nil {
 			return fmt.Errorf("%w: admin %s: %w", ErrInvalid, a.Name, err)
 		}
-		if breakglass[string(pub.Marshal())] {
+		if breakglass[SigningIdentity(pub)] {
 			return fmt.Errorf("%w: policy admin %s is the break-glass key %s", ErrDuplicateKey, a.Name, ssh.FingerprintSHA256(pub))
 		}
 	}
@@ -249,7 +250,7 @@ func CheckAdminsNotRootSet(p *Policy, roots RootKeySet) error {
 		if err != nil {
 			return fmt.Errorf("%w: admin %s: %w", ErrInvalid, a.Name, err)
 		}
-		if roots[string(pub.Marshal())] {
+		if roots[SigningIdentity(pub)] {
 			return fmt.Errorf("%w: policy admin %s is root %s", ErrKeyIsRoot, a.Name, ssh.FingerprintSHA256(pub))
 		}
 	}
@@ -466,8 +467,10 @@ func displayID(id string) string {
 // root sets with another custody label in next. The key, and so whatever
 // exposure it had, is unchanged: a new label would only launder, say, a
 // software key into a hardware claim (D-10, D-11). A key moved into new
-// custody is a new root. Keys are compared by their wire encoding; both
-// bundles have been validated.
+// custody is a new root. Keys are compared by their signing identity
+// (SigningIdentity), so an sk root over a previous plain root's point, or
+// the reverse, is that root carried over; both bundles have been
+// validated.
 func checkCarriedCustody(prev, next *Bundle) error {
 	custody := make(map[string]string, len(prev.Root.Keys))
 	for _, rk := range prev.Root.Keys {
@@ -475,14 +478,14 @@ func checkCarriedCustody(prev, next *Bundle) error {
 		if err != nil {
 			return fmt.Errorf("%w: previous root key: %w", ErrInvalid, err)
 		}
-		custody[string(pub.Marshal())] = rk.Custody
+		custody[SigningIdentity(pub)] = rk.Custody
 	}
 	for _, rk := range next.Root.Keys {
 		pub, err := ParseKey(rk.Key)
 		if err != nil {
 			return fmt.Errorf("%w: root key: %w", ErrInvalid, err)
 		}
-		if c, ok := custody[string(pub.Marshal())]; ok && c != rk.Custody {
+		if c, ok := custody[SigningIdentity(pub)]; ok && c != rk.Custody {
 			return fmt.Errorf("%w: root %s is carried over from the previous bundle but changes custody from %s to %s; a key moved into new custody is a new root",
 				ErrCustody, ssh.FingerprintSHA256(pub), c, rk.Custody)
 		}

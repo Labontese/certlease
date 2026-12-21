@@ -106,13 +106,13 @@ type Signer struct {
 	// the installed bundle, in any state, sorted (krl.RoleCAKeys): a
 	// key-ID revocation is recorded under each of them.
 	roleCAKeys map[wire.CARole][][]byte
-	// installationKeys are the wire encodings of every key the installed
-	// bundle names (krl.InstallationKeys), which a machine or probe key
-	// must not equal (a key revocation reads krl.UnrevocableKeys instead,
-	// 03-13), and the break-glass key of every bundle the log records
-	// (03-14).
+	// installationKeys are the signing identities (trust.SigningIdentity,
+	// Bsk) of every key the installed bundle names (krl.InstallationKeys),
+	// which a machine or probe key must not equal (a key revocation reads
+	// krl.UnrevocableKeys instead, 03-13), and the break-glass key of
+	// every bundle the log records (03-14).
 	installationKeys map[string]bool
-	// breakglassKeys are the wire encodings of the break-glass key of
+	// breakglassKeys are the signing identities of the break-glass key of
 	// every trust bundle the log records, in force, removed or replaced
 	// (03-14): no user certificate is issued for one.
 	breakglassKeys map[string]bool

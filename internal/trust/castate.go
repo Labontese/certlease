@@ -226,7 +226,7 @@ func RoleMaxTTL(p *Policy, role string) (uint64, bool) {
 // CA roles it runs checkOnlineKeyTransitions, the rule for the ops and log
 // entries, on the same key sets (03-13b), and then checkBreakglassTransition,
 // the rule for the break-glass entry, whose previous key is in prevKeys too
-// (03-14).
+// (03-14). Both key sets hold signing identities (SigningIdentity, Bsk).
 // checkSuccessorChain runs it for the signer, every agent, audit, root
 // sign --prev and trust verify --prev; the client commands that only
 // verify a served bundle against the pins run no chain rule. prevPol and
@@ -239,7 +239,7 @@ func checkCATransitions(prev, next *Bundle, prevPol, nextPol *Policy) error {
 		if err != nil {
 			return fmt.Errorf("%w: previous bundle %s: %w", ErrInvalid, where, err)
 		}
-		prevKeys[string(pub.Marshal())] = true
+		prevKeys[SigningIdentity(pub)] = true
 		return nil
 	}
 	for _, ca := range prev.CAs {
@@ -291,8 +291,16 @@ func checkCATransitions(prev, next *Bundle, prevPol, nextPol *Policy) error {
 // also wraps ErrCustody.
 func checkBreakglassTransition(prev, next *Bundle, prevKeys, added map[string]bool) error {
 	if old := prev.Breakglass; old != nil {
+		oldPub, err := ParseKey(old.Key)
+		if err != nil {
+			return fmt.Errorf("%w: previous bundle breakglass: %w", ErrInvalid, err)
+		}
 		for _, rk := range next.Root.Keys {
-			if rk.Key == old.Key {
+			root, err := ParseKey(rk.Key)
+			if err != nil {
+				return fmt.Errorf("%w: root key: %w", ErrInvalid, err)
+			}
+			if SigningIdentity(root) == SigningIdentity(oldPub) {
 				return fmt.Errorf("%w: breakglass: the previous bundle's break-glass key becomes a root key (%s)", ErrVersionChain, describeKey(old.Key))
 			}
 		}
@@ -312,7 +320,7 @@ func checkBreakglassTransition(prev, next *Bundle, prevKeys, added map[string]bo
 		}
 		return nil
 	}
-	k := string(pub.Marshal())
+	k := SigningIdentity(pub)
 	switch {
 	case prevKeys[k]:
 		return fmt.Errorf("%w: breakglass: the new key equals a key of the previous bundle (%s)", ErrVersionChain, ssh.FingerprintSHA256(pub))
@@ -455,7 +463,7 @@ func checkRoleTransition(role string, prev, next *Bundle, prevPol, nextPol *Poli
 		if err != nil {
 			return fmt.Errorf("%w: CA %s generation %d: %w", ErrInvalid, role, ca.Generation, err)
 		}
-		k := string(pub.Marshal())
+		k := SigningIdentity(pub)
 		if prevKeys[k] {
 			return refuse(ca.Generation, "the key equals a key of the previous bundle")
 		}
@@ -545,7 +553,7 @@ func checkRoleEmergency(role string, prev *Bundle, after []CAEntry, prevKeys, ad
 		if err != nil {
 			return fmt.Errorf("%w: CA %s generation %d: %w", ErrInvalid, role, e.Generation, err)
 		}
-		key := string(pub.Marshal())
+		key := SigningIdentity(pub)
 		if prevKeys[key] {
 			return refuse(e.Generation, "the key equals a key of the previous bundle")
 		}

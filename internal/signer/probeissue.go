@@ -375,7 +375,7 @@ func verifyPoPItem(e wire.Evidence, typ, namespace string, signed []byte, key ss
 // dir lists. Otherwise the log would bind a key that has another role to
 // a probe name.
 func probeKeyUsable(probe, hostKey []byte, installationKeys map[string]bool, dir *directory.Directory) bool {
-	if bytes.Equal(probe, hostKey) || installationKeys[string(probe)] {
+	if bytes.Equal(probe, hostKey) || installationKeys[trust.SigningIdentityOfWire(probe)] {
 		return false
 	}
 	pub, err := ssh.ParsePublicKey(probe)
