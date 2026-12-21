@@ -513,6 +513,10 @@ func TestRollbackBreakglass(t *testing.T) {
 			t.Run(c.name, func(t *testing.T) {
 				f := newFixture(t)
 				h := newTestHost(t, f)
+				if c.field {
+					// The drop-in's Match block must be in force (B6b).
+					h.cfg.Exec = matchRunner{h: h}
+				}
 				old := seedKey(t, seedDrainOld)
 				h.useBundle(3, f.withBundle(3, func(b *trust.Bundle) {
 					f.drainingCA(trust.RoleUser, old, drainAt)(b)
@@ -571,6 +575,7 @@ func TestRollbackBreakglass(t *testing.T) {
 		t.Run("both_with_field", func(t *testing.T) {
 			f := newFixture(t)
 			h := newTestHost(t, f)
+			h.cfg.Exec = matchRunner{h: h} // the drop-in's Match block must be in force (B6b)
 			old := seedKey(t, seedDrainOld)
 			h.useBundle(3, f.withBundle(3, func(b *trust.Bundle) {
 				f.drainingCA(trust.RoleUser, old, drainAt)(b)
@@ -1050,6 +1055,19 @@ func bgBlockLines(d string) (outside []string, match string, inside []string) {
 	return outside, match, inside
 }
 
+// withoutAccounts disables the host in the directory and applies it, so
+// the generation in force holds no principals/ account.
+func (b *bgH) withoutAccounts(t *testing.T) {
+	t.Helper()
+	s := b.spec("role:ops")
+	s.status = directory.StatusDisabled
+	b.publishDir(s)
+	b.mustApply()
+	if g := b.inForce(t); len(principalAccounts(g)) != 0 {
+		t.Fatalf("the disabled host still has principals/ accounts: %v", principalAccounts(g))
+	}
+}
+
 // inForce is the generation current names.
 func (b *bgH) inForce(t *testing.T) *Generation {
 	t.Helper()
@@ -1268,18 +1286,27 @@ func TestApplyBreakglass(t *testing.T) {
 	})
 	t.Run("addition_waits_grace_margin", func(t *testing.T) {
 		t.Parallel()
-		b := newBGHost(t, false, "")
-		b.offer(k1)
-		r := b.mustApply()
-		if floor := (120*time.Second + graceMargin).Milliseconds(); r.Intermediate == 0 || r.WaitedMS < floor {
-			t.Fatalf("the addition waited %d ms (intermediate %d), want at least %d", r.WaitedMS, r.Intermediate, floor)
+		for name, noAccounts := range map[string]bool{"host_with_accounts": false, "host_without_accounts": true} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := newBGHost(t, false, "")
+				if noAccounts {
+					b.withoutAccounts(t)
+				}
+				b.offer(k1)
+				r := b.mustApply()
+				if floor := (120*time.Second + graceMargin).Milliseconds(); r.Intermediate == 0 || r.WaitedMS < floor {
+					t.Fatalf("the addition waited %d ms (intermediate %d), want at least %d", r.WaitedMS, r.Intermediate, floor)
+				}
+				b.wantBlock(t, "after the wait", k1)
+			})
 		}
-		b.wantBlock(t, "after the wait", k1)
 	})
 	t.Run("addition_held_by_failing_probe_gate", func(t *testing.T) {
 		t.Parallel()
-		held := func(t *testing.T, b *bgH) {
-			t.Helper()
+		t.Run("host_with_accounts", func(t *testing.T) {
+			t.Parallel()
+			b := newBGHost(t, true, "")
 			b.offer(k1)
 			r, err := b.apply()
 			if !errors.Is(err, ErrProbeHeld) || b.heldNow() == "" || !strings.HasPrefix(r.Detail, "probe_held:") {
@@ -1291,23 +1318,32 @@ func TestApplyBreakglass(t *testing.T) {
 			if m := b.consistent("after the hold"); m != "" {
 				t.Fatal(m)
 			}
+		})
+	})
+	t.Run("addition_lands_on_host_without_accounts", func(t *testing.T) {
+		// The owner's decision of 2026-12-21: the probe gate holds a
+		// break-glass addition only where the probe can run. On a host
+		// with no principals/ account the addition is trust-only: it waits
+		// and must pass sshd -T -C, but no probe holds it.
+		t.Parallel()
+		b := newBGHost(t, true, "")
+		b.withoutAccounts(t)
+		_, bad := b.watch(0)
+		b.offer(k1)
+		r, err := b.apply()
+		if err != nil || b.heldNow() != "" || r.ProbePositive != probeSkipped[classTrustOnly] {
+			t.Fatalf("the addition: %v, detail %q, held %q, probe %q", err, r.Detail, b.heldNow(), r.ProbePositive)
 		}
-		t.Run("host_with_accounts", func(t *testing.T) {
-			t.Parallel()
-			held(t, newBGHost(t, true, ""))
-		})
-		t.Run("host_without_accounts", func(t *testing.T) {
-			t.Parallel()
-			b := newBGHost(t, true, "")
-			s := b.spec("role:ops")
-			s.status = directory.StatusDisabled
-			b.publishDir(s)
-			b.mustApply()
-			if g := b.inForce(t); len(principalAccounts(g)) != 0 {
-				t.Fatalf("the disabled host still has principals/ accounts: %v", principalAccounts(g))
-			}
-			held(t, b)
-		})
+		if floor := (120*time.Second + graceMargin).Milliseconds(); r.Intermediate == 0 || r.WaitedMS < floor {
+			t.Fatalf("the addition waited %d ms (intermediate %d), want at least %d", r.WaitedMS, r.Intermediate, floor)
+		}
+		if g := b.inForce(t); !bgTrusts(g, k1) {
+			t.Fatal("the break-glass key is not in force after the first apply")
+		}
+		b.wantBlock(t, "after the addition", k1)
+		if p := bad(); len(p) > 0 {
+			t.Fatal(p[0])
+		}
 	})
 	t.Run("removal_not_held", func(t *testing.T) {
 		t.Parallel()
