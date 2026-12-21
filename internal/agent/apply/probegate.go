@@ -993,9 +993,6 @@ func (e *engine) settleFailedAddition(ctx context.Context, cause error, lg link,
 		return e.rollback(ctx, errors.Join(cause, err), lg)
 	}
 	if m.N != target.N {
-		if err := e.blockBeforeSwap(ctx, target, m); err != nil {
-			return e.rollback(ctx, errors.Join(cause, err), lg)
-		}
 		if _, err := e.Transition(ctx, target, m, swapChecked); err != nil {
 			return e.rollback(ctx, errors.Join(cause, err), lg)
 		}
