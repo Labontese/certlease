@@ -62,6 +62,21 @@ func CheckCAKey(pub ssh.PublicKey) error {
 	}
 }
 
+// checkCAKeyFor is Build's CA key check under profile p (03-14, Bsk): under
+// the break-glass profile it also admits an sk-ed25519 or sk-ecdsa256 key,
+// the FIDO break-glass key of owner decision Q2; under every other profile,
+// and for every other key, it is CheckCAKey. CheckCAKey itself never admits
+// a security key, since every keystore and audit call it for online CA keys.
+func checkCAKeyFor(pub ssh.PublicKey, p Profile) error {
+	if pub != nil && !isCertificate(pub) && p.breakglass {
+		switch pub.Type() {
+		case ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
+			return nil
+		}
+	}
+	return CheckCAKey(pub)
+}
+
 // CheckSubjectKey accepts Ed25519, ECDSA P-256/384/521, sk-ed25519,
 // sk-ecdsa and RSA keys of at least 3072 bits. It refuses certificates, DSA,
 // shorter RSA keys, unknown types, and a subject key equal to the CA key.

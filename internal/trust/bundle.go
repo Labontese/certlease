@@ -285,22 +285,25 @@ func (b *Bundle) Validate() error {
 }
 
 // breakglassKeyTypes are the key types a break-glass key may have (03-14):
-// the CA key types cert.CheckCAKey accepts. Security-key (sk-*) types are
-// not among them.
-var breakglassKeyTypes = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256)
+// the CA key types cert.CheckCAKey accepts, and the two security-key types
+// (Bsk, owner decision Q2), which only cert.Build's break-glass profile
+// signs with. No other entry of the bundle takes a security-key type: CA,
+// ops and log keys are online keys (onlineAlgs).
+var breakglassKeyTypes = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256)
 
 // checkBreakglassKey checks the bundle's break-glass entry on its own
 // (03-14): the key parses, is of a break-glass key type, alg names its type,
 // and its custody follows the root rule (checkRootCustody: software, piv,
 // pkcs11 or fido, and fido exactly for sk-* keys), since the key is held
-// offline as a root is.
+// offline as a root is. A FIDO break-glass key is therefore an sk-* key
+// with custody fido, and an sk-* key is never software, piv or pkcs11.
 func checkBreakglassKey(e KeyEntry) (ssh.PublicKey, error) {
 	pub, err := ParseKey(e.Key)
 	if err != nil {
 		return nil, fmt.Errorf("%w: breakglass: %w", ErrInvalid, err)
 	}
 	if !breakglassKeyTypes[pub.Type()] {
-		return nil, fmt.Errorf("%w: breakglass: key type %s (want ssh-ed25519 or ecdsa-sha2-nistp256)", ErrAlgorithm, pub.Type())
+		return nil, fmt.Errorf("%w: breakglass: key type %s (want ssh-ed25519, ecdsa-sha2-nistp256, %s or %s)", ErrAlgorithm, pub.Type(), ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256)
 	}
 	if e.Alg != pub.Type() {
 		return nil, fmt.Errorf("%w: breakglass: alg %q for a %s key", ErrAlgorithm, e.Alg, pub.Type())
