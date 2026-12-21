@@ -241,6 +241,11 @@ func InstallBundleWithPrevious(ctx context.Context, db *signerdb.DB, be keystore
 	if err := lw.loaded.checkAdmins(p); err != nil {
 		return nil, nil, err
 	}
+	// Nor may the break-glass key be a root or an admin of any logged
+	// bundle, retired ones included (03-14).
+	if err := lw.loaded.checkBreakglass(b); err != nil {
+		return nil, nil, err
+	}
 	// The origin is that of the log key the bundle names: the key in force,
 	// or the new key of a change, taken from the bundle (checkKeyChange
 	// found it equal to its stored row), never from the opened key.

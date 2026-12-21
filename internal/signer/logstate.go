@@ -306,6 +306,14 @@ type loggedInstalls struct {
 	logGen   uint32
 	opsKey   ssh.PublicKey
 	opsGen   uint32
+	// breakglass holds the break-glass key of every logged trust bundle
+	// and admins every admin key of every logged policy, as wire
+	// encodings (03-14): a key once named as the break-glass key stays
+	// offline after a later bundle removes or replaces it, and no
+	// break-glass key may be an earlier admin (checkAdmins,
+	// checkBreakglass).
+	breakglass map[string]bool
+	admins     map[string]bool
 }
 
 // errLoggedBundlesNotChained, errLogKeyNotNewer and errOpsKeyNotNewer are
@@ -333,6 +341,9 @@ func (li *loggedInstalls) add(idx uint64, body []byte, gens loggedGenerations) e
 	}
 	if err := li.chain(idx, b, bundle, gens); err != nil {
 		return err
+	}
+	if err := li.recordKeys(bundle, b.Policy); err != nil {
+		return fmt.Errorf("%w: leaf %d: %w", errLogMismatch, idx, err)
 	}
 	li.last = body
 	li.roots = append(li.roots, bundle.Root.Keys)
@@ -463,6 +474,73 @@ func (li *loggedInstalls) addDirectory(idx uint64, body []byte) error {
 func (li *loggedInstalls) checkAdmins(p *trust.Policy) error {
 	if err := trust.CheckAdminsNotRoots(p, li.roots...); err != nil {
 		return fmt.Errorf("%w (a root of a trust bundle the log records, retired or not)", err)
+	}
+	// Nor may an admin be the break-glass key of any logged bundle,
+	// removed or replaced ones included (03-14): trust's verifiers see
+	// only the bundle and its predecessor.
+	for _, a := range p.Admins {
+		pub, err := trust.ParseKey(a.Key)
+		if err != nil {
+			return fmt.Errorf("%w: admin %s: %w", trust.ErrInvalid, a.Name, err)
+		}
+		if li.breakglass[string(pub.Marshal())] {
+			return fmt.Errorf("%w: policy admin %s is the break-glass key %s of a trust bundle the log records, removed or not", ErrBundleKeys, a.Name, ssh.FingerprintSHA256(pub))
+		}
+	}
+	return nil
+}
+
+// recordKeys adds the break-glass key of the logged bundle b and the
+// admins of its logged policy (the bytes policy) to li (03-14).
+func (li *loggedInstalls) recordKeys(b *trust.Bundle, policy []byte) error {
+	p, err := trust.ParsePolicy(policy)
+	if err != nil {
+		return fmt.Errorf("the logged policy does not parse: %w", err)
+	}
+	if li.breakglass == nil {
+		li.breakglass, li.admins = map[string]bool{}, map[string]bool{}
+	}
+	if bg := b.Breakglass; bg != nil {
+		pub, err := trust.ParseKey(bg.Key)
+		if err != nil {
+			return fmt.Errorf("the logged break-glass key: %w", err)
+		}
+		li.breakglass[string(pub.Marshal())] = true
+	}
+	for _, a := range p.Admins {
+		pub, err := trust.ParseKey(a.Key)
+		if err != nil {
+			return fmt.Errorf("the logged admin %s: %w", a.Name, err)
+		}
+		li.admins[string(pub.Marshal())] = true
+	}
+	return nil
+}
+
+// checkBreakglass refuses a bundle whose break-glass key is a root of any
+// logged trust bundle or an admin of any logged policy, retired ones
+// included (03-14). trust.VerifySuccessor compares it with the bundle and
+// its predecessor only, but a retired root or a former admin key may still
+// exist, and the break-glass key opens the emergency account alone.
+func (li *loggedInstalls) checkBreakglass(b *trust.Bundle) error {
+	if b.Breakglass == nil {
+		return nil
+	}
+	pub, err := trust.ParseKey(b.Breakglass.Key)
+	if err != nil {
+		return fmt.Errorf("%w: break-glass key: %w", ErrBundleKeys, err)
+	}
+	roots := trust.RootKeySet{}
+	for _, set := range li.roots {
+		if err := roots.Add(set); err != nil {
+			return err
+		}
+	}
+	if roots[string(pub.Marshal())] {
+		return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is a root of a trust bundle the log records, retired or not", ErrBundleKeys, ssh.FingerprintSHA256(pub), b.Version)
+	}
+	if li.admins[string(pub.Marshal())] {
+		return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is an admin of a policy the log records", ErrBundleKeys, ssh.FingerprintSHA256(pub), b.Version)
 	}
 	return nil
 }

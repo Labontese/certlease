@@ -99,7 +99,7 @@ func verifyProbeIssue(index uint64, body *tlog.ProbeIssueBody, leafMicros uint64
 	if err := verifyProbeEvidence(body.Evidence, body.Request, hostKey, probeKey); err != nil {
 		return nil, err
 	}
-	if err := checkProbeKey(req, a.bundle, ds); err != nil {
+	if err := checkProbeKey(req, a.bundle, a.breakglass, ds); err != nil {
 		return nil, err
 	}
 	if req.ValidForSeconds != 0 {
@@ -253,9 +253,11 @@ func verifyProbeEvidence(ev []wire.Evidence, signed []byte, hostKey, probeKey ss
 }
 
 // checkProbeKey applies the signer's probe key rule (probe_key_unusable):
-// the probe key is not the host key, not a key the bundle in force names
-// and not a key a host or machine entry of the directory in force lists.
-func checkProbeKey(req *wire.ProbeIssueRequest, b *trust.Bundle, ds *directoryInForce) error {
+// the probe key is not the host key, not a key the bundle in force names,
+// not the break-glass key of any accepted bundle (breakglass, wire
+// encodings; 03-14) and not a key a host or machine entry of the directory
+// in force lists.
+func checkProbeKey(req *wire.ProbeIssueRequest, b *trust.Bundle, breakglass map[string]bool, ds *directoryInForce) error {
 	if bytes.Equal(req.ProbeKey, req.HostKey) {
 		return errors.New("probe key is the request's host key (probe_key_unusable)")
 	}
@@ -265,6 +267,9 @@ func checkProbeKey(req *wire.ProbeIssueRequest, b *trust.Bundle, ds *directoryIn
 	}
 	if own[string(req.ProbeKey)] {
 		return fmt.Errorf("probe key is a key of trust bundle v%d (probe_key_unusable)", b.Version)
+	}
+	if breakglass[string(req.ProbeKey)] {
+		return errors.New("probe key is the break-glass key of an accepted trust bundle (probe_key_unusable)")
 	}
 	pub, err := ssh.ParsePublicKey(req.ProbeKey)
 	if err != nil {

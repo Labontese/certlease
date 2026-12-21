@@ -87,6 +87,9 @@ func (s *Signer) LoginIssue(ctx context.Context, peer Peer, req *wire.LoginIssue
 	if err != nil {
 		return nil, refusalErr(wire.CodeRefused, "bad_subject_key", err)
 	}
+	if s.breakglassKeys[string(subject.Marshal())] {
+		return nil, refusalErr(wire.CodeRefused, "bad_subject_key", errSubjectBreakglass)
+	}
 	if err := s.checkTrustCurrent(s.db.LatestBundleVersion(ctx)); err != nil {
 		return nil, err
 	}

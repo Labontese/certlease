@@ -91,6 +91,9 @@ func (s *Signer) Issue(ctx context.Context, peer Peer, req *wire.IssueRequest) (
 	if err != nil {
 		return nil, refusalErr(wire.CodeRefused, "bad_subject_key", err)
 	}
+	if s.breakglassKeys[string(subject.Marshal())] {
+		return nil, refusalErr(wire.CodeRefused, "bad_subject_key", errSubjectBreakglass)
+	}
 	extra := make(map[string]string, len(req.Extensions))
 	for _, e := range req.Extensions {
 		if _, dup := extra[e]; dup {
@@ -239,6 +242,12 @@ var errTrustChanged = errors.New("signer: the installed trust bundle changed sin
 // errNonCanonicalKey means a subject key parses but is not in its canonical
 // wire encoding (for example an RSA mpint with a superfluous leading zero).
 var errNonCanonicalKey = errors.New("signer: the subject key is not canonically encoded")
+
+// errSubjectBreakglass means a subject key is the break-glass key of a
+// trust bundle the log records, in force, removed or replaced (03-14): the
+// break-glass key is held offline and opens the emergency account alone,
+// so no user certificate is issued for it.
+var errSubjectBreakglass = errors.New("signer: the subject key is a break-glass key")
 
 // parseSubjectKey parses a request's subject key and requires its canonical
 // encoding: the certificate carries the parsed key's Marshal, and the log

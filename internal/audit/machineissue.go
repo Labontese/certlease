@@ -143,6 +143,10 @@ func verifyMachineIssue(index uint64, body *tlog.MachineIssueBody, leafMicros ui
 	if instKeys[string(key.Marshal())] {
 		return nil, fmt.Errorf("machine key %s is a key of trust bundle v%d (machine_key_unusable)", ssh.FingerprintSHA256(key), a.bundle.Version)
 	}
+	// The break-glass key of an earlier bundle stays offline too (03-14).
+	if a.breakglass[string(key.Marshal())] {
+		return nil, fmt.Errorf("machine key %s is the break-glass key of an accepted trust bundle (machine_key_unusable)", ssh.FingerprintSHA256(key))
+	}
 	if req.ValidForSeconds != 0 {
 		return nil, fmt.Errorf("request asks for valid_for %d s; the signer chooses the lifetime and refuses any value but 0", req.ValidForSeconds)
 	}
