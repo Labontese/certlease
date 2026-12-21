@@ -10,7 +10,7 @@ affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
   tasks: 4         # B1, B2 and B4 merged (#175, #177, #176); B6a in P6, open
-  commits: 10      # P1's 6, counted as P1 recorded them, and P6's 4 (B6a RED, B6a GREEN, the lint fix and this record); P2's and P3's commits were squash-merged before their sections were recorded and are not counted here
+  commits: 13      # P1's 6, counted as P1 recorded them, and P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record); P2's and P3's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -264,8 +264,8 @@ TestCeremonyKeyLineInvariants passed.
 
 **Verify** (the plan's B2 command without its final `go test ./...`, on the GREEN tree): exit 0.
 FuzzParseBundle ran 330,453 execs and FuzzCATransitions 603,035 execs in 60 s each, with no
-failure and no corpus file (internal/trust/testdata absent, checked with git outside WSL, since
-git does not run inside WSL in this worktree). The golden numstat check against c0d3f06 exited 0.
+failure and no corpus file (internal/trust/testdata absent, checked with git). The golden numstat
+check against c0d3f06 exited 0.
 Before the push, `go test -race -count=1 -timeout 15m ./internal/trust/ ./internal/rootceremony/
 ./cmd/certlease/` on b620a7e exited 0 (internal/trust 3.6 s, internal/rootceremony 27.8 s,
 cmd/certlease 359.3 s).
@@ -570,23 +570,24 @@ owner added swap.go to B6a's files, made the slice full process, and asked for t
 render.go: `keepPrincipals` limited to `principals/`, and a fix for the RollbackKeeping case that
 does not keep the trio whole, with a `trio_whole` leaf. apply.go was to join only if a committed
 RED test proved that dropDue can split the trio. Intermediate and the swap classification stay
-unchanged. The keepPrincipals fix is made. The RollbackKeeping fix is not; see "Open for the
-owner".
+unchanged. The keepPrincipals fix is made. The RollbackKeeping change is not needed under the
+trio rule the owner chose (below).
 
-**Open for the owner: the trio rule.** RollbackKeeping and apply.go are unchanged, and both
-conclusions rest on one rule the slice chose (below, "The trio rule"): the trio counts as whole
-by what sshd acts on, not by which files are present.
-- Under the plan's wording ("no generation holds the break-glass CA list without its KRL"), the
-  RollbackKeeping case the owner named exists. When last-good lacks the trio and the result drops
-  a line of last-good, RollbackKeeping writes an empty `breakglass_ca_keys` and a header-only
-  `breakglass_principals` without `breakglass.krl`.
-- The unchanged Intermediate does the same for a removal beside a main CA replacement, so that
-  reading cannot be met without changing Intermediate, which the owner kept as it is.
-- Under the rule used here, an empty CA list trusts no key, so the trio is whole. The leaves
-  `trio_whole_rollback_keeping` and `trio_whole_krl_kept_from_current` (dropDue, item 4) pass
-  under it, without a code change.
-- The owner confirms this rule, or asks for the presence rule. The presence rule would change
-  Intermediate and RollbackKeeping and make B6b's Match block follow file presence.
+**Owner decision 2026-12-21: the trio rule.** The owner chose the content rule for B6a. A key
+line in `breakglass_ca_keys` needs `breakglass.krl`, and `breakglass` in
+`breakglass_principals`. An empty CA list may stand without the KRL, because it trusts no key.
+- Under the plan's presence wording the split does occur. When last-good lacks the trio and the
+  result drops a line of last-good, RollbackKeeping writes an empty `breakglass_ca_keys` and a
+  header-only `breakglass_principals` without `breakglass.krl`. The unchanged Intermediate does
+  the same for a removal beside a main CA replacement. A throwaway leaf, run and deleted, showed
+  both shapes. Meeting the presence rule would mean changing Intermediate and rollback, the core
+  of the swap, for no gain in what sshd trusts.
+- Under the content rule, RollbackKeeping and dropDue keep the trio whole without a code change,
+  so RollbackKeeping and apply.go are unchanged.
+- The Match block, by contrast, follows the presence of the file. B6b writes the block while the
+  generation in force holds `breakglass_ca_keys`, empty or not. The emergency account then never
+  loses the block's `AuthorizedKeysFile none` and `AuthenticationMethods publickey` during a key
+  replacement's intermediate (T-03-520). See "For B6b".
 
 **What changed.**
 - internal/agent/apply/render.go:
@@ -607,8 +608,9 @@ by what sshd acts on, not by which files are present.
   - The new `classCap` gives each class its cap.
 - internal/agent/apply/swap.go:
   - `readGeneration` reads every fixed name in `GenerationFiles`, each within its class's cap.
-  - `checkLimitsFixed` takes its caps from `classCap` and counts only `principals/` files as
-    accounts.
+  - `checkLimitsFixed` takes its caps from `classCap`. It counts `principals/` files and any name
+    `GenerationFiles` does not register as accounts. Only the registered fixed names are exempt:
+    the CA lists, the KRLs and the break-glass principals file.
 
 **The trio rule.** The tests define "whole" by what sshd acts on (`trioWhole`). A key line in
 `breakglass_ca_keys` needs `breakglass.krl` and a `breakglass_principals` file that holds
@@ -618,22 +620,26 @@ empty `breakglass_ca_keys` and a header-only principals file without `breakglass
 that does not collapse: a removal beside a main CA replacement. A pure removal collapses to the
 target, which holds none of the three files.
 
-- **For B6b.** The Match block must follow a key line in `breakglass_ca_keys`, not the presence of
-  the file.
+- **For B6b: the Match block follows the file.** The block is written while the generation in
+  force holds `breakglass_ca_keys`, empty or not. B6b's ordering invariant reads "the drop-in
+  never names a CA list the generation in force lacks". It accepts a missing `breakglass.krl`
+  beside an empty CA list, which fails closed (B1's `a_block_krl_missing_refuses`).
 - **RollbackKeeping.** It cannot split the trio under this rule. A key line survives only if
   last-good and every other input hold it. Every input that holds a key line also holds
   `breakglass`, and last-good, which then also holds the zero-byte KRL, is where its KRL selection
   starts. The `trio_whole_rollback_keeping` leaf checks every combination and passed once the
-  files were rendered. No RollbackKeeping change was made, although the owner asked for one (see
-  "Open for the owner").
+  files were rendered. No RollbackKeeping change was made (owner decision 2026-12-21).
 - **dropDue (item 4).** Checked and not reproduced. `krlOnly` bounds the render's lines by current
   through RollbackKeeping, so a key line survives only if both the render and current hold it,
   and each of them holds `breakglass.krl`. `trio_whole_krl_kept_from_current` drives the real
-  pass through Apply both ways: the accepted bundle with the field and current without the trio,
-  and the reverse. Neither splits, so apply.go is unchanged.
-- **Also for B6b.** `classify` counts only `principals/` accounts, so a break-glass addition on a
-  host with no account principals is classed trust-only and skips the probe gate. B6b's
-  `addition_held_by_failing_probe_gate` must cover that case.
+  pass through Apply three ways: the accepted bundle with the field and current without the trio,
+  the reverse, and the field on both sides. None splits, so apply.go is unchanged.
+- **Also for B6b: the probe gate.** `classify` (probegate.go) counts only `principals/` accounts.
+  A break-glass addition on a host with no account principals is therefore classed trust-only
+  and skips the probe gate. B6b must change `classify` so that such an addition is held by the
+  gate; adding the leaf `addition_held_by_failing_probe_gate` alone is not enough.
+- **For B6b or B9: e2e leaves.** Add e2e leaves for an empty block CA list and for a missing
+  block principals file.
 
 **Tests.**
 - TestRenderBreakglass (internal/agent/apply/breakglass_test.go):
@@ -642,12 +648,13 @@ target, which holds none of the three files.
   - `keep_principals_skips_breakglass`;
   - `trio_installs_and_reads_back` and `cap_counts_principals_dir_only`, the two proof leaves made
     permanent;
+  - `cap_counts_unknown_top_level_names` (fix round);
   - `caps_by_class`.
 - TestRollbackBreakglass:
   - `rollback_keeps_breakglass_krl` and `rollback_keeping_intersects_breakglass_lines`;
   - one `trio_whole_<reader>` leaf per reader of a KRL file: `rollback_target`,
     `rollback_keeping`, `keep_krl_in_force`, `krl_only`, `krl_kept_from_current` (dropDue,
-    through Apply, two subtests), `probe_gate` and `change_report`. The probe-gate leaf checks
+    through Apply, three subtests), `probe_gate` and `change_report`. The probe-gate leaf checks
     that `failureKey` tells no key, key 1 and key 2 apart, and that every Intermediate is whole.
     The change-report leaf checks that `diff` names all three files on an addition and on a
     removal.
@@ -667,7 +674,7 @@ target, which holds none of the three files.
     the block's KRL twice, then its CA list, then its principals file, and a missing KRL
     refuses as B1 showed. Each endpoint accepts exactly its own key's
     certificate. No generation accepts a user-CA certificate or another principal. The run
-    checked 122 read sets.
+    checked 122 read sets, and since the fix round it fails if it checks none.
 - `every_generation_field_classified` and every existing test pass unchanged.
 
 **RED** (728a336; render.go declares only the three names and the header). Every new leaf failed
@@ -748,14 +755,46 @@ after its last edit and before each commit:
 - render.go, breakglass_test.go and interleave_test.go for 728a336;
 - render.go and swap.go for 58dab86;
 - breakglass_test.go for 9049d6e;
-- this file, ROADMAP.md and STATE.md for this record.
+- this file, ROADMAP.md and STATE.md for this record;
+- breakglass_test.go for c90ecf1, swap.go for 26540d0, and this file and STATE.md for the fix
+  round's record.
+
+**Fix round (owner decision 2026-12-21).**
+- **c90ecf1 (test).** Three changes:
+  - `cap_counts_unknown_top_level_names`: a generation at the account cap plus an unknown
+    top-level file is refused;
+  - `trio_whole_krl_kept_from_current/both_with_field`: the field in current and in the
+    accepted render, and after the drop the committed generation holds the whole trio with
+    key 1;
+  - bgInterleaving fails when no read set was checked.
+- **RED reading.** With vet and gofmt clean, the focused run had one failure, on its assertion:
+  `cap_counts_unknown_top_level_names` ("at the account cap plus an unknown top-level file:
+  <nil>, want generation_too_large"). The other two changes fill test gaps and passed at once.
+  `both_with_field` passed, and the interleaving checked 122 read sets.
+- **26540d0 (fix, no test changed).** `checkLimitsFixed` counts a name `GenerationFiles` does not
+  register as an account again, as before this slice.
+- **Verify.** Exit 0, with 39 PASS lines and no FAIL or SKIP: `go vet ./internal/agent/...`,
+  gofmt, then `go test -race -count=1 -timeout 15m -v -run
+  "^(TestRenderBreakglass|TestIntermediate|TestRollbackBreakglass|TestCheckLimitsProbeFile)$"
+  ./internal/agent/apply/`. The whole package under the race detector passed in 701 s on
+  26540d0.
+- **Mutants.** Same procedure as above, on 26540d0.
+  9. apply.go, dropDue: `if b, ok := cur.Files[name]; ok {` →
+     `if b, ok := cur.Files[name]; ok && name == KRLFile {`. Killed by
+     `--- FAIL: TestRollbackBreakglass/trio_whole_krl_kept_from_current/both_with_field`
+     ("after the drop: breakglass.krl present false with 0 bytes, want present with zero
+     bytes"). apply.go sha256
+     d16f5e6a985044e5946ff7fea900aaacb2e846e6e40a73c0c6f432e5523233ae before and after.
+  10. swap.go, checkLimitsFixed: `if !known || strings.HasPrefix(name, PrincipalsDir+"/") {` →
+      `if !known && false || strings.HasPrefix(name, PrincipalsDir+"/") {`. Killed by
+      `--- FAIL: TestRenderBreakglass/cap_counts_unknown_top_level_names`. swap.go sha256
+      89b9305c151d72ad5d940d0022978a49e368f4d2e34632a065c1dbed61b58095 before and after.
+- **Lint.** golangci-lint v2.14.0 over `./internal/agent/apply/` under GOOS=linux: 0 issues.
 
 **Deviations.**
-1. The owner asked for a RollbackKeeping fix, and none was made. The trio rule is defined by
-   what sshd acts on, not by file presence, and both "no change" conclusions depend on it:
-   RollbackKeeping, and dropDue (checked and not reproduced, so apply.go is unchanged). The plan's
-   presence reading cannot be met without changing Intermediate. This awaits the owner's
-   confirmation ("Open for the owner").
+1. The trio rule is defined by what sshd acts on, not by file presence; the owner chose it on
+   2026-12-21. Under it RollbackKeeping needed no change, and dropDue was checked and not
+   reproduced, so apply.go is unchanged. The Match block follows the file's presence (B6b).
 2. swap.go joined B6a's files by the owner's decision of 2026-12-20, against the plan's "swap.go
    stays as it is". The class changed from light to full.
 3. `cap_counts_principals_dir_only` checks the cap only. Installing and reading back a generation
@@ -768,11 +807,11 @@ after its last edit and before each commit:
    `trio_whole_rollback_target`, `trio_whole_rollback_keeping`, and the removal beside a CA
    replacement in `intermediate_remove`.
 
-Changed lines against b1676ff, without .planning (728a336, 58dab86 and 9049d6e): 4 files,
-915 insertions, 30 deletions.
-- breakglass_test.go: 753 insertions;
+Changed lines against b1676ff, without .planning (728a336, 58dab86, 9049d6e, c90ecf1 and
+26540d0): 4 files, 968 insertions, 31 deletions.
+- breakglass_test.go: 803 insertions;
 - interleave_test.go: 83 insertions;
 - render.go: 65 insertions, 12 deletions;
-- swap.go: 14 insertions, 18 deletions.
+- swap.go: 17 insertions, 19 deletions.
 
 go.mod and go.sum are unchanged.
