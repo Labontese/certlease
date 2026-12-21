@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -108,8 +109,13 @@ type Signer struct {
 	// installationKeys are the wire encodings of every key the installed
 	// bundle names (krl.InstallationKeys), which a machine or probe key
 	// must not equal (a key revocation reads krl.UnrevocableKeys instead,
-	// 03-13).
+	// 03-13), and the break-glass key of every bundle the log records
+	// (03-14).
 	installationKeys map[string]bool
+	// breakglassKeys are the wire encodings of the break-glass key of
+	// every trust bundle the log records, in force, removed or replaced
+	// (03-14): no user certificate is issued for one.
+	breakglassKeys map[string]bool
 	// newKRLTicker makes the ticker of krlLoop; tests replace it. nil
 	// means a time.Ticker of krlCheckInterval.
 	newKRLTicker func() (<-chan time.Time, func())
@@ -276,6 +282,13 @@ func New(cfg Config) (*Signer, error) {
 	// checkStoredTrust above saw only the installed bundle's roots.
 	if err := s.loaded.checkAdmins(ts.policy); err != nil {
 		return nil, err
+	}
+	// A break-glass key stays offline after a later bundle removes or
+	// replaces it (03-14): the log's set joins the installation keys and
+	// is the user paths' own set. Both are fixed from here on.
+	s.breakglassKeys = maps.Clone(s.loaded.breakglass)
+	for k := range s.breakglassKeys {
+		s.installationKeys[k] = true
 	}
 	// The installed directory comes last, after the trust and log checks.
 	// A directory that is not authorized under the policy in force does not

@@ -196,6 +196,14 @@ type anchor struct {
 	// (KEY-07). It is one set, added to once per bundle, so the check
 	// costs each bundle its own admins, not every earlier root again.
 	roots trust.RootKeySet
+	// breakglass holds the break-glass key of every accepted bundle and
+	// admins every admin key of every accepted policy, as wire encodings
+	// (03-14), as the signer's log walk keeps them: a key once named as
+	// the break-glass key stays offline after a later bundle removes or
+	// replaces it, and no break-glass key is an earlier root or admin
+	// (checkBreakglassHistory).
+	breakglass map[string]bool
+	admins     map[string]bool
 	// gens are the CA key generations the log records (03-12): the
 	// ca_init keys as generation 1 and every ca_generation entry.
 	gens generationRegistry
@@ -298,13 +306,79 @@ func (r *generationRegistry) keyChange(role string, b *trust.Bundle, alg, custod
 	return 0, fmt.Errorf("%s, which no ca_generation entry of role %s records%s", change, role, also)
 }
 
+// checkBreakglassHistory applies the signer's break-glass rules across
+// every accepted bundle (03-14) to the bundle b and policy p being
+// installed: no admin of p is the break-glass key of an earlier bundle,
+// and b's break-glass key is no root of an earlier bundle and no admin of
+// an earlier policy. trust.VerifySuccessor compares them with b and its
+// predecessor only.
+func (a *anchor) checkBreakglassHistory(b *trust.Bundle, p *trust.Policy) error {
+	for _, adm := range p.Admins {
+		key, err := trust.ParseKey(adm.Key)
+		if err != nil {
+			return fmt.Errorf("policy admin %s: %w", adm.Name, err)
+		}
+		if a.breakglass[string(key.Marshal())] {
+			return fmt.Errorf("policy admin %s is the break-glass key %s of an earlier trust bundle", adm.Name, ssh.FingerprintSHA256(key))
+		}
+	}
+	if b.Breakglass == nil {
+		return nil
+	}
+	bg, err := trust.ParseKey(b.Breakglass.Key)
+	if err != nil {
+		return fmt.Errorf("break-glass key: %w", err)
+	}
+	if a.roots[string(bg.Marshal())] {
+		return fmt.Errorf("the break-glass key %s is a root of an earlier trust bundle", ssh.FingerprintSHA256(bg))
+	}
+	if a.admins[string(bg.Marshal())] {
+		return fmt.Errorf("the break-glass key %s is an admin of an earlier policy", ssh.FingerprintSHA256(bg))
+	}
+	return nil
+}
+
+// recordBreakglass adds the break-glass key of the accepted bundle b and
+// the admins of its policy p to a (03-14).
+func (a *anchor) recordBreakglass(b *trust.Bundle, p *trust.Policy) error {
+	if a.breakglass == nil {
+		a.breakglass, a.admins = map[string]bool{}, map[string]bool{}
+	}
+	if bg := b.Breakglass; bg != nil {
+		pub, err := trust.ParseKey(bg.Key)
+		if err != nil {
+			return fmt.Errorf("break-glass key: %w", err)
+		}
+		a.breakglass[string(pub.Marshal())] = true
+	}
+	for _, adm := range p.Admins {
+		pub, err := trust.ParseKey(adm.Key)
+		if err != nil {
+			return fmt.Errorf("policy admin %s: %w", adm.Name, err)
+		}
+		a.admins[string(pub.Marshal())] = true
+	}
+	return nil
+}
+
+// checkUserSubject refuses a user certificate whose key is the break-glass
+// key of an accepted trust bundle, in force, removed or replaced, as the
+// signer refuses the request bad_subject_key (03-14).
+func (a *anchor) checkUserSubject(c *ssh.Certificate) error {
+	if a.breakglass[string(c.Key.Marshal())] {
+		return fmt.Errorf("certificate key %s is the break-glass key of an accepted trust bundle (bad_subject_key)", ssh.FingerprintSHA256(c.Key))
+	}
+	return nil
+}
+
 // addGeneration checks a ca_generation entry against the trust state a in
 // force and records it: the role must be one of the five, a bundle_install
 // must have come before it, its key must parse with the body's algorithm,
 // its generation must be the role's recorded maximum plus 1 (every role is
 // at generation 1 with or without a ca_init entry), and its key must equal
-// no recorded generation of any role, no root of any accepted bundle, no
-// key of the bundle in force and no admin of the policy in force.
+// no recorded generation of any role, no root and no break-glass key of
+// any accepted bundle (03-14), no key of the bundle in force and no admin
+// of the policy in force.
 func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 	if !caGenerationRoles[body.Role] {
 		return fmt.Errorf("ca_generation names the role %q, which is none of user, host, machine, ops and log", body.Role)
@@ -332,6 +406,9 @@ func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 	}
 	if a.roots[string(pub.Marshal())] {
 		return fmt.Errorf("the key %s of ca_generation %d of %s is a root of an accepted trust bundle", fp, body.Generation, body.Role)
+	}
+	if a.breakglass[string(pub.Marshal())] {
+		return fmt.Errorf("the key %s of ca_generation %d of %s is the break-glass key of an accepted trust bundle", fp, body.Generation, body.Role)
 	}
 	equal := func(key string) bool {
 		k, err := trust.ParseKey(key)
@@ -454,6 +531,9 @@ func (a *anchor) installAt(body *tlog.BundleInstallBody, opts Options, leafMicro
 	if err := trust.CheckAdminsNotRootSet(p, a.roots); err != nil {
 		return fmt.Errorf("trust bundle v%d: a root of an earlier trust bundle stays a root: %w", b.Version, err)
 	}
+	if err := a.checkBreakglassHistory(b, p); err != nil {
+		return fmt.Errorf("trust bundle v%d: %w", b.Version, err)
+	}
 	// A next CA entry, an active one above generation 1, and an active one
 	// of a role a ca_init entry named must be a generation the log records
 	// (03-12, 03-13).
@@ -523,6 +603,9 @@ func (a *anchor) installAt(body *tlog.BundleInstallBody, opts Options, leafMicro
 		a.roots = trust.RootKeySet{}
 	}
 	if err := a.roots.Add(b.Root.Keys); err != nil {
+		return fmt.Errorf("trust bundle v%d: %w", b.Version, err)
+	}
+	if err := a.recordBreakglass(b, p); err != nil {
 		return fmt.Errorf("trust bundle v%d: %w", b.Version, err)
 	}
 	if a.anchorVersion == 0 {
@@ -1029,6 +1112,9 @@ func verifyLoginIssue(index uint64, body *tlog.LoginIssueBody, leafMicros uint64
 		return errors.New("a login_issue entry must carry a kr2 key ID, not kr1 or kr3")
 	}
 	if err := a.checkIssue(ib, c, kid, leafMicros); err != nil {
+		return err
+	}
+	if err := a.checkUserSubject(c); err != nil {
 		return err
 	}
 	// The key is compared by identity, not by the request's bytes: the
@@ -1577,6 +1663,9 @@ func Verify(r io.Reader, opts Options) (*Report, error) {
 				return nil, fmt.Errorf("audit: entry %d: an issue entry must carry a kr1 key ID, not kr3", want)
 			}
 			if err := trustState.checkIssue(body, c, kid, leaf.TimeMicros); err != nil {
+				return nil, fmt.Errorf("audit: entry %d: %w", want, err)
+			}
+			if err := trustState.checkUserSubject(c); err != nil {
 				return nil, fmt.Errorf("audit: entry %d: %w", want, err)
 			}
 			if prev, used := iss.loginIDs[kid.Request]; used {

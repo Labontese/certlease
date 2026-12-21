@@ -256,7 +256,7 @@ func prepareGeneration(ctx context.Context, lw *Signer, db *signerdb.DB, be keys
 			return signerdb.CAGeneration{}, orphaned(created, role, next, g.Location, err)
 		}
 	}
-	if err := checkGenerationDistinct(g.PublicKey, gens, roots, b, p); err != nil {
+	if err := checkGenerationDistinct(g.PublicKey, gens, roots, lw.loaded.breakglass, b, p); err != nil {
 		return signerdb.CAGeneration{}, orphaned(created, role, next, g.Location, err)
 	}
 	body, err := (&tlog.CAGenerationBody{Role: g.Role, Generation: g.Generation, PublicKey: g.PublicKey, Alg: g.Alg, Custody: g.Custody}).Encode()
@@ -326,14 +326,19 @@ func orphaned(created ssh.PublicKey, role keystore.Role, generation uint32, loca
 
 // checkGenerationDistinct refuses a new generation key that equals a
 // stored generation of any role, a root key of any bundle the log records,
-// a key of the installed bundle in any state (ops and log included) or an
-// admin of the installed policy, naming what it equals.
-func checkGenerationDistinct(pub []byte, gens []signerdb.CAGeneration, roots []trust.RootKey, b *trust.Bundle, p *trust.Policy) error {
+// a key of the installed bundle in any state (ops and log included), an
+// admin of the installed policy, or the break-glass key of any bundle the
+// log records (breakglass, wire encodings; 03-14), the one in force and
+// removed or replaced ones, naming what it equals.
+func checkGenerationDistinct(pub []byte, gens []signerdb.CAGeneration, roots []trust.RootKey, breakglass map[string]bool, b *trust.Bundle, p *trust.Policy) error {
 	fp := fingerprintOfWire(pub)
 	for _, g := range gens {
 		if bytes.Equal(g.PublicKey, pub) {
 			return fmt.Errorf("%w: the key %s equals stored generation %d of %s", ErrKeySelection, fp, g.Generation, g.Role)
 		}
+	}
+	if breakglass[string(pub)] {
+		return fmt.Errorf("%w: the key %s is the break-glass key of a trust bundle the log records, in force or not", ErrBundleKeys, fp)
 	}
 	equal := func(key string) bool {
 		k, err := trust.ParseKey(key)

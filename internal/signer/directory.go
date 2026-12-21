@@ -273,10 +273,19 @@ func (s *Signer) GetDirectory() *wire.GetDirectoryResponse {
 	}
 }
 
+// breakglassAccountName is the default emergency account, the default of
+// the agent's --breakglass-account flag (03-14). No directory may grant it:
+// break-glass is the root's grant alone, and an account the directory
+// maps would be opened by both. A name the flag chooses instead is left
+// to the agent's account guard, which withholds break-glass for an account
+// the directory grants on its host.
+const breakglassAccountName = "certlease-breakglass"
+
 // reservedNames returns principal_reserved for a directory with a role
 // principal that has cert.ReservedPrincipalPrefix, account_reserved for
 // one with a host-group account named cert.ReservedAccountName (03-10,
-// Q4), machine_name_reserved for one with a machine named with the probe
+// Q4) or breakglassAccountName (03-14), machine_name_reserved for one
+// with a machine named with the probe
 // key ID prefix, machine_principals_exceed for one with a machine whose
 // roles' principals together exceed cert.MaxPrincipals, so that it could
 // never renew (03-11, default 5), and "" otherwise. InstallDirectory alone
@@ -292,6 +301,9 @@ func reservedNames(d *directory.Directory) string {
 	for _, g := range d.HostGroups {
 		for _, a := range g.Accounts {
 			if a.Account == cert.ReservedAccountName {
+				return "account_reserved"
+			}
+			if a.Account == breakglassAccountName {
 				return "account_reserved"
 			}
 		}

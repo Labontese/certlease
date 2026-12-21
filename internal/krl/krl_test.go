@@ -1422,6 +1422,61 @@ func TestUnrevocableKeys(t *testing.T) {
 	})
 }
 
+// TestInstallationKeysBreakglass (03-14): the bundle's break-glass key is
+// one of the installation's keys, so no machine or probe key may equal it
+// (InstallationKeys) and no revoke request may name it as an explicit key
+// (UnrevocableKeys); a bundle without one adds nothing to either set.
+func TestInstallationKeysBreakglass(t *testing.T) {
+	key := func(first byte) ssh.PublicKey {
+		_, pub := seedKey(t, first)
+		return pub
+	}
+	user, host, machine, ops, logKey, root, bg := key(0x03), key(0x13), key(0x23), key(0x33), key(0x43), key(0x53), key(0x63)
+	ca := func(role string, k ssh.PublicKey) trust.CAEntry {
+		return trust.CAEntry{Role: role, Key: trust.FormatKey(k), Alg: k.Type(), Custody: "agent", State: "active", Generation: 1}
+	}
+	bundle := func(withBreakglass bool) *trust.Bundle {
+		b := &trust.Bundle{
+			CAs:    []trust.CAEntry{ca(trust.RoleUser, user), ca(trust.RoleHost, host), ca(trust.RoleMachine, machine)},
+			OpsKey: trust.KeyEntry{Key: trust.FormatKey(ops)},
+			Log:    trust.LogEntry{Key: trust.FormatKey(logKey)},
+			Root:   trust.RootSet{Keys: []trust.RootKey{{Key: trust.FormatKey(root)}}, Threshold: 1},
+		}
+		if withBreakglass {
+			b.Breakglass = &trust.KeyEntry{Key: trust.FormatKey(bg), Alg: bg.Type(), Custody: "software"}
+		}
+		return b
+	}
+	// check requires the set of b to hold the break-glass key exactly when
+	// b names one, and to be one key larger than the set without it.
+	check := func(t *testing.T, name string, set func(b *trust.Bundle) (map[string]bool, error)) {
+		t.Helper()
+		with, err := set(bundle(true))
+		if err != nil {
+			t.Fatalf("%s with a break-glass key: %v", name, err)
+		}
+		without, err := set(bundle(false))
+		if err != nil {
+			t.Fatalf("%s without a break-glass key: %v", name, err)
+		}
+		if !with[string(bg.Marshal())] {
+			t.Errorf("%s leaves out the break-glass key %s", name, ssh.FingerprintSHA256(bg))
+		}
+		if without[string(bg.Marshal())] {
+			t.Errorf("%s of a bundle without a break-glass key holds %s", name, ssh.FingerprintSHA256(bg))
+		}
+		if len(with) != len(without)+1 {
+			t.Errorf("%s holds %d keys with the break-glass key and %d without, want one more", name, len(with), len(without))
+		}
+	}
+	t.Run("includes_breakglass", func(t *testing.T) {
+		check(t, "InstallationKeys", InstallationKeys)
+	})
+	t.Run("unrevocable_includes_breakglass", func(t *testing.T) {
+		check(t, "UnrevocableKeys", func(b *trust.Bundle) (map[string]bool, error) { return UnrevocableKeys(b, nil) })
+	})
+}
+
 // mustParseKeyID is cert.ParseKeyID that fails the test on an error.
 func mustParseKeyID(t *testing.T, s string) cert.KeyID {
 	t.Helper()
