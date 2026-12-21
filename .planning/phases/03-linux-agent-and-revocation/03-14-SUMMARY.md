@@ -5,12 +5,12 @@ subsystem: agent
 tags: [break-glass, sshd, match-block, e2e]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
+provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
   tasks: 6         # B1, B2, B3, B4 and B6a merged (#175, #177, #178, #176, #179); Bsk in P5, open
-  commits: 16      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), and P5's 3 (Bsk RED, Bsk GREEN, this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  commits: 19      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), and P5's 6 (Bsk RED, Bsk GREEN, the first record, and the fix round's test, fix and record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -829,7 +829,8 @@ sk-ed25519 CA through sk-dummy (B1's FACT lines).
   fido, so a FIDO break-glass key is an sk-* key with custody fido, and an sk-* key with
   software, piv or pkcs11 is refused as a custody error. `onlineAlgs` is unchanged, so CA, ops
   and log entries still refuse both types. B2's chain and carried-custody rules apply as they
-  are; nothing in successor.go, castate.go or verify.go changed.
+  are; in this first round nothing in successor.go, castate.go or verify.go changed (the fix
+  round below changed how they compare keys).
 - internal/cert/validate.go: the new unexported `checkCAKeyFor(pub, profile)`. Under the
   break-glass profile it admits the two security-key types, never a certificate; otherwise,
   and for every other key, it is `CheckCAKey`. It reads the profile's mark and does not name
@@ -838,7 +839,8 @@ sk-ed25519 CA through sk-dummy (B1's FACT lines).
   constructor's doc names the rule. `CheckCAKey` is unchanged, so every keystore, the signer
   and audit (recovery.go, verify.go) keep refusing sk CA keys.
 
-**The break-glass checks of B3 and an sk key.** Read for this slice; none needed a change:
+**The break-glass checks of B3 and an sk key.** Read for this slice; none needed a change in
+the first round, and the fix round below changed how each compares keys:
 - signer: `checkBreakglassOffline` (trust.go); `checkPolicyAdmins` (trust.go);
   `loggedInstalls.recordKeys`, `checkBreakglass` and `checkAdmins` (logstate.go);
   `checkGenerationDistinct` (rotate.go); the subject-key refusals in `Issue` and `LoginIssue`
@@ -849,8 +851,8 @@ sk-ed25519 CA through sk-dummy (B1's FACT lines).
 
 Each parses the key with `trust.ParseKey`, which takes sk-* keys as it does sk roots, and
 compares SSH wire encodings (`Marshal`), with no type gate. So each catches an sk key that is
-byte for byte the same key, as for an Ed25519 one. None catches a key with another encoding
-over the same point; see "Open: an sk key over the point of another key" below. The agent's
+byte for byte the same key, as for an Ed25519 one. In the first round none caught a key with
+another encoding over the same point; the fix round below closes that. The agent's
 `renderTrust` writes the key with `trust.FormatKey` and checks no type. No `cert.CheckCAKey`
 caller receives the break-glass key.
 
@@ -959,31 +961,150 @@ call, after its last edit and before its commit: the three test files for 4a7bcd
 bundle.go, validate.go and builder.go for fafe409. For this record, ROADMAP.md, STATE.md and
 this file were each read in full, one per call, before the commit.
 
-**Open: an sk key over the point of another key** (left to the owner; not fixed). Every check
-that keeps the break-glass key apart from the installation's other keys compares SSH wire
-encodings: in trust, the bundle's `use` map and the chain's `prevKeys`; in the signer,
-`checkBreakglassOffline`, the logged sets in logstate.go, `checkGenerationDistinct` and the
-subject-key refusals; `krl.InstallationKeys` and `UnrevocableKeys`; and audit's mirrors. An
-sk-ed25519 key and an Ed25519 key over the same 32-byte point have different encodings and
-fingerprints. But whoever holds that Ed25519 private key can make valid sk-ed25519
-signatures, and the same holds for sk-ecdsa256 and ECDSA P-256. The cert stand-ins above are
-exactly that: plain private keys whose sk signatures x/crypto verifies.
-- Shown for trust: a throwaway leaf, run and deleted, never staged, set a FIDO break-glass
-  entry over the point of the golden user CA key, of the ops key (sk-ecdsa256 over their
-  P-256 points) and of root A (sk-ed25519 over its point). Validate returned nil for all
-  three.
-- Found by reading, UNVERIFIED: the signer, krl and audit sites above miss it the same way.
-  So does sshd: it would accept a certificate that such a key's holder signs, but no test
-  shows that.
-- So with Bsk, the holder of an online CA, ops or log key could sign break-glass
-  certificates if a bundle reused that key's point for its FIDO break-glass entry. Before Bsk,
-  every break-glass key had a plain type, and comparing encodings meant comparing keys.
-  Making such a bundle needs the root threshold. Nothing shows that an entry's public key
-  comes from a real token (as for roots, T-03-516). The same gap already exists between sk
-  root keys and plain keys.
-- A fix would compare one normalized signing identity (sk-ed25519 as its Ed25519 point,
-  sk-ecdsa256 as its P-256 point) in a shared helper at every site above. Of those sites,
-  only bundle.go is among this slice's files.
+**Fix round: an sk key is the plain key over its point** (owner decision 2026-12-21). The
+first round compared keys by their SSH wire encodings everywhere. An sk-ed25519 key and an
+Ed25519 key over the same 32-byte point have different encodings and fingerprints, yet whoever
+holds that Ed25519 private key makes valid sk-ed25519 signatures, and the same holds for
+sk-ecdsa256 and ECDSA P-256. A throwaway leaf, run and deleted, showed Validate accepting a
+FIDO break-glass entry over the point of the golden user CA key, the ops key and root A. So
+with Bsk, the holder of an online CA, ops or log key could have signed break-glass
+certificates if a bundle reused that key's point, and the same gap already lay between sk
+roots and plain keys. The record left it open; the owner chose to close it in this slice, at
+every site.
+
+- The helper, in internal/trust/bundle.go: `SigningIdentity(pub)` returns the wire encoding of
+  the key that signs as pub. sk-ssh-ed25519 is the plain ssh-ed25519 key over the same point,
+  sk-ecdsa-sha2-nistp256 the plain ecdsa-sha2-nistp256 key over the same point, whatever the
+  application string; every other key is its own encoding. `SigningIdentityOfWire(blob)` is
+  the same for a wire blob; bytes that are no key or no sk key are their own identity. Its doc
+  gives the reason: a security-key signature is a plain Ed25519 or ECDSA signature over the
+  application hash, flags, counter and data hash. Only comparisons use it; nothing stored,
+  signed or written into a KRL changed.
+- Sites that now compare signing identities:
+  - trust: Validate's key map and `RootSet.validate` (bundle.go), `ParseRootsFile`
+    (roots.go), the policy's admins (policy.go), the chain's `prevKeys` and `added` in
+    `checkCATransitions`, `checkRoleTransition`, `checkRoleEmergency` and
+    `checkBreakglassTransition`, the previous break-glass key against next's roots (castate.go,
+    formerly a text match), `checkOnlineKeyTransitions` (onlinekeys.go), `RootKeySet`,
+    `CheckAdminsNotRootSet`, `checkAdminsNotBreakglass` and `checkCarriedCustody` (verify.go).
+  - signer: roots against stored keys and generations (`checkBundleKeys`),
+    `checkBreakglassOffline` and `checkPolicyAdmins` (trust.go); `recordKeys`, `checkAdmins`
+    and `checkBreakglass` (logstate.go); every comparison in `checkGenerationDistinct`
+    (rotate.go); the subject-key refusals in `Issue` and `LoginIssue`; the `installationKeys`
+    lookups for machine and probe keys; the `UnrevocableKeys` lookup for a key revocation.
+    `installationKeys` and `breakglassKeys` (signer.go) now hold identities.
+  - krl: `InstallationKeys` and `UnrevocableKeys`, its `revocable` set and its stored keys.
+  - audit: `checkBreakglassHistory`, `recordBreakglass`, `checkUserSubject` and
+    `addGeneration`'s roots, break-glass and bundle-key checks (verify.go); the machine key
+    against the bundle and the break-glass keys (machineissue.go); the probe key against them
+    (probeissue.go); the key-revocation lookup (revoke.go).
+- `Marshal()`-keyed comparisons in these four packages left on the wire encoding, and why:
+  - Checks that grant or bind, where an identity would widen what is accepted:
+    `CAKeyTrustedAt` (castate.go); the signer match in `requireSigners` (trust verify.go); the
+    signature-key and certificate-key checks in the signer's hostissue.go and probeissue.go
+    and audit's hostissue.go, machineissue.go, probeissue.go, export.go and verify.go; the
+    `SignatureKey` against `e.CAKey` matches in hostindex.go, machineindex.go and audit's
+    hostissue.go and machineissue.go; recovery CA-key matching (signer and audit
+    recovery.go, krl recovery.go); the drain lookups (`drain.For`, krl drain.go).
+  - Consistency of stored and logged rows with each other or with the key in force:
+    `checkCAKeysGeneration1` and the generation-row matches in the signer's trust.go;
+    logstate.go's key-in-force, ca_generation and row checks; rotate.go's row match in
+    force; audit's `keyChange`, generation-row, log-key and ops-key matches.
+  - KRL contents: krl.go's sections, parse.go, recovery.go, audit's revoke.go entry checks,
+    and the check in rotate.go that a new generation's key is not revoked by key. A KRL
+    revokes an exact blob, and sshd matches it so.
+  - Sets of online keys, which trust admits only as plain types, so identity and encoding
+    agree: ca-pubkeys (capubkeys.go), the ca_init keys (the signer's trust.go), and audit's
+    generation registry, whose keys also go to `UnrevocableKeys` as wire blobs.
+  - Directory keys: the probe key against the request's host key and the directory's host
+    and machine entries (signer `probeKeyUsable`, audit `checkProbeKey`). Directory entries
+    are not keys of the trust bundle; host keys may be sk keys, so a plain probe key over an
+    sk host key's point still passes. Left for the owner.
+  - `LogOrigin` hashes the log key's encoding.
+
+**Fix round tests** (RED 66d1a9c, tests only; every new leaf failed on an assertion, with no
+build failure, panic or skip, except the first, which is a fact about x/crypto and passed as
+expected):
+- internal/trust/breakglass_test.go, TestSKPointAlias:
+  `plain_private_key_makes_sk_signatures` (an sk-ed25519 and an sk-ecdsa256 signature made
+  with the plain private keys of root A and root B verify, and fail over other data);
+  `validate_sk_breakglass_over_bundle_key_refused` (an sk break-glass key over each CA, ops
+  and log point: `ErrDuplicateKey`; over root A and root B: `ErrKeyIsRoot`);
+  `sk_root_over_plain_root_refused` (an sk root beside the plain root over its point, in the
+  bundle and in a roots file: `ErrDuplicateKey`); `policy_sk_admin_over_plain_admin_refused`;
+  `genesis_admin_over_breakglass_or_root_refused` (a plain admin over an sk break-glass point,
+  the reverse, and an sk admin over root A); `chain_breakglass_over_previous_key_refused` (the
+  previous break-glass key replaced by the other kind over its point, both ways and both
+  types: `ErrVersionChain`); `chain_previous_sk_breakglass_as_plain_root_refused`. Each refusal
+  that could pass for another reason has a control.
+- internal/krl/krl_test.go, TestInstallationKeysBreakglass/`sk_keys_held_as_their_plain_point`:
+  with an sk break-glass key of either type and an sk root, both sets hold the plain points.
+- internal/signer/breakglass_test.go, TestSKPointAlias: install refuses an sk break-glass key
+  over a stored generation no bundle names, a prepared generation, a retired root and an
+  earlier admin, with no leaf written; an admin and a prepared key over a removed sk
+  break-glass point are refused; `checkPolicyAdmins` refuses an admin over the sk break-glass
+  point; a user issue (over a removed break-glass key) and a login are refused
+  `bad_subject_key` in both directions, a plain subject over an sk break-glass point and an sk
+  subject over a plain one; machine and probe keys over an sk break-glass point are refused;
+  revoking the plain key over it is refused `key_is_ca_of_this_installation`.
+- internal/audit/breakglass_test.go, TestVerifySKPointAlias: the same aliases in a log are
+  refused: a ca_generation and an admin over a removed sk break-glass point, an sk break-glass
+  key over a retired root and an earlier admin, machine and probe keys with the break-glass key
+  in force and removed, user issues and logins in both directions, and the key revocation.
+- RED readings (each package's new tests alone): trust exit 1, 6 leaves failing; krl exit 1,
+  1 leaf; audit exit 1, all 9 leaves, with both states of the machine and probe leaves and
+  both directions of the issue and login leaves failing; signer exit 1, all 11 leaves, with
+  both directions of the issue and login leaves failing.
+
+**Fix round GREEN** (8beba38, no test file staged). The same runs with `-v` exited 0: trust 8
+`--- PASS` lines, krl 4, audit 18, signer 17, none failing or skipped. The full trust, krl and
+audit suites passed. The plan's Bsk verify (without its final `./...`, with the build cache
+prefix of deviation 1) exited 0 again with 64 `--- PASS` lines and no FAIL or SKIP;
+TestBreakglassSSHDFacts took 6.48 s on 9.5p1 and 4.65 s on 10.5p1.
+
+**Fix round race runs** (`go test -race -count=1 -timeout 15m`, one package per run, on
+8beba38): internal/trust ok, 3.5 s; internal/cert ok, 9.3 s; internal/krl ok, 8.2 s;
+internal/audit ok, 109.4 s; internal/signer ok, 621.1 s.
+
+**Fix round mutants** (single lines on 8beba38, never committed; each restored by the editor,
+its sha256 the same before and after):
+- internal/trust/bundle.go: 1376ff8c9e7c69f1af14984dd257364161d88e817b2f94c497880c4b7e377701;
+- internal/signer/trust.go: d60be8845aabf9a24055896932aeff5395d02617626de85674ef6703e00e0040;
+- internal/krl/krl.go: d4dbda3b67c281d6f68d325764fbed36fc32122f51b01a12884ffaf9ec0bb645;
+- internal/audit/verify.go: 3c95d1cefda1bff8d81e77c307b6e09aead859b96c77f10e607b03681dfdd83d.
+
+5. trust bypassed at Validate's key map: `if prior, ok := seen[SigningIdentity(pub)]; ok {`
+   became `if prior, ok := seen[string(pub.Marshal())]; ok {`. Killed by
+   `--- FAIL: TestSKPointAlias/validate_sk_breakglass_over_bundle_key_refused`.
+6. signer bypassed in `checkBreakglassOffline`: `id := trust.SigningIdentity(bg)` became
+   `id := string(bg.Marshal())`. Killed by
+   `--- FAIL: TestSKPointAlias/install_sk_breakglass_over_stored_generation_refused` and
+   `.../install_sk_breakglass_over_prepared_generation_refused`.
+7. krl bypassed in `InstallationKeys`: `out[trust.SigningIdentity(pub)] = true` became
+   `out[string(pub.Marshal())] = true`. Killed by
+   `--- FAIL: TestInstallationKeysBreakglass/sk_keys_held_as_their_plain_point`.
+8. audit bypassed in `checkUserSubject`: `if a.breakglass[trust.SigningIdentity(c.Key)] {`
+   became `if a.breakglass[string(c.Key.Marshal())] {`. Killed by
+   `--- FAIL: TestVerifySKPointAlias/issue_subject_key_over_removed_breakglass_point_refused/sk_subject_plain_breakglass`
+   and the login leaf's same direction. The other direction survives this mutant, as it
+   must: there the subject key is already the plain identity.
+9. The helper reduced to the key's own encoding: in `SigningIdentityOfWire`,
+   `if t := pub.Type(); t != ssh.KeyAlgoSKED25519 && t != ssh.KeyAlgoSKECDSA256 {` became
+   `if true {`. Killed by every new trust leaf but the x/crypto one, by
+   `--- FAIL: TestInstallationKeysBreakglass/sk_keys_held_as_their_plain_point`, and by
+   every TestVerifySKPointAlias leaf. A first attempt, returning `blob` in place of the plain
+   key, did not compile and was discarded.
+
+None survived, so no test was added after GREEN.
+
+**Fix round lint.** golangci-lint v2.14.0 over ./internal/trust/..., ./internal/cert/...,
+./internal/krl/..., ./internal/audit/... and ./internal/signer/...: 0 issues for linux,
+windows and darwin.
+
+**Fix round staged diffs.** Each staged file was read in full with `git diff --cached`, one
+file per call, after its last edit and before its commit: the four test files for 66d1a9c and
+the twenty source files for 8beba38 (logstate.go and audit's verify.go again after a comment
+reflow). This file was read the same way before this record's commit.
 
 **Deviations.**
 1. The local OpenSSH builds are in the cache directory made before the rename (03-13r), as in
@@ -1000,15 +1121,26 @@ exactly that: plain private keys whose sk signatures x/crypto verifies.
 4. The B3 section was copied as P4's executor wrote it; only its heading changed, to name
    #178. B6a's heading gained #179 the same way. This section stands in slice order, after B4
    and before B6a.
+5. The fix round, by owner decision, widened the slice's files to internal/trust's castate.go,
+   onlinekeys.go, policy.go, roots.go and verify.go, and to the comparison sites in
+   internal/signer, internal/krl and internal/audit with their tests.
+6. Tooling: in the first round one e2e test edit used a one-line script and one commit
+   message came from a here-document; in the fix round one mechanical replacement in
+   bundle.go and roots.go ran through sed. Each of those files was checked for CR bytes (none)
+   and its staged diff read in full; every other edit used the editor and every message a
+   file.
 
-Changed lines against 8e3f809, without .planning (4a7bcd1 and fafe409): 6 files, 479
-insertions, 12 deletions.
-- internal/trust/breakglass_test.go: 170 insertions, 4 deletions;
+Changed lines against 8e3f809, without .planning (4a7bcd1, fafe409, 66d1a9c and 8beba38):
+28 files, 1279 insertions, 110 deletions. The first round's six files:
+- internal/trust/breakglass_test.go: 170 insertions, 4 deletions (183 more in the fix round);
 - internal/cert/breakglass_test.go: 152 insertions;
 - test/e2e/breakglass_test.go: 131 insertions, 1 deletion;
 - internal/cert/validate.go: 15 insertions;
-- internal/trust/bundle.go: 8 insertions, 5 deletions;
+- internal/trust/bundle.go: 8 insertions, 5 deletions (47 and 6 more in the fix round);
 - internal/cert/builder.go: 3 insertions, 2 deletions.
+
+The fix round alone (66d1a9c and 8beba38): 24 files, 800 insertions, 98 deletions, of which
+the four test files hold 630 insertions.
 
 No golden or vector changed. go.mod and go.sum are unchanged.
 
