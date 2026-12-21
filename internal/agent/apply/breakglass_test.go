@@ -283,6 +283,24 @@ func TestRenderBreakglass(t *testing.T) {
 			t.Fatalf("MaxAccounts plus two principals/ files beside the break-glass files: %v", err)
 		}
 	})
+	t.Run("cap_counts_unknown_top_level_names", func(t *testing.T) {
+		// Only the names GenerationFiles registers are exempt from the
+		// account count: an unknown top-level file counts as an account,
+		// as before 03-14.
+		fixed := PrincipalsDir + "/" + certpkg.ReservedAccountName
+		g := fullGeneration("role:ops", true)
+		g.Files[BreakglassCAFile] = []byte(bgLine(k1))
+		g.Files[BreakglassPrincipalsFile] = []byte(bgPrincipals)
+		g.Files[BreakglassKRLFile] = []byte{}
+		if err := checkLimitsFixed(g, fixed); err != nil {
+			t.Fatalf("MaxAccounts accounts, the probe file and the break-glass files: %v", err)
+		}
+		over := cloneGen(g)
+		over.Files["unknown_top_level"] = []byte("# x\n")
+		if err := checkLimitsFixed(over, fixed); !errors.Is(err, ErrGenerationTooLarge) {
+			t.Fatalf("at the account cap plus an unknown top-level file: %v, want generation_too_large", err)
+		}
+	})
 	t.Run("caps_by_class", func(t *testing.T) {
 		// Each break-glass file has its class's cap: a CA list above the
 		// principals cap and a KRL above the CA-list cap install and read
@@ -544,6 +562,35 @@ func TestRollbackBreakglass(t *testing.T) {
 				}
 			})
 		}
+		// The field in current and in the accepted render: the drop keeps
+		// the whole trio with key 1, its KRL taken from current.
+		t.Run("both_with_field", func(t *testing.T) {
+			f := newFixture(t)
+			h := newTestHost(t, f)
+			old := seedKey(t, seedDrainOld)
+			h.useBundle(3, f.withBundle(3, func(b *trust.Bundle) {
+				f.drainingCA(trust.RoleUser, old, drainAt)(b)
+				b.Breakglass = bgEntry(k1)
+			}))
+			h.installed("role:ops")
+			before := h.current()
+			h.clock.advance(2 * time.Hour)
+			h.publishUnverifiedKRL()
+			if _, err := h.apply(); !errors.Is(err, state.ErrKRL) {
+				t.Fatalf("the refused capture past the end: %v, want krl_not_verified", err)
+			}
+			if h.current() == before || h.lastGood() != h.current() {
+				t.Fatalf("current %d (before %d), last-good %d: want the drop landed and committed", h.current(), before, h.lastGood())
+			}
+			g, err := readGeneration(h.l.Gen(h.current()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(g.Files[CAFile]), trust.FormatKey(old.PublicKey())) {
+				t.Fatal("the drop did not land")
+			}
+			wantTrio(t, "after the drop", g, k1)
+		})
 	})
 	t.Run("trio_whole_probe_gate", func(t *testing.T) {
 		// The probe gate's failure key covers the break-glass CA list and
@@ -748,6 +795,9 @@ func bgInterleaving(t *testing.T, u *universe) {
 			}
 			m.e.cleanup()
 		}
+	}
+	if total == 0 {
+		t.Fatal("no read set was checked")
 	}
 	t.Logf("%d read sets checked", total)
 }
