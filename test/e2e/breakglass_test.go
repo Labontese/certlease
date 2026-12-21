@@ -3,7 +3,9 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net"
@@ -16,6 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+
+	"github.com/Labontese/certlease/internal/cert"
 	"github.com/Labontese/certlease/internal/krl"
 )
 
@@ -272,7 +278,10 @@ func bgOpenSSHVersion(t *testing.T) string {
 // under B the break-glass certificate is refused and the user-CA
 // certificate logs in; and sshd -T shows a line placed after the Include
 // in effect for another account, with the main trust paths, and the
-// break-glass paths for the runner under A.
+// break-glass paths for the runner under A. Bsk adds one more: under A a
+// break-glass certificate that cert.Build signed under the break-glass
+// profile, with an ed25519-sk and with an ecdsa-sk CA held by sk-dummy
+// through ssh-agent, logs in, and sshd logs its kbg1 key ID.
 //
 // Recorded as FACT lines and never asserted: which empty KRL forms the
 // block accepts; whether the owner's two lines (AuthenticationMethods
@@ -427,6 +436,10 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 		skFact = bgSKFact(t, f, runner, provider, func(s *bgSSHD, cert []string) bgTry { return bgSSH(t, s, src(), runner, cert...) })
 	}
 
+	// Bsk: the sk FACT as an assertion, with the certificate signed by
+	// cert.Build through ssh-agent, for each security-key type.
+	skBuilds := bgSKBuilds(t, f, runner, provider, func(s *bgSSHD, args []string) bgTry { return bgSSH(t, s, src(), runner, args...) })
+
 	t.Logf("FACT B1 KRL %s: as the Match block's RevokedKeys, a zero-byte file: %s; a header-only KRL (internal/krl, no sections): %s", version, krlZero.outcome(), krlHeader.outcome())
 	t.Logf("FACT B1 Q3 AuthenticationMethods %s: %s", version, q3AM)
 	t.Logf("FACT B1 Q3 AuthorizedKeysFile %s: %s", version, q3AK)
@@ -461,6 +474,17 @@ func TestBreakglassSSHDFacts(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			want(t, "the break-glass certificate under A with the block's file broken", c.broken, "refused", a)
 			want(t, "the break-glass certificate under A with the block's file restored", c.restored, "accepted", a)
+		})
+	}
+	for _, r := range skBuilds {
+		t.Run("a_"+r.name+"_breakglass_via_build_logs_in", func(t *testing.T) {
+			if r.err != nil {
+				t.Fatalf("a break-glass certificate from a %s CA through cert.Build: %v", r.keyType, r.err)
+			}
+			want(t, "a break-glass certificate signed by cert.Build with a "+r.keyType+" CA through sk-dummy", r.try, "accepted", r.sshd)
+			if accepted := fmt.Sprintf("Accepted certificate ID %q", r.keyID); !strings.Contains(r.sshd.log.String(), accepted) {
+				t.Fatalf("the sshd log has no %s line:\n%s", accepted, r.sshd.log.String())
+			}
 		})
 	}
 	t.Run("include_does_not_leak", func(t *testing.T) {
@@ -548,6 +572,112 @@ func bgQ3Facts(t *testing.T, f bgFiles, runner string, q3Lines, q3Globals []stri
 	ak := fmt.Sprintf("sshd -t accepts it in the block: yes; sshd -T for the account: %s (outside the block: %s); a plain key the global AuthorizedKeysFile lists, for the account: %s (outside the block: %s)",
 		show(c, "authorizedkeysfile"), show(d, "authorizedkeysfile"), cPlain.outcome(), dPlain.outcome())
 	return am, ak
+}
+
+// bgSKBuild is one Bsk login: a break-glass certificate that cert.Build
+// signed with a security-key CA held by sk-dummy through ssh-agent, and
+// its login under configuration A to an sshd whose block trusts only that
+// CA. err is the step that failed before the login, if any.
+type bgSKBuild struct {
+	name, keyType, keyID string
+	sshd                 *bgSSHD
+	try                  bgTry
+	err                  error
+}
+
+// bgSKBuilds runs a bgSKBuild for an ed25519-sk and an ecdsa-sk CA (Bsk):
+// each CA key is created by ssh-keygen through sk-dummy and loaded into a
+// private ssh-agent, and cert.Build signs a kbg1 certificate under the
+// break-glass profile through the agent, as certlease breakglass sign
+// --agent-key will. A missing sk-dummy is an error, never a skip.
+func bgSKBuilds(t *testing.T, f bgFiles, runner, provider string, login func(*bgSSHD, []string) bgTry) []bgSKBuild {
+	t.Helper()
+	out := []bgSKBuild{{name: "sk_ed25519", keyType: "ed25519-sk"}, {name: "sk_ecdsa", keyType: "ecdsa-sk"}}
+	fail := func(err error) []bgSKBuild {
+		for i := range out {
+			out[i].err = err
+		}
+		return out
+	}
+	if _, err := os.Stat(provider); err != nil {
+		return fail(fmt.Errorf("the build has no sk-dummy: %w", err))
+	}
+	prefix := opensshPrefix(t)
+	sock := filepath.Join(shortTempDir(t), "agent.sock")
+	_, agentLog, done := startDaemon(t, "ssh-agent", envWithout("SSH_AUTH_SOCK"), filepath.Join(prefix, "bin", "ssh-agent"),
+		"-D", "-a", sock, "-P", filepath.Join(prefix, "libexec", "*"))
+	waitFor(t, "ssh-agent socket", done, agentLog, func() bool { return isSocket(sock) })
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		return fail(fmt.Errorf("dial the ssh-agent: %w", err))
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	client := agent.NewClient(conn)
+
+	dir := filepath.Join(f.dir, "sk-build")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := range out {
+		r := &out[i]
+		r.err = func() error {
+			caFile := filepath.Join(dir, r.name+"_ca")
+			cmd := exec.Command(filepath.Join(prefix, "bin", "ssh-keygen"), "-q", "-t", r.keyType, "-N", "", "-C", r.name+"_ca", "-w", provider, "-f", caFile) //nolint:gosec // G204: the harness build
+			cmd.Env = envWithout("SSH_AUTH_SOCK")
+			if msg, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("ssh-keygen -t %s: %w: %s", r.keyType, err, strings.TrimSpace(f.scrub(string(msg))))
+			}
+			sshAdd(t, sock, caFile)
+			caPub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(readPub(t, caFile+".pub")))
+			if err != nil {
+				return err
+			}
+			signers, err := client.Signers()
+			if err != nil {
+				return fmt.Errorf("the agent's signers: %w", err)
+			}
+			var ca ssh.Signer
+			for _, s := range signers {
+				if bytes.Equal(s.PublicKey().Marshal(), caPub.Marshal()) {
+					ca = s
+				}
+			}
+			if ca == nil {
+				return fmt.Errorf("the agent holds no %s key %s", r.keyType, ssh.FingerprintSHA256(caPub))
+			}
+			subjectFile := newUserKey(t, "e2e-breakglass-build-"+r.name)
+			subject, _, _, _, err := ssh.ParseAuthorizedKey([]byte(readPub(t, subjectFile+".pub")))
+			if err != nil {
+				return err
+			}
+			now := time.Now()
+			serial := uint64(7000 + i) //nolint:gosec // G115: i is 0 or 1
+			c, err := cert.Build(cert.Request{
+				Profile:         cert.BreakglassProfile(),
+				Subject:         subject,
+				Principals:      []string{cert.BreakglassPrincipal},
+				Now:             now,
+				ValidFor:        30 * time.Minute,
+				BreakglassKeyID: cert.BreakglassKeyID{Operator: "e2e", At: uint64(now.Unix()), Serial: serial}, //nolint:gosec // G115: the clock is after 1970
+				Serial:          serial,
+			}, ca, rand.Reader)
+			if err != nil {
+				return fmt.Errorf("cert.Build: %w", err)
+			}
+			r.keyID = c.KeyId
+			bgWrite(t, subjectFile+"-cert.pub", ssh.MarshalAuthorizedKey(c))
+			caList := filepath.Join(dir, r.name+"_breakglass_ca_keys")
+			bgWrite(t, caList, ssh.MarshalAuthorizedKey(caPub))
+			s, err := bgStartSSHD(t, f.dropIn(runner, caList), "PasswordAuthentication no", "KbdInteractiveAuthentication no", "AuthorizedKeysFile none")
+			if err != nil {
+				return errors.New(f.scrub(err.Error()))
+			}
+			r.sshd = s
+			r.try = login(s, []string{"-i", subjectFile, "-o", "CertificateFile=" + subjectFile + "-cert.pub"})
+			return nil
+		}()
+	}
+	return out
 }
 
 // bgSKFact creates an sk-ed25519 CA through sk-dummy, signs a break-glass

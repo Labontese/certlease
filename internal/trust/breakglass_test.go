@@ -2,6 +2,7 @@ package trust
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
@@ -31,10 +32,47 @@ func skEd25519Key(t *testing.T, n byte) string {
 	return FormatKey(k)
 }
 
+// skECDSA256Key returns the canonical sk-ecdsa-sha2-nistp256@openssh.com
+// public key whose P-256 point is that of p256Key(t, n), with application
+// "ssh:" (03-14, Bsk).
+func skECDSA256Key(t *testing.T, n byte) string {
+	t.Helper()
+	pub, ok := p256Key(t, n).PublicKey().(ssh.CryptoPublicKey).CryptoPublicKey().(*ecdsa.PublicKey)
+	if !ok {
+		t.Fatal("p256Key is not an ECDSA key")
+	}
+	point, err := pub.ECDH()
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := ssh.ParsePublicKey(ssh.Marshal(struct {
+		Name  string
+		Curve string
+		Key   []byte
+		App   string
+	}{ssh.KeyAlgoSKECDSA256, "nistp256", point.Bytes(), "ssh:"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return FormatKey(k)
+}
+
+// skEntries are break-glass entries of both security-key types (03-14,
+// Bsk) for seed n in custody.
+func skEntries(t *testing.T, n byte, custody string) []*KeyEntry {
+	t.Helper()
+	return []*KeyEntry{
+		{Key: skEd25519Key(t, n), Alg: ssh.KeyAlgoSKED25519, Custody: custody},
+		{Key: skECDSA256Key(t, n), Alg: ssh.KeyAlgoSKECDSA256, Custody: custody},
+	}
+}
+
 // TestBundleBreakglass (03-14): the bundle's optional break-glass entry is
 // the last field, absent from every earlier bundle's bytes, and Validate
-// admits only an Ed25519 or ECDSA P-256 key, of the algorithm it names,
-// under the root custody rule, equal to no other key of the bundle.
+// admits only an Ed25519, ECDSA P-256, sk-ed25519 or sk-ecdsa256 key (the
+// two security-key types from Bsk, and only with custody fido), of the
+// algorithm it names, under the root custody rule, equal to no other key
+// of the bundle. No other entry of the bundle takes a security-key type.
 func TestBundleBreakglass(t *testing.T) {
 	policy := mustCanonical(t, goldenPolicy(t))
 	with := func(e *KeyEntry) *Bundle {
@@ -131,8 +169,64 @@ func TestBundleBreakglass(t *testing.T) {
 		refused(t, &KeyEntry{Key: FormatKey(pub), Alg: ssh.KeyAlgoRSA, Custody: "software"}, ErrAlgorithm)
 	})
 
-	t.Run("sk_refused_without_bsk", func(t *testing.T) {
-		refused(t, &KeyEntry{Key: skEd25519Key(t, seedBreakglass), Alg: ssh.KeyAlgoSKED25519, Custody: "fido"}, ErrAlgorithm)
+	// Bsk (owner decision Q2): a FIDO break-glass key of either
+	// security-key type, with custody fido, is accepted and round-trips.
+	t.Run("sk_accepted_with_fido", func(t *testing.T) {
+		for _, e := range skEntries(t, seedBreakglass, "fido") {
+			b := with(e)
+			if err := b.Validate(); err != nil {
+				t.Fatalf("Validate with break-glass entry %+v: %v", e, err)
+			}
+			got, err := ParseBundle(mustCanonical(t, b))
+			if err != nil {
+				t.Fatalf("ParseBundle with break-glass entry %+v: %v", e, err)
+			}
+			if got.Breakglass == nil || *got.Breakglass != *e {
+				t.Fatalf("parsed break-glass entry %+v, want %+v", got.Breakglass, e)
+			}
+		}
+	})
+
+	t.Run("sk_with_software_custody_refused", func(t *testing.T) {
+		for _, custody := range []string{"software", "piv", "pkcs11"} {
+			for _, e := range skEntries(t, seedBreakglass, custody) {
+				refused(t, e, ErrCustody)
+			}
+		}
+	})
+
+	t.Run("sk_alg_not_the_key_type_refused", func(t *testing.T) {
+		for _, alg := range []string{ssh.KeyAlgoED25519, ssh.KeyAlgoSKECDSA256} {
+			e := &KeyEntry{Key: skEd25519Key(t, seedBreakglass), Alg: alg, Custody: "fido"}
+			refused(t, e, ErrAlgorithm)
+		}
+	})
+
+	// Security-key types stay a break-glass matter: a CA entry, the ops key
+	// and the log key are online keys and refuse them, with an online
+	// custody, so only the algorithm can refuse.
+	t.Run("sk_ca_entry_refused", func(t *testing.T) {
+		for _, sk := range skEntries(t, seedBreakglass, "agent") {
+			b := goldenBundle(t, policy)
+			b.CAs[0].Key, b.CAs[0].Alg, b.CAs[0].Custody = sk.Key, sk.Alg, sk.Custody
+			if err := b.Validate(); !errors.Is(err, ErrAlgorithm) {
+				t.Fatalf("Validate with the %s key as the user CA = %v, want ErrAlgorithm", sk.Alg, err)
+			}
+			b = goldenBundle(t, policy)
+			b.OpsKey = *sk
+			if err := b.Validate(); !errors.Is(err, ErrAlgorithm) {
+				t.Fatalf("Validate with the %s key as the ops key = %v, want ErrAlgorithm", sk.Alg, err)
+			}
+			b = goldenBundle(t, policy)
+			pub, err := ParseKey(sk.Key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Log = LogEntry{Key: sk.Key, Alg: sk.Alg, Custody: sk.Custody, Origin: LogOrigin(pub)}
+			if err := b.Validate(); !errors.Is(err, ErrAlgorithm) {
+				t.Fatalf("Validate with the %s key as the log key = %v, want ErrAlgorithm", sk.Alg, err)
+			}
+		}
 	})
 
 	t.Run("alg_not_the_key_type_refused", func(t *testing.T) {
@@ -494,6 +588,78 @@ func TestBuildSuccessorBreakglass(t *testing.T) {
 		next.Breakglass.Custody = "software"
 		if err := r.verifyBG(t, next); !errors.Is(err, ErrCustody) {
 			t.Fatalf("the break-glass key in force relabelled software: %v, want ErrCustody", err)
+		}
+	})
+
+	// Bsk: the chain and custody rules hold for FIDO break-glass keys.
+	t.Run("sk_add_carry_replace_remove_ok", func(t *testing.T) {
+		for i, sk := range skEntries(t, seedBreakglass, "fido") {
+			r := bgRotation(t, nil)
+			next, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = sk })
+			accepted(t, r, next, err, sk)
+
+			r = bgRotation(t, sk)
+			next, err = r.buildBG(t, nil)
+			accepted(t, r, next, err, sk)
+
+			// Replaced by the other security-key type of another seed, and
+			// by a plain key.
+			other := skEntries(t, seedBreakglassNext, "fido")[1-i]
+			next, err = r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = other })
+			accepted(t, r, next, err, other)
+			next, err = r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = bg2() })
+			accepted(t, r, next, err, bg2())
+
+			next, err = r.buildBG(t, func(o *SuccessorOptions) { o.BreakglassRemove = true })
+			accepted(t, r, next, err, nil)
+		}
+	})
+
+	t.Run("sk_same_as_prev_refused", func(t *testing.T) {
+		for _, sk := range skEntries(t, seedBreakglass, "fido") {
+			r := bgRotation(t, sk)
+			if _, err := r.buildBG(t, nil); err != nil {
+				t.Fatalf("the control, carrying the %s break-glass key, is refused: %v", sk.Alg, err)
+			}
+			e := *sk
+			if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = &e }); !errors.Is(err, ErrVersionChain) {
+				t.Fatalf("the %s break-glass key in force as the new one: %v, want ErrVersionChain", sk.Alg, err)
+			}
+		}
+	})
+
+	t.Run("sk_prev_breakglass_key_as_new_root_refused", func(t *testing.T) {
+		for _, sk := range skEntries(t, seedBreakglass, "fido") {
+			r := bgRotation(t, sk)
+			if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.BreakglassRemove = true }); err != nil {
+				t.Fatalf("the control, removing the %s break-glass key, is refused: %v", sk.Alg, err)
+			}
+			_, err := r.buildBG(t, func(o *SuccessorOptions) {
+				o.BreakglassRemove = true
+				o.Roots = append(rootKeysOf(r.a), RootKey{Key: sk.Key, Custody: "fido"})
+			})
+			if !errors.Is(err, ErrVersionChain) {
+				t.Fatalf("the previous %s break-glass key as a new root key: %v, want ErrVersionChain", sk.Alg, err)
+			}
+		}
+	})
+
+	t.Run("sk_custody_relabel_refused", func(t *testing.T) {
+		for _, sk := range skEntries(t, seedBreakglass, "fido") {
+			r := bgRotation(t, sk)
+			next, err := r.buildBG(t, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := r.verifyBG(t, next); err != nil {
+				t.Fatalf("the control, the carried %s entry, is refused: %v", sk.Alg, err)
+			}
+			for _, custody := range []string{"software", "piv"} {
+				next.Breakglass.Custody = custody
+				if err := r.verifyBG(t, next); !errors.Is(err, ErrCustody) {
+					t.Fatalf("the %s break-glass key in force relabelled %s: %v, want ErrCustody", sk.Alg, custody, err)
+				}
+			}
 		}
 	})
 

@@ -1,14 +1,21 @@
 package cert
 
 import (
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"maps"
 	"math"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -284,6 +291,151 @@ func TestBuildBreakglass(t *testing.T) {
 		c, err := Build(req, ca, rand.Reader)
 		wantRefused(t, c, err, ErrProfile)
 	})
+
+	// Bsk (owner decision Q2): a FIDO break-glass key signs break-glass
+	// certificates, and only those.
+	t.Run("sk_ca_signs_under_breakglass_profile", func(t *testing.T) {
+		for _, ca := range skCASigners(t) {
+			req, _ := breakglassReq(t)
+			c, err := Build(req, ca, rand.Reader)
+			if err != nil {
+				t.Fatalf("Build with a %s CA under the break-glass profile: %v", ca.PublicKey().Type(), err)
+			}
+			if c.SignatureKey.Type() != ca.PublicKey().Type() || c.Signature.Format != ca.PublicKey().Type() {
+				t.Fatalf("signature key %s, signature format %s, want %s", c.SignatureKey.Type(), c.Signature.Format, ca.PublicKey().Type())
+			}
+			if err := ca.PublicKey().Verify(bytesForSigning(c), c.Signature); err != nil {
+				t.Fatalf("the %s CA's signature does not verify: %v", ca.PublicKey().Type(), err)
+			}
+			checker := ssh.CertChecker{IsUserAuthority: func(auth ssh.PublicKey) bool {
+				return string(auth.Marshal()) == string(ca.PublicKey().Marshal())
+			}, Clock: func() time.Time { return breakglassNow }}
+			if err := checker.CheckCert(BreakglassPrincipal, c); err != nil {
+				t.Fatalf("x/crypto's CertChecker refuses the %s-signed certificate: %v", ca.PublicKey().Type(), err)
+			}
+		}
+	})
+	t.Run("sk_ca_under_user_profile_refused", func(t *testing.T) {
+		for _, ca := range skCASigners(t) {
+			for name, rp := range reservedProfiles() {
+				req, _ := principalReq(t, rp.p, rp.ca, []string{"web1"})
+				c, err := Build(req, ca, rand.Reader)
+				if !errors.Is(err, ErrCAKeyAlgorithm) || c != nil {
+					t.Errorf("a %s CA under the %s profile: Build = (%v, %v), want no certificate and ErrCAKeyAlgorithm", ca.PublicKey().Type(), name, c != nil, err)
+				}
+			}
+			// The control: the same CA signs under the break-glass profile,
+			// so only the profile refused it above.
+			req, _ := breakglassReq(t)
+			if _, err := Build(req, ca, rand.Reader); err != nil {
+				t.Errorf("control, a %s CA under the break-glass profile: %v", ca.PublicKey().Type(), err)
+			}
+		}
+	})
+	t.Run("checkcakey_still_refuses_sk", func(t *testing.T) {
+		for _, pub := range []ssh.PublicKey{newSKEd25519(t), newSKECDSA(t)} {
+			if err := CheckCAKey(pub); !errors.Is(err, ErrCAKeyAlgorithm) {
+				t.Errorf("CheckCAKey(%s) = %v, want ErrCAKeyAlgorithm", pub.Type(), err)
+			}
+		}
+		for _, ca := range skCASigners(t) {
+			if err := CheckCAKey(ca.PublicKey()); !errors.Is(err, ErrCAKeyAlgorithm) {
+				t.Errorf("CheckCAKey(%s) = %v, want ErrCAKeyAlgorithm", ca.PublicKey().Type(), err)
+			}
+		}
+	})
+	t.Run("sk_certificate_as_ca_refused", func(t *testing.T) {
+		// A certificate whose key is a security key is a certificate, not
+		// a CA key, under the break-glass profile too.
+		for _, ca := range skCASigners(t) {
+			req, signer := breakglassReq(t)
+			c, err := Build(req, signer, rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Key = ca.PublicKey()
+			if err := c.SignCert(rand.Reader, signer); err != nil {
+				t.Fatal(err)
+			}
+			certSigner, err := ssh.NewCertSigner(c, ca)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req, _ = breakglassReq(t)
+			got, err := Build(req, certSigner, rand.Reader)
+			wantRefused(t, got, err, ErrCertificateKey)
+		}
+	})
+}
+
+// skEd25519CA is an in-process stand-in for a FIDO security key holding an
+// sk-ssh-ed25519@openssh.com CA key (Bsk), as internal/adminauth's tests
+// make one: Ed25519 over SHA-256(application) || flags || counter ||
+// SHA-256(data), with the user-presence flag set.
+type skEd25519CA struct {
+	priv ed25519.PrivateKey
+	pub  ssh.PublicKey
+}
+
+func (s *skEd25519CA) PublicKey() ssh.PublicKey { return s.pub }
+
+func (s *skEd25519CA) Sign(_ io.Reader, data []byte) (*ssh.Signature, error) {
+	signed, rest := skSigned(data)
+	return &ssh.Signature{Format: ssh.KeyAlgoSKED25519, Blob: ed25519.Sign(s.priv, signed), Rest: rest}, nil
+}
+
+// skECDSACA is the same stand-in for an sk-ecdsa-sha2-nistp256@openssh.com
+// CA key: ECDSA P-256 over SHA-256 of the same signed bytes.
+type skECDSACA struct {
+	priv *ecdsa.PrivateKey
+	pub  ssh.PublicKey
+}
+
+func (s *skECDSACA) PublicKey() ssh.PublicKey { return s.pub }
+
+func (s *skECDSACA) Sign(rnd io.Reader, data []byte) (*ssh.Signature, error) {
+	signed, rest := skSigned(data)
+	digest := sha256.Sum256(signed)
+	r, sv, err := ecdsa.Sign(rnd, s.priv, digest[:])
+	if err != nil {
+		return nil, err
+	}
+	blob := ssh.Marshal(struct{ R, S *big.Int }{r, sv})
+	return &ssh.Signature{Format: ssh.KeyAlgoSKECDSA256, Blob: blob, Rest: rest}, nil
+}
+
+// skSigned returns the bytes a security key signs for data under
+// application "ssh:" (user present, counter 7) and the signature's rest
+// field (flags and counter).
+func skSigned(data []byte) (signed, rest []byte) {
+	app := sha256.Sum256([]byte("ssh:"))
+	msg := sha256.Sum256(data)
+	rest = make([]byte, 5)
+	rest[0] = 0x01 // user present
+	binary.BigEndian.PutUint32(rest[1:], 7)
+	signed = append(append(append([]byte{}, app[:]...), rest...), msg[:]...)
+	return signed, rest
+}
+
+// skCASigners returns a fresh CA signer of each security-key type.
+func skCASigners(t *testing.T) []ssh.Signer {
+	t.Helper()
+	edPub, edPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecPriv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := ecPriv.PublicKey.ECDH()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []ssh.Signer{
+		&skEd25519CA{priv: edPriv, pub: skKeyBlob(t, ssh.KeyAlgoSKED25519, edPub)},
+		&skECDSACA{priv: ecPriv, pub: skKeyBlob(t, ssh.KeyAlgoSKECDSA256, []byte("nistp256"), point.Bytes())},
+	}
 }
 
 // reservedProfiles are the profiles the principal breakglass is refused
