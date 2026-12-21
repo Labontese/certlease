@@ -21,7 +21,6 @@ import (
 	"github.com/Labontese/certlease/internal/agent/spool"
 	"github.com/Labontese/certlease/internal/agent/state"
 	"github.com/Labontese/certlease/internal/directory"
-	"github.com/Labontese/certlease/internal/krl"
 	"github.com/Labontese/certlease/internal/trust"
 )
 
@@ -70,15 +69,13 @@ func checkLimitsFixed(g *Generation, fixed string) error {
 		maxFiles += fixedPrincipalsFiles
 	}
 	for _, name := range fileNames(g) {
-		class, _ := ClassOf(name)
-		var limit int64
-		switch class {
-		case FileKRL:
-			limit = krl.MaxKRL
-		case FileCAList:
-			limit = maxCAFile
-		default:
-			limit = maxPrincipalsFile
+		class, known := ClassOf(name)
+		limit := classCap(class)
+		// An account's file counts as one, and so does a name
+		// GenerationFiles does not register, as before 03-14. Only the
+		// registered fixed names (the CA lists, the KRLs and the
+		// break-glass principals file) are exempt.
+		if !known || strings.HasPrefix(name, PrincipalsDir+"/") {
 			accounts++
 		}
 		if n := int64(len(g.Files[name])); n > limit {
@@ -206,9 +203,10 @@ func (e *engine) chmodDirs(root string) error {
 }
 
 // readGeneration reads the trust files of the generation directory dir
-// through spool.ReadFileAt, each with its cap: user_ca_keys,
-// revoked.krl and principals/*. A file that is missing is absent from
-// the result; a missing dir is an error wrapping unix.ENOENT.
+// through spool.ReadFileAt, each with its class's cap (classCap): every
+// fixed name in GenerationFiles (user_ca_keys, revoked.krl and the
+// break-glass trio, 03-14) and principals/*. A file that is missing is
+// absent from the result; a missing dir is an error wrapping unix.ENOENT.
 func readGeneration(dir string) (*Generation, error) {
 	fd, err := spool.OpenDir(dir)
 	if err != nil {
@@ -216,18 +214,18 @@ func readGeneration(dir string) (*Generation, error) {
 	}
 	defer func() { _ = unix.Close(fd) }()
 	g := &Generation{Files: map[string][]byte{}}
-	for _, f := range []struct {
-		name string
-		max  int64
-	}{{CAFile, maxCAFile}, {KRLFile, krl.MaxKRL}} {
-		b, err := spool.ReadFileAt(fd, f.name, f.max)
+	for _, f := range GenerationFiles {
+		if strings.HasSuffix(f.Pattern, "/*") {
+			continue
+		}
+		b, err := spool.ReadFileAt(fd, f.Pattern, classCap(f.Class))
 		if errors.Is(err, unix.ENOENT) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		g.Files[f.name] = b
+		g.Files[f.Pattern] = b
 	}
 	pfd, err := unix.Openat(fd, PrincipalsDir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {

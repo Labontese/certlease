@@ -844,4 +844,87 @@ func TestIntermediate(t *testing.T) {
 			t.Fatalf("Render wrote %v", g.Files)
 		}
 	})
+	// The break-glass files (03-14, B6a): the intersection rule of
+	// 2026-10-24 for an addition, a replacement and a removal of the
+	// bundle's break-glass key.
+	k1, k2 := bgKey(t, 0), bgKey(t, 1)
+	bgPrincipalOnly := intermediateHeader + "breakglass\n"
+	t.Run("every_breakglass_file_classified", func(t *testing.T) {
+		g := bgRender(t, u, randomSpec(&prng{s: 12}), k1, 1)
+		for name, want := range map[string]FileClass{BreakglassCAFile: FileCAList, BreakglassPrincipalsFile: FilePrincipals, BreakglassKRLFile: FileKRL} {
+			if _, ok := g.Files[name]; !ok {
+				t.Fatalf("Render with a break-glass key writes no %s", name)
+			}
+			if c, ok := ClassOf(name); !ok || c != want {
+				t.Fatalf("%s has class %d (%t), want %d", name, c, ok, want)
+			}
+		}
+		for name := range g.Files {
+			if _, ok := ClassOf(name); !ok {
+				t.Fatalf("Render writes %s, which has no FileClass in GenerationFiles", name)
+			}
+		}
+	})
+	t.Run("intermediate_add", func(t *testing.T) {
+		from, to := bgRender(t, u, bgBaseSpec(), nil, 1), bgRender(t, u, bgBaseSpec(), k1, 1)
+		m, collapsed := Intermediate(from, to)
+		if collapsed {
+			t.Fatal("adding the break-glass key collapsed to one swap")
+		}
+		if bgTrusts(m, k1) || string(m.Files[BreakglassPrincipalsFile]) != intermediateHeader {
+			t.Fatalf("the intermediate of an addition: CA %q, principals %q; want no key and the header only", m.Files[BreakglassCAFile], m.Files[BreakglassPrincipalsFile])
+		}
+		if b, ok := m.Files[BreakglassKRLFile]; !ok || len(b) != 0 {
+			t.Fatalf("the intermediate of an addition: %s present %t, %d bytes; want the target's zero bytes", BreakglassKRLFile, ok, len(b))
+		}
+		if !isNarrowing(from, m) || !isWidening(m, to) || isWidening(from, to) || isNarrowing(from, to) {
+			t.Fatal("an addition is not a narrowing swap to the intermediate and then a widening one, or the direct swap is monotone")
+		}
+	})
+	t.Run("intermediate_replace_trusts_neither_key", func(t *testing.T) {
+		from, to := bgRender(t, u, bgBaseSpec(), k1, 1), bgRender(t, u, bgBaseSpec(), k2, 1)
+		m, collapsed := Intermediate(from, to)
+		if collapsed {
+			t.Fatal("replacing the break-glass key collapsed to one swap")
+		}
+		if bgTrusts(m, k1) || bgTrusts(m, k2) {
+			t.Fatalf("the intermediate of a replacement trusts a break-glass key: %q", m.Files[BreakglassCAFile])
+		}
+		if got := string(m.Files[BreakglassPrincipalsFile]); got != bgPrincipalOnly {
+			t.Fatalf("the intermediate of a replacement: principals %q, want %q", got, bgPrincipalOnly)
+		}
+		if b, ok := m.Files[BreakglassKRLFile]; !ok || len(b) != 0 {
+			t.Fatalf("the intermediate of a replacement: %s present %t, %d bytes", BreakglassKRLFile, ok, len(b))
+		}
+		if !isNarrowing(from, m) || !isWidening(m, to) || isWidening(from, to) || isNarrowing(from, to) {
+			t.Fatal("a replacement is not a narrowing swap to the intermediate and then a widening one, or the direct swap is monotone")
+		}
+	})
+	t.Run("intermediate_remove", func(t *testing.T) {
+		from, to := bgRender(t, u, bgBaseSpec(), k1, 1), bgRender(t, u, bgBaseSpec(), nil, 1)
+		if !bgTrusts(from, k1) {
+			t.Fatal("the source rendered with key 1 does not trust it")
+		}
+		if m, collapsed := Intermediate(from, to); !collapsed || m != to || !isNarrowing(from, to) {
+			t.Fatal("removing the break-glass key alone is not one narrowing swap to the target")
+		}
+		// With a main change that needs an intermediate (CA 0 replaced by
+		// CA 2): the intermediate trusts no break-glass key.
+		other := bgBaseSpec()
+		other.cas[0], other.cas[2] = false, true
+		to = bgRender(t, u, other, nil, 1)
+		m, collapsed := Intermediate(from, to)
+		if collapsed {
+			t.Fatal("a removal beside a CA replacement collapsed")
+		}
+		if bgTrusts(m, k1) || !isNarrowing(from, m) {
+			t.Fatalf("the intermediate of a removal beside a CA replacement: CA %q, narrowing %t", m.Files[BreakglassCAFile], isNarrowing(from, m))
+		}
+		if err := trioWhole(m); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("interleaving_never_accepts_outside_endpoints", func(t *testing.T) {
+		bgInterleaving(t, u)
+	})
 }

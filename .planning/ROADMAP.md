@@ -297,7 +297,7 @@ Plans:
 - [x] 03-13c-PLAN.md — Key rotation, the ops key (D-14, KEY-08): root-signed ops-key rotation, the KRL and the server across it (in ten slices, all done; O1, the builder's ops field, O2, audit verify across an ops-key change, O3, the start publish under the ops key in force, O4, certlease-server across an ops-key change, O5, every signer walk's ops-key rule, O6, install-bundle installs an ops-key change, O7, ca-rotate prepare --role ops, O8, root sign --ops-rotate, O9, TestOpsKeyRotation end to end through certlease-server, and O10, the runbook procedure)
 
 **Wave 45** *(blocked on Wave 44 completion)*
-- [ ] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13) (in twelve slices and eleven pull requests; B1, the sshd facts for a break-glass Match block on both OpenSSH builds, done in P1)
+- [ ] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13) (in twelve slices and eleven pull requests; B1, the sshd facts for a break-glass Match block on both OpenSSH builds, merged in P1 (#175); B2, the bundle's optional break-glass key, merged in P2 (#177); B4, the kbg1 key ID and the break-glass profile, merged in P3 (#176); B6a, the break-glass files in every generation, in P6, open; P4 open)
 
 **Wave 46** *(blocked on Wave 45 completion)*
 - [ ] 03-15-PLAN.md — D-01 checkpoint, rehearsal, then the owner's real offline v4 ceremony (closes KEY-07), directory rebind, TEST roots C and D destroyed
