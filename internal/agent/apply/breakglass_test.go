@@ -535,6 +535,16 @@ func TestRollbackBreakglass(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
+					// The drop-in the agent renders for current without the
+					// trio: no Match block (B6b). The fake sshd reads the
+					// drop-in on disk, so its view follows.
+					w, err := h.engine().wantDropIn()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(h.l.DropIn(), w.Bytes, 0o644); err != nil { //nolint:gosec // test fixture: sshd reads the drop-in
+						t.Fatal(err)
+					}
 				} else {
 					for n, b := range map[string]string{BreakglassCAFile: bgLine(k1), BreakglassPrincipalsFile: bgPrincipals, BreakglassKRLFile: ""} {
 						if err := os.WriteFile(filepath.Join(cur, n), []byte(b), 0o644); err != nil { //nolint:gosec // test fixture: sshd reads generation files
