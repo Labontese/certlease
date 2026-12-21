@@ -8,7 +8,7 @@ require (
 	filippo.io/age v1.4.0
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/foxboron/go-tpm-keyfiles v0.0.0-20260902202739-8c9c2d1005f4
-	github.com/go-piv/piv-go/v2 v2.6.0
+	github.com/go-piv/piv-go/v2 v2.7.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/go-tpm v0.9.9-0.20260124013517-8f8f42cba0de
 	github.com/transparency-dev/merkle v0.0.2
