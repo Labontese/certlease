@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"errors"
+	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -683,6 +687,185 @@ func TestBuildSuccessorBreakglass(t *testing.T) {
 		}
 		if err := r.verify(t, r.prevBytes, r.policy, mustCanonical(t, next), policy, r.a, r.c); err != nil {
 			t.Fatalf("VerifySuccessor: %v", err)
+		}
+	})
+}
+
+// fidoEntry is the entry of the key key in custody fido (03-14, Bsk).
+func fidoEntry(t *testing.T, key string) *KeyEntry {
+	t.Helper()
+	pub, err := ParseKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &KeyEntry{Key: key, Alg: pub.Type(), Custody: "fido"}
+}
+
+// TestSKPointAlias (03-14, Bsk): an sk-ssh-ed25519 or
+// sk-ecdsa-sha2-nistp256 key is the point of a plain Ed25519 or P-256 key
+// with an application string, and whoever holds the plain private key
+// makes signatures that verify as the sk key. So every rule that keeps two
+// keys of the installation apart treats an sk key as the plain key over
+// the same point, whatever its application string, in both directions.
+func TestSKPointAlias(t *testing.T) {
+	const seedOtherAdmin = 82
+	policy := mustCanonical(t, goldenPolicy(t))
+
+	t.Run("plain_private_key_makes_sk_signatures", func(t *testing.T) {
+		data := []byte("a certificate to be signed")
+		app, msg := sha256.Sum256([]byte("ssh:")), sha256.Sum256(data)
+		rest := []byte{0x01, 0, 0, 0, 7} // user present, counter 7
+		signed := slices.Concat(app[:], rest, msg[:])
+		edPriv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seedRootA}, ed25519.SeedSize))
+		d := sha256.Sum256(append([]byte("keyroster-test-p256"), seedRootB))
+		ecPriv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), d[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256(signed)
+		r, s, err := ecdsa.Sign(rand.Reader, ecPriv, digest[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			key string
+			sig *ssh.Signature
+		}{
+			{skEd25519Key(t, seedRootA), &ssh.Signature{Format: ssh.KeyAlgoSKED25519, Blob: ed25519.Sign(edPriv, signed), Rest: rest}},
+			{skECDSA256Key(t, seedRootB), &ssh.Signature{Format: ssh.KeyAlgoSKECDSA256, Blob: ssh.Marshal(struct{ R, S *big.Int }{r, s}), Rest: rest}},
+		} {
+			pub, err := ParseKey(c.key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := pub.Verify(data, c.sig); err != nil {
+				t.Fatalf("the %s signature made with the plain private key does not verify: %v", pub.Type(), err)
+			}
+			if err := pub.Verify([]byte("other data"), c.sig); err == nil {
+				t.Fatalf("the control, the %s signature over other data, verifies", pub.Type())
+			}
+		}
+	})
+
+	t.Run("validate_sk_breakglass_over_bundle_key_refused", func(t *testing.T) {
+		for _, c := range []struct {
+			key  string
+			want error
+		}{
+			{skECDSA256Key(t, seedUserCA), ErrDuplicateKey},
+			{skECDSA256Key(t, seedHostCA), ErrDuplicateKey},
+			{skECDSA256Key(t, seedMachCA), ErrDuplicateKey},
+			{skECDSA256Key(t, seedOps), ErrDuplicateKey},
+			{skECDSA256Key(t, seedLog), ErrDuplicateKey},
+			{skEd25519Key(t, seedRootA), ErrKeyIsRoot},
+			{skECDSA256Key(t, seedRootB), ErrKeyIsRoot},
+		} {
+			b := goldenBundle(t, policy)
+			b.Breakglass = fidoEntry(t, c.key)
+			if err := b.Validate(); !errors.Is(err, c.want) {
+				t.Fatalf("Validate with the break-glass key %s = %v, want %v", c.key, err, c.want)
+			}
+		}
+	})
+
+	t.Run("sk_root_over_plain_root_refused", func(t *testing.T) {
+		b := goldenBundle(t, policy)
+		lines := ""
+		for _, rk := range b.Root.Keys {
+			lines += rk.Key + " custody=" + rk.Custody + "\n"
+		}
+		if _, err := ParseRootsFile([]byte(lines)); err != nil {
+			t.Fatalf("the control, the golden roots file, is refused: %v", err)
+		}
+		for _, sk := range []string{skEd25519Key(t, seedRootA), skECDSA256Key(t, seedRootB)} {
+			b := goldenBundle(t, policy)
+			b.Root.Keys = append(b.Root.Keys, RootKey{Key: sk, Custody: "fido"})
+			if err := b.Validate(); !errors.Is(err, ErrDuplicateKey) {
+				t.Fatalf("Validate with the root %s beside the plain root over its point = %v, want ErrDuplicateKey", sk, err)
+			}
+			if _, err := ParseRootsFile([]byte(lines + sk + " custody=fido\n")); !errors.Is(err, ErrDuplicateKey) {
+				t.Fatalf("ParseRootsFile with the root %s beside the plain root over its point = %v, want ErrDuplicateKey", sk, err)
+			}
+		}
+	})
+
+	t.Run("policy_sk_admin_over_plain_admin_refused", func(t *testing.T) {
+		pol := goldenPolicy(t)
+		pol.Admins = append(pol.Admins, AdminKey{Name: "bob", Key: skEd25519Key(t, seedOtherAdmin)})
+		if err := pol.Validate(); err != nil {
+			t.Fatalf("the control, an sk admin over a fresh point, is refused: %v", err)
+		}
+		pol.Admins[len(pol.Admins)-1].Key = skEd25519Key(t, seedAdmin)
+		if err := pol.Validate(); !errors.Is(err, ErrDuplicateKey) {
+			t.Fatalf("Validate with an sk admin over the point of admin alice = %v, want ErrDuplicateKey", err)
+		}
+	})
+
+	t.Run("genesis_admin_over_breakglass_or_root_refused", func(t *testing.T) {
+		rootA := edKey(t, seedRootA)
+		genesis := func(t *testing.T, bg *KeyEntry, admin string) error {
+			t.Helper()
+			pol := goldenPolicy(t)
+			pol.Admins = append(pol.Admins, AdminKey{Name: "bob", Key: admin})
+			policy := mustCanonical(t, pol)
+			b := goldenBundle(t, policy)
+			b.Breakglass = bg
+			doc := mustCanonical(t, b)
+			_, _, err := VerifyGenesisBundle(doc, signAll(t, NamespaceBundle, doc, rootA), policy, signAll(t, NamespacePolicy, policy, rootA), goldenPins(t), 1)
+			return err
+		}
+		plainBG, skBG := breakglassEntry(t, seedBreakglass, "software"), fidoEntry(t, skEd25519Key(t, seedBreakglass))
+		if err := genesis(t, skBG, keyOf(edKey(t, seedOtherAdmin))); err != nil {
+			t.Fatalf("the control, an sk break-glass key and a fresh admin, is refused: %v", err)
+		}
+		for _, c := range []struct {
+			bg    *KeyEntry
+			admin string
+			want  error
+		}{
+			{plainBG, skEd25519Key(t, seedBreakglass), ErrDuplicateKey},
+			{skBG, keyOf(edKey(t, seedBreakglass)), ErrDuplicateKey},
+			{nil, skEd25519Key(t, seedRootA), ErrKeyIsRoot},
+		} {
+			if err := genesis(t, c.bg, c.admin); !errors.Is(err, c.want) {
+				t.Fatalf("VerifyGenesisBundle with break-glass %+v and the admin %s = %v, want %v", c.bg, c.admin, err, c.want)
+			}
+		}
+	})
+
+	t.Run("chain_breakglass_over_previous_key_refused", func(t *testing.T) {
+		plainP256 := &KeyEntry{Key: keyOf(p256Key(t, seedBreakglass)), Alg: ssh.KeyAlgoECDSA256, Custody: "software"}
+		for _, c := range []struct{ prev, next *KeyEntry }{
+			{breakglassEntry(t, seedBreakglass, "software"), fidoEntry(t, skEd25519Key(t, seedBreakglass))},
+			{plainP256, fidoEntry(t, skECDSA256Key(t, seedBreakglass))},
+			{fidoEntry(t, skEd25519Key(t, seedBreakglass)), breakglassEntry(t, seedBreakglass, "software")},
+			{fidoEntry(t, skECDSA256Key(t, seedBreakglass)), plainP256},
+		} {
+			r := bgRotation(t, c.prev)
+			if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = fidoEntry(t, skEd25519Key(t, seedBreakglassNext)) }); err != nil {
+				t.Fatalf("the control, replacing %s by a fresh key, is refused: %v", c.prev.Alg, err)
+			}
+			if _, err := r.buildBG(t, func(o *SuccessorOptions) { o.Breakglass = c.next }); !errors.Is(err, ErrVersionChain) {
+				t.Fatalf("replacing the break-glass key %s by %s over its point: %v, want ErrVersionChain", c.prev.Alg, c.next.Alg, err)
+			}
+		}
+	})
+
+	t.Run("chain_previous_sk_breakglass_as_plain_root_refused", func(t *testing.T) {
+		r := bgRotation(t, fidoEntry(t, skEd25519Key(t, seedBreakglass)))
+		_, err := r.buildBG(t, func(o *SuccessorOptions) {
+			o.BreakglassRemove = true
+			o.Roots = append(rootKeysOf(r.a), RootKey{Key: keyOf(edKey(t, seedBreakglassNext)), Custody: "software"})
+		})
+		if err != nil {
+			t.Fatalf("the control, removing the break-glass key and adding a fresh root, is refused: %v", err)
+		}
+		_, err = r.buildBG(t, func(o *SuccessorOptions) {
+			o.BreakglassRemove = true
+			o.Roots = append(rootKeysOf(r.a), RootKey{Key: keyOf(edKey(t, seedBreakglass)), Custody: "software"})
+		})
+		if !errors.Is(err, ErrVersionChain) {
+			t.Fatalf("the plain key over the previous sk break-glass point as a new root: %v, want ErrVersionChain", err)
 		}
 	})
 }

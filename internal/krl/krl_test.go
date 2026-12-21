@@ -2,7 +2,9 @@ package krl
 
 import (
 	"bytes"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
@@ -1475,6 +1477,71 @@ func TestInstallationKeysBreakglass(t *testing.T) {
 	t.Run("unrevocable_includes_breakglass", func(t *testing.T) {
 		check(t, "UnrevocableKeys", func(b *trust.Bundle) (map[string]bool, error) { return UnrevocableKeys(b, nil) })
 	})
+
+	// Bsk: an sk break-glass or root key counts as the plain key over its
+	// point, which whoever holds the plain private key can sign as, so
+	// both sets hold the plain key's wire encoding and a machine, probe or
+	// revoked key over that point is refused as the sk key would be.
+	t.Run("sk_keys_held_as_their_plain_point", func(t *testing.T) {
+		ecPriv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p256, err := ssh.NewPublicKey(&ecPriv.PublicKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, plainBG := range []ssh.PublicKey{bg, p256} {
+			b := bundle(false)
+			skBG, skRoot := skOver(t, plainBG), skOver(t, root)
+			b.Breakglass = &trust.KeyEntry{Key: trust.FormatKey(skBG), Alg: skBG.Type(), Custody: "fido"}
+			b.Root.Keys = []trust.RootKey{{Key: trust.FormatKey(skRoot), Custody: "fido"}}
+			unrevocable := func(b *trust.Bundle) (map[string]bool, error) { return UnrevocableKeys(b, nil) }
+			for name, set := range map[string]func(*trust.Bundle) (map[string]bool, error){"InstallationKeys": InstallationKeys, "UnrevocableKeys": unrevocable} {
+				got, err := set(b)
+				if err != nil {
+					t.Fatalf("%s: %v", name, err)
+				}
+				for _, k := range []ssh.PublicKey{plainBG, root} {
+					if !got[string(k.Marshal())] {
+						t.Errorf("%s of a bundle with the %s key over the point of %s leaves out that plain key", name, skOver(t, k).Type(), ssh.FingerprintSHA256(k))
+					}
+				}
+			}
+		}
+	})
+}
+
+// skOver is the security-key public key over the point of the plain
+// Ed25519 or P-256 key pub, with application "ssh:" (03-14, Bsk).
+func skOver(t testing.TB, pub ssh.PublicKey) ssh.PublicKey {
+	t.Helper()
+	var blob []byte
+	switch k := pub.(ssh.CryptoPublicKey).CryptoPublicKey().(type) {
+	case ed25519.PublicKey:
+		blob = ssh.Marshal(struct {
+			Name string
+			Key  []byte
+			App  string
+		}{ssh.KeyAlgoSKED25519, k, "ssh:"})
+	case *ecdsa.PublicKey:
+		point, err := k.ECDH()
+		if err != nil {
+			t.Fatal(err)
+		}
+		blob = ssh.Marshal(struct {
+			Name, Curve string
+			Key         []byte
+			App         string
+		}{ssh.KeyAlgoSKECDSA256, "nistp256", point.Bytes(), "ssh:"})
+	default:
+		t.Fatalf("no security-key type over a %s key", pub.Type())
+	}
+	sk, err := ssh.ParsePublicKey(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sk
 }
 
 // mustParseKeyID is cert.ParseKeyID that fails the test on an error.
