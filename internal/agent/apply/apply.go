@@ -141,6 +141,10 @@ type Config struct {
 	// ProbeAccount is the probe account of the probe self-test (03-10b,
 	// D-06); empty means cert.ReservedAccountName.
 	ProbeAccount string
+	// BreakglassAccount is the emergency account the drop-in's Match block
+	// names while the generation in force holds the break-glass CA list
+	// (03-14, owner decision Q1); empty means DefaultBreakglassAccount.
+	BreakglassAccount string
 
 	// probeOff switches the probe self-test off. Only the unit-test
 	// harness and DisableProbes, which exists only in the e2e test build,
@@ -229,7 +233,12 @@ type Report struct {
 	// ahead of accepted/ after this run (state.Unapplied).
 	Unapplied *Unapplied `json:"unapplied,omitempty"`
 	Diff      []string   `json:"diff,omitempty"`
-	Errors    []string   `json:"errors"`
+	// BreakglassWithheld is the account guard's code when the generation in
+	// force holds the break-glass CA list and the drop-in's Match block is
+	// withheld (03-14): breakglass_account_privileged or
+	// breakglass_account_mapped.
+	BreakglassWithheld string   `json:"breakglass_withheld,omitempty"`
+	Errors             []string `json:"errors"`
 	// TrustDue is the earliest trusted_until of the accepted bundle after
 	// now (03-12c): certlease-agent run applies again at that time. A run
 	// that failed carries it too (PR #107 review), so a capture that keeps
@@ -2542,11 +2551,28 @@ func (e *engine) finishCommit(n, snap uint64) error {
 }
 
 // DropInSpec is the persisted content of the drop-in beyond the layout
-// (03-09, D1): the host certificate paths its HostCertificate lines name.
-// 03-14 adds the break-glass Match block.
+// (03-09, D1): the host certificate paths its HostCertificate lines name,
+// and the account of its closing break-glass Match block (03-14).
 type DropInSpec struct {
 	HostCertificates []string
+	// Breakglass is the account the closing Match User block names, ""
+	// for none.
+	Breakglass string
 }
+
+// DefaultBreakglassAccount is the emergency account when
+// Config.BreakglassAccount is empty (03-14, owner decision Q1).
+const DefaultBreakglassAccount = "certlease-breakglass"
+
+// The account guard's codes (03-14).
+const (
+	CodeBreakglassPrivileged = "breakglass_account_privileged"
+	CodeBreakglassMapped     = "breakglass_account_mapped"
+)
+
+// ErrBreakglassAccountInvalid is a Config.BreakglassAccount that is not a
+// valid account name or is the probe account (03-14).
+var ErrBreakglassAccountInvalid = errors.New("breakglass_account_invalid")
 
 // DropIn is the agent's sshd drop-in for layout l and spec s, its only
 // renderer (D1): a header comment, the three trust lines naming only
