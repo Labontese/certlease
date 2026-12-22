@@ -842,9 +842,14 @@ func bgPaths(l Layout) map[string]string {
 }
 
 // matchRunner is h's fake runner with sshd -T -C answered as both OpenSSH
-// builds answer it for the drop-in's Match User block (B1's facts): each
-// keyword the block on disk sets for the spec's user replaces the global
-// value. The fake runner alone ignores Match blocks.
+// builds answer it for the drop-in's Match User block (B1's facts) under
+// sshd's first-obtained-value rule: in the Match pass a keyword keeps the
+// first value a matching Match block sets, and that value replaces the
+// global one. The fake's match map for the spec's user stands for a Match
+// block sshd reads before the agent's, so its values win; each other
+// keyword the agent's block on disk sets replaces the global value. With
+// noInclude sshd reads no drop-in, so no block. The fake runner alone
+// ignores the drop-in's Match blocks.
 type matchRunner struct{ h *testHost }
 
 func (m matchRunner) Run(ctx context.Context, cmd execsite.Cmd) (Result, error) {
@@ -859,8 +864,14 @@ func (m matchRunner) Run(ctx context.Context, cmd execsite.Cmd) (Result, error) 
 			user = v
 		}
 	}
-	b, _ := os.ReadFile(m.h.l.DropIn())
-	block := matchSettings(b, user)
+	m.h.run.mu.Lock()
+	earlier, noInclude := maps.Clone(m.h.run.match[user]), m.h.run.noInclude
+	m.h.run.mu.Unlock()
+	block := map[string]string{}
+	if b, _ := os.ReadFile(m.h.l.DropIn()); !noInclude {
+		block = matchSettings(b, user)
+	}
+	maps.Copy(block, earlier)
 	if len(block) == 0 {
 		return res, err
 	}
@@ -1120,7 +1131,8 @@ func TestDropInBreakglass(t *testing.T) {
 			"\tRevokedKeys " + filepath.Join(cur, BreakglassKRLFile) + "\n" +
 			"\tAuthorizedPrincipalsFile " + filepath.Join(cur, BreakglassPrincipalsFile) + "\n" +
 			"\tAuthenticationMethods publickey\n" +
-			"\tAuthorizedKeysFile none\n"
+			"\tAuthorizedKeysFile none\n" +
+			"\tAuthorizedKeysCommand none\n"
 		if got != want {
 			t.Fatalf("drop-in\n%s\nwant\n%s", got, want)
 		}
@@ -1173,6 +1185,23 @@ func TestDropInBreakglass(t *testing.T) {
 		}
 		for _, l := range outside {
 			if k, _, _ := strings.Cut(strings.ToLower(l), " "); k == "authenticationmethods" || k == "authorizedkeysfile" {
+				t.Errorf("%q outside the block", l)
+			}
+		}
+	})
+	t.Run("authorized_keys_command_none_in_block", func(t *testing.T) {
+		// The owner's decision of 2026-12-22: a third line beside Q3's two,
+		// so no keys command can authorize the emergency account.
+		t.Parallel()
+		b := newBGHost(t, false, "")
+		b.offer(k1)
+		b.mustApply()
+		outside, _, inside := bgBlockLines(b.dropIn())
+		if !slices.Contains(inside, "AuthorizedKeysCommand none") {
+			t.Errorf("the block lacks AuthorizedKeysCommand none: %q", inside)
+		}
+		for _, l := range outside {
+			if k, _, _ := strings.Cut(strings.ToLower(l), " "); k == "authorizedkeyscommand" {
 				t.Errorf("%q outside the block", l)
 			}
 		}
@@ -1434,19 +1463,112 @@ func TestApplyBreakglass(t *testing.T) {
 			})
 		}
 	})
-	t.Run("match_not_effective_refused", func(t *testing.T) {
-		t.Parallel()
+	// A Match block sshd reads before the agent's (the fake's match map)
+	// sets keyword for the account: sshd keeps that first value, the
+	// agent's block is not in force, and the addition rolls back.
+	notEffective := func(t *testing.T, keyword, value string) {
+		t.Helper()
 		b := newBGHost(t, false, "")
-		b.cfg.Exec = b.run // sshd -T -C shows the main paths for the account
+		b.run.match = map[string]map[string]string{bgAccount: {keyword: value}}
 		_, bad := b.watch(0)
 		b.offer(k1)
 		r, err := b.apply()
-		if !errors.Is(err, ErrDropInNotEffective) || !strings.Contains(err.Error(), bgAccount) || !r.Rollback {
-			t.Fatalf("an ineffective block: %v, rollback %t", err, r.Rollback)
+		if !errors.Is(err, ErrDropInNotEffective) || !strings.Contains(err.Error(), bgAccount) || !strings.Contains(err.Error(), keyword) || !r.Rollback {
+			t.Fatalf("an ineffective block (%s %s first): %v, rollback %t", keyword, value, err, r.Rollback)
 		}
 		b.wantNoBlock(t, "after the rollback")
 		if p := bad(); len(p) > 0 {
 			t.Fatal(p[0])
+		}
+	}
+	t.Run("match_not_effective_refused", func(t *testing.T) {
+		t.Parallel()
+		notEffective(t, "trustedusercakeys", "/etc/ssh/other_ca.pub")
+	})
+	t.Run("keys_command_not_none_refused", func(t *testing.T) {
+		t.Parallel()
+		notEffective(t, "authorizedkeyscommand", "/usr/local/bin/keys")
+	})
+	t.Run("addition_refused_by_foreign_match_trust_line", func(t *testing.T) {
+		// D-07 on a break-glass addition (review of PR #185): the drop-in
+		// gains its block after the swap, so the preflight checks the
+		// drop-in with the block before anything is swapped.
+		t.Parallel()
+		b := newBGHost(t, false, "")
+		other := filepath.Join(b.l.DropInDir(), "50-other.conf")
+		b.writeRootFile(strings.TrimPrefix(other, b.l.Root+"/"), []byte("Match User deploy\n\tTrustedUserCAKeys "+bgPaths(b.l)["trustedusercakeys"]+"\n"), 0o644)
+		before := b.current()
+		b.offer(k1)
+		_, err := b.apply()
+		var pe *PreflightError
+		if !errors.As(err, &pe) || b.current() != before {
+			t.Fatalf("the addition beside a foreign Match trust line: %v, current %d (before %d)", err, b.current(), before)
+		}
+		if g := b.inForce(t); holdsBreakglass(g) {
+			t.Fatal("the refused addition put the break-glass files in force")
+		}
+		b.wantNoBlock(t, "after the refusal")
+	})
+	t.Run("earlier_foreign_match_withholds", func(t *testing.T) {
+		// The owner's decision of 2026-12-22: sshd keeps the first value a
+		// matching Match block sets, so a foreign block read before the
+		// agent's that may match the account and sets one of the three
+		// login keywords withholds the block. A User list that excludes
+		// the account, and a block read after the agent's, do not.
+		t.Parallel()
+		for name, c := range map[string]struct {
+			file, body string
+			withhold   bool
+		}{
+			"address_conditioned":       {"00-a.conf", "Match User " + bgAccount + " Address 192.0.2.0/24\n\tAuthenticationMethods any\n", true},
+			"group":                     {"00-a.conf", "Match Group wheel\n\tAuthorizedKeysFile .ssh/authorized_keys\n", true},
+			"keys_command_wildcard":     {"00-a.conf", "Match User certlease-*\n\tAuthorizedKeysCommand /usr/local/bin/keys\n", true},
+			"other_user":                {"00-a.conf", "Match User deploy\n\tAuthenticationMethods any\n\tAuthorizedKeysFile .ssh/authorized_keys\n", false},
+			"user_negated":              {"00-a.conf", "Match User *,!" + bgAccount + "\n\tAuthenticationMethods any\n", false},
+			"after_agent_block":         {"50-z.conf", "Match User " + bgAccount + " Address 192.0.2.0/24\n\tAuthenticationMethods any\nMatch Group wheel\n\tAuthorizedKeysFile .ssh/authorized_keys\n", false},
+			"sshd_config_after_include": {"", "Match Group wheel\n\tAuthorizedKeysFile .ssh/authorized_keys\n", false},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := newBGHost(t, false, "")
+				p, body := filepath.Join(b.l.DropInDir(), c.file), []byte(c.body)
+				if c.file == "" {
+					cfg, err := os.ReadFile(b.cfg.SSHDConfig)
+					if err != nil {
+						t.Fatal(err)
+					}
+					p, body = b.cfg.SSHDConfig, append(cfg, body...)
+				}
+				b.writeRootFile(strings.TrimPrefix(p, b.l.Root+"/"), body, 0o644)
+				if c.withhold {
+					withheld(t, b, "breakglass_config_not_effective")
+					return
+				}
+				b.offer(k1)
+				if r := b.mustApply(); r.BreakglassWithheld != "" {
+					t.Fatalf("breakglass_withheld %q, want none", r.BreakglassWithheld)
+				}
+				b.wantBlock(t, "with "+name, k1)
+			})
+		}
+	})
+	t.Run("missing_local_account_no_block", func(t *testing.T) {
+		// The owner's decision of 2026-12-22: the emergency account must
+		// be local.
+		t.Parallel()
+		withheld(t, newBGHost(t, false, "nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin"), "breakglass_account_missing")
+	})
+	t.Run("check_named_account_no_drift", func(t *testing.T) {
+		t.Parallel()
+		b := newBGHost(t, false, "emerg:x:998:998::/nonexistent:/usr/sbin/nologin")
+		b.cfg.BreakglassAccount = "emerg"
+		b.offer(k1)
+		b.mustApply()
+		if !hasBlock(b.dropIn(), "emerg") {
+			t.Fatalf("no block for the named account:\n%s", b.dropIn())
+		}
+		if d, err := b.check(); err != nil || d.Drift() {
+			t.Fatalf("check with --breakglass-account emerg: %+v, %v", d, err)
 		}
 	})
 	t.Run("crash_after_dropin_before_swap_never_names_missing_file", func(t *testing.T) {
@@ -1498,6 +1620,133 @@ func TestApplyBreakglass(t *testing.T) {
 		}
 		if p := bad(); len(p) > 0 {
 			t.Fatal(p[0])
+		}
+	})
+	t.Run("crash_on_rollback_of_addition_never_names_missing_file", func(t *testing.T) {
+		// Review of PR #185: an addition whose self-test fails, crashed at
+		// each fault point of its run (the rollback's included), then the
+		// next run's recovery and apply.
+		t.Parallel()
+		var points []string
+		for k := 1; k < 200; k++ {
+			b := newBGHost(t, false, "")
+			b.run.onReload = func(string) {
+				b.reloaded()
+				b.sshd.setStall(hasBlock(string(b.loadedNow()), bgAccount))
+			}
+			b.offer(k1)
+			fl, bad := b.watch(k)
+			_, err := b.apply()
+			crashed := isCrash(err)
+			what := "the run without a crash"
+			if crashed {
+				what = "the crash at " + fl.points[k-1]
+			}
+			problems := bad()
+			if m := b.consistent("after " + what); m != "" {
+				problems = append(problems, m)
+			}
+			_, bad2 := b.watch(0)
+			if r, err := b.apply(); err != nil && !r.Rollback {
+				t.Fatalf("the run after %s: %v", what, err)
+			}
+			if m := b.consistent("after the run after " + what); m != "" {
+				problems = append(problems, m)
+			}
+			if problems = append(problems, bad2()...); len(problems) > 0 {
+				t.Fatalf("%s: %s", what, problems[0])
+			}
+			b.wantNoBlock(t, "after the run after "+what)
+			if g := b.inForce(t); bgTrusts(g, k1) {
+				t.Fatalf("after the run after %s: the break-glass key is in force", what)
+			}
+			if !crashed {
+				t.Logf("crashed at %d points: %v", len(points), points)
+				return
+			}
+			points = append(points, fl.points[k-1])
+		}
+		t.Fatal("more than 199 fault points")
+	})
+	// handBuilt writes the break-glass trio for key 1 into dir, and drops
+	// its revoked.krl unless krl is set.
+	handBuilt := func(t *testing.T, dir string, krl bool) {
+		t.Helper()
+		for n, c := range map[string]string{BreakglassCAFile: bgLine(k1), BreakglassPrincipalsFile: bgPrincipals, BreakglassKRLFile: ""} {
+			writeFile(t, filepath.Join(dir, n), []byte(c))
+		}
+		if !krl {
+			if err := os.Remove(filepath.Join(dir, KRLFile)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Run("dropdue_removal_never_names_missing_file", func(t *testing.T) {
+		// Review of PR #185: dropDue lands a removal of the break-glass
+		// files: a draining CA past its end while current holds the list
+		// and the accepted bundle has no field.
+		t.Parallel()
+		f := newFixture(t)
+		h := newTestHost(t, f)
+		h.writePasswd("root:x:0:0:root:/root:/bin/bash\n" + probeLogin + "\n" + bgLogin + "\n")
+		h.cfg.Exec = matchRunner{h: h}
+		b := &bgH{testHost: h}
+		h.run.onReload = func(string) { b.reloaded() }
+		old := seedKey(t, seedDrainOld)
+		h.useBundle(3, f.withBundle(3, func(bu *trust.Bundle) { f.drainingCA(trust.RoleUser, old, drainAt)(bu) }))
+		h.installed("role:ops")
+		handBuilt(t, h.l.Gen(h.current()), true)
+		w, err := h.engine().wantDropIn()
+		if err != nil || !hasBlock(string(w.Bytes), bgAccount) {
+			t.Fatalf("the drop-in for the hand-built current has no block (%v):\n%s", err, w.Bytes)
+		}
+		writeFile(t, h.l.DropIn(), w.Bytes)
+		b.reloaded()
+		_, bad := b.watch(0)
+		before := h.current()
+		h.clock.advance(2 * time.Hour)
+		h.publishUnverifiedKRL()
+		if _, err := h.apply(); !errors.Is(err, state.ErrKRL) {
+			t.Fatalf("the refused capture past the end: %v, want krl_not_verified", err)
+		}
+		if h.current() == before || h.lastGood() != h.current() {
+			t.Fatalf("current %d (before %d), last-good %d: want the drop landed and committed", h.current(), before, h.lastGood())
+		}
+		if g := b.inForce(t); holdsBreakglass(g) {
+			t.Fatal("the drop kept the break-glass CA list in force")
+		}
+		b.wantNoBlock(t, "after the drop")
+		if p := bad(); len(p) > 0 {
+			t.Fatal(p[0])
+		}
+	})
+	t.Run("recover_to_last_good_removes_block", func(t *testing.T) {
+		// Review of PR #185: --recover-to-last-good from a current that
+		// holds the break-glass list to a last-good without it, through
+		// the direct swap (no revoked.krl) and through Transition.
+		t.Parallel()
+		for name, krl := range map[string]bool{"direct_swap": false, "transition": true} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := newBGHost(t, false, "")
+				lg := b.current()
+				foreign := copyGen(t, b.l.Gen(lg), func(dir string) { handBuilt(t, dir, krl) })
+				repoint(t, b.l.Current(), foreign)
+				writeFile(t, b.l.DropIn(), DropIn(b.l, DropInSpec{Breakglass: bgAccount}))
+				b.reloaded()
+				if m := b.consistent("before the recovery"); m != "" {
+					t.Fatal(m)
+				}
+				_, bad := b.watch(0)
+				b.cfg.RecoverToLastGood = true
+				if r, err := b.apply(); err != nil || b.current() != lg {
+					t.Fatalf("recover: %+v, %v, current %d, want %d", r, err, b.current(), lg)
+				}
+				b.wantNoBlock(t, "after the recovery")
+				if p := bad(); len(p) > 0 {
+					t.Fatal(p[0])
+				}
+			})
 		}
 	})
 }
