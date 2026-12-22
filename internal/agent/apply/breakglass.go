@@ -5,9 +5,11 @@ package apply
 import (
 	"context"
 	"path"
+	"strings"
 
 	"github.com/Labontese/certlease/internal/agent/execsite"
 	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	certpkg "github.com/Labontese/certlease/internal/cert"
 )
 
 // The account check's own codes (03-14), beside the account guard's four
@@ -56,15 +58,21 @@ func (e *engine) breakglassDecision() (cur *Generation, account, withheld, where
 //   - the guard's code when it withholds the block (breakglassDecision);
 //     breakglass_account_missing and breakglass_account_privileged end the
 //     check there, as the passwd line is missing or not to be trusted;
+//   - the break-glass files in force (breakglassFilesTrust): no key line
+//     in the CA list, no KRL (sshd then refuses every key) or no
+//     break-glass principal is breakglass_config_not_effective. A key
+//     replacement's intermediate, and a rollback that keeps no key, report
+//     it as expected;
 //   - the shell: the passwd line's shell must be an existing executable
 //     regular file (checkProbeAccount's rule), not nologin or false;
 //   - the password class (passwordClass): hash is usable, locked is
 //     breakglass_account_locked, and everything else leaves sudo without a
 //     password (breakglass_password_unusable);
 //   - sshd -T -C user=<account> on the first loopback target of dump: a
-//     definite exclusion is breakglass_account_excluded, and while the
-//     block is not withheld it must be in force (blockEffectiveIn), else
-//     breakglass_config_not_effective, as is a dump that failed (nil).
+//     definite exclusion is breakglass_account_excluded; pubkeyauthentication
+//     other than yes is breakglass_config_not_effective, and so is a block
+//     that is not withheld but not in force (blockEffectiveIn) and a dump
+//     that failed (nil).
 //
 // It reads, runs sshd -T -C and writes nothing. The agent never reads
 // sudoers (backlog).
@@ -77,6 +85,9 @@ func (e *engine) breakglassStatus(ctx context.Context, dump Dump) *heartbeat.Bre
 	problems := map[string]bool{}
 	if withheld != "" {
 		problems[withheld] = true
+	}
+	if !breakglassFilesTrust(cur) {
+		problems[CodeBreakglassConfigNotEffective] = true
 	}
 	if withheld != CodeBreakglassMissing && withheld != CodeBreakglassPrivileged {
 		e.checkBreakglassAccount(ctx, account, dump, withheld == "", problems)
@@ -127,9 +138,31 @@ func (e *engine) checkBreakglassAccount(ctx context.Context, account string, dum
 	if _, definite := ExcludedDefinite(d, account, e.l.Root); definite {
 		problems[CodeBreakglassExcluded] = true
 	}
+	// As for the probe account (checkProbeAccountFull): absent is sshd's
+	// default, yes.
+	if v := d.One("pubkeyauthentication"); v != "" && v != "yes" {
+		problems[CodeBreakglassConfigNotEffective] = true
+	}
 	if block && blockEffectiveIn(e.l, d, account) != nil {
 		problems[CodeBreakglassConfigNotEffective] = true
 	}
+}
+
+// breakglassFilesTrust reports whether the break-glass files of g can let
+// a certificate in: a key line in the CA list as caKey reads it (an
+// unparsable line trusts no key), the KRL present (sshd refuses every key
+// while RevokedKeys names a missing file, 03-14's sshd facts), and the
+// break-glass principal in the principals file.
+func breakglassFilesTrust(g *Generation) bool {
+	keys := false
+	for _, l := range lines(g.Files[BreakglassCAFile]) {
+		if k, ok := caKey(l); ok && strings.HasPrefix(k, "key:") {
+			keys = true
+			break
+		}
+	}
+	_, krl := g.Files[BreakglassKRLFile]
+	return keys && krl && lineSet(g.Files[BreakglassPrincipalsFile], principalLine)[certpkg.BreakglassPrincipal]
 }
 
 // CheckBreakglass is the account check of the emergency account cfg
