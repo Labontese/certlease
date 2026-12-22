@@ -5,13 +5,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/Labontese/certlease/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/cert"
 )
 
 // TestBreakglassAccountFlag (03-14, review of PR #185): preflight and
@@ -60,8 +64,9 @@ esac
 
 // bgAgentHost is a host for preflight and check under a temporary root:
 // the fake sshd, an sshd_config, an ssh-keygen and a state directory; with
-// bg, generation 1 holds a break-glass CA list, current names it, and
-// passwd has no emergency account. It returns the commands' flags.
+// bg, generation 1 holds the break-glass files (a CA key line, a zero-byte
+// KRL and the break-glass principal), current names it, and passwd has no
+// emergency account. It returns the commands' flags.
 func bgAgentHost(t *testing.T, bg bool) []string {
 	t.Helper()
 	base := t.TempDir()
@@ -83,7 +88,13 @@ func bgAgentHost(t *testing.T, bg bool) []string {
 	}
 	if bg {
 		l := apply.Layout{Root: root, StateDir: state}
-		write(filepath.Join(l.Gen(1), apply.BreakglassCAFile), "", 0o600)
+		pub, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)).Public())
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(l.Gen(1), apply.BreakglassCAFile), string(ssh.MarshalAuthorizedKey(pub)), 0o600)
+		write(filepath.Join(l.Gen(1), apply.BreakglassKRLFile), "", 0o600)
+		write(filepath.Join(l.Gen(1), apply.BreakglassPrincipalsFile), cert.BreakglassPrincipal+"\n", 0o600)
 		write(filepath.Join(state, "generations", "1.json"), `{"generation":1,"files":{}}`+"\n", 0o600)
 		if err := os.Symlink("gen/1", l.Current()); err != nil {
 			t.Fatal(err)
