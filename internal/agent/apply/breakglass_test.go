@@ -5,6 +5,7 @@ package apply
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -1744,6 +1745,116 @@ func TestApplyBreakglass(t *testing.T) {
 					t.Fatal(p[0])
 				}
 			})
+		}
+	})
+	// The fourth round (orchestrator decision 2026-12-22): the break-glass
+	// files are in the generation even while the block is withheld, so a
+	// foreign line naming them trusts the break-glass CA for another
+	// account. D-07 runs before a swap that brings the CA list in, and
+	// before a write that adds the block.
+	foreignBG := func(b *bgH) {
+		other := filepath.Join(b.l.DropInDir(), "50-other.conf")
+		b.writeRootFile(strings.TrimPrefix(other, b.l.Root+"/"), []byte("Match User deploy\n\tTrustedUserCAKeys "+bgPaths(b.l)["trustedusercakeys"]+"\n"), 0o644)
+	}
+	const noBGAccount = "nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin"
+	t.Run("withheld_addition_refused_by_foreign_line", func(t *testing.T) {
+		t.Parallel()
+		b := newBGHost(t, false, noBGAccount)
+		foreignBG(b)
+		before := b.current()
+		b.offer(k1)
+		_, err := b.apply()
+		var pe *PreflightError
+		if !errors.As(err, &pe) || b.current() != before {
+			t.Fatalf("a withheld addition beside a foreign line naming the break-glass CA list: %v, current %d (before %d)", err, b.current(), before)
+		}
+		if g := b.inForce(t); holdsBreakglass(g) {
+			t.Fatal("the refused addition put the break-glass files in force")
+		}
+		b.wantNoBlock(t, "after the refusal")
+	})
+	t.Run("hostcerts_released_block", func(t *testing.T) {
+		// A withheld block stops being withheld (passwd fixed): HostCerts
+		// writes it only while no foreign trust line is read.
+		t.Parallel()
+		for name, foreign := range map[string]bool{"foreign_line": true, "no_foreign_line": false} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := newBGHost(t, false, noBGAccount)
+				b.offer(k1)
+				if r := b.mustApply(); r.BreakglassWithheld != "breakglass_account_missing" {
+					t.Fatalf("breakglass_withheld %q, want breakglass_account_missing", r.BreakglassWithheld)
+				}
+				if foreign {
+					foreignBG(b)
+				}
+				b.writePasswd("root:x:0:0:root:/root:/bin/bash\n" + probeLogin + "\ndeploy:x:1000:1000::/home/deploy:/bin/bash\n" + bgLogin + "\n")
+				if err := os.Mkdir(b.l.Outbox(), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				r, err := HostCerts(context.Background(), b.cfg, b.l)
+				if err != nil {
+					t.Fatalf("HostCerts: %v (%+v)", err, r)
+				}
+				doc, err := json.Marshal(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				recorded := strings.Contains(string(doc), `"breakglass_withheld":"breakglass_config_not_effective"`)
+				if foreign {
+					b.wantNoBlock(t, "HostCerts beside a foreign line")
+					if !recorded {
+						t.Fatalf("HostCerts' report %s does not record breakglass_config_not_effective", doc)
+					}
+					return
+				}
+				b.wantBlock(t, "HostCerts with no foreign line", k1)
+				if recorded {
+					t.Fatalf("HostCerts' report %s records breakglass_config_not_effective", doc)
+				}
+			})
+		}
+	})
+	t.Run("dropdue_never_adds_breakglass_files", func(t *testing.T) {
+		// dropDue lands a drop while the accepted bundle has the field and
+		// current lacks the files: the drop brings no break-glass file in.
+		t.Parallel()
+		f := newFixture(t)
+		h := newTestHost(t, f)
+		h.cfg.Exec = matchRunner{h: h}
+		old := seedKey(t, seedDrainOld)
+		h.useBundle(3, f.withBundle(3, func(bu *trust.Bundle) {
+			f.drainingCA(trust.RoleUser, old, drainAt)(bu)
+			bu.Breakglass = bgEntry(k1)
+		}))
+		h.installed("role:ops")
+		for _, n := range bgTrio {
+			if err := os.Remove(filepath.Join(h.l.Current(), n)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w, err := h.engine().wantDropIn()
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, h.l.DropIn(), w.Bytes)
+		before := h.current()
+		h.clock.advance(2 * time.Hour)
+		h.publishUnverifiedKRL()
+		if _, err := h.apply(); !errors.Is(err, state.ErrKRL) {
+			t.Fatalf("the refused capture past the end: %v, want krl_not_verified", err)
+		}
+		if h.current() == before {
+			t.Fatal("the drop did not land")
+		}
+		g, err := readGeneration(h.l.Gen(h.current()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range bgTrio {
+			if _, ok := g.Files[n]; ok {
+				t.Fatalf("the drop brought %s in", n)
+			}
 		}
 	})
 }
