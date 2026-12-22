@@ -1993,6 +1993,88 @@ func TestBreakglassAccount(t *testing.T) {
 			wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
 		})
 	})
+	// Review of PR #187: the block is in force, but the break-glass files
+	// it names let no certificate in, or sshd offers the account no public
+	// key login. Each is breakglass_config_not_effective.
+	t.Run("files_in_force_trust_no_key", func(t *testing.T) {
+		t.Parallel()
+		// Each case replaces one file of the generation in force, or
+		// removes it (nil content).
+		for name, edit := range map[string]struct {
+			file    string
+			content []byte
+		}{
+			"no_key_line":        {BreakglassCAFile, []byte("# certlease: no key\n\n")},
+			"unparsable_line":    {BreakglassCAFile, []byte("not-a-key\n")},
+			"krl_missing":        {BreakglassKRLFile, nil},
+			"principals_missing": {BreakglassPrincipalsFile, nil},
+			"principal_absent":   {BreakglassPrincipalsFile, []byte(breakglassHeader + "deploy\n")},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := usableBG(t)
+				b.offer(k1)
+				b.mustApply()
+				b.wantBlock(t, "added", k1)
+				wantBG(t, b, heartbeat.BreakglassUsable, bgAccount)
+				p := filepath.Join(b.l.Current(), edit.file)
+				if err := os.Remove(p); err != nil {
+					t.Fatal(err)
+				}
+				if edit.content != nil {
+					writeFile(t, p, edit.content)
+				}
+				wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+			})
+		}
+	})
+	t.Run("rollback_keeping_rotation_trusts_no_key", func(t *testing.T) {
+		// A key 1 to key 2 rotation whose self-test fails rolls back
+		// through RollbackKeeping, which keeps only the lines current and
+		// last-good share: the break-glass CA list in force is there but
+		// empty, so the block stays and no break-glass login can succeed.
+		t.Parallel()
+		k2 := bgKey(t, 1)
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		b.wantBlock(t, "added", k1)
+		// The fake sshd stalls the self-test while current trusts key 2.
+		b.cfg.Fault = func(string) error {
+			dir, err := filepath.EvalSymlinks(b.l.Current())
+			if err != nil {
+				return err
+			}
+			g, err := readGeneration(dir)
+			b.sshd.setStall(err == nil && bgTrusts(g, k2))
+			return nil
+		}
+		b.offer(k2)
+		r, err := b.apply()
+		if err == nil || !r.Rollback {
+			t.Fatalf("the rotation did not roll back: %v, %+v", err, r)
+		}
+		b.cfg.Fault = nil
+		b.sshd.setStall(false)
+		g := b.inForce(t)
+		if _, ok := g.Files[BreakglassCAFile]; !ok || bgTrusts(g, k1) || bgTrusts(g, k2) {
+			t.Fatalf("after the rollback the break-glass CA list in force is %q, want present and trusting neither key", g.Files[BreakglassCAFile])
+		}
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+	})
+	t.Run("pubkey_authentication_off", func(t *testing.T) {
+		// A foreign Match all, or a later global line, turns public key
+		// login off for the account while the block is in force.
+		t.Parallel()
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		b.wantBlock(t, "added", k1)
+		b.run.mu.Lock()
+		b.run.match = map[string]map[string]string{bgAccount: {"pubkeyauthentication": "no"}}
+		b.run.mu.Unlock()
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+	})
 	// checked applies the break-glass key to b, wants the block written,
 	// and the check to report problems.
 	checked := func(t *testing.T, b *bgH, problems ...string) {
