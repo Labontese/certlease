@@ -526,6 +526,14 @@ func (e *engine) swapCurrent(ctx context.Context, target *Generation, mode swapM
 	if err := e.replaceLink(e.l.Current(), paths.GenLink(target.N)); err != nil {
 		return err
 	}
+	// A swap that adds or removes the break-glass CA list has a fault point
+	// right after its rename (03-14, review of PR #185): current names the
+	// new generation while the drop-in is the one ordered against it.
+	if holdsBreakglass(cur) != holdsBreakglass(target) {
+		if err := e.fault("linked"); err != nil {
+			return err
+		}
+	}
 	return e.recordSwap(target.N)
 }
 

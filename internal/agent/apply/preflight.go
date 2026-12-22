@@ -636,7 +636,26 @@ func (e *engine) preflightApply(v *state.Verified, g *Generation) error {
 	if err != nil {
 		return err
 	}
-	if lg.kind != linkNone && bytes.Equal(old, w.Bytes) {
+	// A break-glass addition writes the drop-in's Match block after its
+	// swap (wantDropIn follows the generation in force): the preflight
+	// checks the drop-in with the block g calls for, before anything is
+	// swapped (03-14, review of PR #185). A removal keeps wantDropIn's.
+	want := w.Bytes
+	if a, _ := e.breakglassFor(g); a != "" {
+		spec := w.Spec
+		spec.Breakglass = a
+		want = DropIn(e.l, spec)
+	}
+	// A swap that brings the break-glass CA list in runs the check
+	// whatever the drop-in's bytes (fourth round, 2026-12-22): the files
+	// are in force even while the block is withheld, and a foreign line
+	// naming them would trust the break-glass CA for another account.
+	inForce, cl, err := e.readCurrent()
+	if err != nil || cl.kind != linkAgent {
+		inForce = nil // no generation of the agent's in force: the check runs
+	}
+	brings := holdsBreakglass(g) && !holdsBreakglass(inForce)
+	if lg.kind != linkNone && bytes.Equal(old, want) && !brings {
 		return nil
 	}
 	if bytes.Equal(old, trialDropIn(e.l)) {
@@ -656,7 +675,7 @@ func (e *engine) preflightApply(v *state.Verified, g *Generation) error {
 		// and activateDropIn checks the result: the graph evaluates that
 		// file, so the edit is repaired, never refused (D-R2; PR #68 review
 		// fix round 2, P1).
-		own = w.Bytes
+		own = want
 	}
 	hits, problems := trustSettingHits(e.l, e.cfg.SSHDConfig, own)
 	for _, f := range problems {
@@ -673,7 +692,7 @@ func (e *engine) preflightApply(v *state.Verified, g *Generation) error {
 		default:
 			foreignFindings(e.l, e.dump, hits, nil, nil, r)
 		}
-	case old == nil || bytes.Equal(old, w.Bytes) || lg.kind != linkNone:
+	case old == nil || bytes.Equal(old, want) || lg.kind != linkNone:
 		// Once a generation of the agent's is last-good, 00-certlease.conf
 		// is the agent's own file: bytes that differ from DropIn are drift
 		// writeDropIn repairs (kept as dropin.prev, sshd -t, the sshd -T

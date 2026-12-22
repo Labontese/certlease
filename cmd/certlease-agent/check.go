@@ -24,6 +24,7 @@ func init() {
 
 const checkUsage = `usage: certlease-agent check [--root DIR] [--state-dir DIR]
        [--sshd PATH] [--sshd-config PATH] [--probe-account NAME]
+       [--breakglass-account NAME]
 
 Compares sshd -T, and sshd -T -C for every managed account, with the
 agent's drop-in, and re-hashes the generation current names against its

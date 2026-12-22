@@ -25,6 +25,7 @@ func init() {
 
 const preflightUsage = `usage: certlease-agent preflight [--root DIR] [--state-dir DIR] [--spool DIR]
        [--sshd PATH] [--sshd-config PATH] [--ssh-keygen PATH] [--probe-account NAME]
+       [--breakglass-account NAME]
 
 Checks whether the agent can manage this host's sshd without editing
 sshd_config (D-07), and prints the findings as JSON. It changes nothing but

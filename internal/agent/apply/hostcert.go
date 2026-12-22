@@ -50,6 +50,9 @@ type HostCertReport struct {
 	// Due is the earliest time the step has something to do again (the
 	// zero time for none known).
 	Due time.Time `json:"due"`
+	// BreakglassWithheld is the account guard's code while the drop-in's
+	// break-glass Match block is withheld (03-14), as Report has it.
+	BreakglassWithheld string `json:"breakglass_withheld,omitempty"`
 }
 
 // HostCerts is the host-certificate step (03-09, AGENT-06, D-16, D1): its
@@ -98,6 +101,7 @@ func HostCerts(ctx context.Context, cfg Config, l Layout) (*HostCertReport, erro
 		}
 	}()
 	err := e.hostCerts(ctx, r)
+	r.BreakglassWithheld = e.report.BreakglassWithheld
 	return r, err
 }
 
