@@ -66,7 +66,10 @@ func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	cfg := apply.Config{SSHD: sshd, SSHDConfig: config, SSHKeygen: keygen, Log: stderr}
 	probe.apply(&cfg)
-	report, err := apply.Check(ctx, cfg, apply.Layout{Root: filepath.Clean(*svc.root), StateDir: filepath.Clean(*stateDir)})
+	l := apply.Layout{Root: filepath.Clean(*svc.root), StateDir: filepath.Clean(*stateDir)}
+	report, err := apply.Check(ctx, cfg, l)
+	// The break-glass line (03-14) on stderr, report only: no drift.
+	defer printBreakglass(ctx, cfg, l, stderr)
 	if err != nil {
 		return &exitError{code: 2, err: err}
 	}

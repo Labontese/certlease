@@ -107,6 +107,12 @@ func (s serviceFlags) resolve(ctx context.Context, stderr io.Writer) (sshd, conf
 	return sshd, config, keygen, reload, nil
 }
 
+// printBreakglass prints the emergency account's check (apply.CheckBreakglass)
+// as one line on stderr (03-14), after the command's report.
+func printBreakglass(ctx context.Context, cfg apply.Config, l apply.Layout, stderr io.Writer) {
+	_, _ = fmt.Fprintln(stderr, apply.BreakglassLine(apply.CheckBreakglass(ctx, cfg, l)))
+}
+
 func or(a, b string) string {
 	if a != "" {
 		return a
@@ -157,6 +163,9 @@ func runPreflight(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		cfg.Spool = filepath.Clean(*spoolDir)
 	}
 	report, err := apply.Preflight(ctx, cfg, l)
+	// The break-glass line (03-14) on stderr, report only: stdout stays the
+	// JSON report, and the exit status does not count it.
+	defer printBreakglass(ctx, cfg, l, stderr)
 	if err != nil {
 		return &exitError{code: 2, err: err}
 	}

@@ -113,7 +113,9 @@ func safe(s string) string { return heartbeat.Sanitize(s, len(s)) }
 // From 03-12d it also shows the live count of the user CA keys
 // (userCAKeysLive), each draining CA entry of the verified bundle, the
 // agent's version and bundle_behind, all at the client's clock
-// (trustClock).
+// (trustClock). From 03-14 each host has a break-glass note (usable, NOT
+// USABLE with its problems, or -), and a configured but unusable
+// emergency account is an alert.
 func runHostStatus(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("host status", flag.ContinueOnError)
 	fset.SetOutput(stderr)
@@ -446,6 +448,11 @@ func renderHostsStatus(a *serverclient.HostsStatusAnswer, bundle *trust.Bundle, 
 			if st.ProbeDetail != "" {
 				alerts = append(alerts, "probe: "+safe(st.ProbeDetail))
 			}
+			// The emergency account's check (03-14): a configured but
+			// unusable account is an alert; the note follows the row.
+			if bg := st.Breakglass; bg != nil && bg.State != heartbeat.BreakglassUsable {
+				alerts = append(alerts, "break-glass: not usable")
+			}
 			if r.SeqRegressed {
 				alerts = append(alerts, "seq_regressed")
 				notes = append(notes, fmt.Sprintf("%s: seq_regressed: its heartbeats carry a seq below the stored one (its state was reset after its clock ran ahead); the status shown is the stored one until its seq passes it", r.Name))
@@ -460,6 +467,13 @@ func renderHostsStatus(a *serverclient.HostsStatusAnswer, bundle *trust.Bundle, 
 		if t, err := time.Parse(time.RFC3339, r.IdentityRotatedAt); err == nil && now.Sub(t) <= identityRotationShown {
 			alerts = append(alerts, "identity rotated "+age(now.Sub(t))+" ago")
 		}
+		// Every host's break-glass report (03-14), "-" for none: no
+		// break-glass CA in force, an agent before 03-14, or no heartbeat.
+		var bg *heartbeat.Breakglass
+		if r.Heartbeat != nil {
+			bg = r.Heartbeat.Status.Breakglass
+		}
+		notes = append(notes, r.Name+": break-glass: "+heartbeat.BreakglassText(bg))
 		if len(alerts) == 0 {
 			alerts = []string{"-"}
 		}

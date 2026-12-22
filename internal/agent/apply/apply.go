@@ -2746,27 +2746,19 @@ func (e *engine) breakglassFor(g *Generation) (account, withheld string) {
 	return a, ""
 }
 
-// breakglassInForce is breakglassFor of the generation current names (none
-// for a current that is not the agent's or does not read), with a withheld
+// breakglassInForce is the guard's decision (breakglassDecision: breakglassFor
+// of the generation current names, none for a current that is not the
+// agent's or does not read, then foreignTrustBeforeBlock), with a withheld
 // block recorded in the report and logged when its code first appears in
-// the run. Every write of the drop-in takes the block's account from here
+// the run. The account check (breakglassStatus) reports the same decision.
+// Every write of the drop-in takes the block's account from here
 // (wantDropIn, writeDropInSpec, activateDropIn, restoreDropIn and the
 // pre-repair through wantDropIn), so a block the drop-in on disk lacks is
 // added only after foreignTrustBeforeBlock: on a path that cannot refuse
 // (HostCerts, a rollback's restore) the block stays out, recorded as
 // breakglass_config_not_effective (fourth round, 2026-12-22).
 func (e *engine) breakglassInForce() string {
-	cur, l, err := e.readCurrent()
-	if err != nil || l.kind != linkAgent {
-		return ""
-	}
-	a, withheld := e.breakglassFor(cur)
-	where := ""
-	if a != "" {
-		if where = e.foreignTrustBeforeBlock(a); where != "" {
-			a, withheld = "", CodeBreakglassConfigNotEffective
-		}
-	}
+	_, a, withheld, where := e.breakglassDecision()
 	if e.report != nil {
 		if withheld != "" && e.report.BreakglassWithheld != withheld {
 			if withheld == CodeBreakglassConfigNotEffective && where == "" {
@@ -3184,7 +3176,13 @@ func (e *engine) checkBlockEffective(ctx context.Context, account, laddr, lport 
 	if err != nil {
 		return err
 	}
-	want := breakglassValues(e.l)
+	return blockEffectiveIn(e.l, d, account)
+}
+
+// blockEffectiveIn is checkBlockEffective's check of d, sshd -T -C's dump
+// for account; the account check (breakglassStatus) uses it too.
+func blockEffectiveIn(l Layout, d Dump, account string) error {
+	want := breakglassValues(l)
 	for _, k := range trustKeywords {
 		if got := d.One(k); got != want[k] {
 			return fmt.Errorf("%w: sshd -T -C user=%s reports %s %q, want %q; the drop-in's break-glass Match block is not in force for that account", ErrDropInNotEffective, account, k, got, want[k])
