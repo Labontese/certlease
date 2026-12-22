@@ -646,7 +646,16 @@ func (e *engine) preflightApply(v *state.Verified, g *Generation) error {
 		spec.Breakglass = a
 		want = DropIn(e.l, spec)
 	}
-	if lg.kind != linkNone && bytes.Equal(old, want) {
+	// A swap that brings the break-glass CA list in runs the check
+	// whatever the drop-in's bytes (fourth round, 2026-12-22): the files
+	// are in force even while the block is withheld, and a foreign line
+	// naming them would trust the break-glass CA for another account.
+	inForce, cl, err := e.readCurrent()
+	if err != nil || cl.kind != linkAgent {
+		inForce = nil // no generation of the agent's in force: the check runs
+	}
+	brings := holdsBreakglass(g) && !holdsBreakglass(inForce)
+	if lg.kind != linkNone && bytes.Equal(old, want) && !brings {
 		return nil
 	}
 	if bytes.Equal(old, trialDropIn(e.l)) {

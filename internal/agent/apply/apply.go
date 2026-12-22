@@ -1407,6 +1407,14 @@ func (e *engine) dropDue(ctx context.Context, stored *state.Stored, cause error)
 			delete(g.Files, name)
 		}
 	}
+	// The drop never brings the break-glass files in (fourth round,
+	// 2026-12-22): that is forward's swap, behind the D-07 check
+	// (preflightApply), which a drop does not wait on.
+	if !holdsBreakglass(cur) {
+		for _, name := range []string{BreakglassCAFile, BreakglassPrincipalsFile, BreakglassKRLFile} {
+			delete(g.Files, name)
+		}
+	}
 	e.logf("WARNING %v; a draining CA key past its end leaves user_ca_keys from the accepted state", cause)
 	g.N = e.allocGeneration()
 	if err := e.installGeneration(g); err != nil {
@@ -2647,15 +2655,21 @@ func DropIn(l Layout, s DropInSpec) []byte {
 		b += "HostCertificate " + p + "\n"
 	}
 	if s.Breakglass != "" {
-		b += "Match User " + s.Breakglass + "\n" +
-			"\tTrustedUserCAKeys " + filepath.Join(cur, BreakglassCAFile) + "\n" +
-			"\tRevokedKeys " + filepath.Join(cur, BreakglassKRLFile) + "\n" +
-			"\tAuthorizedPrincipalsFile " + filepath.Join(cur, BreakglassPrincipalsFile) + "\n" +
-			"\tAuthenticationMethods publickey\n" +
-			"\tAuthorizedKeysFile none\n" +
-			"\tAuthorizedKeysCommand none\n"
+		b += breakglassBlock(l, s.Breakglass)
 	}
 	return []byte(b)
+}
+
+// breakglassBlock is the drop-in's closing Match block for account.
+func breakglassBlock(l Layout, account string) string {
+	cur := l.Current()
+	return "Match User " + account + "\n" +
+		"\tTrustedUserCAKeys " + filepath.Join(cur, BreakglassCAFile) + "\n" +
+		"\tRevokedKeys " + filepath.Join(cur, BreakglassKRLFile) + "\n" +
+		"\tAuthorizedPrincipalsFile " + filepath.Join(cur, BreakglassPrincipalsFile) + "\n" +
+		"\tAuthenticationMethods publickey\n" +
+		"\tAuthorizedKeysFile none\n" +
+		"\tAuthorizedKeysCommand none\n"
 }
 
 // CheckBreakglassAccount refuses, at start and before anything is read or
@@ -2735,24 +2749,61 @@ func (e *engine) breakglassFor(g *Generation) (account, withheld string) {
 // breakglassInForce is breakglassFor of the generation current names (none
 // for a current that is not the agent's or does not read), with a withheld
 // block recorded in the report and logged when its code first appears in
-// the run.
+// the run. Every write of the drop-in takes the block's account from here
+// (wantDropIn, writeDropInSpec, activateDropIn, restoreDropIn and the
+// pre-repair through wantDropIn), so a block the drop-in on disk lacks is
+// added only after foreignTrustBeforeBlock: on a path that cannot refuse
+// (HostCerts, a rollback's restore) the block stays out, recorded as
+// breakglass_config_not_effective (fourth round, 2026-12-22).
 func (e *engine) breakglassInForce() string {
 	cur, l, err := e.readCurrent()
 	if err != nil || l.kind != linkAgent {
 		return ""
 	}
 	a, withheld := e.breakglassFor(cur)
+	where := ""
+	if a != "" {
+		if where = e.foreignTrustBeforeBlock(a); where != "" {
+			a, withheld = "", CodeBreakglassConfigNotEffective
+		}
+	}
 	if e.report != nil {
 		if withheld != "" && e.report.BreakglassWithheld != withheld {
-			where := ""
-			if withheld == CodeBreakglassConfigNotEffective {
-				where = " (" + earlierMatchOverride(e.l, e.cfg.SSHDConfig, e.breakglassAccount()) + ")"
+			if withheld == CodeBreakglassConfigNotEffective && where == "" {
+				where = earlierMatchOverride(e.l, e.cfg.SSHDConfig, e.breakglassAccount())
+			}
+			if where != "" {
+				where = " (" + where + ")"
 			}
 			e.logf("WARNING %s%s: the drop-in's Match block for %s is withheld; the break-glass files stay in force unused", withheld, where, e.breakglassAccount())
 		}
 		e.report.BreakglassWithheld = withheld
 	}
 	return a
+}
+
+// foreignTrustBeforeBlock is why the block for account may not be added
+// ("" when it may): while the drop-in on disk lacks that block, D-07's
+// check (trustSettingHits over the configuration) must find no trust
+// setting outside the agent's drop-in and read every file it names. A
+// drop-in that already holds the block passed it when the block was
+// written.
+func (e *engine) foreignTrustBeforeBlock(account string) string {
+	old, err := e.readDropIn()
+	if err != nil {
+		return err.Error()
+	}
+	if bytes.HasSuffix(old, []byte(breakglassBlock(e.l, account))) {
+		return ""
+	}
+	hits, problems := trustSettingHits(e.l, e.cfg.SSHDConfig, nil)
+	switch {
+	case len(hits) > 0:
+		return fmt.Sprintf("%s:%d sets %q, a trust setting outside the agent's drop-in", hits[0].File, hits[0].Line, hits[0].Text)
+	case len(problems) > 0:
+		return problems[0].Message
+	}
+	return ""
 }
 
 // blockBeforeSwap keeps the order of the drop-in's Match block against
