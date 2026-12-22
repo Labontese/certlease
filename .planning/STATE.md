@@ -3,8 +3,8 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-14-PLAN.md: P1 to P4 and P6 merged (B1, the sshd facts for a break-glass Match block, #175; B4, the kbg1 key ID and the break-glass profile, #176; B2, the bundle's optional break-glass key, #177; B3, the break-glass key in the installation's key set and never online in the signer and audit, also for break-glass keys of earlier bundles, #178; B6a, the three break-glass files in every rendered generation, #179). P5 and P7 open; P5 is slice Bsk: sk-ed25519 and sk-ecdsa256 break-glass keys with custody fido only, signed by cert.Build only under the break-glass profile while CheckCAKey keeps refusing sk keys, and proven with sk-dummy through ssh-agent on both OpenSSH builds; P7 is slice B6b, the drop-in's Match block (03-14-SUMMARY, Bsk and B6a). 03-13c is complete (O9 and O10 merged, #173), and KEY-08 is complete; 03-13d moved to Phase 6 on 2026-12-17; 03-14 stays open until B11 (P11), which completes BREAK-01"
-last_updated: "2026-12-21T18:45:38.000Z"
+stopped_at: "03-14-PLAN.md: P1 to P7 merged (B1, the sshd facts for a break-glass Match block, #175; B4, the kbg1 key ID and the break-glass profile, #176; B2, the bundle's optional break-glass key, #177; B3, the break-glass key in the installation's key set and never online in the signer and audit, also for break-glass keys of earlier bundles, #178; B6a, the three break-glass files in every rendered generation, #179; B6b, the drop-in's Match block and the account guard, #185; Bsk, sk (FIDO) break-glass keys proven with sk-dummy on both OpenSSH builds, #186). P8 open: slice B7, the break-glass account check in the heartbeat, preflight, check and host status (03-14-SUMMARY, B7). Next: P9, slices B5 and B8, the CLI. 03-13c is complete (O9 and O10 merged, #173), and KEY-08 is complete; 03-13d moved to Phase 6 on 2026-12-17; 03-14 stays open until B11 (P11), which completes BREAK-01"
+last_updated: "2026-12-22T20:57:26.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
 state_head: cd1c98795c963feba8894048b12d113b32caecb8

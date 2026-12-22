@@ -5,12 +5,12 @@ subsystem: agent
 tags: [break-glass, sshd, match-block, e2e]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
+provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
-  tasks: 6         # B1, B2, B3, B4 and B6a merged (#175, #177, #178, #176, #179); Bsk in P5, open
-  commits: 22      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), and P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  tasks: 8         # B1, B2, B3, B4, B6a, Bsk and B6b merged (#175, #177, #178, #176, #179, #186, #185); B7 in P8, open
+  commits: 36      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, and P8's 3 (B7 RED, B7 GREEN and this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -817,7 +817,7 @@ golangci-lint v2.14.0 on `./internal/cert/`, under GOOS linux, windows and darwi
 - **signcert_guard_test.go** is unchanged. It is in the plan's file list, but the guard needed nothing there.
 - **Size.** 873 changed lines against the base (846 added, 27 removed, in 4 files), the same with and without `.planning`. The second round alone is 357 lines (301 added, 56 removed). The total is above the 300-500 estimate and under the stop rule.
 
-## Bsk: sk (FIDO) break-glass keys, proven with sk-dummy (P5)
+## Bsk: sk (FIDO) break-glass keys, proven with sk-dummy (P5, #186)
 
 Full process. Base `8e3f809c715432378d6e1a93593ca708dbd2d348` (main after #178). Branch
 `p03/14-p5-sk`. The checkpoint after B1 is clear: both builds accept a certificate from an
@@ -998,6 +998,19 @@ every site.
     `addGeneration`'s roots, break-glass and bundle-key checks (verify.go); the machine key
     against the bundle and the break-glass keys (machineissue.go); the probe key against them
     (probeissue.go); the key-revocation lookup (revoke.go).
+  - Added in the review fix round (below), as recorded after #186 merged:
+    - audit: `installAt`'s check of every root, the break-glass key and every admin against
+      the logged generations (`generationRegistry.checkNotGeneration`, verify.go);
+      `addGeneration`'s `cert.CheckCAKey` on every `ca_generation` key, and its generation
+      registry (`generationRegistry.keys`) keyed by signing identity
+      (`trust.SigningIdentityOfWire`);
+    - cert: `CheckSubjectKey` (validate.go), through the unexported `signingIdentity` with
+      `trust.SigningIdentity`'s mapping;
+    - the probe-key comparisons against the request's host key and the directory's host and
+      machine keys: the signer's `probeKeyUsable` (probeissue.go) and audit's `checkProbeKey`
+      (probeissue.go);
+    - trust: `SigningIdentity(nil)` returns what `SigningIdentityOfWire(nil)` returns instead
+      of panicking.
 - `Marshal()`-keyed comparisons in these four packages left on the wire encoding, and why:
   - Checks that grant or bind, where an identity would widen what is accepted:
     `CAKeyTrustedAt` (castate.go); the signer match in `requireSigners` (trust verify.go); the
@@ -1009,7 +1022,11 @@ every site.
   - Consistency of stored and logged rows with each other or with the key in force:
     `checkCAKeysGeneration1` and the generation-row matches in the signer's trust.go;
     logstate.go's key-in-force, ca_generation and row checks; rotate.go's row match in
-    force; audit's `keyChange`, generation-row, log-key and ops-key matches.
+    force; audit's generation-row, log-key and ops-key matches, the row match in
+    `generationRegistry.keyChange` among them. (Corrected after #186: `keyChange`'s lookup
+    of the label its refusal names goes through the identity-keyed registry,
+    `generationRegistry.keys`; only its match against the logged generation rows stays on
+    the encoding.)
   - KRL contents: krl.go's sections, parse.go, recovery.go, audit's revoke.go entry checks,
     and the check in rotate.go that a new generation's key is not revoked by key. A KRL
     revokes an exact blob, and sshd matches it so.
@@ -1552,3 +1569,751 @@ Changed lines against b1676ff, without .planning (728a336, 58dab86, 9049d6e, c90
 - swap.go: 17 insertions, 19 deletions.
 
 go.mod and go.sum are unchanged.
+
+## B6b: the break-glass Match block and the account guard (P7, #185)
+
+Base: `8e3f809c715432378d6e1a93593ca708dbd2d348` (main after #178). Branch `p03/14-p7-match`.
+Full process (owner decision Q4): RED first, numbered mutants, a full review later.
+
+Commits:
+- b8494db (RED);
+- 8a72560 (GREEN);
+- a19672b and 3ab1cd4 (first fix round);
+- 262bf46 and 07aeaa1 (second fix round);
+- 52a4e6f (test), 615b27a (fix) and 9156b11 (test, a lint fix) (third fix round, after
+  PR #185);
+- 535cff0 (test) and 809b4c6 (fix) (fourth round, on the item the third round left open).
+
+**Owner and orchestrator decisions (deviations from the plan's task text).**
+- **2026-12-21, the block follows the file.** The plan says the block is written "while the bundle
+  has the field". Instead, the block follows the presence of `breakglass_ca_keys` in the
+  generation in force, empty or not (T-03-520), so an intermediate whose break-glass CA list is
+  empty still has the block.
+- **2026-12-21, the invariant.** The ordering invariant reads "the drop-in never names a CA list
+  the generation in force lacks". A missing `breakglass.krl` beside an empty CA list is accepted.
+  The crash-point leaves assert this wording (`bgMissing` in the test file).
+- **The probe gate.** The first decision of 2026-12-21 had `classify` hold a break-glass addition
+  on a host with no `principals/` account. The first B6b run showed that such an addition never
+  passes the gate: the probe needs the probe account's principals file, and only a host with
+  accounts has one.
+  - The owner then decided that the gate holds a break-glass addition only where the probe can
+    run, that is, on a host whose generation has `principals/` accounts, as any widening there.
+  - On a host with none, the addition is trust-only. It still waits LoginGraceTime plus 30 s and
+    must pass the `sshd -T -C` check of the block.
+  - `classify` and probegate.go are unchanged against the base.
+- **E2e leaves move to B9.** The e2e leaves for an empty block CA list and for a missing block
+  principals file go to B9 (P10). test/e2e is unchanged.
+- **2026-12-22, owner decisions after PR #185.** In plain words:
+  - **A third block line.** The block also sets `AuthorizedKeysCommand none`, so no keys command
+    can let the emergency account in. `sshd -T -C` must show it for the account.
+    **UNVERIFIED:** that sshd accepts `AuthorizedKeysCommand` inside a Match block on both
+    OpenSSH builds. No FACT covers it yet; B9 (P10) adds one.
+  - **Foreign Match blocks read first.** In sshd's Match pass the first value a matching block
+    sets wins. So a foreign Match block that sshd reads before the agent's, and that may match
+    the account, can override `AuthenticationMethods`, `AuthorizedKeysFile` or
+    `AuthorizedKeysCommand` for connections the loopback probe does not stand for. While such a
+    block exists, the agent withholds its own block and records
+    `breakglass_config_not_effective`.
+    - A `User` criterion is decided as sshd decides it: comma list, `*` and `?`, and a matching
+      `!` pattern means no match.
+    - Every other criterion (Group, Address, Host, LocalAddress, LocalPort, RDomain, All, Exec,
+      or anything unknown) counts as a match, because the agent cannot decide it.
+    - A block read after the agent's does not count.
+  - **The emergency account must be local.** The block is withheld, and
+    `breakglass_account_missing` recorded, when the host's passwd file has no line for the
+    account. A duplicate line, an unparseable line or an unreadable file still withhold it as
+    `breakglass_account_privileged`, as before. This is the reading of "as now for the last
+    three": those three keep their code.
+  - **D-07 on an addition.** The block is written after the addition's swap, so the drop-in
+    check used to skip it. The preflight now checks the drop-in with the block the new
+    generation calls for, before anything is swapped, and refuses as D-07 refuses.
+  - **check and preflight** take `--breakglass-account`, validated as for run and apply.
+- **The test double and "global line".** The brief says the fake sshd must not let a later
+  block replace a value "set by an earlier Match or global line". The global-line half is not
+  followed, because it contradicts sshd's Match semantics:
+  - sshd_config(5) says a matching block's keywords "override those set in the global section";
+  - the agent's own drop-in sets `TrustedUserCAKeys` globally before its own block, and B1's
+    facts show the block winning on both builds.
+  - `matchRunner` lets an earlier Match block (the fake's per-user match map) win, lets the
+    agent's block replace global values, and reads no block under `noInclude`. No existing leaf
+    failed under the new model.
+
+**What changed.**
+- internal/agent/apply/apply.go:
+  - **The block.** `DropIn` renders the closing block when `DropInSpec.Breakglass` is set:
+    `Match User <account>`, then `TrustedUserCAKeys`, `RevokedKeys` and
+    `AuthorizedPrincipalsFile` under `current` naming the three break-glass files, then
+    `AuthenticationMethods publickey`, `AuthorizedKeysFile none` and (third fix round)
+    `AuthorizedKeysCommand none`. The block comes after the sorted HostCertificate lines. The
+    empty spec still renders the 03-05 bytes.
+  - **Where the account comes from.** `wantDropIn` takes the block's account from the generation
+    in force (`breakglassInForce`) in every spec it returns. `writeDropInSpec` and
+    `activateDropIn` (the host-certificate paths) do the same, so a host-certificate write keeps
+    the block.
+  - **The order.**
+    - An addition needs no new step: its swap comes first, and forward's existing `writeDropIn`
+      then writes the block from the generation in force.
+    - Before any swap that removes the break-glass CA list, `blockBeforeSwap` writes the drop-in
+      without the block, checks it with `sshd -t` and reloads sshd.
+    - It reloads even when the drop-in on disk already lacks the block, because a crash may have
+      come between the write and the reload.
+    - It keeps `dropin.prev` and the marker's `dropin_changed` for the run's first change, as
+      `writeDropIn` does.
+    - It runs before forward's Transition, dropDue's, backToLastGood's (rollback and start-up
+      recovery) and both swaps of `recoverToLastGood`.
+  - **Why `settleFailedAddition` has no such step.** It moves from the failed target to `m`, and
+    `m` keeps the break-glass CA list whenever the target holds it:
+    - `m` is either `Intermediate(base, target)` or a generation reused because it has the same
+      content.
+    - `Intermediate` keeps every CA-list name that either side holds, with an empty list when the
+      sides share no key.
+    - The content comparison treats an empty and an absent CA list alike, but compares KRL files
+      byte for byte, an absent file against a zero-byte one included. So a reused generation
+      could lack the list only if it held the target's zero-byte `breakglass.krl` without
+      `breakglass_ca_keys`.
+    - No render makes that shape: every render writes the trio together, and `newerKRL` never
+      counts a zero-byte KRL as newer, so a rollback target never takes one alone.
+    - Even that state would fail closed for the emergency account alone: sshd refuses its login
+      while the block names a missing CA list, and normal access is untouched (T-03-519).
+    - The step was taken out in 07aeaa1, because an untested guard on an unreachable path is not
+      kept.
+  - **The effectiveness check.** In `checkDropInEffective`, with the block in the spec,
+    `sshd -T -C user=<account>` must report the three break-glass paths,
+    `authenticationmethods publickey`, `authorizedkeysfile none` and no principals command
+    (`checkBlockEffective`).
+    - Otherwise the apply refuses with `dropin_not_effective`, naming the account, and rolls back.
+    - With no managed account, the probe account must still show the main paths.
+  - **The account guard.**
+    - `CheckBreakglassAccount` refuses at start (`config_invalid`, `breakglass_account_invalid`)
+      a name outside `directory.ValidAccountName`, or one equal to the probe account, in both
+      directions and with both defaults.
+    - At each render, `breakglassFor` withholds the block as `breakglass_account_mapped` while
+      the generation in force holds `principals/<account>`. This covers an account mapped to a
+      role or a bare one.
+    - It withholds the block as `breakglass_account_privileged` while `<root>/etc/passwd` gives
+      the account uid 0, holds more than one line for it, or cannot be read or parsed. This
+      reuses `checkProbeAccount`'s minimal check.
+    - It withholds the block as `breakglass_account_missing` while passwd lists no such account
+      (third fix round; before, such an account got the block).
+    - It withholds the block as `breakglass_config_not_effective` while `earlierMatchOverride`
+      (configgraph.go, third fix round) finds a foreign Match block that sshd reads before the
+      drop-in, that may match the account and that sets one of the three login keywords.
+      - The walk follows sshd's parse order: each file's lines in turn, the files of an Include
+        line at that line, stopping at the drop-in (counted where its Include's pattern would
+        read it, present or not).
+      - A line in a file that an Include inside such a block reaches counts too.
+      - A configuration the walk cannot read whole counts as well; the preflight refuses it
+        anyway (`sshd_config_unsafe`).
+    - The code goes to the report's `breakglass_withheld`, for B7, and is logged as a warning;
+      for `breakglass_config_not_effective` the warning names the file and line.
+  - **D-07 before an addition's swap (third fix round).** `preflightApply` (preflight.go)
+    compares the drop-in on disk with the one the candidate generation calls for, its block
+    included, so an addition runs the full check, foreign trust settings included, before
+    anything is swapped. A removal keeps the bytes of the generation in force, so a foreign line
+    never holds back a narrowing.
+    - After a crash in an addition, the marker is pending: HostCerts holds (`unfinished`), and
+      the next run's recovery rolls back to a generation without the list.
+  - **The break-glass files are checked, not only the block (fourth round, orchestrator
+    decision 2026-12-22).** This closes the item the third round left open. The three
+    break-glass files are in force with the generation even while the block is withheld. So a
+    foreign configuration line that names one of them for another account would trust the
+    break-glass CA as soon as the generation holds them, with no block written and, with the
+    drop-in unchanged, no D-07 check. Two rules now cover this:
+    - **(a) A swap that brings the files in.** When the candidate generation holds
+      `breakglass_ca_keys` and the generation in force does not, `preflightApply` runs the D-07
+      check whatever the drop-in's bytes, and refuses as D-07 refuses. Nothing is swapped. A
+      first install always runs the full check anyway.
+    - **(b) A write that adds the block.** Every write of the drop-in takes the block's account
+      from `breakglassInForce`: `wantDropIn` (and through it the pre-repair, `restoreDropIn` and
+      apply's drop-in repair), `writeDropInSpec` from HostCerts, and `activateDropIn`. While the
+      drop-in on disk lacks the block, `foreignTrustBeforeBlock` first runs the D-07 check
+      (`trustSettingHits` over the configuration). If it finds a foreign trust setting, or a file
+      it cannot read, the block stays out and `breakglass_config_not_effective` is recorded,
+      with the file and line in the warning. None of these paths refuses. A drop-in that already
+      holds the block passed the check when the block was written.
+    - **A removal never waits on either check.** A swap that removes the list does not trigger
+      (a). Taking the block out needs no check.
+    - **Three readings of the rule (deviations to confirm):**
+      - **dropDue never brings the files in.** When the generation in force lacks
+        `breakglass_ca_keys`, a due drop's new generation leaves out all three break-glass files
+        instead of running the check, so a drop never waits on it. The next forward apply brings
+        them in behind (a).
+      - **A rollback is not checked by (a).** A rollback or a start-up recovery to a last-good
+        that holds the list (the rollback of a removal) is not refused: a rollback must not fail
+        on this, and that list passed (a) when it first came in. The block it restores still
+        goes through (b): on an installed host `restoreDropIn` writes `wantDropIn`'s bytes. Its
+        branch that writes `dropin.prev` verbatim runs only before the first committed install
+        (last-good not the agent's), where that file is the drop-in from before the agent's
+        first write; that branch is unchanged since PR #68.
+      - **Apply's released block withholds instead of refusing.** When the generation in force
+        already holds the list and the reason for withholding goes away on the host (passwd
+        fixed), forward has no swap. Its drop-in repair
+        compares against `wantDropIn`, so with a foreign line the block stays out and the code is
+        recorded, as on HostCerts. Without one, the repair runs `preflightApply` and writes the
+        block.
+    - HostCerts' report now also carries `breakglass_withheld` (`HostCertReport`), so the code
+      recorded on that path reaches B7.
+  - **A fault point after the rename (third fix round).** `swapCurrent` (swap.go) has the fault
+    point `linked` right after the rename, but only for a swap that adds or removes the
+    break-glass CA list. So the crash loops see the state where current already names the new
+    generation, other crash loops keep their indices, and the name does not contain "swap"
+    (a test counts that substring).
+  - **dropDue's guard: a deviation the whole-package race run found.**
+    - B6a's `trio_whole_krl_kept_from_current/accepted_without_current_field` writes the trio
+      into current by hand and leaves the drop-in without a block. That is the agent's own
+      drop-in on a host updated from a build without the block, or in the window after an
+      addition's swap.
+    - dropDue's exact-bytes guard (PR #108) held the due drop there.
+    - `dropInIsWantedButBlock` now also accepts the agent's drop-in without a block while the
+      generation in force calls for one. Such a drop-in names no break-glass file.
+    - The guard never accepts the reverse: a block that the generation in force does not call
+      for.
+  - `DropInSpec`'s comment no longer hands work to 03-14.
+- cmd/certlease-agent/run.go:
+  - `--breakglass-account` (default `certlease-breakglass`) is on `run`, `apply --once` and,
+    since the third fix round, `preflight` and `check` (`addProbeAccountFlag`; their usage
+    lines name it).
+  - It is checked with `apply.CheckBreakglassAccount` before anything is resolved, and copied
+    into `Config.BreakglassAccount`.
+- probegate.go is unchanged. In configgraph.go only the walk above is new:
+  - the agent's own drop-in is already skipped by `trustSettingHits`;
+  - another file's Match trust line is still refused (`foreign_match_trust_keyword_still_refused`).
+
+**Tests** (internal/agent/apply/breakglass_test.go):
+- **The fake sshd.** It answers `sshd -T -C` for the drop-in's Match User block as B1 found both
+  builds do (`matchRunner`).
+- **TestDropInBreakglass:** `no_field_no_block`, `block_after_hostcert_lines` (exact bytes),
+  `dropin_match_names_breakglass_files_only`, `password_and_plain_key_lines_in_block`,
+  `foreign_match_trust_keyword_still_refused`, `hostcert_write_keeps_block`.
+- **TestApplyBreakglass:**
+  - `apply_adds_replaces_removes` (the replacement waits in an intermediate);
+  - `addition_waits_grace_margin` (`host_with_accounts`, `host_without_accounts`);
+  - `addition_held_by_failing_probe_gate/host_with_accounts`;
+  - `addition_lands_on_host_without_accounts`: with the probe gate on and no `principals/`
+    account, the key is in force after the first apply and the wait, with probes
+    `skipped:exempt_trust_only`;
+  - `removal_not_held`.
+  - The guard:
+    - `uid0_account_no_block` (`uid_0`, `duplicate`);
+    - `directory_granted_account_no_block` (`mapped`, `mapped_to_no_role`);
+    - `probe_account_flag_refused` (`probe_account`, `invalid`, `probe_named_alike`,
+      `same_names`);
+    - `match_not_effective_refused`.
+  - The order. At every fault point, after the crash, and through the next start's recovery and
+    apply, neither the drop-in on disk nor the one sshd read last names a missing file:
+    - `crash_after_dropin_before_swap_never_names_missing_file` (an addition: 18 points);
+    - `crash_on_removal_never_names_missing_file` (a removal: 15 points);
+    - `rollback_of_addition_never_names_missing_file`.
+- **Existing B6a leaves (orchestrator decisions).** Only their setup changed; no assertion, golden
+  or harness_test.go line changed.
+  - `TestRollbackBreakglass/trio_whole_krl_kept_from_current`'s `accepted_field_current_without`
+    and `both_with_field` get `matchRunner` (a19672b). Both install a bundle with the field. The
+    product now requires the Match block to be in force for the emergency account, which the
+    plain fake sshd cannot show.
+  - `accepted_field_current_without` also deletes the trio from current by hand after the
+    install. Its precondition now also writes the drop-in the agent renders for that generation
+    (`wantDropIn`, so no block) (262bf46). Before, it left a block naming a CA list the
+    generation in force lacks, a state the agent never produces, and dropDue's unchanged guard
+    rightly refused to land a drop under it.
+
+**RED** (b8494db: apply.go declares only the new names, and `DropIn` ignores the field). The run
+exited 1 on assertions, with no build failure, panic or skip. Every new leaf failed except two:
+- `no_field_no_block`, which holds before the change;
+- `addition_held_by_failing_probe_gate/host_with_accounts`, an existing behaviour.
+
+Sample failures:
+- `block_after_hostcert_lines`: "drop-in";
+- `password_and_plain_key_lines_in_block`: "the block lacks "AuthenticationMethods publickey"";
+- `uid0_account_no_block`: "breakglass_withheld "", want "breakglass_account_privileged"";
+- `match_not_effective_refused`: "an ineffective block: <nil>, rollback false".
+
+The 13 TestIntermediate leaves passed.
+
+**GREEN** (8a72560, no test changed). The plan's B6b verify passed with 43 PASS lines. The
+whole-package race run failed only in `trio_whole_krl_kept_from_current`:
+- `accepted_without_current_field` was fixed in GREEN by the dropDue deviation above;
+- `accepted_field_current_without` and `both_with_field` were left to the fix rounds.
+
+**Fix rounds.**
+- **a19672b**, run on 8a72560's code, exited 1 on assertions:
+  - `addition_lands_on_host_without_accounts` failed with "probe_held: account_is_managed ... probe
+    "skipped:not_ready"";
+  - `accepted_field_current_without` failed with "want the drop landed and committed";
+  - `both_with_field` and `addition_waits_grace_margin/host_without_accounts` (gate off) passed.
+- **3ab1cd4** (`classify` reverted) left only `accepted_field_current_without` failing.
+- **262bf46** made all four tests pass: TestDropInBreakglass, TestApplyBreakglass,
+  TestIntermediate and TestRollbackBreakglass.
+- **07aeaa1** removed the step in `settleFailedAddition`.
+
+**Verify** on 07aeaa1, the plan's B6b verify without its final `go test ./...`: **exit 0**.
+- `go vet ./internal/agent/... ./cmd/certlease-agent/` passed and gofmt was clean.
+- `go test -race -count=1 -timeout 15m -v -run "^(TestDropInBreakglass|TestApplyBreakglass|TestIntermediate)$" ./internal/agent/apply/`
+  printed 45 PASS lines and no FAIL or SKIP.
+
+**Mutants.** Each is one line on 07aeaa1, never committed, run with `go vet ./internal/agent/apply/`
+and then
+`go test -count=1 -timeout 5m -v -run "^(TestDropInBreakglass|TestApplyBreakglass|TestIntermediate)$" ./internal/agent/apply/`.
+- The unmutated run passed first, with 45 PASS lines.
+- `go vet` passed under each mutant.
+- Each file was restored with `git checkout --`, and its sha256 was equal before and after:
+  - apply.go: 649478b6cfac452ca944ef757593ee00874e608780920de117361f22a0a9c3e8;
+  - render.go: 52c939e7fd512d0eb4d9fc9985d342505b6d51bc35b8e2de994794f39c290396;
+  - swap.go: 89b9305c151d72ad5d940d0022978a49e368f4d2e34632a065c1dbed61b58095.
+
+1. **The block written before the generation on an addition.** blockBeforeSwap:
+   `if !holdsBreakglass(from) || holdsBreakglass(to) {` →
+   `if holdsBreakglass(from) == holdsBreakglass(to) {`.
+   - Killed by `--- FAIL: TestApplyBreakglass/crash_after_dropin_before_swap_never_names_missing_file`
+     ("the crash at dropin: at the fault point reload: the drop-in on disk names the break-glass
+     CA list, which the generation in force lacks").
+   - Also killed by `apply_adds_replaces_removes`, `addition_lands_on_host_without_accounts`,
+     `rollback_of_addition_never_names_missing_file`, `match_not_effective_refused` and
+     `crash_on_removal_never_names_missing_file`.
+2. **The block kept on a removal until after the swap.** The same line → `if true {`.
+   - Killed by `--- FAIL: TestApplyBreakglass/crash_on_removal_never_names_missing_file` ("the
+     crash at marker: at the fault point marker: the drop-in on disk names the break-glass CA
+     list, which the generation in force lacks").
+   - Also killed by `apply_adds_replaces_removes`.
+   - `rollback_of_addition_never_names_missing_file` did not see it. In backToLastGood no fault
+     point lies between the rollback's swap and the drop-in restore, so the leaf only checks the
+     end state.
+3. **The block naming the user CA list.** DropIn:
+   `"\tTrustedUserCAKeys " + filepath.Join(cur, BreakglassCAFile) + "\n" +` →
+   `... filepath.Join(cur, CAFile) ...`.
+   - Killed by `--- FAIL: TestDropInBreakglass/dropin_match_names_breakglass_files_only` ("apply:
+     dropin_not_effective: sshd -T -C user=certlease-breakglass reports trustedusercakeys
+     .../current/user_ca_keys, want .../current/breakglass_ca_keys").
+   - Also killed by `block_after_hostcert_lines` and most leaves that apply the block.
+4. **An addition not classified as a widening.** In render.go (B6a's file):
+   `{Pattern: BreakglassCAFile, Class: FileCAList},` →
+   `{Pattern: BreakglassCAFile, Class: FileKRL},`.
+   - Killed by `--- FAIL: TestApplyBreakglass/addition_waits_grace_margin/host_with_accounts` and
+     `.../host_without_accounts`, and by most other leaves.
+   - The reason is that validation parses the list as a KRL ("apply: krl_invalid:
+     breakglass_ca_keys: krl: malformed revocation set: bad magic"), not a missing wait.
+   - So a second form went straight at the wait, in swap.go:
+     `if cur != nil && !isNarrowing(cur, target) {` →
+     `if cur != nil && !isNarrowing(cur, target) && false {`.
+   - It was killed by the same two `addition_waits_grace_margin` subtests ("the addition waited
+     0 ms (intermediate 3), want at least 150000"), and by
+     `addition_lands_on_host_without_accounts`.
+5. **The uid 0 check removed.** breakglassFor: `case accountUIDZero, accountUnparsable:` →
+   `case accountUnparsable:`.
+   - Killed by `--- FAIL: TestApplyBreakglass/uid0_account_no_block/uid_0` ("withheld: a Match
+     block in the drop-in").
+6. **`AuthorizedKeysFile none` left out.** DropIn: `"\tAuthorizedKeysFile none\n"` → `""`.
+   - Killed by `--- FAIL: TestDropInBreakglass/password_and_plain_key_lines_in_block` ("apply:
+     dropin_not_effective: sshd -T -C user=certlease-breakglass reports authorizedkeysfile "",
+     want "none"").
+   - Also killed by `block_after_hostcert_lines` and most leaves that apply the block.
+
+None survived, so no test was added after the mutants. The `classify` mutant of the first plan
+went with the owner's probe-gate decision.
+
+**Third fix round** (after PR #185; on 07aeaa1, no amend, rebase or main merge).
+- **Tests (52a4e6f).** New leaves in breakglass_test.go:
+  - TestDropInBreakglass: `authorized_keys_command_none_in_block`.
+  - TestApplyBreakglass:
+    - `keys_command_not_none_refused`;
+    - `addition_refused_by_foreign_match_trust_line`;
+    - `earlier_foreign_match_withholds` (`address_conditioned`, `group`,
+      `keys_command_wildcard`, `other_user`, `user_negated`, `after_agent_block`,
+      `sshd_config_after_include`);
+    - `missing_local_account_no_block`;
+    - `check_named_account_no_drift`;
+    - `crash_on_rollback_of_addition_never_names_missing_file`;
+    - `dropdue_removal_never_names_missing_file`;
+    - `recover_to_last_good_removes_block` (`direct_swap`, `transition`).
+  - cmd/certlease-agent/breakglass_test.go: `TestBreakglassAccountFlag` (`preflight`, `check`).
+  - Existing leaves changed:
+    - `block_after_hostcert_lines` pins the exact bytes, so it gains the third line. This is the
+      one changed assertion, and the owner's decision requires it.
+    - `match_not_effective_refused` now runs with `matchRunner` and an earlier Match value for
+      `trustedusercakeys` (the fake's match map), not a replaced runner.
+  - The `address_conditioned` leaf uses the documentation range 192.0.2.0/24 instead of a
+    private one. The criterion is undecidable either way.
+  - The `sshd_config_after_include` reading above was taken on its first form; 9156b11 changed
+    how the leaf writes the file, not what it asserts.
+- **RED** (52a4e6f's tests on 07aeaa1's code): exit 1 on assertions, with no build failure,
+  panic or skip. These failed:
+  - `block_after_hostcert_lines`;
+  - `authorized_keys_command_none_in_block`;
+  - `keys_command_not_none_refused` ("an ineffective block (authorizedkeyscommand
+    /usr/local/bin/keys first): <nil>, rollback false");
+  - `addition_refused_by_foreign_match_trust_line` ("<nil>, current 2 (before 1)");
+  - `earlier_foreign_match_withholds/{address_conditioned, group, keys_command_wildcard}` and
+    `missing_local_account_no_block` ("withheld: a Match block in the drop-in");
+  - `TestBreakglassAccountFlag/{preflight, check}` ("flag provided but not defined:
+    -breakglass-account").
+- **Test gaps that passed at once:**
+  - `match_not_effective_refused`;
+  - `earlier_foreign_match_withholds/{other_user, user_negated, after_agent_block,
+    sshd_config_after_include}`;
+  - `check_named_account_no_drift`;
+  - `crash_on_rollback_of_addition_never_names_missing_file`;
+  - `dropdue_removal_never_names_missing_file`;
+  - `recover_to_last_good_removes_block/{direct_swap, transition}`.
+  Every existing leaf passed under the new `matchRunner`, before any other change.
+- **GREEN (615b27a, no test edits).** All of TestDropInBreakglass, TestApplyBreakglass,
+  TestRollbackBreakglass and TestRenderBreakglass passed (71 PASS lines), as did
+  TestBreakglassAccountFlag. The whole apply package passed without race in 704.4 s, and the
+  cmd package passed.
+  - The crash loops now count the new point: 19 for an addition, 16 for a removal and 15 for a
+    failing addition's rollback (`linked` among them).
+- **9156b11 (test only).** golangci-lint's gosec G703 (taint analysis) flagged the harness's
+  `writeRootFile` once `sshd_config_after_include` passed the file's own bytes back to it. The
+  leaf now writes the harness's known `Include` line plus the block. This is a third commit
+  beside the brief's two.
+- **Verify** on 9156b11, the plan's B6b verify without its final `go test ./...`: exit 0, with
+  63 PASS lines and no FAIL or SKIP.
+- **Mutants**, on 615b27a's code (9156b11 changes no product code). Each is one line, never
+  committed, run with `go vet ./internal/agent/apply/` and then
+  `go test -count=1 -timeout 5m -v -run "^(TestDropInBreakglass|TestApplyBreakglass|TestIntermediate)$" ./internal/agent/apply/`.
+  The unmutated run passed first, with 63 PASS lines. Each file was
+  restored with `git checkout --`, and its sha256 was equal before and after:
+  - apply.go: 9bbea24c98ec6ceaafb98533b49cc5d131119848167b003c91e240b84f5f0dde;
+  - configgraph.go: 1121ae6b217ad15f5ddb749c9e76051ef5e121b5d6d0e376d3e1330f6a0afdfc;
+  - render.go: 52c939e7fd512d0eb4d9fc9985d342505b6d51bc35b8e2de994794f39c290396;
+  - swap.go: d4fdb7fe64313a22263e7630ef9b29a272328d87a86ee96d7eaa6a19086adc2d.
+
+  The plan's six, re-run:
+  1. `if holdsBreakglass(from) == holdsBreakglass(to) {`: killed by
+     `crash_after_dropin_before_swap_never_names_missing_file` and seven more.
+  2. `if true {`: killed by `crash_on_removal_never_names_missing_file`, and now also by
+     `rollback_of_addition_never_names_missing_file`, `dropdue_removal_...` and both
+     `recover_to_last_good_removes_block` subtests.
+  3. The block's `TrustedUserCAKeys` naming `CAFile`: killed by
+     `dropin_match_names_breakglass_files_only` and `block_after_hostcert_lines`.
+  4. Two forms:
+     - render.go's `FileKRL`: killed by both `addition_waits_grace_margin` subtests and more,
+       through krl_invalid as before;
+     - swap.go's `&& false`: killed by both `addition_waits_grace_margin` subtests ("the
+       addition waited 0 ms (intermediate 4), want at least 150000") and
+       `addition_lands_on_host_without_accounts`.
+  5. `case accountUnparsable:`: killed by `uid0_account_no_block/uid_0`.
+  6. `AuthorizedKeysFile none` → `""`: killed by `password_and_plain_key_lines_in_block` and
+     `block_after_hostcert_lines`.
+
+  This round's mutants:
+  - `AuthorizedKeysCommand none` → `""`: killed by `authorized_keys_command_none_in_block`
+    ("dropin_not_effective: ... reports authorizedkeyscommand "", want "none"") and
+    `block_after_hostcert_lines`.
+  - `loginKeywords` without `authorizedkeyscommand`: killed by
+    `earlier_foreign_match_withholds/keys_command_wildcard`.
+  - In `matchMayApply`, `if crit == "user" && ...` → `if crit != "user" || ...` (an undecidable
+    criterion counted as no match): killed by `earlier_foreign_match_withholds/group` and
+    `/address_conditioned`.
+  - `return "", CodeBreakglassMissing` → `return a, ""`: killed by
+    `missing_local_account_no_block`.
+  - `blockBeforeSwap(...)` → `error(nil)`, one mutant per call site:
+    - in backToLastGood: killed by `rollback_of_addition_never_names_missing_file` and
+      `crash_on_rollback_of_addition_never_names_missing_file` ("at the fault point linked: the
+      drop-in on disk names the break-glass CA list, which the generation in force lacks"), and
+      three more;
+    - in dropDue: killed by `dropdue_removal_never_names_missing_file` ("after the drop: a
+      Match block in the drop-in");
+    - in recoverToLastGood's direct swap: killed by
+      `recover_to_last_good_removes_block/direct_swap`;
+    - in recoverToLastGood's Transition: killed by
+      `recover_to_last_good_removes_block/transition`.
+
+**Fourth round** (orchestrator decision 2026-12-22; on 9156b11, no amend, rebase or main merge).
+- **Tests (535cff0).** New leaves in TestApplyBreakglass, using a foreign `50-other.conf` with
+  `Match User deploy` and `TrustedUserCAKeys` naming current's `breakglass_ca_keys`:
+  - `withheld_addition_refused_by_foreign_line`: an addition whose block is withheld (no local
+    account) beside the foreign line is refused with a preflight error; current, the CA list in
+    force and the drop-in are unchanged.
+  - `hostcerts_released_block/foreign_line`: the block was withheld (no local account), passwd
+    is then fixed while the foreign line names the files; HostCerts writes no block, and its
+    report carries `breakglass_config_not_effective`.
+  - `hostcerts_released_block/no_foreign_line`: the same without the foreign line; HostCerts
+    writes the block, and the code is not recorded.
+  - `dropdue_never_adds_breakglass_files`: a due drop from a generation in force without the
+    break-glass files leaves all three out of the new generation.
+  No existing test changed.
+- **RED** (535cff0's tests on 9156b11's code): exit 1 on assertions, with no build failure,
+  panic or skip. These failed:
+  - `withheld_addition_refused_by_foreign_line` ("a withheld addition beside a foreign line
+    naming the break-glass CA list: <nil>, current 2 (before 1)");
+  - `hostcerts_released_block/foreign_line` ("HostCerts beside a foreign line: a Match block in
+    the drop-in");
+  - `dropdue_never_adds_breakglass_files` ("the drop brought breakglass_ca_keys in").
+  `hostcerts_released_block/no_foreign_line` passed at once: it guards the release, not the
+  check.
+- **GREEN (809b4c6, no test edits).** TestDropInBreakglass, TestApplyBreakglass,
+  TestRollbackBreakglass and TestRenderBreakglass passed, with 76 PASS lines and no FAIL or SKIP;
+  `go vet ./internal/agent/... ./cmd/certlease-agent/` passed and gofmt was clean.
+- **Verify** on 809b4c6, the plan's B6b verify without its final `go test ./...`: exit 0
+  (vet and gofmt clean), with 68 PASS lines and no FAIL or SKIP.
+- **Mutants**, on 809b4c6. Each is one line, never committed, run with
+  `go vet ./internal/agent/apply/` and then
+  `go test -count=1 -timeout 5m -v -run "^(TestDropInBreakglass|TestApplyBreakglass|TestIntermediate)$" ./internal/agent/apply/`.
+  The unmutated run passed first, with 68 PASS lines. Each file was restored with
+  `git checkout --`, and its sha256 was equal before and after:
+  - apply.go: b9d35ef98f639b3a0d62b9a189c502d257e65c4f66be8817b86288a8e69da881;
+  - preflight.go: c93801a3355e6d55cb15ec92993e106872383c420bd1ec23fb66ab786a191fbb.
+
+  This round's two:
+  - **(a) skipped when the drop-in is unchanged.** preflightApply:
+    `if lg.kind != linkNone && bytes.Equal(old, want) && !brings {` →
+    `if lg.kind != linkNone && bytes.Equal(old, want) && (!brings || true) {` (the form keeps
+    `brings` used, so it compiles). Killed by
+    `--- FAIL: TestApplyBreakglass/withheld_addition_refused_by_foreign_line` ("<nil>, current 2
+    (before 1)").
+  - **(b) skipped for a HostCerts write.** `writeDropInSpec` takes the block's account only from
+    `breakglassInForce`, so the check sits there, shared by every path. breakglassInForce:
+    `if a != "" {` → `if false {`. Killed by
+    `--- FAIL: TestApplyBreakglass/hostcerts_released_block/foreign_line` ("HostCerts beside a
+    foreign line: a Match block in the drop-in").
+
+  The plan's mutants 1 and 2, re-run:
+  1. `if holdsBreakglass(from) == holdsBreakglass(to) {`: killed by
+     `crash_after_dropin_before_swap_never_names_missing_file` ("the crash at dropin: at the
+     fault point reload: the drop-in on disk names the break-glass CA list, which the generation
+     in force lacks") and seven more.
+  2. `if true {`: killed by `crash_on_removal_never_names_missing_file`,
+     `rollback_of_addition_never_names_missing_file`, `dropdue_removal_never_names_missing_file`
+     ("after the drop: a Match block in the drop-in"), both
+     `recover_to_last_good_removes_block` subtests ("after the recovery: a Match block in the
+     drop-in") and five more.
+
+**Lint.** golangci-lint v2.14.0, as CI runs it:
+- GOOS=linux over `./internal/agent/apply/ ./cmd/certlease-agent/`: 0 issues.
+- GOOS=windows and GOOS=darwin exited 7 with "build constraints exclude all Go files" for
+  internal/agent/apply, which builds only on Linux. CI lints `./...`, which skips it.
+- GOOS=windows and GOOS=darwin over `./cmd/certlease-agent/` alone: 0 issues.
+
+On 9156b11 (third fix round) the readings are the same: 0 issues for GOOS=linux over both
+packages and for GOOS=windows and darwin over ./cmd/certlease-agent/, and exit 7 for windows and
+darwin over both, for the same reason. 615b27a alone had the one gosec G703 that 9156b11 removed.
+
+On 809b4c6 (fourth round, which changes only Linux-only files of internal/agent/apply): 0 issues
+for GOOS=linux over both packages.
+
+**Race runs before the push** (`go test -race -count=1 -timeout 15m`, one package per run):
+- on 07aeaa1: ./internal/agent/apply/ passed in 824.8 s, and ./cmd/certlease-agent/ in 1.5 s;
+- on 9156b11: ./internal/agent/apply/ passed in 586.6 s, and ./cmd/certlease-agent/ in 1.4 s;
+- fourth round: ./internal/agent/apply/ passed in 600.1 s on the uncommitted fix (the same tree
+  809b4c6 then committed) and in 636.0 s on 809b4c6; ./cmd/certlease-agent/ passed in 2.8 s.
+
+**Hand-offs.**
+- **B7:** `breakglass_withheld` in the report is the guard's record. Its codes are
+  `breakglass_account_mapped`, `breakglass_account_privileged`, and from the third fix round
+  `breakglass_account_missing` and `breakglass_config_not_effective`. From the fourth round,
+  HostCerts' report carries the same field. Preflight and check now take
+  `--breakglass-account` (the earlier hand-off about them is closed).
+- **B9 (P10):**
+  - the e2e leaves for an empty block CA list and a missing block principals file;
+  - a FACT that sshd accepts `AuthorizedKeysCommand none` inside a Match block on both builds,
+    and that `sshd -T -C` then reports it for the account (UNVERIFIED until then).
+- **B11:** docs/cli-reference.md for `--breakglass-account`, on run, apply, preflight and check.
+
+**Staged diffs.** Every staged file was read in full with `git diff --cached`, one file per call,
+after its last edit and before each commit:
+- apply.go and breakglass_test.go for b8494db;
+- apply.go, probegate.go and run.go for 8a72560;
+- breakglass_test.go for a19672b and 262bf46;
+- probegate.go for 3ab1cd4 and 07aeaa1;
+- the two breakglass_test.go files for 52a4e6f;
+- apply.go, configgraph.go, preflight.go, swap.go, run.go, check.go and the cmd preflight.go for
+  615b27a;
+- breakglass_test.go for 9156b11;
+- breakglass_test.go for 535cff0;
+- apply.go, preflight.go and hostcert.go for 809b4c6.
+
+The staged scan exited 0 before every commit but 07aeaa1. That commit only deletes lines, and the
+scan exits 1 when there is no added line to scan.
+
+**Changed lines** against 8e3f809: 10 files, 1678 insertions and 30 deletions (1708 in all; the
+fourth round adds 187 and removes 12 in 4 files; before it: 9 files, 1503 and 30; before the
+third fix round: 3 files, 1036 and 23). The count is the same without `.planning`, because no
+planning file changed.
+
+## B7: the break-glass account check and its report (P8)
+
+Base: `b7d6201561d9a7f3a58204a517522249645f050b` (main after #186). Branch `p03/14-p8-check`.
+Light slice: RED, GREEN with no test edit, and this record. Two mutants were run anyway.
+
+**Orchestrator decision 2026-12-22 (the deviations from the plan's file list).** The executor
+stopped before RED, because the design needs files the plan's B7 list does not name. The
+orchestrator approved them and accepted the design:
+- internal/agent/apply/status.go: a few lines in `buildStatus`. A swap's status carries
+  `prev.Breakglass`, and the other branch calls `breakglassStatus` with the `sshd -T` dump it
+  already takes. All logic stays in breakglass.go.
+- internal/agent/apply/apply.go: the guard's decision moves into `breakglassDecision`, a helper
+  with no side effects that the guard (`breakglassInForce`) and the check share. The check of a
+  dump against the Match block's values moves out of `checkBlockEffective` into
+  `blockEffectiveIn`, which both use. Neither changes what the guard does.
+- cmd/certlease-agent/breakglass_test.go: TestBreakglassLine runs preflight and check.
+- internal/agent/apply/account.go: only its header comment. The plan's action asks for the
+  comment at account.go:26 to stop handing work to 03-14.
+
+**What changed.**
+- internal/agent/heartbeat/heartbeat.go:
+  - the `breakglass` object in Status (`state`, `account`, `problems`), omitted while the
+    generation in force holds no break-glass CA list;
+  - `BreakglassProblems()`, the closed set of eight codes in the order a report lists them:
+    `breakglass_account_missing`, `breakglass_shell_missing`, `breakglass_account_locked`,
+    `breakglass_password_unusable`, `breakglass_account_excluded`,
+    `breakglass_config_not_effective`, `breakglass_account_privileged`,
+    `breakglass_account_mapped`;
+  - `Validate` refuses, naming `breakglass.state`, `breakglass.account` or
+    `breakglass.problems`:
+    - a state other than `configured` or `usable`;
+    - an account outside directory.ValidAccountName's grammar;
+    - `usable` with a problem, or `configured` without one;
+    - a code outside the set, or one repeated or out of order;
+  - `BreakglassText`, the text the agent's line and host status share: `-`,
+    `usable, account <a>` or `NOT USABLE (<problems>), account <a>`;
+  - the package comment no longer hands `breakglass` to 03-14, and says that it follows
+    probe_detail's rule: servers are upgraded before agents.
+- internal/agent/apply/breakglass.go:
+  - `breakglassDecision` and `breakglassStatus`, the account check. It is nil while the
+    generation current names holds no `breakglass_ca_keys`. The file's presence decides, as the
+    Match block's does (B6a's trio rule). Otherwise the state is `usable`, or `configured` with
+    the problems found:
+    - the guard's code when it withholds the block. `breakglass_account_missing` and
+      `breakglass_account_privileged` end the check there;
+    - the shell: an existing executable regular file under the root (checkProbeAccount's rule),
+      neither nologin nor false;
+    - the password class (`passwordClass`): a hash is usable, a locked one is
+      `breakglass_account_locked`, and anything else is `breakglass_password_unusable`;
+    - `sshd -T -C user=<account>` on the first loopback target: a definite exclusion
+      (`ExcludedDefinite`) is `breakglass_account_excluded`. While the block is not withheld it
+      must be in force (`blockEffectiveIn`), else `breakglass_config_not_effective`. A dump that
+      failed counts the same way;
+  - `CheckBreakglass` runs the check for preflight and check. It takes no lock and writes
+    nothing. `BreakglassLine` gives their line.
+- internal/agent/apply/status.go: every heartbeat that runs sshd carries the check, and a swap's
+  heartbeat carries the previous one (publishPending runs nothing).
+- cmd/certlease-agent/preflight.go and check.go: after the report, one `break-glass:` line on
+  stderr:
+  - `break-glass: -`;
+  - `break-glass: usable, account <a>`;
+  - `break-glass: configured: NOT USABLE (<problems>), account <a>`.
+  It is report only: stdout's JSON and the exit status do not count it. The line comes from a
+  `defer`, so it is printed after a tool error too (exit 2, no report).
+- cmd/certlease/hoststatus.go: each host gets a note `<host>: break-glass: <text>`, with `-` for
+  no object, an agent before 03-14 or no heartbeat. A configured but unusable account is also an
+  alert, `break-glass: not usable`. There is no new column and no new Trust call: the note is
+  read from the heartbeat the answer already carries, which renderHostsStatus validates.
+
+**The guard's code in the check.** `breakglassStatus` takes `withheld` from
+`breakglassDecision`, the same function the guard calls. A block the guard withholds therefore
+reports `configured` with the guard's code: `breakglass_account_missing`,
+`breakglass_account_privileged`, `breakglass_account_mapped`, or
+`breakglass_config_not_effective` for an earlier foreign Match. The leaves under those four codes
+drive the guard's own cases, and each checks both the heartbeat's object and CheckBreakglass's.
+
+**Readings.**
+- A nologin or false shell counts as `breakglass_shell_missing`: a login gets no shell.
+- The agent never reads sudoers. `breakglass_password_unusable` says only that sudo has no
+  password hash to ask for.
+- An older server reads the new object as follows. This was read in internal/server and not
+  tested. Its strict decode refuses the heartbeat with 400 `heartbeat_field_invalid`, after
+  `TouchAgent` has updated last seen. Its stored status stops changing and shows `status_stale`
+  after 1,920 s (StatusStaleAfterS). So servers are upgraded before agents, as for
+  probe_detail.
+
+**Tests.**
+- TestBreakglassAccount (internal/agent/apply/breakglass_test.go):
+  - `usable` and `no_field_omitted`;
+  - one leaf per code. The guard's: `breakglass_account_missing`,
+    `breakglass_account_privileged/{uid_0,duplicate}`, `breakglass_account_mapped` and
+    `breakglass_config_not_effective/{earlier_foreign_match,sshd_overrides_block}`. The
+    check's: `breakglass_shell_missing/{nologin,false,absent,not_executable}`,
+    `breakglass_account_locked/{locked_hash,never_set}`,
+    `breakglass_password_unusable/{no_shadow,star,empty,malformed,other_only}` and
+    `breakglass_account_excluded`;
+  - `problems_in_order`, `swapping_status_carries_previous`, `codes_in_closed_set` and
+    `preflight_and_check_line`.
+- TestHeartbeatBreakglass (internal/agent/heartbeat/heartbeat_test.go):
+  - `closed_set`, `usable` and `every_code_accepted`;
+  - the refusals: `usable_with_problems_refused`, `configured_without_problems_refused`,
+    `unknown_state_refused`, `heartbeat_unknown_code_refused`,
+    `duplicate_or_unordered_codes_refused` and `account_invalid_refused`;
+  - `heartbeat_breakglass_round_trips`;
+  - `no_field_omitted`, which checks that a status without the object hashes as before 03-12c;
+  - `old_heartbeat_without_field_accepted`.
+- TestRenderHostsStatusBreakglass (cmd/certlease/hoststatus_test.go): `usable`, `not_usable`,
+  `none` (a host without the object and one not yet polled), `alert` and
+  `hostile_heartbeat_refused`.
+- TestBreakglassLine (cmd/certlease-agent/breakglass_test.go): preflight and check, each without
+  the field and with a configured account. The line is on stderr and never on stdout. Stdout
+  decodes strictly as the command's report, and the exit status is the report's.
+
+**RED** (05d2bd6: the new names are stubs, so `BreakglassProblems` and `CheckBreakglass` return
+nil and `BreakglassLine` returns ""). The plan's B7 verify run without its final `./...`, plus
+TestBreakglassLine, had clean vet and gofmt and exited 1 on assertions alone. There was no panic,
+skip or build failure. These failed:
+- every TestBreakglassAccount leaf but `no_field_omitted`;
+- TestHeartbeatBreakglass `closed_set` and its six refusals;
+- all five TestRenderHostsStatusBreakglass leaves and all four TestBreakglassLine leaves.
+
+These passed already, because the type and its field existed and only the checks were missing:
+TestBreakglassAccount's `no_field_omitted`, and the heartbeat's `usable`, `every_code_accepted`, `round_trips`,
+`no_field_omitted` and `old_heartbeat_without_field_accepted`.
+
+**GREEN** (2e99f37, no test changed). The plan's B7 verify without its final `go test ./...`
+exited 0 on 2e99f37, with 49 PASS lines and no FAIL or SKIP. TestBreakglassLine passed in
+cmd/certlease-agent's race run (below).
+
+**Mutants.** Each is one line on 2e99f37, never committed, run with `go vet` and `-timeout 5m`,
+and restored with `git checkout --`. The sha256 was the same before and after
+(breakglass.go `614638d6edb880d561adcc8b1b8243ddc2120fd19014c279dbf482d137392856`, heartbeat.go
+`8ce3daa4440bfaf018effed5f213933ac90d3e1de80612c8f2d01120e377a322`).
+1. The problem codes (breakglass.go:109): `problems[CodeBreakglassLocked] = true` became
+   `problems[CodeBreakglassPasswordUnusable] = true`. Killed by
+   TestBreakglassAccount/breakglass_account_locked/locked_hash and `never_set`
+   (breakglass_test.go:2026), and by `problems_in_order` (breakglass_test.go:2074).
+2. `Validate` (heartbeat.go:258): `if (b.State == BreakglassUsable) != (len(b.Problems) == 0) {`
+   became `if b.State == BreakglassConfigured && len(b.Problems) == 0 {`. Killed by
+   TestHeartbeatBreakglass/usable_with_problems_refused (heartbeat_test.go:529).
+
+**Lint.** golangci-lint v2.14.0, as CI runs it:
+- GOOS=linux over `./internal/agent/apply/ ./internal/agent/heartbeat/ ./cmd/certlease-agent/
+  ./cmd/certlease/`: 0 issues.
+- GOOS=windows and GOOS=darwin over `./internal/agent/heartbeat/ ./cmd/certlease-agent/
+  ./cmd/certlease/`: 0 issues.
+- GOOS=windows and GOOS=darwin over `./internal/agent/apply/`: exit 7, "build constraints exclude
+  all Go files", as in B6b. The package builds only on Linux.
+
+**Race runs before the push** (`go test -race -count=1 -timeout 15m`, one package per run):
+- on 2e99f37:
+  - ./internal/agent/heartbeat/ passed in 1.1 s;
+  - ./cmd/certlease-agent/ in 8.9 s;
+  - ./cmd/certlease/ in 345.8 s;
+  - ./internal/server/ in 97.0 s;
+  - ./internal/agent/apply/ in 674.6 s.
+- Two earlier apply runs hit the 15-minute timeout. Neither run had a failing test.
+  - The first ran on the uncommitted GREEN tree while lint and other race runs were going. It
+    was in TestStatusHostStatus when the timeout hit.
+  - The second ran alone on 2e99f37. It was in TestKRLAlone when the timeout hit.
+- Timing check. The apply package was run twice with `-v -timeout 40m`, one run after the other:
+  once on 2e99f37, and once with the base's apply and heartbeat files written into the working
+  tree only.
+  - 2e99f37 passed in 689.5 s and b7d6201 in 725.7 s.
+  - Per test, the largest gap was TestHostCertStep (79.4 s against 46.4 s). Three runs of it
+    alone took 50.7 s and 76.5 s on 2e99f37, and 47.2 s with the status check removed.
+  - These timings vary from run to run. They show no slowdown from B7's status path.
+
+**Hand-offs.**
+- **B10 (P10):** the codes on the seven images (the plan's T-03-91). Here the `sshd -T -C`
+  readings come from the test harness's fake sshd, and passwd and shadow from files under a
+  temporary root.
+- **B11:** docs/cli-reference.md for preflight's and check's break-glass line and for host
+  status's break-glass note and alert.
+- **Backlog** (the plan's T-03-91 residual): sudoers is not read, so an account without a sudo
+  rule can still show as `usable`.
+
+**Staged diffs.** Every staged file was read in full with `git diff --cached`, one file per call,
+after its last edit and before each commit:
+- the four test files and the stubs in heartbeat.go and breakglass.go for 05d2bd6;
+- check.go, preflight.go, hoststatus.go, account.go, apply.go, breakglass.go, status.go and
+  heartbeat.go for 2e99f37;
+- 03-14-SUMMARY.md, ROADMAP.md and STATE.md for this record.
+
+The staged scan exited 0 before every commit.
+
+**Changed lines** against b7d6201: 15 files, 1635 insertions and 38 deletions with this
+record. Without `.planning`: 12 files, 862 insertions and 30 deletions.
