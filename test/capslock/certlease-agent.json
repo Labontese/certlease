@@ -19,13 +19,15 @@
     "CAPABILITY_READ_SYSTEM_STATE",
     "CAPABILITY_REFLECT",
     "CAPABILITY_SYSTEM_CALLS",
-    "CAPABILITY_UNANALYZED"
+    "CAPABILITY_UNANALYZED",
+    "CAPABILITY_UNSAFE_POINTER"
   ],
   "github.com/Labontese/certlease/internal/agent/enroll": [
     "CAPABILITY_ARBITRARY_EXECUTION"
   ],
   "github.com/Labontese/certlease/internal/agent/execsite": [
-    "CAPABILITY_EXEC"
+    "CAPABILITY_EXEC",
+    "CAPABILITY_UNANALYZED"
   ],
   "github.com/Labontese/certlease/internal/agent/join": [
     "CAPABILITY_REFLECT",
