@@ -2278,6 +2278,23 @@ and restored with `git checkout --`. The sha256 was the same before and after
 - GOOS=windows and GOOS=darwin over `./internal/agent/apply/`: exit 7, "build constraints exclude
   all Go files", as in B6b. The package builds only on Linux.
 
+**Capslock (066b4b0).** CI's capslock check failed on the first push. It found two pairs that
+test/capslock/certlease-agent.json did not list: internal/agent/apply with
+CAPABILITY_UNSAFE_POINTER, and internal/agent/execsite with CAPABILITY_UNANALYZED. Neither
+package can do anything new. Capslock lists the packages on one example path per capability, and
+with the new break-glass line those paths now run through apply and execsite. For
+UNSAFE_POINTER the path is `printBreakglass`, then `apply.CheckBreakglass`, then `readCurrent`
+and `trust.DecodeStrict`.
+- With the base's files, the check passes, and capslock's graph already takes both capabilities
+  through these packages. That includes the edge from `execsite.ExecRunner.Run` to `errors.As`.
+- B7 adds no exec site.
+- The EXEC check still passes: every program the agent runs leaves the module through
+  execsite, on 2 edges.
+- The two pairs were added to the agent's baseline by hand, so the file keeps its order and
+  format. `--update` was not run, because it would also have dropped the signer's two pairs
+  that capslock no longer reports, which belong to another change.
+- `bash scripts/capslock-check.sh` then exited 0.
+
 **Race runs before the push** (`go test -race -count=1 -timeout 15m`, one package per run):
 - on 2e99f37:
   - ./internal/agent/heartbeat/ passed in 1.1 s;
