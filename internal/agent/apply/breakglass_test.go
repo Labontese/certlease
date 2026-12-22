@@ -1533,11 +1533,8 @@ func TestApplyBreakglass(t *testing.T) {
 				b := newBGHost(t, false, "")
 				p, body := filepath.Join(b.l.DropInDir(), c.file), []byte(c.body)
 				if c.file == "" {
-					cfg, err := os.ReadFile(b.cfg.SSHDConfig)
-					if err != nil {
-						t.Fatal(err)
-					}
-					p, body = b.cfg.SSHDConfig, append(cfg, body...)
+					// The harness's sshd_config, then the block.
+					p, body = b.cfg.SSHDConfig, []byte("Include "+filepath.Join(b.l.DropInDir(), "*.conf")+"\n"+c.body)
 				}
 				b.writeRootFile(strings.TrimPrefix(p, b.l.Root+"/"), body, 0o644)
 				if c.withhold {
