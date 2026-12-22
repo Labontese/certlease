@@ -41,10 +41,10 @@ func ParseRootsFile(data []byte) ([]RootKey, error) {
 		if err := checkRootCustody(pub, custody); err != nil {
 			return nil, fmt.Errorf("roots line %d: %w", n+1, err)
 		}
-		if seen[string(pub.Marshal())] {
+		if seen[SigningIdentity(pub)] {
 			return nil, fmt.Errorf("%w: roots line %d repeats a root key", ErrDuplicateKey, n+1)
 		}
-		seen[string(pub.Marshal())] = true
+		seen[SigningIdentity(pub)] = true
 		roots = append(roots, RootKey{Key: FormatKey(pub), Custody: custody})
 	}
 	if len(roots) == 0 {

@@ -1,7 +1,6 @@
 package cert
 
 import (
-	"bytes"
 	"crypto/rsa"
 	"errors"
 	"fmt"
@@ -62,9 +61,25 @@ func CheckCAKey(pub ssh.PublicKey) error {
 	}
 }
 
+// checkCAKeyFor is Build's CA key check under profile p (03-14, Bsk): under
+// the break-glass profile it also admits an sk-ed25519 or sk-ecdsa256 key,
+// the FIDO break-glass key of owner decision Q2; under every other profile,
+// and for every other key, it is CheckCAKey. CheckCAKey itself never admits
+// a security key, since every keystore and audit call it for online CA keys.
+func checkCAKeyFor(pub ssh.PublicKey, p Profile) error {
+	if pub != nil && !isCertificate(pub) && p.breakglass {
+		switch pub.Type() {
+		case ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
+			return nil
+		}
+	}
+	return CheckCAKey(pub)
+}
+
 // CheckSubjectKey accepts Ed25519, ECDSA P-256/384/521, sk-ed25519,
 // sk-ecdsa and RSA keys of at least 3072 bits. It refuses certificates, DSA,
-// shorter RSA keys, unknown types, and a subject key equal to the CA key.
+// shorter RSA keys, unknown types, and a subject key that is the CA key,
+// compared by signing identity (signingIdentity, 03-14 Bsk).
 func CheckSubjectKey(pub, ca ssh.PublicKey) error {
 	if pub == nil {
 		return fmt.Errorf("%w: no key", ErrSubjectKey)
@@ -72,7 +87,7 @@ func CheckSubjectKey(pub, ca ssh.PublicKey) error {
 	if isCertificate(pub) {
 		return ErrCertificateKey
 	}
-	if ca != nil && bytes.Equal(pub.Marshal(), ca.Marshal()) {
+	if ca != nil && signingIdentity(pub) == signingIdentity(ca) {
 		return fmt.Errorf("%w: subject key is the CA key", ErrSubjectKey)
 	}
 	switch pub.Type() {
@@ -92,6 +107,25 @@ func CheckSubjectKey(pub, ca ssh.PublicKey) error {
 	default:
 		return fmt.Errorf("%w: type %q", ErrSubjectKey, pub.Type())
 	}
+}
+
+// signingIdentity is trust.SigningIdentity for a non-nil key, kept here
+// so that cert imports nothing of the module (03-14, Bsk): an sk-ed25519
+// or sk-ecdsa256 key is the wire encoding of the plain key over its point,
+// whatever its application string, and every other key its own encoding.
+// Whoever holds the plain private key makes valid signatures as every sk
+// key over its point, so a subject key over the CA key's point is the CA
+// key. TestCheckSubjectKeyPointAlias checks that the two agree.
+func signingIdentity(pub ssh.PublicKey) string {
+	switch pub.Type() {
+	case ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
+		if k, ok := pub.(ssh.CryptoPublicKey); ok {
+			if plain, err := ssh.NewPublicKey(k.CryptoPublicKey()); err == nil {
+				return string(plain.Marshal())
+			}
+		}
+	}
+	return string(pub.Marshal())
 }
 
 // ValidatePrincipals requires 1 to 32 principals, each matching the

@@ -131,8 +131,9 @@ func (s *Signer) MachineIssue(ctx context.Context, peer Peer, req *wire.MachineI
 			return nil, refusalErr(wire.CodeRefused, d, nil)
 		}
 	}
-	// Keyed by the wire bytes, as krl.InstallationKeys builds them (C11).
-	if s.installationKeys[string(reqKey.Marshal())] {
+	// Keyed by the signing identity, as krl.InstallationKeys builds them
+	// (C11, Bsk).
+	if s.installationKeys[trust.SigningIdentity(reqKey)] {
 		return nil, refusalErr(wire.CodeRefused, "machine_key_unusable", nil)
 	}
 	if req.ValidForSeconds != 0 {

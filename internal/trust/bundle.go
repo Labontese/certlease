@@ -186,18 +186,18 @@ func (b *Bundle) Validate() error {
 	if err != nil {
 		return err
 	}
-	seen := map[string]string{} // wire encoding -> where it was used
+	seen := map[string]string{} // SigningIdentity -> where it was used
 	for _, k := range rootKeys {
-		seen[string(k.Marshal())] = "root"
+		seen[SigningIdentity(k)] = "root"
 	}
 	use := func(where string, pub ssh.PublicKey) error {
-		if prior, ok := seen[string(pub.Marshal())]; ok {
+		if prior, ok := seen[SigningIdentity(pub)]; ok {
 			if prior == "root" {
 				return fmt.Errorf("%w: %s (%s)", ErrKeyIsRoot, where, ssh.FingerprintSHA256(pub))
 			}
 			return fmt.Errorf("%w: %s and %s (%s)", ErrDuplicateKey, prior, where, ssh.FingerprintSHA256(pub))
 		}
-		seen[string(pub.Marshal())] = where
+		seen[SigningIdentity(pub)] = where
 		return nil
 	}
 
@@ -285,22 +285,25 @@ func (b *Bundle) Validate() error {
 }
 
 // breakglassKeyTypes are the key types a break-glass key may have (03-14):
-// the CA key types cert.CheckCAKey accepts. Security-key (sk-*) types are
-// not among them.
-var breakglassKeyTypes = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256)
+// the CA key types cert.CheckCAKey accepts, and the two security-key types
+// (Bsk, owner decision Q2), which only cert.Build's break-glass profile
+// signs with. No other entry of the bundle takes a security-key type: CA,
+// ops and log keys are online keys (onlineAlgs).
+var breakglassKeyTypes = set(ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256)
 
 // checkBreakglassKey checks the bundle's break-glass entry on its own
 // (03-14): the key parses, is of a break-glass key type, alg names its type,
 // and its custody follows the root rule (checkRootCustody: software, piv,
 // pkcs11 or fido, and fido exactly for sk-* keys), since the key is held
-// offline as a root is.
+// offline as a root is. A FIDO break-glass key is therefore an sk-* key
+// with custody fido, and an sk-* key is never software, piv or pkcs11.
 func checkBreakglassKey(e KeyEntry) (ssh.PublicKey, error) {
 	pub, err := ParseKey(e.Key)
 	if err != nil {
 		return nil, fmt.Errorf("%w: breakglass: %w", ErrInvalid, err)
 	}
 	if !breakglassKeyTypes[pub.Type()] {
-		return nil, fmt.Errorf("%w: breakglass: key type %s (want ssh-ed25519 or ecdsa-sha2-nistp256)", ErrAlgorithm, pub.Type())
+		return nil, fmt.Errorf("%w: breakglass: key type %s (want ssh-ed25519, ecdsa-sha2-nistp256, %s or %s)", ErrAlgorithm, pub.Type(), ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256)
 	}
 	if e.Alg != pub.Type() {
 		return nil, fmt.Errorf("%w: breakglass: alg %q for a %s key", ErrAlgorithm, e.Alg, pub.Type())
@@ -381,10 +384,10 @@ func (r *RootSet) validate() ([]ssh.PublicKey, error) {
 		if err := checkRootCustody(pub, rk.Custody); err != nil {
 			return nil, fmt.Errorf("%s: %w", where, err)
 		}
-		if seen[string(pub.Marshal())] {
+		if seen[SigningIdentity(pub)] {
 			return nil, fmt.Errorf("%w: %s repeats a root key", ErrDuplicateKey, where)
 		}
-		seen[string(pub.Marshal())] = true
+		seen[SigningIdentity(pub)] = true
 		keys = append(keys, pub)
 	}
 	return keys, nil
@@ -448,6 +451,51 @@ func ParseKey(s string) (ssh.PublicKey, error) {
 		return nil, errors.New("key is not in canonical \"<type> <base64>\" form")
 	}
 	return pub, nil
+}
+
+// SigningIdentity returns the wire encoding of the key that signs as pub,
+// the form in which every rule that keeps two keys of the installation
+// apart, or matches a key against such a set, compares keys (03-14, Bsk):
+// an sk-ssh-ed25519@openssh.com key is the plain ssh-ed25519 key over the
+// same point, an sk-ecdsa-sha2-nistp256@openssh.com key the plain
+// ecdsa-sha2-nistp256 key over the same point, whatever their application
+// string, and every other key is its own wire encoding. A security-key
+// signature is a plain Ed25519 or ECDSA signature over the application
+// hash, the flags, the counter and the data hash, so whoever holds the
+// plain private key makes valid signatures as the sk key, and the two
+// must never pass for distinct keys: not as a break-glass key beside an
+// online key, a root or an admin, nor as two roots counted toward a
+// threshold. Only comparisons use it; what is stored, signed or written
+// into a KRL stays the key's own encoding. A nil key is
+// SigningIdentityOfWire(nil), the empty identity.
+func SigningIdentity(pub ssh.PublicKey) string {
+	if pub == nil {
+		return SigningIdentityOfWire(nil)
+	}
+	switch pub.Type() {
+	case ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
+		return SigningIdentityOfWire(pub.Marshal())
+	}
+	return string(pub.Marshal())
+}
+
+// SigningIdentityOfWire is SigningIdentity of the key whose SSH wire
+// encoding is blob. Bytes that are no key, or no security key, are their
+// own identity.
+func SigningIdentityOfWire(blob []byte) string {
+	pub, err := ssh.ParsePublicKey(blob)
+	if err != nil {
+		return string(blob)
+	}
+	if t := pub.Type(); t != ssh.KeyAlgoSKED25519 && t != ssh.KeyAlgoSKECDSA256 {
+		return string(blob)
+	}
+	if k, ok := pub.(ssh.CryptoPublicKey); ok {
+		if plain, err := ssh.NewPublicKey(k.CryptoPublicKey()); err == nil {
+			return string(plain.Marshal())
+		}
+	}
+	return string(blob)
 }
 
 // SHA256Hex returns the lowercase hex SHA-256 of data.

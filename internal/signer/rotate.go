@@ -328,21 +328,23 @@ func orphaned(created ssh.PublicKey, role keystore.Role, generation uint32, loca
 // stored generation of any role, a root key of any bundle the log records,
 // a key of the installed bundle in any state (ops and log included), an
 // admin of the installed policy, or the break-glass key of any bundle the
-// log records (breakglass, wire encodings; 03-14), the one in force and
-// removed or replaced ones, naming what it equals.
+// log records (breakglass, signing identities; 03-14), the one in force
+// and removed or replaced ones, naming what it equals. Keys are compared
+// by their signing identity (trust.SigningIdentity, Bsk).
 func checkGenerationDistinct(pub []byte, gens []signerdb.CAGeneration, roots []trust.RootKey, breakglass map[string]bool, b *trust.Bundle, p *trust.Policy) error {
 	fp := fingerprintOfWire(pub)
+	id := trust.SigningIdentityOfWire(pub)
 	for _, g := range gens {
-		if bytes.Equal(g.PublicKey, pub) {
+		if trust.SigningIdentityOfWire(g.PublicKey) == id {
 			return fmt.Errorf("%w: the key %s equals stored generation %d of %s", ErrKeySelection, fp, g.Generation, g.Role)
 		}
 	}
-	if breakglass[string(pub)] {
+	if breakglass[id] {
 		return fmt.Errorf("%w: the key %s is the break-glass key of a trust bundle the log records, in force or not", ErrBundleKeys, fp)
 	}
 	equal := func(key string) bool {
 		k, err := trust.ParseKey(key)
-		return err == nil && bytes.Equal(k.Marshal(), pub)
+		return err == nil && trust.SigningIdentity(k) == id
 	}
 	for _, rk := range roots {
 		if equal(rk.Key) {

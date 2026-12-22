@@ -278,6 +278,8 @@ func verifyRevoke(index uint64, body *tlog.RevokeBody, leafMicros uint64, a *anc
 				req.KeyID, req.CARole, a.bundle.Version)
 		}
 	case wire.TargetKey:
+		// The registry holds signing identities, each a wire encoding
+		// that krl.UnrevocableKeys takes as it takes a stored key.
 		stored := make([][]byte, 0, len(a.gens.keys))
 		for k := range a.gens.keys {
 			stored = append(stored, []byte(k))
@@ -286,7 +288,7 @@ func verifyRevoke(index uint64, body *tlog.RevokeBody, leafMicros uint64, a *anc
 		if err != nil {
 			return fmt.Errorf("trust bundle v%d: %w", a.bundle.Version, err)
 		}
-		if own[string(req.Key)] {
+		if own[trust.SigningIdentityOfWire(req.Key)] {
 			return fmt.Errorf("revokes key %s, an active or next CA key or the ops, log or root key of trust bundle v%d, or a logged CA key generation that bundle does not name retired or draining, which the signer refuses (key_is_ca_of_this_installation)",
 				keyFingerprint(req.Key), a.bundle.Version)
 		}

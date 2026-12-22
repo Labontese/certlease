@@ -36,7 +36,7 @@ func checkOnlineKeyTransitions(prev, next *Bundle, prevKeys, added map[string]bo
 		if err != nil {
 			return fmt.Errorf("%w: %s: %w", ErrInvalid, c.entry, err)
 		}
-		k := string(pub.Marshal())
+		k := SigningIdentity(pub)
 		refuse := func(reason string) error {
 			return fmt.Errorf("%w: %s: %s (%s)", ErrVersionChain, c.entry, reason, ssh.FingerprintSHA256(pub))
 		}

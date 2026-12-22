@@ -307,11 +307,11 @@ type loggedInstalls struct {
 	opsKey   ssh.PublicKey
 	opsGen   uint32
 	// breakglass holds the break-glass key of every logged trust bundle
-	// and admins every admin key of every logged policy, as wire
-	// encodings (03-14): a key once named as the break-glass key stays
-	// offline after a later bundle removes or replaces it, and no
-	// break-glass key may be an earlier admin (checkAdmins,
-	// checkBreakglass).
+	// and admins every admin key of every logged policy, as signing
+	// identities (03-14; trust.SigningIdentity, Bsk): a key once named as
+	// the break-glass key stays offline after a later bundle removes or
+	// replaces it, and no break-glass key may be an earlier admin
+	// (checkAdmins, checkBreakglass).
 	breakglass map[string]bool
 	admins     map[string]bool
 }
@@ -483,7 +483,7 @@ func (li *loggedInstalls) checkAdmins(p *trust.Policy) error {
 		if err != nil {
 			return fmt.Errorf("%w: admin %s: %w", trust.ErrInvalid, a.Name, err)
 		}
-		if li.breakglass[string(pub.Marshal())] {
+		if li.breakglass[trust.SigningIdentity(pub)] {
 			return fmt.Errorf("%w: policy admin %s is the break-glass key %s of a trust bundle the log records, removed or not", ErrBundleKeys, a.Name, ssh.FingerprintSHA256(pub))
 		}
 	}
@@ -491,7 +491,8 @@ func (li *loggedInstalls) checkAdmins(p *trust.Policy) error {
 }
 
 // recordKeys adds the break-glass key of the logged bundle b and the
-// admins of its logged policy (the bytes policy) to li (03-14).
+// admins of its logged policy (the bytes policy) to li (03-14), by their
+// signing identities (trust.SigningIdentity, Bsk).
 func (li *loggedInstalls) recordKeys(b *trust.Bundle, policy []byte) error {
 	p, err := trust.ParsePolicy(policy)
 	if err != nil {
@@ -505,14 +506,14 @@ func (li *loggedInstalls) recordKeys(b *trust.Bundle, policy []byte) error {
 		if err != nil {
 			return fmt.Errorf("the logged break-glass key: %w", err)
 		}
-		li.breakglass[string(pub.Marshal())] = true
+		li.breakglass[trust.SigningIdentity(pub)] = true
 	}
 	for _, a := range p.Admins {
 		pub, err := trust.ParseKey(a.Key)
 		if err != nil {
 			return fmt.Errorf("the logged admin %s: %w", a.Name, err)
 		}
-		li.admins[string(pub.Marshal())] = true
+		li.admins[trust.SigningIdentity(pub)] = true
 	}
 	return nil
 }
@@ -536,10 +537,11 @@ func (li *loggedInstalls) checkBreakglass(b *trust.Bundle) error {
 			return err
 		}
 	}
-	if roots[string(pub.Marshal())] {
+	id := trust.SigningIdentity(pub)
+	if roots[id] {
 		return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is a root of a trust bundle the log records, retired or not", ErrBundleKeys, ssh.FingerprintSHA256(pub), b.Version)
 	}
-	if li.admins[string(pub.Marshal())] {
+	if li.admins[id] {
 		return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is an admin of a policy the log records", ErrBundleKeys, ssh.FingerprintSHA256(pub), b.Version)
 	}
 	return nil

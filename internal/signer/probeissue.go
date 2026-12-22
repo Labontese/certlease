@@ -373,23 +373,28 @@ func verifyPoPItem(e wire.Evidence, typ, namespace string, signed []byte, key ss
 // as a probe key (03-10): it is not the host key, not a key of the bundle
 // in force (installationKeys) and not a key any host or machine entry of
 // dir lists. Otherwise the log would bind a key that has another role to
-// a probe name.
+// a probe name. Every key is compared by signing identity
+// (trust.SigningIdentity, Bsk), and a directory key that does not parse
+// makes the probe key unusable.
 func probeKeyUsable(probe, hostKey []byte, installationKeys map[string]bool, dir *directory.Directory) bool {
-	if bytes.Equal(probe, hostKey) || installationKeys[string(probe)] {
+	id := trust.SigningIdentityOfWire(probe)
+	if id == trust.SigningIdentityOfWire(hostKey) || installationKeys[id] {
 		return false
 	}
-	pub, err := ssh.ParsePublicKey(probe)
-	if err != nil {
+	if _, err := ssh.ParsePublicKey(probe); err != nil {
 		return false
 	}
-	k := trust.FormatKey(pub)
+	listed := func(key string) bool {
+		pub, err := trust.ParseKey(key)
+		return err != nil || trust.SigningIdentity(pub) == id
+	}
 	for _, h := range dir.Hosts {
-		if slices.Contains(h.Keys, k) {
+		if slices.ContainsFunc(h.Keys, listed) {
 			return false
 		}
 	}
 	for _, m := range dir.Machines {
-		if m.Key == k {
+		if listed(m.Key) {
 			return false
 		}
 	}

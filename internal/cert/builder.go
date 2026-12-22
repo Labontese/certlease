@@ -52,7 +52,8 @@ const (
 // (the window starts 5 min earlier, as Build backdates every
 // certificate), with a kbg1 key ID (Request.BreakglassKeyID). It is the
 // only profile Build and CheckIssued accept principal
-// BreakglassPrincipal under.
+// BreakglassPrincipal under, and the only one Build signs with an
+// sk-ed25519 or sk-ecdsa256 CA key under (checkCAKeyFor, Bsk).
 func BreakglassProfile() Profile {
 	return Profile{
 		CertType:          ssh.UserCert,
@@ -134,7 +135,7 @@ func Build(req Request, ca ssh.Signer, rnd io.Reader) (*ssh.Certificate, error) 
 		return nil, errors.New("cert: Build needs a CA signer and a random source")
 	}
 	caPub := ca.PublicKey()
-	if err := CheckCAKey(caPub); err != nil {
+	if err := checkCAKeyFor(caPub, req.Profile); err != nil {
 		return nil, err
 	}
 	if err := CheckSubjectKey(req.Subject, caPub); err != nil {

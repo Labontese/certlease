@@ -345,13 +345,14 @@ func checkBundleKeys(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.C
 		if err != nil {
 			return fmt.Errorf("%w: root key: %w", ErrBundleKeys, err)
 		}
+		id := trust.SigningIdentity(root)
 		for _, k := range caKeys {
-			if bytes.Equal(root.Marshal(), k.PublicKey) {
+			if id == trust.SigningIdentityOfWire(k.PublicKey) {
 				return fmt.Errorf("%w: the %s key %s is a root key", ErrBundleKeys, k.Role, ssh.FingerprintSHA256(root))
 			}
 		}
 		for _, g := range gens {
-			if bytes.Equal(root.Marshal(), g.PublicKey) {
+			if id == trust.SigningIdentityOfWire(g.PublicKey) {
 				return fmt.Errorf("%w: the %s generation %d key %s is a root key", ErrBundleKeys, g.Role, g.Generation, ssh.FingerprintSHA256(root))
 			}
 		}
@@ -363,7 +364,8 @@ func checkBundleKeys(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.C
 // key or generation the signer stores, of any role, prepared generations
 // and those no longer in the bundle included (03-14, T-03-518): the
 // break-glass key opens the emergency account offline, so it must never be
-// a key the signer holds or may hold. A bundle without one passes.
+// a key the signer holds or may hold. A bundle without one passes. Keys
+// are compared by their signing identity (trust.SigningIdentity, Bsk).
 func checkBreakglassOffline(b *trust.Bundle, caKeys []signerdb.CAKey, gens []signerdb.CAGeneration) error {
 	if b.Breakglass == nil {
 		return nil
@@ -372,13 +374,14 @@ func checkBreakglassOffline(b *trust.Bundle, caKeys []signerdb.CAKey, gens []sig
 	if err != nil {
 		return fmt.Errorf("%w: break-glass key: %w", ErrBundleKeys, err)
 	}
+	id := trust.SigningIdentity(bg)
 	for _, k := range caKeys {
-		if bytes.Equal(bg.Marshal(), k.PublicKey) {
+		if id == trust.SigningIdentityOfWire(k.PublicKey) {
 			return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is the signer's stored %s key", ErrBundleKeys, ssh.FingerprintSHA256(bg), b.Version, k.Role)
 		}
 	}
 	for _, g := range gens {
-		if bytes.Equal(bg.Marshal(), g.PublicKey) {
+		if id == trust.SigningIdentityOfWire(g.PublicKey) {
 			return fmt.Errorf("%w: the break-glass key %s of trust bundle v%d is the signer's stored %s generation %d", ErrBundleKeys, ssh.FingerprintSHA256(bg), b.Version, g.Role, g.Generation)
 		}
 	}
@@ -410,13 +413,14 @@ func checkPolicyAdmins(b *trust.Bundle, p *trust.Policy, gens []signerdb.CAGener
 		if err != nil {
 			return fmt.Errorf("%w: admin %s: %w", ErrBundleKeys, a.Name, err)
 		}
+		id := trust.SigningIdentity(pub)
 		for _, g := range gens {
-			if bytes.Equal(pub.Marshal(), g.PublicKey) {
+			if id == trust.SigningIdentityOfWire(g.PublicKey) {
 				return fmt.Errorf("%w: policy admin %s uses the %s generation %d key %s", ErrBundleKeys, a.Name, g.Role, g.Generation, ssh.FingerprintSHA256(pub))
 			}
 		}
 		for _, key := range bundleKeys {
-			if k, err := trust.ParseKey(key); err == nil && bytes.Equal(pub.Marshal(), k.Marshal()) {
+			if k, err := trust.ParseKey(key); err == nil && id == trust.SigningIdentity(k) {
 				return fmt.Errorf("%w: policy admin %s uses a key of the bundle, %s", ErrBundleKeys, a.Name, ssh.FingerprintSHA256(pub))
 			}
 		}

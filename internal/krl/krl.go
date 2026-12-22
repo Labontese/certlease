@@ -420,9 +420,11 @@ func RoleCAKeys(b *trust.Bundle, role string) ([][]byte, error) {
 	return slices.CompactFunc(out, bytes.Equal), nil
 }
 
-// InstallationKeys returns the SSH wire encodings of every key b names:
-// each CA key in any state, the ops key, the log key, each root key and
-// the break-glass key when b has one (03-14).
+// InstallationKeys returns the signing identities (trust.SigningIdentity,
+// 03-14 Bsk) of every key b names: each CA key in any state, the ops key,
+// the log key, each root key and the break-glass key when b has one
+// (03-14). Look a key up by its signing identity, so that a plain key over
+// the point of an sk key b names is found, and the reverse.
 // None of them may be revoked as an explicit key through a revoke request
 // (key_is_ca_of_this_installation): an explicit-key entry on a CA key
 // refuses every certificate it signed, so only a retired or draining CA
@@ -438,7 +440,7 @@ func InstallationKeys(b *trust.Bundle) (map[string]bool, error) {
 		if err != nil {
 			return fmt.Errorf("krl: %s key: %w", what, err)
 		}
-		out[string(pub.Marshal())] = true
+		out[trust.SigningIdentity(pub)] = true
 		return nil
 	}
 	for _, ca := range b.CAs {
@@ -467,8 +469,9 @@ func InstallationKeys(b *trust.Bundle) (map[string]bool, error) {
 	return out, nil
 }
 
-// UnrevocableKeys returns the SSH wire encodings of the keys that a revoke
-// request may never name as an explicit key
+// UnrevocableKeys returns the signing identities (trust.SigningIdentity,
+// 03-14 Bsk; look a key up by its own) of the keys that a revoke request
+// may never name as an explicit key
 // (key_is_ca_of_this_installation): each active or next CA key of b, the
 // ops key, the log key, each root key, the break-glass key when b has one
 // (03-14), and each key of stored (the CA key
@@ -490,10 +493,10 @@ func UnrevocableKeys(b *trust.Bundle, stored [][]byte) (map[string]bool, error) 
 		if err != nil {
 			return fmt.Errorf("krl: %s key: %w", what, err)
 		}
-		out[string(pub.Marshal())] = true
+		out[trust.SigningIdentity(pub)] = true
 		return nil
 	}
-	// revocable are the wire encodings of b's retired and draining CA
+	// revocable are the signing identities of b's retired and draining CA
 	// keys, the only CA keys a stored key may equal and still be revoked.
 	revocable := map[string]bool{}
 	for _, ca := range b.CAs {
@@ -507,7 +510,7 @@ func UnrevocableKeys(b *trust.Bundle, stored [][]byte) (map[string]bool, error) 
 			if err != nil {
 				return nil, fmt.Errorf("krl: %s CA key: %w", ca.Role, err)
 			}
-			revocable[string(pub.Marshal())] = true
+			revocable[trust.SigningIdentity(pub)] = true
 		}
 	}
 	if err := keep("ops", b.OpsKey.Key); err != nil {
@@ -530,8 +533,8 @@ func UnrevocableKeys(b *trust.Bundle, stored [][]byte) (map[string]bool, error) 
 		}
 	}
 	for _, k := range stored {
-		if !revocable[string(k)] {
-			out[string(k)] = true
+		if id := trust.SigningIdentityOfWire(k); !revocable[id] {
+			out[id] = true
 		}
 	}
 	return out, nil

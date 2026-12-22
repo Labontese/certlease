@@ -254,7 +254,7 @@ func (s *Signer) resolveRevokeLocked(ctx context.Context, tx *sql.Tx, req *wire.
 		if err != nil {
 			return nil, err
 		}
-		if unrevocable[string(req.Key)] {
+		if unrevocable[trust.SigningIdentityOfWire(req.Key)] {
 			return nil, refusalErr(wire.CodeRefused, "key_is_ca_of_this_installation", nil)
 		}
 		revs, err := s.db.RevocationsTx(ctx, tx)
