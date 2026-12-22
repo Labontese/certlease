@@ -5,12 +5,12 @@ subsystem: agent
 tags: [break-glass, sshd, match-block, e2e]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
+provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
   tasks: 6         # B1, B2, B3, B4 and B6a merged (#175, #177, #178, #176, #179); Bsk in P5, open
-  commits: 19      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), and P5's 6 (Bsk RED, Bsk GREEN, the first record, and the fix round's test, fix and record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  commits: 22      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), and P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -1014,12 +1014,17 @@ every site.
     and the check in rotate.go that a new generation's key is not revoked by key. A KRL
     revokes an exact blob, and sshd matches it so.
   - Sets of online keys, which trust admits only as plain types, so identity and encoding
-    agree: ca-pubkeys (capubkeys.go), the ca_init keys (the signer's trust.go), and audit's
-    generation registry, whose keys also go to `UnrevocableKeys` as wire blobs.
-  - Directory keys: the probe key against the request's host key and the directory's host
-    and machine entries (signer `probeKeyUsable`, audit `checkProbeKey`). Directory entries
-    are not keys of the trust bundle; host keys may be sk keys, so a plain probe key over an
-    sk host key's point still passes. Left for the owner.
+    agree: ca-pubkeys (capubkeys.go) and the ca_init keys (the signer's trust.go). Audit's
+    generation registry is not in this list (corrected in the review fix round, below): it
+    held the exact encoding while audit never ran `cert.CheckCAKey` on a `ca_generation`, so
+    an sk generation key was not refused there. It is now keyed by signing identity and
+    every `ca_generation` key must pass `cert.CheckCAKey`, as in the signer.
+  - Directory keys: this round left the probe key against the request's host key and the
+    directory's host and machine entries (signer `probeKeyUsable`, audit `checkProbeKey`) on
+    the exact encoding. Corrected in the review fix round: host keys cannot be sk keys (the
+    directory's hosts.go admits only plain host key types); the alias was through sk machine
+    keys, where a plain probe key over an sk machine key's point passed. Both sites now
+    compare signing identities and fail closed on a directory key that does not parse.
   - `LogOrigin` hashes the log key's encoding.
 
 **Fix round tests** (RED 66d1a9c, tests only; every new leaf failed on an assertion, with no
@@ -1106,6 +1111,132 @@ file per call, after its last edit and before its commit: the four test files fo
 the twenty source files for 8beba38 (logstate.go and audit's verify.go again after a comment
 reflow). This file was read the same way before this record's commit.
 
+**Review fix round** (07ffefc tests, cbd7918 fix). The review of #186 found six gaps; each is
+closed here, with a test written first.
+1. Audit's install checks now match the signer's in both orders. The signer refuses a bundle
+   whose root, break-glass key or policy admin is a key of a stored or prepared generation;
+   audit refused only the other order (a generation over a key already in a bundle). Audit's
+   `installAt` now checks every root, the break-glass key and every admin against the logged
+   generations by signing identity (`checkNotGeneration`, verify.go).
+2. Audit's `addGeneration` now runs `cert.CheckCAKey`, as the signer's `PrepareGeneration`
+   does, so an sk `ca_generation` key is refused, and its generation registry is keyed by
+   signing identity, so a plain generation over an sk generation's point (or the reverse) is
+   refused. The rows stored in the log are unchanged.
+3. `cert.CheckSubjectKey` compared the subject key and the CA key by encoding. It now
+   compares their signing identities through an unexported `signingIdentity` in
+   internal/cert, with the same mapping as `trust.SigningIdentity`; a test checks that the two
+   agree on the same keys.
+4. The probe key against the request's host key and every directory host and machine key, in
+   the signer's `probeKeyUsable` and audit's `checkProbeKey`, now compares signing identities,
+   and a directory key that does not parse makes the probe key unusable.
+5. Tests with the sk key on the stored side, the direction the first fix round did not cover,
+   for every site where a mutant had survived, plus direct tests of `SigningIdentity` and
+   `SigningIdentityOfWire`.
+6. `trust.SigningIdentity(nil)` returns the same as `SigningIdentityOfWire(nil)` instead of
+   panicking.
+
+**Review fix round tests** (RED 07ffefc, tests only):
+- internal/trust/breakglass_test.go: TestSKPointAliasStoredSide
+  (`validate_sk_root_over_bundle_key_refused`, `sk_key_kept_first_then_plain_refused`,
+  `carried_custody_across_sk_and_plain_refused`, `root_set_sk_root_then_plain_admin_refused`)
+  and TestSigningIdentity (both sk types under two application strings, other points apart,
+  P-384, P-521, RSA and plain keys as their own encoding, broken and nil blobs, a nil key).
+- internal/cert/breakglass_test.go: TestCheckSubjectKeyPointAlias (an sk subject over a plain
+  CA, a plain subject over an sk break-glass CA, two sk keys over one point with different
+  application strings, an sk-ecdsa subject over a plain P-256 CA) and its agreement with
+  `trust.SigningIdentity` over seven keys.
+- internal/signer/breakglass_test.go: TestSKPointAliasStoredSide, seven leaves: a bundle's sk
+  root over a stored or prepared generation, a policy's sk admin over a generation or the
+  break-glass key, logged sk keys then their plain twins, a prepared key over an sk root or
+  admin, a machine key and a key revocation over an sk installation key, and the probe key
+  over a directory key's point in both directions, with the fail-closed case.
+- internal/audit/breakglass_test.go: TestVerifySKPointAliasStoredSide, eighteen leaves: for a
+  break-glass key, a root and an admin, each plain and sk, a bundle over a logged generation
+  (each after a control with a fresh key verifies) and a generation over that bundle's key; an
+  sk `ca_generation`; a generation over an sk key of a ca_init mid-log; logged sk keys then
+  their plain twins; machine, revocation and probe leaves as in the signer.
+- RED readings (each package's new tests alone): trust exit 1, TestSigningIdentity failing on
+  the nil key, the four stored-side leaves passing at once; cert exit 1, all four alias cases
+  and eight agreement pairs failing; signer exit 1, the probe leaf failing (four cases and the
+  fail-closed case), six leaves passing at once; audit exit 1, nine leaves failing (the six
+  bundle-over-generation leaves, the sk `ca_generation`, the generation over the ca_init key
+  and the probe leaf), nine passing at once. The leaves that passed at once fill test gaps: the
+  code already refused them, and the mutants below show they now guard it. Every failure was
+  on an assertion, with no build failure, panic or skip.
+
+**Review fix round GREEN** (cbd7918, no test file staged). The same runs with `-v` exited 0:
+trust 6 `--- PASS` lines, cert 1, signer 8, audit 19, none failing or skipped. The full
+trust, cert, krl, audit and signer suites passed.
+
+**Review fix round race runs** (`go test -race -count=1 -timeout 15m`, one package per run, on
+cbd7918): internal/trust ok, 3.6 s; internal/cert ok, 8.7 s; internal/krl ok, 8.0 s;
+internal/audit ok, 114.4 s; internal/signer ok, 562.8 s.
+
+**Review fix round mutants** (single lines on cbd7918, never committed; each restored by the
+editor, every file's sha256 the same before and after):
+- internal/trust: bundle.go 53b2263829eed5375c46782028b16613d0e69902428a5206dafe11686c7caebb,
+  verify.go 1671301af949d28260395dc13e3f95cf3c0ceb2a4fe6e02f9211d3e5ea3142b6, policy.go
+  9d4c0c8584151cd5ea6893cef23ae17204c444007c85d53879e1cc82a64af648, roots.go
+  0f0cd05e2d7fd5a41a9690e7055a5cf03b1307bdc22f9e9f7d2cfdee2030935d;
+- internal/signer: logstate.go 147896c0af4ca78232a495a07429733bc4f4c52edfe0ad09b0ecdcbb48cca66a,
+  trust.go d60be8845aabf9a24055896932aeff5395d02617626de85674ef6703e00e0040, rotate.go
+  fb5b1580b2bdb67cc4dc60ab2ded4882ba19d5569a1d420e95dc0cf83a38b97e, machineissue.go
+  9159f36435479ff233a23ed53011126e3d7d9120fafddce6692571af8641553c, revoke.go
+  b5389f2fb3d10fa176e17bcc21e8ff2e3b2a7ebf84fdc74fa25b49b89e3a432d, probeissue.go
+  64700ccb72ca5f82bc29fba4981f16bbd6f5acb03183fe90c601f19839a29c6e;
+- internal/audit: verify.go 117172d492d36c88009f9201e004376e4945624955c8dc7f7486f361c8b4df31,
+  machineissue.go 44d9571e86dafd58d234994681c49705d62a819cb7b750fe9fe4e3ce697dad12, revoke.go
+  f639e1037b7f9b58df0795d2170bddd476c08bad705640236e2d2ca9a91872a5, probeissue.go
+  8b616f82dab3754fa8b8752668f79e2244dec1070bfff670bcfdfe4a059266fc;
+- internal/cert: validate.go 5bc878b5035c54379a1045168b68a219bd19c43024e069ed0121062160b2b337.
+
+Each mutant puts one comparison back on the key's encoding (`string(k.Marshal())` for the
+signing identity) unless it says otherwise; the leaf that killed it is named.
+- trust bundle.go, Validate's root seeding: `validate_sk_root_over_bundle_key_refused`.
+- trust bundle.go, `RootSet.validate`; policy.go's admin set; roots.go's root set:
+  `sk_key_kept_first_then_plain_refused`.
+- trust verify.go, `checkCarriedCustody`'s insert, and its lookup:
+  `carried_custody_across_sk_and_plain_refused`.
+- trust `RootKeySet.Add`: trust `root_set_sk_root_then_plain_admin_refused`, and the signer's
+  and audit's `logged_sk_keys_then_plain_refused`.
+- signer logstate.go, the break-glass insert and the admins insert:
+  `logged_sk_keys_then_plain_refused`.
+- signer trust.go, `checkBundleKeys`: `bundle_sk_root_over_stored_or_prepared_key_refused`;
+  `checkPolicyAdmins`: `policy_sk_admin_over_generation_or_breakglass_refused`.
+- signer rotate.go, `checkGenerationDistinct`: `prepare_over_sk_root_or_admin_refused`.
+- signer machineissue.go: `machine_sk_key_over_installation_key_refused`; revoke.go's
+  `UnrevocableKeys` lookup: `revoke_sk_blob_over_installation_key_refused`.
+- signer probeissue.go, the directory comparison, and the fail-closed parse turned back to
+  pass (`err == nil &&`): both by `probe_key_over_directory_key_point_unusable`.
+- audit verify.go, `recordBreakglass`'s insert: `sk_breakglass_then_generation_refused` and
+  `logged_sk_keys_then_plain_refused`; the admins insert: `logged_sk_keys_then_plain_refused`;
+  `addGeneration`'s bundle-key check: `sk_admin_then_generation_refused`.
+- Item 1, audit `checkNotGeneration`'s lookup: `sk_breakglass_over_logged_generation_refused`,
+  `sk_root_over_logged_generation_refused` and `sk_admin_over_logged_generation_refused`.
+- Item 2, audit `addGeneration`'s `cert.CheckCAKey` bypassed (`&& false`):
+  `sk_ca_generation_refused`; the registry keyed by encoding in `record`:
+  `ca_generation_over_sk_ca_init_key_refused`.
+- audit machineissue.go: `machine_sk_key_over_installation_key_refused`; revoke.go's lookup:
+  `revoke_sk_blob_over_installation_key_refused`.
+- Item 4, audit probeissue.go, the directory comparison, and the fail-closed parse turned to
+  pass: both by `probe_key_over_directory_key_point_unusable`.
+- Item 3, cert `signingIdentity` with its sk case never taken: TestCheckSubjectKeyPointAlias.
+- Item 6, the nil guard in `SigningIdentity` disabled (`if false {`): TestSigningIdentity.
+
+One mutant survives and is equivalent: in trust's Validate, the insert of each bundle key
+(`seen[SigningIdentity(pub)] = where`) put back on the encoding. The keys inserted there before
+a later lookup are CA, ops and log keys, which trust admits only as plain types, so identity
+and encoding agree; the break-glass key, the one key that may be sk, is inserted last and never
+looked up again. No other mutant survived, so no test was added after GREEN.
+
+**Review fix round lint.** golangci-lint v2.14.0 over ./internal/trust/..., ./internal/cert/...,
+./internal/krl/..., ./internal/audit/... and ./internal/signer/...: 0 issues for linux,
+windows and darwin.
+
+**Review fix round staged diffs.** Each staged file was read in full with `git diff --cached`,
+one file per call, after its last edit and before its commit: the four test files for 07ffefc,
+the six source files for cbd7918, and this file before this record's commit.
+
 **Deviations.**
 1. The local OpenSSH builds are in the cache directory made before the rename (03-13r), as in
    B1, so `CERTLEASE_OPENSSH_PREFIX` named that directory, not the plan's
@@ -1129,9 +1260,16 @@ reflow). This file was read the same way before this record's commit.
    bundle.go and roots.go ran through sed. Each of those files was checked for CR bytes (none)
    and its staged diff read in full; every other edit used the editor and every message a
    file.
+7. Pre-1.0 log compatibility: a log written before this slice that revoked by key the plain
+   twin of an sk root now fails audit, since the revocation lookup takes signing identities.
+8. Tooling, review fix round: during one mutant run the build script was started once with no
+   argument from another checkout's working directory instead of this worktree. It printed
+   nothing (its error output was discarded); no file there was opened or edited, and the
+   mutant's test run was made from this worktree.
 
-Changed lines against 8e3f809, without .planning (4a7bcd1, fafe409, 66d1a9c and 8beba38):
-28 files, 1279 insertions, 110 deletions. The first round's six files:
+Changed lines against 8e3f809, without .planning (4a7bcd1, fafe409, 66d1a9c, 8beba38, 07ffefc
+and cbd7918): 28 files, 2049 insertions, 142 deletions. Up to the first fix round's record
+(af396f3) they were 28 files, 1279 insertions, 110 deletions. The first round's six files:
 - internal/trust/breakglass_test.go: 170 insertions, 4 deletions (183 more in the fix round);
 - internal/cert/breakglass_test.go: 152 insertions;
 - test/e2e/breakglass_test.go: 131 insertions, 1 deletion;
@@ -1141,6 +1279,10 @@ Changed lines against 8e3f809, without .planning (4a7bcd1, fafe409, 66d1a9c and 
 
 The fix round alone (66d1a9c and 8beba38): 24 files, 800 insertions, 98 deletions, of which
 the four test files hold 630 insertions.
+
+The review fix round alone (07ffefc and cbd7918): 10 files, 776 insertions, 38 deletions, of
+which the four test files hold 651 insertions; the six source files hold 125 insertions and
+38 deletions.
 
 No golden or vector changed. go.mod and go.sum are unchanged.
 
