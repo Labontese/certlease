@@ -2614,6 +2614,12 @@ const DefaultBreakglassAccount = "certlease-breakglass"
 const (
 	CodeBreakglassPrivileged = "breakglass_account_privileged"
 	CodeBreakglassMapped     = "breakglass_account_mapped"
+	// CodeBreakglassMissing: the host's passwd lists no such account
+	// (owner decision 2026-12-22: the emergency account must be local).
+	CodeBreakglassMissing = "breakglass_account_missing"
+	// CodeBreakglassConfigNotEffective: a foreign Match block sshd reads
+	// first may set a login keyword for the account (earlierMatchOverride).
+	CodeBreakglassConfigNotEffective = "breakglass_config_not_effective"
 )
 
 // ErrBreakglassAccountInvalid is a Config.BreakglassAccount that is not a
@@ -2624,9 +2630,10 @@ var ErrBreakglassAccountInvalid = errors.New("breakglass_account_invalid")
 // renderer (D1): a header comment, the three trust lines naming only
 // current/... paths, then one HostCertificate line per path of s, sorted,
 // then, for s.Breakglass, the closing Match User block (03-14): the three
-// trust lines naming only current's break-glass files, and the owner's two
+// trust lines naming only current's break-glass files, the owner's two
 // lines (Q3), AuthenticationMethods publickey and AuthorizedKeysFile none,
-// so the emergency account logs in with a certificate alone. Nothing
+// and AuthorizedKeysCommand none (owner decision 2026-12-22), so the
+// emergency account logs in with a certificate alone. Nothing
 // follows the block: every line after a Match line belongs to it. The
 // empty spec renders the drop-in of 03-05 byte for byte. The agent never
 // writes /etc/ssh/sshd_config (D-07).
@@ -2645,7 +2652,8 @@ func DropIn(l Layout, s DropInSpec) []byte {
 			"\tRevokedKeys " + filepath.Join(cur, BreakglassKRLFile) + "\n" +
 			"\tAuthorizedPrincipalsFile " + filepath.Join(cur, BreakglassPrincipalsFile) + "\n" +
 			"\tAuthenticationMethods publickey\n" +
-			"\tAuthorizedKeysFile none\n"
+			"\tAuthorizedKeysFile none\n" +
+			"\tAuthorizedKeysCommand none\n"
 	}
 	return []byte(b)
 }
@@ -2698,9 +2706,12 @@ func holdsBreakglass(g *Generation) bool {
 // as breakglass_account_mapped while g holds a principals file for the
 // account (the directory grants it access through the main CA list), and
 // as breakglass_account_privileged while <root>/etc/passwd gives it uid 0,
-// holds more than one line for it, or cannot be read or parsed. An account
-// passwd does not list still gets the block: sshd refuses a login to it,
-// and the account check reports it.
+// holds more than one line for it, or cannot be read or parsed; as
+// breakglass_account_missing while passwd lists no such account (owner
+// decision 2026-12-22: the emergency account must be local); and as
+// breakglass_config_not_effective while a foreign Match block sshd reads
+// before the agent's may set one of the block's login keywords for the
+// account (earlierMatchOverride; owner decision 2026-12-22).
 func (e *engine) breakglassFor(g *Generation) (account, withheld string) {
 	if !holdsBreakglass(g) {
 		return "", ""
@@ -2710,8 +2721,13 @@ func (e *engine) breakglassFor(g *Generation) (account, withheld string) {
 		return "", CodeBreakglassMapped
 	}
 	switch reason, _ := checkProbeAccount(e.l.Root, a); reason {
+	case accountMissing:
+		return "", CodeBreakglassMissing
 	case accountUIDZero, accountUnparsable:
 		return "", CodeBreakglassPrivileged
+	}
+	if earlierMatchOverride(e.l, e.cfg.SSHDConfig, a) != "" {
+		return "", CodeBreakglassConfigNotEffective
 	}
 	return a, ""
 }
@@ -2728,7 +2744,11 @@ func (e *engine) breakglassInForce() string {
 	a, withheld := e.breakglassFor(cur)
 	if e.report != nil {
 		if withheld != "" && e.report.BreakglassWithheld != withheld {
-			e.logf("WARNING %s: the drop-in's Match block for %s is withheld; the break-glass files stay in force unused", withheld, e.breakglassAccount())
+			where := ""
+			if withheld == CodeBreakglassConfigNotEffective {
+				where = " (" + earlierMatchOverride(e.l, e.cfg.SSHDConfig, e.breakglassAccount()) + ")"
+			}
+			e.logf("WARNING %s%s: the drop-in's Match block for %s is withheld; the break-glass files stay in force unused", withheld, where, e.breakglassAccount())
 		}
 		e.report.BreakglassWithheld = withheld
 	}
@@ -3098,12 +3118,13 @@ func breakglassValues(l Layout) map[string]string {
 	}
 }
 
-// blockLines are the owner's two lines of the Match block (Q3), by sshd
-// -T keyword and value.
-var blockLines = [][2]string{{"authenticationmethods", "publickey"}, {"authorizedkeysfile", "none"}}
+// blockLines are the Match block's login lines, by sshd -T keyword and
+// value: the owner's two (Q3) and AuthorizedKeysCommand none (owner
+// decision 2026-12-22).
+var blockLines = [][2]string{{"authenticationmethods", "publickey"}, {"authorizedkeysfile", "none"}, {"authorizedkeyscommand", "none"}}
 
 // checkBlockEffective checks that sshd -T -C for the emergency account
-// reports the Match block's three break-glass paths, its two lines and no
+// reports the Match block's three break-glass paths, its login lines and no
 // AuthorizedPrincipalsCommand (03-14): a Match block read before the
 // agent's, or a file that sets one of them for the account first, makes
 // the block not effective, and the apply refuses it.

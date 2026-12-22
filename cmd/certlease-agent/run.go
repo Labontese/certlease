@@ -111,25 +111,29 @@ func runRun(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 }
 
 // probeFlags are run's and apply's probe self-test flags (03-10b, D-06)
-// and their --breakglass-account (03-14); preflight and check have the
-// probe account alone (03-10c), mode and breakglass nil.
+// and the --breakglass-account every command that renders or compares the
+// drop-in takes (03-14); preflight and check have the accounts alone
+// (03-10c), mode nil.
 type probeFlags struct {
 	account, mode, breakglass *string
 }
 
-// addProbeAccountFlag registers --probe-account alone (03-10c: preflight
-// and check report the probe account; the self-test switch stays on run
-// and apply).
+// addProbeAccountFlag registers --probe-account and --breakglass-account
+// (03-10c: preflight and check report the probe account; 03-14, review of
+// PR #185: they render the drop-in's Match block as run and apply do; the
+// self-test switch stays on run and apply).
 func addProbeAccountFlag(fset *flag.FlagSet) probeFlags {
-	return probeFlags{account: fset.String("probe-account", cert.ReservedAccountName, "the probe account the probe self-test authenticates as")}
+	return probeFlags{
+		account:    fset.String("probe-account", cert.ReservedAccountName, "the probe account the probe self-test authenticates as"),
+		breakglass: fset.String("breakglass-account", apply.DefaultBreakglassAccount, "the emergency account the drop-in's break-glass Match block names"),
+	}
 }
 
-// addProbeFlags registers --probe-account, --probe-self-test and
-// --breakglass-account.
+// addProbeFlags registers --probe-account, --breakglass-account and
+// --probe-self-test.
 func addProbeFlags(fset *flag.FlagSet) probeFlags {
 	p := addProbeAccountFlag(fset)
 	p.mode = fset.String("probe-self-test", "required", "the probe self-test: required (off exists only in the e2e test build)")
-	p.breakglass = fset.String("breakglass-account", apply.DefaultBreakglassAccount, "the emergency account the drop-in's break-glass Match block names")
 	return p
 }
 

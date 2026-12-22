@@ -365,3 +365,129 @@ func trustedDir(root, dir string) error {
 	}
 	return nil
 }
+
+// loginKeywords are the break-glass Match block's login keywords
+// (blockLines): a Match block sshd reads before the agent's that sets one
+// of them for the emergency account wins over the agent's block, since in
+// sshd's Match pass a keyword keeps the first value a matching block sets
+// (03-14, owner decision 2026-12-22).
+var loginKeywords = []string{"authenticationmethods", "authorizedkeysfile", "authorizedkeyscommand"}
+
+// earlierMatchOverride is where a Match block outside the agent's drop-in,
+// read by sshd before the drop-in, may match account and sets one of
+// loginKeywords ("" for none). It walks config in sshd's parse order:
+// each file's lines in turn, the files of an Include line at that line
+// (the drop-in counted where its Include's pattern would read it, present
+// or not), and stops at the drop-in. A line inside a Match block whose
+// criteria may match account counts (matchMayApply), and so does one in
+// a file an Include inside such a block reaches; a line outside every
+// Match block does not, as the agent's block replaces global values. A
+// configuration the walk cannot read whole (configGraph's problems) counts
+// too: the agent cannot rule such a block out, and the preflight refuses
+// it as sshd_config_unsafe.
+func earlierMatchOverride(l Layout, config, account string) string {
+	files, problems := configGraph(l, config, nil)
+	if len(problems) > 0 {
+		return problems[0].Message
+	}
+	w := matchWalk{l: l, files: map[string]configFile{}, account: account}
+	for _, f := range files {
+		w.files[f.path] = f
+	}
+	w.walk(config, 0, true, false)
+	return w.hit
+}
+
+type matchWalk struct {
+	l       Layout
+	files   map[string]configFile
+	account string
+	done    bool // the walk reached the agent's drop-in
+	hit     string
+}
+
+// walk reads path at depth. enclosed is set when an Include inside a
+// Match block reached it, and may when every such enclosing block may
+// match the account.
+func (w *matchWalk) walk(path string, depth int, may, enclosed bool) {
+	if path == w.l.DropIn() {
+		w.done = true
+		return
+	}
+	f, ok := w.files[path]
+	if !ok || depth > maxIncludeDepth {
+		return
+	}
+	inMatch, matches := false, true
+	for _, ln := range f.lines {
+		if w.done || w.hit != "" {
+			return
+		}
+		switch {
+		case ln.keyword == "match":
+			inMatch, matches = true, matchMayApply(ln.args, w.account)
+		case ln.keyword == "include":
+			for _, a := range ln.args {
+				for _, m := range w.included(a) {
+					w.walk(m, depth+1, may && (!inMatch || matches), enclosed || inMatch)
+				}
+			}
+		case (inMatch || enclosed) && may && (!inMatch || matches) && slices.Contains(loginKeywords, ln.keyword):
+			w.hit = fmt.Sprintf("%s:%d sets %q in a Match block sshd reads before the agent's", path, ln.n, ln.text)
+		}
+	}
+}
+
+// included is the files an Include argument names, in sshd's order, with
+// the agent's drop-in where the pattern would match it.
+func (w *matchWalk) included(arg string) []string {
+	p, why := includePattern(w.l.Root, arg)
+	if why != "" {
+		return nil // a configGraph problem already
+	}
+	ms, _ := filepath.Glob(p)
+	if ok, _ := filepath.Match(p, w.l.DropIn()); ok && !slices.Contains(ms, w.l.DropIn()) {
+		ms = append(ms, w.l.DropIn())
+		slices.Sort(ms)
+	}
+	return ms
+}
+
+// matchMayApply reports whether a Match line's criteria (args) may match
+// a connection for account. sshd requires every criterion to hold
+// (match_cfg_line in servconf.c). A User criterion is decided as sshd
+// decides it (matchPatternList); every other one (All, Group, Address,
+// Host, LocalAddress, LocalPort, RDomain, Exec, and any criterion the
+// agent does not know, or one without its argument) depends on the
+// connection or the host, so it may hold.
+func matchMayApply(args []string, account string) bool {
+	for i := 0; i < len(args); i++ {
+		crit := strings.ToLower(args[i])
+		if crit == "all" || strings.Contains(crit, "=") || i+1 == len(args) {
+			continue
+		}
+		i++
+		if crit == "user" && !matchPatternList(account, args[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// matchPatternList is sshd's match_pattern_list (match.c) for a user name,
+// case-sensitive: the comma-separated patterns (matchPattern) match when
+// one matches and no pattern with a leading ! (negated) does.
+func matchPatternList(s, list string) bool {
+	positive := false
+	for _, p := range strings.Split(list, ",") {
+		negated := strings.HasPrefix(p, "!")
+		if !matchPattern(s, strings.TrimPrefix(p, "!")) {
+			continue
+		}
+		if negated {
+			return false
+		}
+		positive = true
+	}
+	return positive
+}
