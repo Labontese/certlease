@@ -869,3 +869,191 @@ func TestSKPointAlias(t *testing.T) {
 		}
 	})
 }
+
+// skOverApp is the security-key public key over the point of the plain
+// Ed25519 or P-256 key pub, with application app (03-14, Bsk).
+func skOverApp(t *testing.T, pub ssh.PublicKey, app string) ssh.PublicKey {
+	t.Helper()
+	var blob []byte
+	switch k := pub.(ssh.CryptoPublicKey).CryptoPublicKey().(type) {
+	case ed25519.PublicKey:
+		blob = ssh.Marshal(struct {
+			Name string
+			Key  []byte
+			App  string
+		}{ssh.KeyAlgoSKED25519, k, app})
+	case *ecdsa.PublicKey:
+		point, err := k.ECDH()
+		if err != nil {
+			t.Fatal(err)
+		}
+		blob = ssh.Marshal(struct {
+			Name, Curve string
+			Key         []byte
+			App         string
+		}{ssh.KeyAlgoSKECDSA256, "nistp256", point.Bytes(), app})
+	default:
+		t.Fatalf("no security-key type over a %s key", pub.Type())
+	}
+	sk, err := ssh.ParsePublicKey(blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sk
+}
+
+// TestSKPointAliasStoredSide (03-14, Bsk): the rules of TestSKPointAlias
+// with the sk key on the side a check keeps and the plain key over its
+// point looked up.
+func TestSKPointAliasStoredSide(t *testing.T) {
+	const seedFresh = 83
+	policy := mustCanonical(t, goldenPolicy(t))
+	fido := func(key string) RootKey { return RootKey{Key: key, Custody: "fido"} }
+
+	t.Run("validate_sk_root_over_bundle_key_refused", func(t *testing.T) {
+		b := goldenBundle(t, policy)
+		b.Root.Keys = append(b.Root.Keys, fido(skEd25519Key(t, seedFresh)))
+		if err := b.Validate(); err != nil {
+			t.Fatalf("the control, an sk root over a fresh point, is refused: %v", err)
+		}
+		for _, c := range []struct {
+			root string
+			bg   *KeyEntry
+		}{
+			{skECDSA256Key(t, seedUserCA), nil},
+			{skECDSA256Key(t, seedOps), nil},
+			{skECDSA256Key(t, seedLog), nil},
+			{skEd25519Key(t, seedBreakglass), breakglassEntry(t, seedBreakglass, "software")},
+		} {
+			b := goldenBundle(t, policy)
+			b.Root.Keys, b.Breakglass = append(b.Root.Keys, fido(c.root)), c.bg
+			if err := b.Validate(); !errors.Is(err, ErrKeyIsRoot) {
+				t.Fatalf("Validate with the root %s over the point of a plain bundle key = %v, want ErrKeyIsRoot", c.root, err)
+			}
+		}
+	})
+
+	t.Run("sk_key_kept_first_then_plain_refused", func(t *testing.T) {
+		b := goldenBundle(t, policy)
+		b.Root.Keys = append([]RootKey{fido(skEd25519Key(t, seedRootA))}, b.Root.Keys...)
+		if err := b.Validate(); !errors.Is(err, ErrDuplicateKey) {
+			t.Fatalf("Validate with an sk root listed before the plain root over its point = %v, want ErrDuplicateKey", err)
+		}
+		lines := ""
+		for _, rk := range b.Root.Keys {
+			lines += rk.Key + " custody=" + rk.Custody + "\n"
+		}
+		if _, err := ParseRootsFile([]byte(lines)); !errors.Is(err, ErrDuplicateKey) {
+			t.Fatalf("ParseRootsFile with an sk root before the plain root over its point = %v, want ErrDuplicateKey", err)
+		}
+		pol := goldenPolicy(t)
+		pol.Admins = append([]AdminKey{{Name: "adam", Key: skEd25519Key(t, seedAdmin)}}, pol.Admins...)
+		if err := pol.Validate(); !errors.Is(err, ErrDuplicateKey) {
+			t.Fatalf("Validate with an sk admin before the plain admin over its point = %v, want ErrDuplicateKey", err)
+		}
+	})
+
+	t.Run("carried_custody_across_sk_and_plain_refused", func(t *testing.T) {
+		plain, sk := RootKey{Key: keyOf(edKey(t, seedRootA)), Custody: "software"}, fido(skEd25519Key(t, seedRootA))
+		roots := func(k RootKey) *Bundle { return &Bundle{Root: RootSet{Keys: []RootKey{k}}} }
+		if err := checkCarriedCustody(roots(plain), roots(fido(skEd25519Key(t, seedFresh)))); err != nil {
+			t.Fatalf("the control, a new sk root over a fresh point, is refused: %v", err)
+		}
+		for _, c := range []struct{ prev, next RootKey }{{sk, plain}, {plain, sk}} {
+			if err := checkCarriedCustody(roots(c.prev), roots(c.next)); !errors.Is(err, ErrCustody) {
+				t.Fatalf("checkCarriedCustody from custody %s to %s over one point = %v, want ErrCustody", c.prev.Custody, c.next.Custody, err)
+			}
+		}
+	})
+
+	t.Run("root_set_sk_root_then_plain_admin_refused", func(t *testing.T) {
+		s := RootKeySet{}
+		if err := s.Add([]RootKey{fido(skEd25519Key(t, seedFresh))}); err != nil {
+			t.Fatal(err)
+		}
+		pol := goldenPolicy(t)
+		if err := CheckAdminsNotRootSet(pol, s); err != nil {
+			t.Fatalf("the control, the golden admins, is refused: %v", err)
+		}
+		pol.Admins = append(pol.Admins, AdminKey{Name: "bob", Key: keyOf(edKey(t, seedFresh))})
+		if err := CheckAdminsNotRootSet(pol, s); !errors.Is(err, ErrKeyIsRoot) {
+			t.Fatalf("CheckAdminsNotRootSet with a plain admin over a retired sk root's point = %v, want ErrKeyIsRoot", err)
+		}
+	})
+}
+
+// TestSigningIdentity (03-14, Bsk): an sk key's signing identity is the
+// plain key over its point, whatever its application string; every other
+// key, and bytes that are no key or no well-formed sk-ed25519 or
+// sk-ecdsa256 key, are their own identity; nil is the empty identity,
+// without a panic.
+func TestSigningIdentity(t *testing.T) {
+	noPanic := func(t *testing.T, what string, f func() string) (got string) {
+		t.Helper()
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("%s panics: %v", what, r)
+			}
+		}()
+		return f()
+	}
+	ed, ec := edKey(t, seedRootA).PublicKey(), p256Key(t, seedRootB).PublicKey()
+	for _, plain := range []ssh.PublicKey{ed, ec} {
+		for _, app := range []string{"ssh:", "ssh:other"} {
+			sk := skOverApp(t, plain, app)
+			if SigningIdentity(sk) != string(plain.Marshal()) || SigningIdentityOfWire(sk.Marshal()) != string(plain.Marshal()) {
+				t.Errorf("the identity of %s with application %q is not the plain %s key over its point", sk.Type(), app, plain.Type())
+			}
+		}
+	}
+	if SigningIdentity(skOverApp(t, ed, "ssh:")) == SigningIdentity(skOverApp(t, edKey(t, seedRootB).PublicKey(), "ssh:")) {
+		t.Error("two sk keys over different points share an identity")
+	}
+	own := []ssh.PublicKey{ed, ec}
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p521, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rk, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []any{&p384.PublicKey, &p521.PublicKey, &rk.PublicKey} {
+		pub, err := ssh.NewPublicKey(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		own = append(own, pub)
+	}
+	for _, k := range own {
+		if SigningIdentity(k) != string(k.Marshal()) || SigningIdentityOfWire(k.Marshal()) != string(k.Marshal()) {
+			t.Errorf("the %s key is not its own identity", k.Type())
+		}
+	}
+	sk := skOverApp(t, ed, "ssh:").Marshal()
+	point, err := p384.PublicKey.ECDH()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, blob := range map[string][]byte{
+		"truncated sk-ed25519": sk[:len(sk)-3],
+		"sk-ecdsa on nistp384": ssh.Marshal(struct {
+			Name, Curve string
+			Key         []byte
+			App         string
+		}{ssh.KeyAlgoSKECDSA256, "nistp384", point.Bytes(), "ssh:"}),
+		"no key": []byte("no key"),
+		"nil":    nil,
+	} {
+		if got := noPanic(t, "SigningIdentityOfWire("+name+")", func() string { return SigningIdentityOfWire(blob) }); got != string(blob) {
+			t.Errorf("SigningIdentityOfWire(%s) = %x, want the bytes themselves", name, got)
+		}
+	}
+	if got := noPanic(t, "SigningIdentity(nil)", func() string { return SigningIdentity(nil) }); got != SigningIdentityOfWire(nil) {
+		t.Errorf("SigningIdentity(nil) = %x, want SigningIdentityOfWire(nil)", got)
+	}
+}

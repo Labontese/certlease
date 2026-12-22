@@ -24,7 +24,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/cryptobyte"
 	"golang.org/x/crypto/ssh"
+
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // Break-glass certificates (03-14): the kbg1 key ID and the break-glass
@@ -783,4 +786,83 @@ func FuzzParseBreakglassKeyID(f *testing.F) {
 			t.Fatalf("%q is both a kbg1 key ID and one ParseKeyID accepts", s)
 		}
 	})
+}
+
+// TestCheckSubjectKeyPointAlias (03-14, Bsk): whoever holds a plain private
+// key signs as every sk key over its point, so CheckSubjectKey refuses a
+// subject key over the CA key's point, sk or plain on either side and
+// whatever the application string, and its rule agrees with
+// trust.SigningIdentity on every pair of keys.
+func TestCheckSubjectKeyPointAlias(t *testing.T) {
+	isCA := func(sub, ca ssh.PublicKey) bool {
+		err := CheckSubjectKey(sub, ca)
+		return errors.Is(err, ErrSubjectKey) && strings.Contains(err.Error(), "subject key is the CA key")
+	}
+	withApp := func(app, keyType string, fields ...[]byte) ssh.PublicKey {
+		var b cryptobyte.Builder
+		addSSHString(&b, []byte(keyType))
+		for _, f := range fields {
+			addSSHString(&b, f)
+		}
+		addSSHString(&b, []byte(app))
+		pub, err := ssh.ParsePublicKey(b.BytesOrPanic())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pub
+	}
+	edPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ec, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	point, err := ec.PublicKey.ECDH()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := ssh.NewPublicKey(edPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plainEC, err := ssh.NewPublicKey(&ec.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := ssh.NewPublicKey(&p384.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sk := withApp("ssh:", ssh.KeyAlgoSKED25519, edPub)
+	skOther := withApp("ssh:other", ssh.KeyAlgoSKED25519, edPub)
+	skEC := withApp("ssh:", ssh.KeyAlgoSKECDSA256, []byte("nistp256"), point.Bytes())
+
+	for _, c := range []struct {
+		name    string
+		sub, ca ssh.PublicKey
+	}{
+		{"sk_subject_over_plain_ca", sk, plain},
+		{"plain_subject_over_sk_breakglass_ca", plain, sk},
+		{"sk_subject_over_sk_ca_other_application", skOther, sk},
+		{"sk_ecdsa_subject_over_plain_p256_ca", skEC, plainEC},
+	} {
+		if !isCA(c.sub, c.ca) {
+			t.Errorf("%s: CheckSubjectKey = %v, want the subject key refused as the CA key", c.name, CheckSubjectKey(c.sub, c.ca))
+		}
+	}
+	keys := []ssh.PublicKey{plain, sk, skOther, plainEC, skEC, other, newSKEd25519(t)}
+	for i, a := range keys {
+		for j, b := range keys {
+			if same := trust.SigningIdentity(a) == trust.SigningIdentity(b); isCA(a, b) != same {
+				t.Errorf("keys %d (%s) and %d (%s): CheckSubjectKey refuses them as the CA key: %v; trust.SigningIdentity equal: %v",
+					i, a.Type(), j, b.Type(), isCA(a, b), same)
+			}
+		}
+	}
 }

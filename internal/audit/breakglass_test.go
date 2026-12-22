@@ -4,7 +4,11 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -399,6 +403,222 @@ func TestVerifySKPointAlias(t *testing.T) {
 		rf.publish(nil)
 		if _, err := rf.verifyAll(); err == nil || !strings.Contains(err.Error(), "key_is_ca_of_this_installation") {
 			t.Fatalf("Verify = %v, want the revocation of the plain key over the sk break-glass point refused key_is_ca_of_this_installation", err)
+		}
+	})
+}
+
+// skSigner signs as the security key over the point of the plain key s,
+// with application "ssh:", the way whoever holds s's private key can
+// (03-14, Bsk).
+type skSigner struct {
+	t testing.TB
+	s ssh.Signer
+}
+
+func (k skSigner) PublicKey() ssh.PublicKey { return skOver(k.t, k.s.PublicKey()) }
+
+func (k skSigner) Sign(r io.Reader, data []byte) (*ssh.Signature, error) {
+	app, msg := sha256.Sum256([]byte("ssh:")), sha256.Sum256(data)
+	rest := []byte{0x01, 0, 0, 0, 7} // user present, counter 7
+	sig, err := k.s.Sign(r, slices.Concat(app[:], rest, msg[:]))
+	if err != nil {
+		return nil, err
+	}
+	return &ssh.Signature{Format: k.PublicKey().Type(), Blob: sig.Blob, Rest: rest}, nil
+}
+
+// TestVerifySKPointAliasStoredSide (03-14, Bsk): audit verify refuses what
+// the signer refuses in both orders and with the sk key on either side: a
+// bundle whose break-glass key, root or admin is the key of a logged CA
+// generation, plain or sk over its point, and the reverse; an sk
+// ca_generation, as the signer's PrepareGeneration refuses one
+// (cert.CheckCAKey); a ca_generation over the point of a logged key; the
+// plain key over the point of an sk break-glass key, admin or root kept in
+// the log's history; an sk machine key or revoked key over a plain key of
+// the installation; and a probe key over the point of the request's host
+// key or a directory key.
+func TestVerifySKPointAliasStoredSide(t *testing.T) {
+	verified := func(t *testing.T, f *fixture) {
+		t.Helper()
+		if _, err := f.verify(join(f.lines()), nil); err != nil {
+			t.Fatalf("Verify: %v", err)
+		}
+	}
+	refused := func(t *testing.T, f *fixture, want string) {
+		t.Helper()
+		if _, err := f.verify(join(f.lines()), nil); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Verify = %v, want an error naming %q", err, want)
+		}
+	}
+	ed := func(t *testing.T) ssh.PublicKey { return newSigner(t, "ed25519").PublicKey() }
+	keep := func(*trust.Bundle) {}
+	// uses are the bundle keys a key of a logged generation may not
+	// become, plain and sk over its point (03-14): each logs the
+	// successor of d that names k so, with custody for an entry that has
+	// one.
+	uses := []struct {
+		name string
+		add  func(rf *revokeFixture, d docs, k ssh.PublicKey, custody string)
+	}{
+		{"breakglass", func(rf *revokeFixture, d docs, k ssh.PublicKey, custody string) {
+			rf.nextDocs(d, rf.policy(), func(b *trust.Bundle) {
+				b.Breakglass = &trust.KeyEntry{Key: trust.FormatKey(k), Alg: k.Type(), Custody: custody}
+			}, rf.root)
+		}},
+		{"root", func(rf *revokeFixture, d docs, k ssh.PublicKey, custody string) {
+			rf.nextDocs(d, rf.policy(), func(b *trust.Bundle) {
+				b.Root.Keys = append(b.Root.Keys, trust.RootKey{Key: trust.FormatKey(k), Custody: custody})
+			}, rf.root)
+		}},
+		{"admin", func(rf *revokeFixture, d docs, k ssh.PublicKey, _ string) {
+			pol := rf.nextPolicyOf(d, func(p *trust.Policy) {
+				p.Admins = append(p.Admins, trust.AdminKey{Name: "zgen", Key: trust.FormatKey(k)})
+			})
+			rf.nextDocs(d, pol, keep, rf.root)
+		}},
+	}
+	for _, u := range uses {
+		for _, sk := range []bool{false, true} {
+			name, custody := u.name, "software"
+			if sk {
+				name, custody = "sk_"+name, "fido"
+			}
+			// over is k, or the sk key over its point.
+			over := func(t *testing.T, k ssh.PublicKey) ssh.PublicKey {
+				if sk {
+					return skOver(t, k)
+				}
+				return k
+			}
+			t.Run(name+"_over_logged_generation_refused", func(t *testing.T) {
+				rf, d := breakglassLog(t, nil)
+				rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, ed(t)))
+				u.add(rf, d, over(t, ed(t)), custody)
+				verified(t, rf.fixture)
+				rf, d = breakglassLog(t, nil)
+				k := ed(t)
+				rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, k))
+				u.add(rf, d, over(t, k), custody)
+				refused(t, rf.fixture, "generation 2 of user")
+			})
+			t.Run(name+"_then_generation_refused", func(t *testing.T) {
+				rf, d := breakglassLog(t, nil)
+				k := ed(t)
+				u.add(rf, d, over(t, k), custody)
+				rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, k))
+				refused(t, rf.fixture, "of ca_generation 2 of user")
+			})
+		}
+	}
+
+	t.Run("sk_ca_generation_refused", func(t *testing.T) {
+		rf, _ := breakglassLog(t, nil)
+		k := ed(t)
+		rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, skOver(t, k)))
+		refused(t, rf.fixture, cert.ErrCAKeyAlgorithm.Error())
+		rf, _ = breakglassLog(t, nil)
+		rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, k))
+		rf.add(tlog.KindCAGeneration, caGenBody(t, "host", 2, skOver(t, k)))
+		refused(t, rf.fixture, cert.ErrCAKeyAlgorithm.Error())
+	})
+	t.Run("ca_generation_over_sk_ca_init_key_refused", func(t *testing.T) {
+		// addInit records a ca_init entry's keys without refusing any,
+		// so an sk key reaches the generation registry only this way.
+		initOps := func(rf *revokeFixture, k ssh.PublicKey) {
+			rf.add(tlog.KindCAInit, encodeBody(t, &tlog.CAInitBody{Keys: []tlog.CAInitKey{{Role: "ops", PublicKey: k.Marshal(), Alg: k.Type(), Custody: "agent"}}}))
+		}
+		rf, _ := breakglassLog(t, nil)
+		initOps(rf, skOver(t, ed(t)))
+		rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, ed(t)))
+		verified(t, rf.fixture)
+		rf, _ = breakglassLog(t, nil)
+		k := ed(t)
+		initOps(rf, skOver(t, k))
+		rf.add(tlog.KindCAGeneration, caGenBody(t, "user", 2, k))
+		refused(t, rf.fixture, "generation 1 of ops")
+	})
+
+	t.Run("logged_sk_keys_then_plain_refused", func(t *testing.T) {
+		bgK, adminK, rootK, fresh := ed(t), ed(t), ed(t), ed(t)
+		a := &anchor{roots: trust.RootKeySet{}}
+		if err := a.roots.Add([]trust.RootKey{{Key: trust.FormatKey(skOver(t, rootK)), Custody: "fido"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.recordBreakglass(&trust.Bundle{Breakglass: fidoEntry(skOver(t, bgK))},
+			&trust.Policy{Admins: []trust.AdminKey{{Name: "zsk", Key: trust.FormatKey(skOver(t, adminK))}}}); err != nil {
+			t.Fatal(err)
+		}
+		admin := func(k ssh.PublicKey) *trust.Policy {
+			return &trust.Policy{Admins: []trust.AdminKey{{Name: "plain", Key: trust.FormatKey(k)}}}
+		}
+		bundle := func(k ssh.PublicKey) *trust.Bundle { return &trust.Bundle{Breakglass: breakglassEntry(k)} }
+		if a.checkBreakglassHistory(bundle(fresh), admin(fresh)) != nil || trust.CheckAdminsNotRootSet(admin(fresh), a.roots) != nil {
+			t.Fatal("the control, a fresh key, is refused")
+		}
+		if err := a.checkBreakglassHistory(&trust.Bundle{}, admin(bgK)); err == nil || !strings.Contains(err.Error(), "break-glass") {
+			t.Fatalf("a plain admin over a logged sk break-glass point: %v, want it refused", err)
+		}
+		for _, c := range []struct {
+			k    ssh.PublicKey
+			want string
+		}{{adminK, "admin of an earlier policy"}, {rootK, "root of an earlier trust bundle"}} {
+			if err := a.checkBreakglassHistory(bundle(c.k), &trust.Policy{}); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("a plain break-glass key over a logged sk point: %v, want an error naming %q", err, c.want)
+			}
+		}
+		if err := trust.CheckAdminsNotRootSet(admin(rootK), a.roots); !errors.Is(err, trust.ErrKeyIsRoot) {
+			t.Fatalf("a plain admin over a retired sk root's point: %v, want ErrKeyIsRoot", err)
+		}
+	})
+	t.Run("machine_sk_key_over_installation_key_refused", func(t *testing.T) {
+		mf := newMachineFixture(t)
+		k := skSigner{t: t, s: mf.ca}
+		mf.machines = append(mf.machines, directory.Machine{Name: "skm", Key: trust.FormatKey(k.PublicKey()), Roles: []string{"deploy"},
+			MaxTTLSeconds: 3600, Status: directory.StatusActive})
+		mf.publish()
+		mf.addMachine(k, nil, nil, nil)
+		mf.wantFail(t, "machine_key_unusable")
+	})
+	t.Run("revoke_sk_blob_over_installation_key_refused", func(t *testing.T) {
+		for i, role := range []string{"user CA", "ops", "log", "root"} {
+			rf, _ := breakglassLog(t, nil)
+			k := []ssh.Signer{rf.ca, rf.ops, rf.logKey, rf.root}[i].PublicKey()
+			blob := skOver(t, k).Marshal()
+			rf.revoke(&wire.RevokeRequest{Target: wire.TargetKey, Key: blob}, []tlog.RevokedEntry{{Kind: tlog.RevokedKey, Key: blob}}, nil)
+			rf.publish(nil)
+			if _, err := rf.verifyAll(); err == nil || !strings.Contains(err.Error(), "key_is_ca_of_this_installation") {
+				t.Fatalf("Verify = %v, want the revocation of the sk key over the %s key refused key_is_ca_of_this_installation", err, role)
+			}
+		}
+	})
+	t.Run("probe_key_over_directory_key_point_unusable", func(t *testing.T) {
+		_, d := breakglassLog(t, nil)
+		b := mustBundle(t, d)
+		host, other, skM, plainM, fresh := ed(t), ed(t), ed(t), ed(t), ed(t)
+		ds := &directoryInForce{version: 1, dir: &directory.Directory{
+			Hosts:    []directory.Host{{Name: "web1", Keys: []string{trust.FormatKey(host)}}, {Name: "web2", Keys: []string{trust.FormatKey(other)}}},
+			Machines: []directory.Machine{{Name: "plainm", Key: trust.FormatKey(plainM)}, {Name: "skm", Key: trust.FormatKey(skOver(t, skM))}},
+		}}
+		req := func(probe ssh.PublicKey) *wire.ProbeIssueRequest {
+			return &wire.ProbeIssueRequest{ProbeKey: probe.Marshal(), HostKey: host.Marshal()}
+		}
+		if err := checkProbeKey(req(fresh), b, nil, ds); err != nil {
+			t.Fatalf("the control, a fresh probe key: %v", err)
+		}
+		for name, probe := range map[string]ssh.PublicKey{
+			"plain_probe_over_sk_machine_key":  skM,
+			"sk_probe_over_plain_machine_key":  skOver(t, plainM),
+			"sk_probe_over_request_host_key":   skOver(t, host),
+			"sk_probe_over_directory_host_key": skOver(t, other),
+		} {
+			if err := checkProbeKey(req(probe), b, nil, ds); err == nil || !strings.Contains(err.Error(), "probe_key_unusable") {
+				t.Errorf("%s: checkProbeKey = %v, want probe_key_unusable", name, err)
+			}
+		}
+		bad := *ds.dir
+		bad.Machines = append(slices.Clone(bad.Machines), directory.Machine{Name: "zbad", Key: "not a key"})
+		if err := checkProbeKey(req(fresh), b, nil, &directoryInForce{version: 1, dir: &bad}); err == nil || !strings.Contains(err.Error(), "probe_key_unusable") {
+			t.Errorf("checkProbeKey with a directory key that does not parse = %v, want probe_key_unusable (fail closed)", err)
 		}
 	})
 }
