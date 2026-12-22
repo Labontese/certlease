@@ -881,3 +881,71 @@ func TestHostStatusProbeAlert(t *testing.T) {
 		t.Fatalf("a bad probe_detail: exit %d, out %q, stderr %q; want a refusal naming the field and no escape byte", code, out, stderr)
 	}
 }
+
+// TestRenderHostsStatusBreakglass (03-14, B7): certlease host status
+// prints each host's break-glass report as a note, usable, NOT USABLE with
+// its problems, or - for a host whose agent reports none (no break-glass
+// CA in force, or no heartbeat yet); a configured host is also an alert;
+// and a hostile heartbeat's code never reaches the terminal.
+func TestRenderHostsStatusBreakglass(t *testing.T) {
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	f := newLiveFix(t)
+	usable := &heartbeat.Breakglass{State: heartbeat.BreakglassUsable, Account: "certlease-breakglass"}
+	broken := &heartbeat.Breakglass{State: heartbeat.BreakglassConfigured, Account: "emerg",
+		Problems: []string{"breakglass_account_locked", "breakglass_account_excluded"}}
+	waiting := statusRow("web4", serverclient.HostStateActive, nil)
+	waiting.NotYetPolled = true
+	out := f.render(now,
+		f.row("web1", "", func(s *heartbeat.Status) { s.Breakglass = usable }),
+		f.row("web2", "", func(s *heartbeat.Status) { s.Breakglass = broken }),
+		f.row("web3", "", nil),
+		waiting,
+	)
+	t.Logf("certlease host status:\n%s", out)
+	row := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		if fs := strings.Fields(l); len(fs) > 0 && strings.HasPrefix(fs[0], "web") && !strings.HasSuffix(fs[0], ":") {
+			row[fs[0]] = l
+		}
+	}
+	t.Run("usable", func(t *testing.T) {
+		if !strings.Contains(out, "web1: break-glass: usable, account certlease-breakglass\n") {
+			t.Fatalf("no usable line for web1:\n%s", out)
+		}
+	})
+	t.Run("not_usable", func(t *testing.T) {
+		if !strings.Contains(out, "web2: break-glass: NOT USABLE (breakglass_account_locked, breakglass_account_excluded), account emerg\n") {
+			t.Fatalf("no NOT USABLE line for web2:\n%s", out)
+		}
+	})
+	t.Run("none", func(t *testing.T) {
+		for _, h := range []string{"web3", "web4"} {
+			if !strings.Contains(out, h+": break-glass: -\n") {
+				t.Fatalf("no - line for %s:\n%s", h, out)
+			}
+		}
+	})
+	t.Run("alert", func(t *testing.T) {
+		if !strings.Contains(row["web2"], "break-glass: not usable") {
+			t.Fatalf("web2's row has no break-glass alert: %q", row["web2"])
+		}
+		for _, h := range []string{"web1", "web3", "web4"} {
+			if strings.Contains(row[h], "break-glass") {
+				t.Fatalf("%s's row has a break-glass alert: %q", h, row[h])
+			}
+		}
+	})
+	t.Run("hostile_heartbeat_refused", func(t *testing.T) {
+		ab := strings.Repeat("ab", 32)
+		bad := hbStatus(5, 100)
+		bad.Breakglass = &heartbeat.Breakglass{State: heartbeat.BreakglassConfigured, Account: "emerg", Problems: []string{"breakglass_\x1b[2J"}}
+		statusEnv(t, map[string]any{
+			"current": map[string]any{"bundle": 1, "directory": 5, "krl": 100, "bundle_sha256": ab, "directory_sha256": ab, "krl_sha256": ab},
+			"hosts":   []serverclient.HostStatusRow{statusRow("web1", serverclient.HostStateActive, &heartbeat.Heartbeat{Status: bad})},
+		})
+		code, out, stderr := run(t, "host", "status")
+		if code == 0 || strings.Contains(out+stderr, "\x1b") || !strings.Contains(stderr, "breakglass.problems") {
+			t.Fatalf("a bad breakglass code: exit %d, out %q, stderr %q; want a refusal naming the field and no escape byte", code, out, stderr)
+		}
+	})
+}

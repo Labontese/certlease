@@ -200,7 +200,26 @@ type Status struct {
 	// probe state so a later no-op apply does not hide it; omitted when
 	// empty.
 	ProbeDetail string `json:"probe_detail,omitempty"`
-	Seq         uint64 `json:"seq"`
+	// Breakglass is 03-14's (a stub until the check lands).
+	Breakglass *Breakglass `json:"breakglass,omitempty"`
+	Seq        uint64      `json:"seq"`
+}
+
+// The states of Breakglass.State (03-14).
+const (
+	BreakglassConfigured = "configured"
+	BreakglassUsable     = "usable"
+)
+
+// BreakglassProblems is the closed set of Breakglass.Problems codes (a
+// stub until the check lands).
+func BreakglassProblems() []string { return nil }
+
+// Breakglass is the agent's check of the emergency account (03-14).
+type Breakglass struct {
+	State    string   `json:"state"`
+	Account  string   `json:"account"`
+	Problems []string `json:"problems,omitempty"`
 }
 
 // HostCert is one host certificate a host's drop-in names (03-09): the
