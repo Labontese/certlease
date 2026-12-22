@@ -278,6 +278,8 @@ func verifyRevoke(index uint64, body *tlog.RevokeBody, leafMicros uint64, a *anc
 				req.KeyID, req.CARole, a.bundle.Version)
 		}
 	case wire.TargetKey:
+		// The registry holds signing identities, each a wire encoding
+		// that krl.UnrevocableKeys takes as it takes a stored key.
 		stored := make([][]byte, 0, len(a.gens.keys))
 		for k := range a.gens.keys {
 			stored = append(stored, []byte(k))

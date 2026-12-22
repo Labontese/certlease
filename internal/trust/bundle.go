@@ -466,8 +466,12 @@ func ParseKey(s string) (ssh.PublicKey, error) {
 // must never pass for distinct keys: not as a break-glass key beside an
 // online key, a root or an admin, nor as two roots counted toward a
 // threshold. Only comparisons use it; what is stored, signed or written
-// into a KRL stays the key's own encoding.
+// into a KRL stays the key's own encoding. A nil key is
+// SigningIdentityOfWire(nil), the empty identity.
 func SigningIdentity(pub ssh.PublicKey) string {
+	if pub == nil {
+		return SigningIdentityOfWire(nil)
+	}
 	switch pub.Type() {
 	case ssh.KeyAlgoSKED25519, ssh.KeyAlgoSKECDSA256:
 		return SigningIdentityOfWire(pub.Marshal())

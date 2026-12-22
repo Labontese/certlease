@@ -215,9 +215,10 @@ type anchor struct {
 
 // generationRegistry is what audit verify has recorded of the CA key
 // generations (03-12). byRole lists each role's generations in order,
-// keys maps the raw key bytes of every recorded generation, of any role,
-// to the generation that holds them, and initRoles are the roles a
-// ca_init entry named (initSeen: one has been seen).
+// keys maps the signing identity (trust.SigningIdentityOfWire, 03-14 Bsk)
+// of every recorded generation's key, of any role, to the generation that
+// holds it, and initRoles are the roles a ca_init entry named (initSeen:
+// one has been seen). byRole keeps the logged bytes.
 type generationRegistry struct {
 	byRole    map[string][]tlog.CAGenerationBody
 	keys      map[string]string
@@ -237,8 +238,8 @@ func (r *generationRegistry) init() {
 func (r *generationRegistry) record(g tlog.CAGenerationBody) {
 	r.init()
 	r.byRole[g.Role] = append(r.byRole[g.Role], g)
-	if _, seen := r.keys[string(g.PublicKey)]; !seen {
-		r.keys[string(g.PublicKey)] = fmt.Sprintf("generation %d of %s", g.Generation, g.Role)
+	if id := trust.SigningIdentityOfWire(g.PublicKey); r.keys[id] == "" {
+		r.keys[id] = fmt.Sprintf("generation %d of %s", g.Generation, g.Role)
 	}
 }
 
@@ -266,8 +267,8 @@ func (r *generationRegistry) addInit(body *tlog.CAInitBody) {
 // ca_init and ca_generation entries record.
 func (r *generationRegistry) addFirstKey(role string, pub ssh.PublicKey) {
 	r.init()
-	if _, seen := r.keys[string(pub.Marshal())]; !seen {
-		r.keys[string(pub.Marshal())] = "generation 1 of " + role
+	if id := trust.SigningIdentity(pub); r.keys[id] == "" {
+		r.keys[id] = "generation 1 of " + role
 	}
 }
 
@@ -300,7 +301,7 @@ func (r *generationRegistry) keyChange(role string, b *trust.Bundle, alg, custod
 		return g.Generation, nil
 	}
 	also := ""
-	if label, ok := r.keys[string(pub.Marshal())]; ok {
+	if label, ok := r.keys[trust.SigningIdentity(pub)]; ok {
 		also = "; it is " + label
 	}
 	return 0, fmt.Errorf("%s, which no ca_generation entry of role %s records%s", change, role, also)
@@ -375,12 +376,13 @@ func (a *anchor) checkUserSubject(c *ssh.Certificate) error {
 
 // addGeneration checks a ca_generation entry against the trust state a in
 // force and records it: the role must be one of the five, a bundle_install
-// must have come before it, its key must parse with the body's algorithm,
-// its generation must be the role's recorded maximum plus 1 (every role is
-// at generation 1 with or without a ca_init entry), and its key must equal
-// no recorded generation of any role, no root and no break-glass key of
-// any accepted bundle (03-14), no key of the bundle in force and no admin
-// of the policy in force.
+// must have come before it, its key must parse with the body's algorithm
+// and be a CA key type (cert.CheckCAKey, as the signer's PrepareGeneration
+// requires), its generation must be the role's recorded maximum plus 1
+// (every role is at generation 1 with or without a ca_init entry), and its
+// key must equal no recorded generation of any role, no root and no
+// break-glass key of any accepted bundle (03-14), no key of the bundle in
+// force and no admin of the policy in force, all by signing identity.
 func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 	if !caGenerationRoles[body.Role] {
 		return fmt.Errorf("ca_generation names the role %q, which is none of user, host, machine, ops and log", body.Role)
@@ -395,6 +397,10 @@ func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 	if pub.Type() != body.Alg {
 		return fmt.Errorf("ca_generation records algorithm %s for a %s key", body.Alg, pub.Type())
 	}
+	// The signer's PrepareGeneration admits only CA key types (03-14, Bsk).
+	if err := cert.CheckCAKey(pub); err != nil {
+		return fmt.Errorf("ca_generation %d of %s: %w", body.Generation, body.Role, err)
+	}
 	last := uint32(1)
 	if gs := a.gens.byRole[body.Role]; len(gs) > 0 {
 		last = gs[len(gs)-1].Generation
@@ -403,10 +409,10 @@ func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 		return fmt.Errorf("ca_generation %d of %s does not follow generation %d", body.Generation, body.Role, last)
 	}
 	fp := ssh.FingerprintSHA256(pub)
-	if prior, ok := a.gens.keys[string(body.PublicKey)]; ok {
+	id := trust.SigningIdentity(pub)
+	if prior, ok := a.gens.keys[id]; ok {
 		return fmt.Errorf("the key %s of ca_generation %d of %s is %s", fp, body.Generation, body.Role, prior)
 	}
-	id := trust.SigningIdentity(pub)
 	if a.roots[id] {
 		return fmt.Errorf("the key %s of ca_generation %d of %s is a root of an accepted trust bundle", fp, body.Generation, body.Role)
 	}
@@ -435,6 +441,41 @@ func (a *anchor) addGeneration(body *tlog.CAGenerationBody) error {
 		}
 	}
 	a.gens.record(*body)
+	return nil
+}
+
+// checkNotGeneration refuses a bundle b whose break-glass key or one of
+// whose roots, or a policy p one of whose admins, is a recorded generation
+// of any role, compared by signing identity (03-14, Bsk): the signer
+// refuses each of them over its stored and prepared generations
+// (checkBundleKeys, checkBreakglassOffline, checkPolicyAdmins), and
+// addGeneration refuses the other order.
+func (r *generationRegistry) checkNotGeneration(b *trust.Bundle, p *trust.Policy) error {
+	check := func(what, key string) error {
+		pub, err := trust.ParseKey(key)
+		if err != nil {
+			return fmt.Errorf("%s: %w", what, err)
+		}
+		if label, ok := r.keys[trust.SigningIdentity(pub)]; ok {
+			return fmt.Errorf("%s %s is %s, a key the signer holds or may hold", what, ssh.FingerprintSHA256(pub), label)
+		}
+		return nil
+	}
+	for _, rk := range b.Root.Keys {
+		if err := check("the root", rk.Key); err != nil {
+			return err
+		}
+	}
+	if bg := b.Breakglass; bg != nil {
+		if err := check("the break-glass key", bg.Key); err != nil {
+			return err
+		}
+	}
+	for _, adm := range p.Admins {
+		if err := check("policy admin "+adm.Name, adm.Key); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -535,6 +576,9 @@ func (a *anchor) installAt(body *tlog.BundleInstallBody, opts Options, leafMicro
 		return fmt.Errorf("trust bundle v%d: a root of an earlier trust bundle stays a root: %w", b.Version, err)
 	}
 	if err := a.checkBreakglassHistory(b, p); err != nil {
+		return fmt.Errorf("trust bundle v%d: %w", b.Version, err)
+	}
+	if err := a.gens.checkNotGeneration(b, p); err != nil {
 		return fmt.Errorf("trust bundle v%d: %w", b.Version, err)
 	}
 	// A next CA entry, an active one above generation 1, and an active one

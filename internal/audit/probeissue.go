@@ -256,36 +256,49 @@ func verifyProbeEvidence(ev []wire.Evidence, signed []byte, hostKey, probeKey ss
 // the probe key is not the host key, not a key the bundle in force names,
 // not the break-glass key of any accepted bundle (breakglass, signing
 // identities; 03-14) and not a key a host or machine entry of the
-// directory in force lists. The bundle's keys and the break-glass keys are
-// compared by signing identity (trust.SigningIdentity, Bsk).
+// directory in force lists. Every key is compared by signing identity
+// (trust.SigningIdentity, Bsk), and a directory key that does not parse
+// refuses the probe key, as the signer's probeKeyUsable does.
 func checkProbeKey(req *wire.ProbeIssueRequest, b *trust.Bundle, breakglass map[string]bool, ds *directoryInForce) error {
-	if bytes.Equal(req.ProbeKey, req.HostKey) {
+	id := trust.SigningIdentityOfWire(req.ProbeKey)
+	if id == trust.SigningIdentityOfWire(req.HostKey) {
 		return errors.New("probe key is the request's host key (probe_key_unusable)")
 	}
 	own, err := krl.InstallationKeys(b)
 	if err != nil {
 		return fmt.Errorf("trust bundle v%d: %w", b.Version, err)
 	}
-	id := trust.SigningIdentityOfWire(req.ProbeKey)
 	if own[id] {
 		return fmt.Errorf("probe key is a key of trust bundle v%d (probe_key_unusable)", b.Version)
 	}
 	if breakglass[id] {
 		return errors.New("probe key is the break-glass key of an accepted trust bundle (probe_key_unusable)")
 	}
-	pub, err := ssh.ParsePublicKey(req.ProbeKey)
-	if err != nil {
+	if _, err := ssh.ParsePublicKey(req.ProbeKey); err != nil {
 		return fmt.Errorf("request probe key does not parse: %w", err)
 	}
-	k := trust.FormatKey(pub)
+	// listed reports whether key, a directory key, is the probe key; a key
+	// that does not parse is an error, never skipped.
+	listed := func(what, key string) error {
+		pub, err := trust.ParseKey(key)
+		if err != nil {
+			return fmt.Errorf("directory v%d %s has a key that does not parse (probe_key_unusable): %w", ds.version, what, err)
+		}
+		if trust.SigningIdentity(pub) == id {
+			return fmt.Errorf("probe key is listed by directory v%d %s (probe_key_unusable)", ds.version, what)
+		}
+		return nil
+	}
 	for _, h := range ds.dir.Hosts {
-		if slices.Contains(h.Keys, k) {
-			return fmt.Errorf("probe key is listed by directory v%d host %q (probe_key_unusable)", ds.version, h.Name)
+		for _, k := range h.Keys {
+			if err := listed(fmt.Sprintf("host %q", h.Name), k); err != nil {
+				return err
+			}
 		}
 	}
 	for _, m := range ds.dir.Machines {
-		if m.Key == k {
-			return fmt.Errorf("probe key is listed by directory v%d machine %q (probe_key_unusable)", ds.version, m.Name)
+		if err := listed(fmt.Sprintf("machine %q", m.Name), m.Key); err != nil {
+			return err
 		}
 	}
 	return nil
