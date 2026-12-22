@@ -2314,6 +2314,58 @@ and `trust.DecodeStrict`.
     alone took 50.7 s and 76.5 s on 2e99f37, and 47.2 s with the status check removed.
   - These timings vary from run to run. They show no slowdown from B7's status path.
 
+**Fix round after PR #187** (orchestrator decision 2026-12-22; on 6e3cd7c, no amend, rebase or
+main merge). Two cases reported `usable` although no break-glass login could succeed. Both
+are now `configured` with `breakglass_config_not_effective`, so that code also means the
+break-glass files in force trust no key, or sshd cannot use them. No ninth code was added.
+The fixes are in breakglass.go alone: the guard, `breakglassDecision` and `blockEffectiveIn`
+are unchanged, so B6b's refusals are the same.
+1. **The files in force let no certificate in.** One of these holds:
+   - `breakglass_ca_keys` holds no key line. Lines are counted with `caKey`, the reader the
+     renderer uses, and an unparsable line counts as no key.
+   - `breakglass.krl` is missing. sshd then refuses every key for the account.
+   - `breakglass_principals` is missing or lacks `breakglass`.
+
+   The Match block follows the CA list's presence (B6a's rule), so the block stays in force in
+   two states whose list is empty: a key replacement's intermediate, and a rollback through
+   RollbackKeeping after a failed key 1 to key 2 rotation. In both, the report is expected
+   and correct: no break-glass key can log in at that moment.
+2. **Public key login off.** sshd -T -C for the account reports `pubkeyauthentication` other
+   than yes, for example through a foreign `Match all` or a later global line. An absent
+   value is sshd's default, yes, as for the probe account.
+- **Tests.**
+  - 5e4c599 adds, in TestBreakglassAccount:
+    - `files_in_force_trust_no_key` (`no_key_line`, `unparsable_line`, `krl_missing`,
+      `principals_missing`, `principal_absent`);
+    - `rollback_keeping_rotation_trusts_no_key`: the real path. The self-test stalls while
+      current trusts key 2, the apply rolls back, and the CA list in force is present and
+      trusts neither key;
+    - `pubkey_authentication_off`, through matchRunner.
+
+    Before the fix (on 5e4c599) all seven failed on their final assertion, which got
+    `usable` and no problem. `usable`, run beside them, passed.
+  - c38f292 changes only the setup of TestBreakglassLine's host. It wrote an empty CA list
+    alone, which the files check now reports. It now writes a key line, a zero-byte KRL and
+    the principal, and the expected line is unchanged. That is a second test commit beside
+    the brief's one: the fix commit could not carry it, because the fix commit has no test
+    edits. The leaf passed with and without the fix.
+- **Fix (ea03f31, no test edits).** TestBreakglassAccount, TestDropInBreakglass and
+  TestApplyBreakglass passed, with no FAIL or SKIP. TestBreakglassAccount had 38 PASS lines.
+  TestBreakglassLine passed.
+- **Mutants**, one line each on ea03f31, never committed. Each was run with `go vet` and
+  `-timeout 5m` and restored with `git checkout --`; breakglass.go's sha256 was
+  `1e6b8127a1d02eb6c2ca6f9a3006cba0f220a00eb80e26b76c8ffabcd6477574` before and after.
+  1. `if !breakglassFilesTrust(cur) {` became `if false && !breakglassFilesTrust(cur) {`.
+     All five `files_in_force_trust_no_key` subtests and
+     `rollback_keeping_rotation_trusts_no_key` killed it.
+  2. `if v := d.One("pubkeyauthentication"); v != "" && v != "yes" {` gained `false &&`
+     before `v != ""`. `pubkey_authentication_off` killed it.
+- **Lint and race.**
+  - golangci-lint, GOOS=linux, over ./internal/agent/apply/ and ./cmd/certlease-agent/:
+    0 issues.
+  - Race runs on ea03f31: ./cmd/certlease-agent/ passed in 1.5 s, and ./internal/agent/apply/
+    in 671.3 s.
+
 **Hand-offs.**
 - **B10 (P10):** the codes on the seven images (the plan's T-03-91). Here the `sshd -T -C`
   readings come from the test harness's fake sshd, and passwd and shadow from files under a
