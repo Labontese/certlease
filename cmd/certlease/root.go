@@ -406,6 +406,8 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	logRotateFP := fset.String("log-rotate-fingerprint", "", "with --log-rotate: SHA256:... is the new log key's fingerprint as read from the signer console")
 	opsRotate := fset.String("ops-rotate", "", "with --prev: FILE is the ops key's prepare file (certlease-signer ca-rotate prepare --role ops), whose key becomes the successor's ops key (needs --ops-rotate-fingerprint)")
 	opsRotateFP := fset.String("ops-rotate-fingerprint", "", "with --ops-rotate: SHA256:... is the new ops key's fingerprint as read from the signer console")
+	breakglassKey := fset.String("breakglass-key", "", "FILE holds the break-glass public key, one line with the comment custody=<value> (breakglass init writes it as breakglass.pub): the genesis bundle's break-glass key, or with --prev the successor's, added or replacing the one in force")
+	breakglassRemove := fset.Bool("breakglass-remove", false, "with --prev: the successor has no break-glass key; the one in force is removed")
 	drainAllowance := fset.Duration("drain-allowance", 24*time.Hour, "with --ca-switch: what the switch adds to the floor of the draining key's trusted_until, a whole number of seconds from 0 to 168h0m0s; the printed \"install by\" is the issued_at plus this, the time by which the signer must stop issuing with the old key (advice)")
 	if err := fset.Parse(args); err != nil {
 		return errUsage
@@ -452,6 +454,15 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	}
 	if *opsRotateFP != "" && *opsRotate == "" {
 		_, _ = fmt.Fprintln(stderr, "root sign: --ops-rotate-fingerprint needs --ops-rotate FILE")
+		return errUsage
+	}
+	// The break-glass key's flags (03-14): usage too, exit 2.
+	if *breakglassKey != "" && *breakglassRemove {
+		_, _ = fmt.Fprintln(stderr, "root sign: give at most one of --breakglass-key and --breakglass-remove")
+		return errUsage
+	}
+	if *breakglassRemove && !successor {
+		_, _ = fmt.Fprintln(stderr, "root sign: --breakglass-remove needs --prev: a genesis bundle has no break-glass key to remove")
 		return errUsage
 	}
 	allowanceGiven := false
@@ -518,6 +529,14 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 		return fmt.Errorf("--threshold %d with %d roots", *threshold, len(roots))
 	}
 	thr := uint32(*threshold) //nolint:gosec // G115: <= len(roots)
+	var breakglassEntry *trust.KeyEntry
+	if *breakglassKey != "" {
+		e, err := readPrepareFile(*breakglassKey, parseBreakglassKeyFile)
+		if err != nil {
+			return fmt.Errorf("--breakglass-key %s: %w; nothing was written or signed", *breakglassKey, err)
+		}
+		breakglassEntry = &e
+	}
 
 	// Genesis mode builds from --ca-pubkeys. Successor mode builds from the
 	// bundle and policy in force in --prev and never takes a CA key.
@@ -533,7 +552,8 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 	if successor {
 		// The prepare files, each checked against its flag's role and its
 		// fingerprint before anything is written or signed (03-12b).
-		base := trust.SuccessorOptions{Roots: roots, Threshold: thr, Policy: policy, CARetire: changes.retire}
+		base := trust.SuccessorOptions{Roots: roots, Threshold: thr, Policy: policy, CARetire: changes.retire,
+			Breakglass: breakglassEntry, BreakglassRemove: *breakglassRemove}
 		for _, role := range caChangeRoles {
 			file, ok := changes.next[role]
 			if !ok {
@@ -638,7 +658,9 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 		// The log-key rotation's two are inputs as well: a co-signer who
 		// leaves them out builds another bundle and is refused the same way,
 		// though the refusal's list keeps its earlier text and does not
-		// name them (03-13b). So are the ops-key rotation's two (03-13c).
+		// name them (03-13b). So are the ops-key rotation's two (03-13c),
+		// and the break-glass key's two, --breakglass-key and
+		// --breakglass-remove (03-14).
 		inputs = "--prev, --roots, --threshold, --policy, --ca-next, --ca-next-fingerprint, --ca-retire, --ca-switch, --drain-allowance, --ca-emergency and --ca-emergency-fingerprint"
 		rootSets = append(rootSets, prev.Root.Keys)
 		idRule = installationRule{fresh: *installID == "new", carry: prev.InstallationID}
@@ -648,8 +670,15 @@ func runRootSign(_ context.Context, args []string, stdout, stderr io.Writer) err
 			return err
 		}
 		build = func(issuedAt, installationID string) (*trust.Bundle, error) {
-			return buildBundle(cas, roots, thr, policy, issuedAt, installationID)
+			return buildBundle(cas, roots, thr, policy, breakglassEntry, issuedAt, installationID)
 		}
+	}
+	// Nor is a policy admin the break-glass key (03-14, T-03-518): trust
+	// refuses such a genesis bundle only when it is verified, and a
+	// successor's in BuildSuccessor. Checked here too, before anything is
+	// written.
+	if err := checkAdminsNotBreakglassKey(pol, breakglassEntry); err != nil {
+		return fmt.Errorf("%s: %w; nothing was written or signed", *policyPath, err)
 	}
 	// A root never authorizes issuance (KEY-07), and a root that a
 	// successor retires may still exist. Checked before prepareBundle, so a
@@ -944,9 +973,9 @@ func prepareBundle(dir string, build bundleBuilder, idRule installationRule, inp
 
 // buildBundle assembles a genesis bundle: version 1, all-zero prev, the
 // roots and threshold, the three CAs active at generation 1, the ops and
-// log keys, the policy hash and the installation ID. It validates the
-// result.
-func buildBundle(cas *trust.CAPubKeys, roots []trust.RootKey, threshold uint32, policy []byte, issuedAt, installationID string) (*trust.Bundle, error) {
+// log keys, the policy hash, the installation ID and the break-glass key
+// breakglass, or none when it is nil (03-14). It validates the result.
+func buildBundle(cas *trust.CAPubKeys, roots []trust.RootKey, threshold uint32, policy []byte, breakglass *trust.KeyEntry, issuedAt, installationID string) (*trust.Bundle, error) {
 	b := &trust.Bundle{
 		Version:        1,
 		Prev:           trust.GenesisPrev,
@@ -955,6 +984,7 @@ func buildBundle(cas *trust.CAPubKeys, roots []trust.RootKey, threshold uint32, 
 		CAs:            []trust.CAEntry{},
 		PolicySHA256:   trust.SHA256Hex(policy),
 		InstallationID: installationID,
+		Breakglass:     breakglass,
 	}
 	for _, role := range []string{trust.RoleUser, trust.RoleHost, trust.RoleMachine} {
 		k, _ := cas.Key(role)
@@ -972,6 +1002,52 @@ func buildBundle(cas *trust.CAPubKeys, roots []trust.RootKey, threshold uint32, 
 		return nil, err
 	}
 	return b, nil
+}
+
+// parseBreakglassKeyFile parses --breakglass-key's file (03-14): exactly
+// one public key with its custody=<value> comment, under roots.pub's rules
+// (trust.ParseRootsFile); the bundle's Validate checks the key's type and
+// custody. An age file, such as breakglass.age, is refused by name: the
+// flag takes the public key, never the private one.
+func parseBreakglassKeyFile(data []byte) (trust.KeyEntry, error) {
+	if t := bytes.TrimSpace(data); bytes.HasPrefix(t, []byte("-----BEGIN AGE ENCRYPTED FILE-----")) || bytes.HasPrefix(t, []byte("age-encryption.org/")) {
+		return trust.KeyEntry{}, errors.New("the file is age-encrypted, a private key such as breakglass.age; give the public key file breakglass.pub")
+	}
+	keys, err := trust.ParseRootsFile(data)
+	if err != nil {
+		return trust.KeyEntry{}, err
+	}
+	if len(keys) != 1 {
+		return trust.KeyEntry{}, fmt.Errorf("the file holds %d keys; give exactly one break-glass key", len(keys))
+	}
+	pub, err := trust.ParseKey(keys[0].Key)
+	if err != nil {
+		return trust.KeyEntry{}, err
+	}
+	return trust.KeyEntry{Key: keys[0].Key, Alg: pub.Type(), Custody: keys[0].Custody}, nil
+}
+
+// checkAdminsNotBreakglassKey refuses a policy that names the break-glass
+// key bg as an admin, compared by signing identity (trust.SigningIdentity,
+// as trust compares them, 03-14). A nil bg passes.
+func checkAdminsNotBreakglassKey(p *trust.Policy, bg *trust.KeyEntry) error {
+	if bg == nil {
+		return nil
+	}
+	pub, err := trust.ParseKey(bg.Key)
+	if err != nil {
+		return err
+	}
+	for _, a := range p.Admins {
+		admin, err := trust.ParseKey(a.Key)
+		if err != nil {
+			return err
+		}
+		if trust.SigningIdentity(admin) == trust.SigningIdentity(pub) {
+			return fmt.Errorf("%w: policy admin %s is the break-glass key %s", trust.ErrDuplicateKey, a.Name, ssh.FingerprintSHA256(pub))
+		}
+	}
+	return nil
 }
 
 // successorBuilder reads and authenticates the bundle and policy in force
