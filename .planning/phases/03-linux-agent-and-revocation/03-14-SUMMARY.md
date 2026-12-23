@@ -5,12 +5,12 @@ subsystem: agent
 tags: [break-glass, sshd, match-block, e2e]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7)]
+provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
-  tasks: 8         # B1, B2, B3, B4, B6a, Bsk and B6b merged (#175, #177, #178, #176, #179, #186, #185); B7 in P8, open
-  commits: 36      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, and P8's 3 (B7 RED, B7 GREEN and this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  tasks: 10        # B1, B2, B3, B4, B6a, Bsk, B6b and B7 merged (#175, #177, #178, #176, #179, #186, #185, #187); B5 and B8 in P9, open
+  commits: 47      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), and P9's 5 (B5 RED, B5 GREEN, B8 RED, B8 GREEN and this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -2129,7 +2129,7 @@ fourth round adds 187 and removes 12 in 4 files; before it: 9 files, 1503 and 30
 third fix round: 3 files, 1036 and 23). The count is the same without `.planning`, because no
 planning file changed.
 
-## B7: the break-glass account check and its report (P8)
+## B7: the break-glass account check and its report (P8, #187)
 
 Base: `b7d6201561d9a7f3a58204a517522249645f050b` (main after #186). Branch `p03/14-p8-check`.
 Light slice: RED, GREEN with no test edit, and this record. Two mutants were run anyway.
@@ -2384,5 +2384,241 @@ after its last edit and before each commit:
 
 The staged scan exited 0 before every commit.
 
-**Changed lines** against b7d6201: 15 files, 1635 insertions and 38 deletions with this
-record. Without `.planning`: 12 files, 862 insertions and 30 deletions.
+**Changed lines** of the merged branch, 34e32e4 against b7d6201: without `.planning`, 13 files,
+992 insertions and 32 deletions; with it, 16 files, 1834 insertions and 40 deletions.
+
+## B5: certlease breakglass init and sign (P9)
+
+Base: `4620219e918ec9de63dce204f4560fff39932aaa` (main after #187). Branch `p03/14-p9-cli`, shared
+with B8. Light slice: RED, then GREEN with no test edit; B8 follows on the same branch, and one
+record covers both.
+
+**What changed.**
+- internal/breakglass (new package):
+  - keyfile.go: `GenerateKeyFile` and `OpenKeyFile`, the software break-glass key. It is built as
+    a root key file is (an Ed25519 key, age's scrypt recipient at age's default work factor,
+    armored, the passphrase under `ValidatePassphrase`'s rules). Its plaintext is a PEM block
+    labelled `CERTLEASE BREAK-GLASS KEY` with the key comment `certlease break-glass`, where a
+    root key file holds an `OPENSSH PRIVATE KEY`. `Key` holds the decrypted key and hands out
+    neither its signer nor its private key; `Close` zeroes it. Key generation lives in this file
+    alone.
+  - sign.go: `Key.Sign` and `SignWithAgent`, the only path that signs break-glass certificates.
+    The checks, in order:
+    - the bundle has a break-glass key (`no_breakglass_key`);
+    - the signing key is that key by its exact encoding (`breakglass_key_mismatch`), since sshd
+      matches the certificate's CA key blob and a key that only signs as it is not enough;
+    - a software key signs only for custody software (`breakglass_custody_mismatch`);
+    - the validity is a positive whole number of seconds and at most 1 h
+      (`breakglass_ttl_too_long`); `DefaultTTL` is the cap;
+    - the subject key is not, and does not sign as, any key of the bundle: the ops, log and
+      break-glass keys, every root and every CA entry (`breakglass_subject_key_in_bundle`,
+      `trust.SigningIdentity`);
+    - a random non-zero serial, and the kbg1 key ID checked by `cert.ParseBreakglassKeyID`
+      before signing.
+
+    It then signs through `cert.Build` under `cert.BreakglassProfile()` with principal
+    `breakglass`.
+- cmd/certlease/breakglassinit.go: `breakglass init --out-dir DIR [--passphrase-fd N]`. It
+  refuses an existing `breakglass.age` or `breakglass.pub` before the passphrase is read, writes
+  `breakglass.age` (0600, created exclusively) and `breakglass.pub` with `custody=software`
+  (0644; the key file is removed if the pub file cannot be written), prints a SOFTWARE
+  BREAK-GLASS KEY banner and the paths on stderr and the fingerprint on stdout.
+- cmd/certlease/breakglass.go: the `breakglass` command and `breakglass sign (--key FILE |
+  --agent-key SHA256:...) --bundle FILE --pub FILE --operator NAME [--ttl D] --out FILE`.
+  - Usage errors (exit 2): a missing flag, both or neither of `--key` and `--agent-key`, and
+    `--passphrase-fd` without `--key`.
+  - Before the passphrase is asked for: an existing `--out`, a bundle that fails strict decode
+    or Validate, a certificate given as `--pub`, a bundle without a break-glass key, and `--key`
+    for custody other than software. With `--agent-key`, the fingerprint must be the bundle's
+    break-glass key, and the agent key is matched by its exact encoding.
+  - It prints the certificate path, key ID, serial, principal, validity, the account and both
+    fingerprints. The account line names the agent's default, `certlease-breakglass`, and says
+    that a host whose agent sets `--breakglass-account` serves that account instead (owner
+    decision Q1: the bundle names no account).
+- internal/cert/signcert_guard_test.go: sign.go and cmd/certlease/breakglass.go join the signing
+  path of TestNoGenerateKeyOnSigningPath, and TestGuardMatcherSelfCheck lists the four new files
+  (sign.go and breakglass.go on the path, keyfile.go and breakglassinit.go off it).
+
+**Readings.**
+- `breakglass.age` is refused by root sign (`rootceremony.OpenRoot`) because x/crypto parses no
+  PEM label but its own, not because of the comment. The plan's "the file comments differ" is
+  read as the plaintexts differ; rootceremony is unchanged.
+- `breakglass sign` checks the bundle strictly but does not verify its root signatures, as the
+  plan says: the operator brings the bundle in force.
+- cmd/certlease/commands.go, on the plan's list, needed no change: the command registers through
+  `init`.
+- The default account is a constant in cmd/certlease, `defaultBreakglassAccount`, since
+  internal/agent/apply builds only on Linux and cmd/certlease does not import it.
+
+**Tests.**
+- internal/breakglass/breakglass_test.go:
+  - TestBreakglassInit: `key_file_round_trips`, `short_passphrase_refused`,
+    `wrong_passphrase_refused`, `root_key_file_refused`, `refused_as_root_key` (rootceremony's
+    `OpenRoot` refuses the file) and `closed_key_cannot_sign`;
+  - TestBreakglassSign: `signs_kbg1_certificate`, `ttl_at_cap_signs`,
+    `agent_signer_signs_hardware_custody`, `key_mismatch_refused` (another key, an agent signer,
+    and an sk key over the same point labelled fido), `custody_mismatch_refused` (piv, pkcs11),
+    `ttl_too_long_refused` (1h0m1s, 2h, 12h), `ttl_invalid_refused`,
+    `subject_bundle_key_refused` (every root, CA, ops, log and break-glass key and an sk key over
+    root A's point), `no_breakglass_refused`, `operator_invalid_refused` and
+    `serial_random_and_non_zero`;
+  - TestExportedAPI pins the exported names and refuses any that returns a signer, a private
+    key, a crypto or ed25519 type, `any` or an interface.
+- cmd/certlease/breakglass_test.go:
+  - TestBreakglassInit: `writes_key_and_pub`, `refuses_existing_files`,
+    `short_passphrase_refused` and `out_dir_required`;
+  - TestBreakglassSign: `age_key_signs` (the certificate read back with `ssh-keygen -L`: type,
+    key ID, serial, signing CA, principal `breakglass`, no critical options, only permit-pty),
+    `agent_key_signs_with_default_ttl` (a software key in a test agent for a piv bundle),
+    `key_mismatch_refused`, `custody_mismatch_refused`, `ttl_too_long_refused`,
+    `subject_bundle_key_refused`, `no_breakglass_refused`, `out_exists_refused`,
+    `bundle_not_canonical_refused`, `root_key_file_refused`, `refused_as_root_by_root_sign`
+    (`root sign --key breakglass.age` exits 1 with nothing signed and no signature file) and
+    `usage_errors`.
+
+**RED** (adbc65b: keyfile.go, sign.go and breakglass.go are stubs with the final names). vet and
+gofmt were clean; every failure was an assertion, with no panic, skip or build failure.
+- internal/breakglass: TestBreakglassInit's `key_file_round_trips`, `short_passphrase_refused`
+  and `root_key_file_refused` failed, and every TestBreakglassSign leaf but
+  `ttl_invalid_refused` and `operator_invalid_refused`.
+- cmd/certlease: TestBreakglassInit and TestBreakglassSign failed in their setup, which runs
+  `breakglass init` ("not implemented").
+- **Deviation (accepted by the orchestrator, 2026-12-23):** these new leaves passed already,
+  because a stub that refuses everything satisfies them: TestBreakglassInit's
+  `wrong_passphrase_refused`, `refused_as_root_key` and `closed_key_cannot_sign`,
+  TestBreakglassSign's `ttl_invalid_refused` and `operator_invalid_refused`, and
+  TestExportedAPI. Mutants 1 to 3 below show that each signing refusal is killed by a named
+  leaf.
+- internal/cert's guards and rootceremony's TestRootCannotReachCertificateSigning passed.
+
+**GREEN** (6da3333, no test changed). The plan's B5 verify without its final `go test ./...`
+(vet, gofmt and `go test -race -count=1 -timeout 15m -v` over TestBreakglassInit,
+TestBreakglassSign, TestExportedAPI, TestSignCertOnlyInBuild, TestNoGenerateKeyOnSigningPath and
+TestRootCannotReachCertificateSigning in ./internal/breakglass/, ./internal/cert/,
+./internal/rootceremony/ and ./cmd/certlease/) exited 0. Every leaf passed, and the
+`ssh-keygen -L` oracle ran.
+
+**Mutants.** Each is one line, never committed, run with `go vet` and `-timeout 5m`, and
+restored with `git checkout --`. sign.go's sha256 was
+`eb9242fef514fab54b616983aec3bdba282384121039c10be08f2a2558cdc566` before and after each.
+1. The exact-key check (sign.go:78): `if caPub := ca.PublicKey(); !bytes.Equal(` became
+   `if caPub := ca.PublicKey(); false && !bytes.Equal(`. Killed by
+   TestBreakglassSign/key_mismatch_refused (breakglass_test.go:243: a certificate and no error).
+2. The TTL cap (sign.go:88): `if req.TTL > cert.BreakglassMaxTTL {` became
+   `if false && req.TTL > cert.BreakglassMaxTTL {`. Killed by
+   TestBreakglassSign/ttl_too_long_refused (breakglass_test.go:266). cert.Build's own profile
+   cap still refused the validity, so no certificate was signed, but with cert's error instead
+   of `breakglass_ttl_too_long`.
+3. The subject check (sign.go:91): `if err := checkSubject(b, req.Subject); err != nil {` became
+   `...; false && err != nil {`. Killed by TestBreakglassSign/subject_bundle_key_refused
+   (breakglass_test.go:306): a certificate for every bundle key but the break-glass key, which
+   cert.Build refuses as the CA key.
+
+**Hand-offs.**
+- **B9 (P10):** the FIDO path through `breakglass sign --agent-key`, end to end with sk-dummy on
+  both OpenSSH builds (owner decision Q2). Here the agent path runs with a software key in a test
+  agent only, so the FIDO path is UNVERIFIED in this pull request.
+- **B11 (P11):** docs/cli-reference.md and break-glass.md for `breakglass init` and `sign`.
+- **Private backlog:** a test pinning `defaultBreakglassAccount` to the agent's default.
+
+## B8: root sign adds, replaces and removes the break-glass key (P9)
+
+Base and branch as B5's. Light slice: RED with the new goldens, then GREEN in root.go alone.
+
+**Orchestrator decision 2026-12-23 (the size).** The brief's stop rule (2,000 changed lines
+without `.planning`) fired before the B8 feat commit. The branch was at 1999 insertions and 8
+deletions at the B8 RED commit, and B8's root.go brings it to 2081 and 14. The orchestrator
+accepted the size (the owner's limit is about 2,000, and 282 of B8's lines are the new goldens),
+said not to trim the tests, and set a new stop at 2,300.
+
+**What changed** (cmd/certlease/root.go):
+- `--breakglass-key FILE`: one public key with `custody=<value>`, as `breakglass init` writes
+  `breakglass.pub`. It sets the genesis bundle's break-glass key (`buildBundle` gains the entry),
+  or adds or replaces it in a successor (`SuccessorOptions.Breakglass`). `--breakglass-remove`
+  removes it (`SuccessorOptions.BreakglassRemove`). With neither, a successor carries the key in
+  force. There is no account flag (owner decision Q1).
+- Usage errors (exit 2): both flags together, and `--breakglass-remove` without `--prev`.
+- `parseBreakglassKeyFile`, read through canext.go's `readPrepareFile` (a regular file, its size
+  checked first; canext.go is called, not edited). It refuses an age file by name (armored or
+  binary), then applies roots.pub's rules (`trust.ParseRootsFile`: the custody comment, no
+  options, no certificate) and requires exactly one key. The bundle's Validate checks the type and
+  custody, and the chain rule refuses the key in force given again.
+- `checkAdminsNotBreakglassKey`: a policy admin equal to the break-glass key, compared by
+  `trust.SigningIdentity`, is refused before anything is written, at genesis and in a successor.
+  This follows B2's hand-off: trust refuses such a genesis bundle only when it is verified, and
+  its `checkAdminsNotBreakglass` stays unexported.
+- The flags are inputs a co-signer must repeat; the comment above `inputs` names them, and the
+  `inputs` text is unchanged (`successorInputs` in root_test.go pins it).
+
+**Tests.**
+- TestRootSignBreakglass (cmd/certlease/root_test.go):
+  - `genesis_sets_the_key`;
+  - `successor_adds_replaces_carries_and_removes`: five successors in a row, each checked in the
+    bundle and in root sign's and trust verify's change line (ADDED, unchanged, CHANGED, REMOVED,
+    unchanged);
+  - `both_flags_usage_error` and `remove_needs_prev` (exit 2);
+  - `remove_without_key_in_force_refused`, `key_in_force_again_refused`, `file_refused` (an age
+    file, two keys, no custody comment, a root key, a line that is not a key; each at genesis
+    and in a successor) and `admin_as_breakglass_refused` (genesis and successor), each exit 1
+    with nothing in `--out-dir`;
+  - `cosigner_with_other_breakglass_inputs_refused`: a co-signer with another break-glass key,
+    or without the flag, is refused with "refusing to sign a different bundle" and writes no
+    signature; with the same inputs the signatures accumulate and trust verify `--prev` passes;
+  - `v4_shape_successor`: 03-15's offline ceremony on a bundle without an installation ID, with
+    new roots, `--installation-id new`, `--breakglass-key`, `--policy`, `--prev-sha256` and a
+    ca-next in one successor, signed by the previous root and the new one and verified with
+    trust verify `--prev`.
+- TestCeremonyGolden (cmd/certlease/ceremony_golden_test.go) gains `genesis_breakglass` (seed 70,
+  software; normalized as `genesis_pop` is) and `successor_breakglass_add`, `_replace` (seed 71,
+  piv) and `_remove`, each for root sign and trust verify `--prev`: 8 new golden files, 282
+  lines. Each leaf also asserts its break-glass line. They were written with `-update-golden`
+  narrowed by `-run` to the four new groups, and git status showed only the 8 new files.
+
+**RED** (724c3cb: the tests and goldens, root.go at the base). vet and gofmt were clean. All 10
+TestRootSignBreakglass leaves and the 4 new golden groups failed on assertions (the flags were
+not defined: exit 2 with another message). The 13 existing golden groups and every
+TestCeremonyKeyLineInvariants leaf passed. No panic, skip or build failure.
+
+**GREEN** (fdfabb1, root.go only, no test changed). The plan's B8 verify exited 0: vet, gofmt and
+`go test -race -count=1 -timeout 15m ./cmd/certlease/` (319.4 s), then the existing-goldens check
+`git diff --quiet 4620219 -- <every golden at the base>`, exit 0.
+
+**Mutant 4.** One line on fdfabb1, never committed, run with `go vet` and `-timeout 5m`, restored
+with `git checkout --`; root.go's sha256 was
+`6578afd8b3e9b984e099d3eaa028507bab840db79e66ad30301a5afb84fe7a2a` before and after. The
+both-flags check (root.go:460): `if *breakglassKey != "" && *breakglassRemove {` became
+`if false && *breakglassKey != "" && *breakglassRemove {`. Killed by
+TestRootSignBreakglass/both_flags_usage_error (root_test.go:2926): trust's `applyBreakglass`
+refused the pair, but with exit 1 and its own message instead of the usage error.
+
+**Hand-offs.**
+- **B9 (P10):** a successor with `--breakglass-key` from `breakglass init`, installed and applied
+  by the agent, against the real sshd.
+- **B11 (P11):** break-glass.md's successor-signing sections and `successorSigningSections`
+  (runbook_test.go), the ceremony checklist for the two flags, and the break-glass summary and
+  change lines taken from this slice's goldens.
+
+## P9: verification before the push (B5 and B8)
+
+- Race runs (`go test -race -count=1 -timeout 15m`, one package per run, on fdfabb1):
+  ./internal/breakglass/ passed in 33.7 s, ./internal/cert/ in 9.1 s, ./internal/rootceremony/
+  in 24.1 s and ./cmd/certlease/ in 335.3 s.
+- `bash scripts/capslock-check.sh` exited 0 with no new pair. It checks the signer, the agent
+  and agent-fetch, none of which reaches internal/breakglass. It still lists the signer's two
+  pairs that capslock no longer reports, as in B7.
+- golangci-lint v2.14.0 over ./internal/breakglass/, ./internal/cert/ and ./cmd/certlease/ for
+  GOOS=linux, windows and darwin: 0 issues each.
+
+**Staged diffs.** Every staged file was read in full with `git diff --cached`, one file per call,
+after its last edit and before each commit:
+- breakglass_test.go and the stubs keyfile.go and sign.go in internal/breakglass, the stub
+  breakglass.go and breakglass_test.go in cmd/certlease, and signcert_guard_test.go for adbc65b;
+- keyfile.go, sign.go, breakglass.go and breakglassinit.go for 6da3333;
+- root_test.go, ceremony_golden_test.go and the 8 new goldens for 724c3cb;
+- root.go for fdfabb1;
+- 03-14-SUMMARY.md, ROADMAP.md and STATE.md for this record.
+
+The staged scan exited 0 before every commit.
+
+**Changed lines** against 4620219, without `.planning`: 18 files, 2081 insertions and 14
+deletions.
