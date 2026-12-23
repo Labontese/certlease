@@ -791,6 +791,113 @@ func TestCeremonyGolden(t *testing.T) {
 			checkCeremony(t, kindGenesis, "genesis_pop.trust_verify", tv, true)
 		})
 	})
+
+	// The break-glass key (03-14): seed 70 with custody software is added,
+	// seed 71 with custody piv replaces it, and the removal drops it.
+	t.Run("genesis_breakglass", func(t *testing.T) {
+		f := newGoldenFixture(t)
+		setCeremonyNow(t, "2026-10-05T00:00:00Z")
+		file, fp := f.breakglassFile(t, 70, "software")
+		rs, tv := f.genesis(t, "--breakglass-key", file)
+		want := "\nBreak-glass key: " + fp + "  ssh-ed25519  custody=software\n  WARNING: SOFTWARE BREAK-GLASS KEY"
+		t.Run("root_sign", func(t *testing.T) {
+			checkCeremony(t, kindGenesis, "genesis_breakglass.root_sign", rs, true)
+			wantIn(t, rs, want)
+		})
+		t.Run("trust_verify", func(t *testing.T) {
+			checkCeremony(t, kindGenesis, "genesis_breakglass.trust_verify", tv, true)
+			wantIn(t, tv, want)
+		})
+	})
+	for _, tc := range []struct{ name, want string }{
+		{"successor_breakglass_add", "\nBreak-glass key change: ADDED <70> ssh-ed25519 custody=software\n"},
+		{"successor_breakglass_replace", "\nBreak-glass key change: CHANGED <70> -> <71>"},
+		{"successor_breakglass_remove", "\nBreak-glass key change: REMOVED <70>\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newGoldenFixture(t)
+			setCeremonyNow(t, "2026-10-06T00:00:00Z")
+			file70, fp70 := f.breakglassFile(t, 70, "software")
+			file71, fp71 := f.breakglassFile(t, 71, "piv")
+			extra := []string{"--breakglass-key", file70}
+			if tc.name != "successor_breakglass_add" {
+				_, _, out := f.ceremony(t, "out-add", extra...)
+				f.advance(t, out)
+				setCeremonyNow(t, "2026-10-07T00:00:00Z")
+				extra = []string{"--breakglass-key", file71}
+				if tc.name == "successor_breakglass_remove" {
+					extra = []string{"--breakglass-remove"}
+				}
+			}
+			rs, tv, _ := f.ceremony(t, "out", extra...)
+			want := strings.NewReplacer("<70>", fp70, "<71>", fp71).Replace(tc.want)
+			t.Run("root_sign", func(t *testing.T) {
+				checkCeremony(t, kindSuccessorRootSign, tc.name+".root_sign", rs, true)
+				wantIn(t, rs, want)
+			})
+			t.Run("trust_verify", func(t *testing.T) {
+				checkCeremony(t, kindSuccessorTrustVerify, tc.name+".trust_verify", tv, true)
+				wantIn(t, tv, want)
+			})
+		})
+	}
+}
+
+// wantIn fails t unless got contains want.
+func wantIn(t *testing.T, got, want string) {
+	t.Helper()
+	if !strings.Contains(got, want) {
+		t.Errorf("the output lacks %q:\n%s", want, got)
+	}
+}
+
+// breakglassFile writes the break-glass public key file of seed n with
+// custody, as breakglass init writes breakglass.pub, and returns its path
+// and the key's fingerprint (03-14).
+func (f *goldenFixture) breakglassFile(t *testing.T, n byte, custody string) (string, string) {
+	t.Helper()
+	pub, err := trust.ParseKey(seedPub(t, n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(f.dir, fmt.Sprintf("breakglass-%d.pub", n))
+	writeTestFile(t, path, []byte(seedPub(t, n)+" custody="+custody+"\n"))
+	return path, ssh.FingerprintSHA256(pub)
+}
+
+// genesis runs a whole genesis ceremony into f.dir/genesis with the
+// fixture's inputs and the extra flags (03-14): root sign's display, A's
+// and B's signatures and trust verify. It returns the display and trust
+// verify's output, with the bundle hash and the fresh installation ID
+// replaced as genesis_pop replaces them.
+func (f *goldenFixture) genesis(t *testing.T, extra ...string) (string, string) {
+	t.Helper()
+	out := filepath.Join(f.dir, "genesis")
+	bundlePath := filepath.Join(out, "bundle.json")
+	gsign := func(fp, confirm string) (int, string, string) {
+		return run(t, append([]string{"root", "sign", "--ca-pubkeys", f.caPubkeys, "--policy", filepath.Join(f.prev, "policy.json"), "--roots", f.roots,
+			"--threshold", "2", "--out-dir", out, "--agent-key", fp, "--confirm", confirm}, extra...)...)
+	}
+	code, rs, stderr := gsign(f.fpA, "00000000")
+	if code != 1 || !strings.Contains(stderr, "nothing was signed") {
+		t.Fatalf("genesis root sign with a wrong confirmation: exit %d: %s", code, stderr)
+	}
+	for _, fp := range []string{f.fpA, f.fpB} {
+		if code, _, stderr := gsign(fp, fileSHA256(t, bundlePath)[:8]); code != 0 {
+			t.Fatalf("genesis root sign by %s: exit %d: %s", fp, code, stderr)
+		}
+	}
+	code, tv, stderr := run(t, "trust", "verify", "--pin", f.fpA, "--pin", f.fpB, "--threshold", "2",
+		"--bundle", bundlePath, "--policy", filepath.Join(out, "policy.json"))
+	if code != 0 {
+		t.Fatalf("trust verify: exit %d: %s", code, stderr)
+	}
+	b, err := trust.ParseBundle(readTestFile(t, bundlePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	norm := strings.NewReplacer(fileSHA256(t, bundlePath), "<BUNDLE_SHA256>", b.InstallationID, "<INSTALLATION_ID>")
+	return norm.Replace(rs), norm.Replace(tv)
 }
 
 // invariantRecorder collects what checkInvariants reports, so a test can

@@ -122,6 +122,10 @@ var signingPath = []string{
 	"internal/wire/",
 	"internal/signerclient/",
 	"cmd/certlease/ca.go",
+	// The break-glass signing path (03-14): key generation lives beside it
+	// in internal/breakglass/keyfile.go and cmd/certlease/breakglassinit.go.
+	"internal/breakglass/sign.go",
+	"cmd/certlease/breakglass.go",
 }
 
 func onSigningPath(rel string) bool {
@@ -177,14 +181,18 @@ func f(c *ssh.Certificate, ca ssh.Signer) {
 		t.Errorf("a declaration named SignCert is not a selector, got matches on lines %v", got)
 	}
 	for rel, want := range map[string]bool{
-		"internal/signer/issue.go":      true,
-		"internal/signerdb/db.go":       false,
-		"internal/signerclient/x.go":    true,
-		"cmd/certlease/ca.go":           true,
-		"cmd/certlease/commands.go":     false,
-		"internal/certificates/zz.go":   false,
-		"internal/cert/builder.go":      true,
-		"cmd/certlease-signer/serve.go": false,
+		"internal/signer/issue.go":        true,
+		"internal/signerdb/db.go":         false,
+		"internal/signerclient/x.go":      true,
+		"cmd/certlease/ca.go":             true,
+		"cmd/certlease/commands.go":       false,
+		"internal/certificates/zz.go":     false,
+		"internal/cert/builder.go":        true,
+		"cmd/certlease-signer/serve.go":   false,
+		"internal/breakglass/sign.go":     true,
+		"internal/breakglass/keyfile.go":  false,
+		"cmd/certlease/breakglass.go":     true,
+		"cmd/certlease/breakglassinit.go": false,
 	} {
 		if got := onSigningPath(rel); got != want {
 			t.Errorf("onSigningPath(%q) = %v, want %v", rel, got, want)
