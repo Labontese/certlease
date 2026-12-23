@@ -13,11 +13,13 @@
 // host_cert_detail: each host certificate the drop-in names (its key,
 // type, serial, ValidBefore, CA and whether sshd was seen serving it), the
 // host key types the agent does not certify, and the last host-certificate
-// hold or refusal code, all omitted when empty. 03-14 adds breakglass, and
-// 03-10 reports probe outcomes through last_apply.detail. 03-10b adds
-// probe_detail, the probe self-test's standing code, omitted when empty: a
-// server that predates it refuses a heartbeat that carries it (the decode
-// is strict), so servers are upgraded before agents.
+// hold or refusal code, all omitted when empty. 03-10 reports probe
+// outcomes through last_apply.detail. 03-10b adds probe_detail, the probe
+// self-test's standing code, omitted when empty: a server that predates it
+// refuses a heartbeat that carries it (the decode is strict), so servers
+// are upgraded before agents. 03-14 adds breakglass under the same rule:
+// the emergency account's state, account and problems (Breakglass),
+// omitted while no break-glass CA list is in force.
 //
 // The package is portable (no build tag): the server and the CLI import
 // it, and so do the Linux-only applier and fetcher. It imports no network
@@ -29,6 +31,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -200,7 +203,84 @@ type Status struct {
 	// probe state so a later no-op apply does not hide it; omitted when
 	// empty.
 	ProbeDetail string `json:"probe_detail,omitempty"`
-	Seq         uint64 `json:"seq"`
+	// Breakglass is 03-14's: whether the emergency account is usable,
+	// omitted while the generation in force holds no break-glass CA list.
+	Breakglass *Breakglass `json:"breakglass,omitempty"`
+	Seq        uint64      `json:"seq"`
+}
+
+// The states of Breakglass.State (03-14, closed): configured (the bundle
+// names a break-glass CA and Problems says why the account cannot use it)
+// or usable (no problem found).
+const (
+	BreakglassConfigured = "configured"
+	BreakglassUsable     = "usable"
+)
+
+// BreakglassProblems is the closed set of Breakglass.Problems codes, in
+// the order a report lists them (03-14): the account guard's four
+// (missing, config_not_effective, privileged, mapped) and the account
+// check's four (shell, locked, password, excluded), as the agent's
+// constants in internal/agent/apply name them.
+func BreakglassProblems() []string {
+	return []string{
+		"breakglass_account_missing", "breakglass_shell_missing", "breakglass_account_locked", "breakglass_password_unusable",
+		"breakglass_account_excluded", "breakglass_config_not_effective", "breakglass_account_privileged", "breakglass_account_mapped",
+	}
+}
+
+// Breakglass is the agent's check of the emergency account (03-14): its
+// state, the account it serves (the agent's --breakglass-account) and the
+// problems found. Validate refuses a state outside the two, an account
+// that is not a valid account name, configured without a problem, usable
+// with one, and problems outside BreakglassProblems, repeated or out of
+// its order.
+type Breakglass struct {
+	State    string   `json:"state"`
+	Account  string   `json:"account"`
+	Problems []string `json:"problems,omitempty"`
+}
+
+// accountRE is directory.ValidAccountName's grammar (internal/directory,
+// which this portable package does not import).
+var accountRE = regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,31}$`)
+
+// checkBreakglass is Validate for b.
+func checkBreakglass(b *Breakglass) error {
+	switch b.State {
+	case BreakglassConfigured, BreakglassUsable:
+	default:
+		return bad("breakglass.state")
+	}
+	if !accountRE.MatchString(b.Account) {
+		return bad("breakglass.account")
+	}
+	if (b.State == BreakglassUsable) != (len(b.Problems) == 0) {
+		return bad("breakglass.problems")
+	}
+	order := BreakglassProblems()
+	last := -1
+	for _, p := range b.Problems {
+		i := slices.Index(order, p)
+		if i <= last {
+			return bad("breakglass.problems")
+		}
+		last = i
+	}
+	return nil
+}
+
+// BreakglassText is b as one line's text (03-14): "-" for none (no
+// break-glass CA in force), "usable, account <a>", or "NOT USABLE
+// (<problems>), account <a>". b must have passed Validate.
+func BreakglassText(b *Breakglass) string {
+	switch {
+	case b == nil:
+		return "-"
+	case b.State == BreakglassUsable:
+		return "usable, account " + b.Account
+	}
+	return "NOT USABLE (" + strings.Join(b.Problems, ", ") + "), account " + b.Account
 }
 
 // HostCert is one host certificate a host's drop-in names (03-09): the
@@ -362,8 +442,9 @@ func checkTime(field, s string) error {
 // every free-text field at most MaxText bytes of printable ASCII; times in
 // trust's timestamp format; seq from 1 to the largest int64; bundle_behind,
 // when present, with both versions at least 1, since in trust's timestamp
-// format and a reason from BehindReasons (03-12c). The error is a
-// *FieldError naming the first field that failed.
+// format and a reason from BehindReasons (03-12c); breakglass, when
+// present, as Breakglass says (03-14). The error is a *FieldError naming
+// the first field that failed.
 func Validate(s *Status) error {
 	if !Printable(s.AgentVersion, MaxText) {
 		return bad("agent_version")
@@ -500,6 +581,11 @@ func Validate(s *Status) error {
 	}
 	if !ValidDetail(s.ProbeDetail) {
 		return bad("probe_detail")
+	}
+	if b := s.Breakglass; b != nil {
+		if err := checkBreakglass(b); err != nil {
+			return err
+		}
 	}
 	if s.Seq == 0 || s.Seq > math.MaxInt64 {
 		return bad("seq")

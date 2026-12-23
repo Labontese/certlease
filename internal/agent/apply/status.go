@@ -287,11 +287,12 @@ func (e *engine) buildStatus(ctx context.Context, u StatusUpdate) (*heartbeat.St
 	if u.Swapping {
 		// A swap's status runs nothing (publishPending).
 		if prev != nil {
-			s.SSHDVersion, s.Effective = prev.SSHDVersion, prev.Effective
+			s.SSHDVersion, s.Effective, s.Breakglass = prev.SSHDVersion, prev.Effective, prev.Breakglass
 		}
 	} else {
 		s.SSHDVersion = heartbeat.Sanitize(e.sshdVersion(ctx), heartbeat.MaxText)
-		if d, err := e.sshdDump(ctx, ""); err == nil {
+		d, err := e.sshdDump(ctx, "")
+		if err == nil {
 			s.Effective = heartbeat.Effective{
 				TrustedUserCAKeys:        heartbeat.Sanitize(d.One("trustedusercakeys"), heartbeat.MaxText),
 				RevokedKeys:              heartbeat.Sanitize(d.One("revokedkeys"), heartbeat.MaxText),
@@ -299,6 +300,9 @@ func (e *engine) buildStatus(ctx context.Context, u StatusUpdate) (*heartbeat.St
 				HostCertificate:          heartbeat.Sanitize(d.One("hostcertificate"), heartbeat.MaxText),
 			}
 		}
+		// The emergency account's check (03-14), with this dump (nil when
+		// sshd -T failed).
+		s.Breakglass = e.breakglassStatus(ctx, d)
 	}
 
 	if prev != nil {

@@ -23,9 +23,9 @@ import (
 )
 
 // The minimal probe account check (03-10b; 03-10c extends it here with the
-// shadow file, sshd -T -C and the Allow and Deny rules, and 03-14 mirrors
-// this file). Its reasons are gate hold reasons (Contracts frozen by
-// 03-10b).
+// shadow file, sshd -T -C and the Allow and Deny rules; 03-14's account
+// check of the emergency account, breakglass.go, reuses its helpers). Its
+// reasons are gate hold reasons (Contracts frozen by 03-10b).
 const (
 	accountMissing    = "account_missing"
 	accountUnparsable = "account_unparsable"

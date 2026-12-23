@@ -2,6 +2,7 @@ package heartbeat
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -471,6 +472,129 @@ func TestBundleBehind(t *testing.T) {
 			if err := Validate(&s); err != nil {
 				t.Errorf("manifest %d, accepted %d against bundle %d in force: %v, want no refusal", c.manifest, c.accepted, s.Bundle.Version, err)
 			}
+		}
+	})
+}
+
+// breakglassCodes is the closed set of 03-14's problem codes, in the
+// plan's order.
+var breakglassCodes = []string{
+	"breakglass_account_missing", "breakglass_shell_missing", "breakglass_account_locked", "breakglass_password_unusable",
+	"breakglass_account_excluded", "breakglass_config_not_effective", "breakglass_account_privileged", "breakglass_account_mapped",
+}
+
+// TestHeartbeatBreakglass (03-14): the optional breakglass object is
+// omitted without the field and leaves the bytes of a status without it
+// unchanged; configured needs a problem and usable none; the problems come
+// from the closed set, each once and in its order; the account is a valid
+// account name; the object survives the strict parsers; and a heartbeat
+// without it, as an agent before 03-14 sends it, is accepted.
+func TestHeartbeatBreakglass(t *testing.T) {
+	with := func(b *Breakglass) Status {
+		s := full()
+		s.Breakglass = b
+		return s
+	}
+	refused := func(t *testing.T, b *Breakglass, field string) {
+		t.Helper()
+		s := with(b)
+		if err := Validate(&s); !errors.Is(err, ErrFieldInvalid) || Field(err) != field {
+			t.Fatalf("breakglass %+v: %v, want heartbeat_field_invalid naming %s", b, err, field)
+		}
+	}
+	t.Run("closed_set", func(t *testing.T) {
+		if got := BreakglassProblems(); strings.Join(got, ",") != strings.Join(breakglassCodes, ",") {
+			t.Fatalf("BreakglassProblems() = %v, want %v", got, breakglassCodes)
+		}
+	})
+	t.Run("usable", func(t *testing.T) {
+		s := with(&Breakglass{State: BreakglassUsable, Account: "certlease-breakglass"})
+		if err := Validate(&s); err != nil {
+			t.Fatalf("a usable account: %v", err)
+		}
+	})
+	t.Run("every_code_accepted", func(t *testing.T) {
+		for _, c := range breakglassCodes {
+			s := with(&Breakglass{State: BreakglassConfigured, Account: "emerg", Problems: []string{c}})
+			if err := Validate(&s); err != nil {
+				t.Errorf("configured with %s: %v", c, err)
+			}
+		}
+		s := with(&Breakglass{State: BreakglassConfigured, Account: "emerg", Problems: slices.Clone(breakglassCodes)})
+		if err := Validate(&s); err != nil {
+			t.Errorf("configured with every code in order: %v", err)
+		}
+	})
+	t.Run("usable_with_problems_refused", func(t *testing.T) {
+		refused(t, &Breakglass{State: BreakglassUsable, Account: "emerg", Problems: []string{"breakglass_shell_missing"}}, "breakglass.problems")
+	})
+	t.Run("configured_without_problems_refused", func(t *testing.T) {
+		refused(t, &Breakglass{State: BreakglassConfigured, Account: "emerg"}, "breakglass.problems")
+		refused(t, &Breakglass{State: BreakglassConfigured, Account: "emerg", Problems: []string{}}, "breakglass.problems")
+	})
+	t.Run("unknown_state_refused", func(t *testing.T) {
+		for _, st := range []string{"", "Usable", "unusable", "configured\x1b"} {
+			refused(t, &Breakglass{State: st, Account: "emerg", Problems: []string{"breakglass_shell_missing"}}, "breakglass.state")
+		}
+	})
+	t.Run("heartbeat_unknown_code_refused", func(t *testing.T) {
+		for _, c := range []string{"breakglass_sudoers_missing", "account_missing", "", "breakglass_shell_missing\x1b[2J"} {
+			refused(t, &Breakglass{State: BreakglassConfigured, Account: "emerg", Problems: []string{c}}, "breakglass.problems")
+		}
+	})
+	t.Run("duplicate_or_unordered_codes_refused", func(t *testing.T) {
+		refused(t, &Breakglass{State: BreakglassConfigured, Account: "emerg", Problems: []string{"breakglass_shell_missing", "breakglass_shell_missing"}}, "breakglass.problems")
+		refused(t, &Breakglass{State: BreakglassConfigured, Account: "emerg", Problems: []string{"breakglass_account_mapped", "breakglass_shell_missing"}}, "breakglass.problems")
+	})
+	t.Run("account_invalid_refused", func(t *testing.T) {
+		for _, a := range []string{"", "Root", "9emerg", "emerg\x1b", strings.Repeat("a", 33), "a b"} {
+			refused(t, &Breakglass{State: BreakglassUsable, Account: a}, "breakglass.account")
+		}
+		s := with(&Breakglass{State: BreakglassUsable, Account: "_" + strings.Repeat("a", 31)})
+		if err := Validate(&s); err != nil {
+			t.Fatalf("a 32-byte account name: %v", err)
+		}
+	})
+	t.Run("heartbeat_breakglass_round_trips", func(t *testing.T) {
+		for _, b := range []*Breakglass{
+			{State: BreakglassUsable, Account: "certlease-breakglass"},
+			{State: BreakglassConfigured, Account: "emerg", Problems: []string{"breakglass_account_locked", "breakglass_account_excluded"}},
+		} {
+			doc, err := trust.CanonicalJSON(Heartbeat{Status: with(b), ClockOffsetS: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, err := ParseHeartbeat(doc)
+			if err != nil || h.Status.Breakglass == nil || h.Status.Breakglass.State != b.State || h.Status.Breakglass.Account != b.Account ||
+				!slices.Equal(h.Status.Breakglass.Problems, b.Problems) {
+				t.Fatalf("round trip of %+v: %v %+v", b, err, h)
+			}
+			s, err := trust.CanonicalJSON(with(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if back, err := ParseStatus(s); err != nil || back.Breakglass == nil || back.Breakglass.State != b.State {
+				t.Fatalf("status round trip of %+v: %v %+v", b, err, back)
+			}
+		}
+	})
+	t.Run("no_field_omitted", func(t *testing.T) {
+		b, err := trust.CanonicalJSON(full())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "breakglass") || trust.SHA256Hex(b) != statusSHA256Pre0312c {
+			t.Fatalf("a status without breakglass changed its bytes: %s", b)
+		}
+	})
+	t.Run("old_heartbeat_without_field_accepted", func(t *testing.T) {
+		b, err := trust.CanonicalJSON(Heartbeat{Status: full(), ClockOffsetS: 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := ParseHeartbeat(b)
+		if err != nil || h.Status.Breakglass != nil {
+			t.Fatalf("a heartbeat without breakglass: %v %+v", err, h)
 		}
 	})
 }

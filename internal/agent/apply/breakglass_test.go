@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Labontese/certlease/internal/agent/execsite"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
 	probecert "github.com/Labontese/certlease/internal/agent/probe"
 	"github.com/Labontese/certlease/internal/agent/spool"
 	"github.com/Labontese/certlease/internal/agent/state"
@@ -1854,6 +1855,344 @@ func TestApplyBreakglass(t *testing.T) {
 		for _, n := range bgTrio {
 			if _, ok := g.Files[n]; ok {
 				t.Fatalf("the drop brought %s in", n)
+			}
+		}
+	})
+}
+
+// The account check and its report (03-14, B7).
+
+// bgShadowHash is a shadow line for account with a password hash.
+func bgShadowHash(account string) string { return account + ":$6$salt$hash:20000::::::\n" }
+
+// usableBG is a bgH whose emergency account passes every check: bgLogin,
+// an executable /bin/bash under the root and a password hash in shadow.
+func usableBG(t *testing.T) *bgH {
+	t.Helper()
+	b := newBGHost(t, false, "")
+	b.writeRootFile("bin/bash", []byte("#!/bin/sh\n"), 0o755)
+	b.writeRootFile("etc/shadow", []byte(bgShadowHash(bgAccount)), 0o640)
+	return b
+}
+
+// bgStatus writes the status of b, giving it an outbox first.
+func bgStatus(t *testing.T, b *bgH) *heartbeat.Status {
+	t.Helper()
+	if _, err := os.Lstat(b.l.Outbox()); errors.Is(err, os.ErrNotExist) {
+		withOutbox(t, b.testHost)
+	}
+	return writeStatus(t, b.testHost, StatusUpdate{})
+}
+
+// wantBG fails unless the status b writes and CheckBreakglass (what
+// preflight and check print) both report state for account with exactly
+// problems, in order.
+func wantBG(t *testing.T, b *bgH, state, account string, problems ...string) {
+	t.Helper()
+	for what, got := range map[string]*heartbeat.Breakglass{
+		"the status":      bgStatus(t, b).Breakglass,
+		"CheckBreakglass": CheckBreakglass(context.Background(), b.cfg, b.l),
+	} {
+		if got == nil || got.State != state || got.Account != account || !slices.Equal(got.Problems, problems) {
+			t.Fatalf("%s reports breakglass %+v, want state %s, account %s, problems %v", what, got, state, account, problems)
+		}
+	}
+}
+
+// TestBreakglassAccount (03-14, B7): the agent's check of the emergency
+// account it serves, as the heartbeat and certlease-agent preflight and
+// check report it. One leaf per problem code; a code the account guard
+// records when it withholds the drop-in's Match block is the same code
+// here; usable needs every check passed; no break-glass CA list in force,
+// no object.
+func TestBreakglassAccount(t *testing.T) {
+	k1 := bgKey(t, 0)
+	ctx := context.Background()
+	t.Run("usable", func(t *testing.T) {
+		t.Parallel()
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		b.wantBlock(t, "added", k1)
+		wantBG(t, b, heartbeat.BreakglassUsable, bgAccount)
+	})
+	t.Run("no_field_omitted", func(t *testing.T) {
+		t.Parallel()
+		b := usableBG(t)
+		if s := bgStatus(t, b); s.Breakglass != nil {
+			t.Fatalf("a status without the field reports breakglass %+v", s.Breakglass)
+		}
+		if got := CheckBreakglass(ctx, b.cfg, b.l); got != nil {
+			t.Fatalf("CheckBreakglass without the field: %+v", got)
+		}
+		b.offer(k1)
+		b.mustApply()
+		b.offer(nil)
+		b.mustApply()
+		if s := bgStatus(t, b); s.Breakglass != nil {
+			t.Fatalf("a status after the removal reports breakglass %+v", s.Breakglass)
+		}
+	})
+	// guarded applies the break-glass key to b, wants the guard to withhold
+	// the block with code, and the check to report it as the only problem.
+	guarded := func(t *testing.T, b *bgH, account, code string) {
+		t.Helper()
+		b.offer(k1)
+		r := b.mustApply()
+		b.wantNoBlock(t, "withheld")
+		if r.BreakglassWithheld != code {
+			t.Fatalf("breakglass_withheld %q, want %q", r.BreakglassWithheld, code)
+		}
+		wantBG(t, b, heartbeat.BreakglassConfigured, account, code)
+	}
+	t.Run("breakglass_account_missing", func(t *testing.T) {
+		t.Parallel()
+		guarded(t, newBGHost(t, false, "nobody:x:65534:65534::/nonexistent:/usr/sbin/nologin"), bgAccount, CodeBreakglassMissing)
+	})
+	t.Run("breakglass_account_privileged", func(t *testing.T) {
+		t.Parallel()
+		for name, passwd := range map[string]string{
+			"uid_0":     bgAccount + ":x:0:0::/root:/bin/bash",
+			"duplicate": bgLogin + "\n" + bgAccount + ":x:992:992::/root:/bin/bash",
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := newBGHost(t, false, passwd)
+				b.writeRootFile("bin/bash", []byte("#!/bin/sh\n"), 0o755)
+				b.writeRootFile("etc/shadow", []byte(bgShadowHash(bgAccount)), 0o640)
+				guarded(t, b, bgAccount, CodeBreakglassPrivileged)
+			})
+		}
+	})
+	t.Run("breakglass_account_mapped", func(t *testing.T) {
+		t.Parallel()
+		b := usableBG(t)
+		b.writeRootFile("etc/shadow", []byte(bgShadowHash("deploy")), 0o640)
+		b.cfg.BreakglassAccount = "deploy"
+		guarded(t, b, "deploy", CodeBreakglassMapped)
+	})
+	t.Run("breakglass_config_not_effective", func(t *testing.T) {
+		t.Parallel()
+		t.Run("earlier_foreign_match", func(t *testing.T) {
+			t.Parallel()
+			b := usableBG(t)
+			b.writeRootFile(strings.TrimPrefix(filepath.Join(b.l.DropInDir(), "00-a.conf"), b.l.Root+"/"),
+				[]byte("Match Group wheel\n\tAuthorizedKeysFile .ssh/authorized_keys\n"), 0o644)
+			guarded(t, b, bgAccount, CodeBreakglassConfigNotEffective)
+		})
+		t.Run("sshd_overrides_block", func(t *testing.T) {
+			// The block was in force at the apply; sshd now reports another
+			// value for the account (a file changed since).
+			t.Parallel()
+			b := usableBG(t)
+			b.offer(k1)
+			b.mustApply()
+			b.run.mu.Lock()
+			b.run.match = map[string]map[string]string{bgAccount: {"authorizedkeysfile": ".ssh/authorized_keys"}}
+			b.run.mu.Unlock()
+			wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+		})
+	})
+	// Review of PR #187: the block is in force, but the break-glass files
+	// it names let no certificate in, or sshd offers the account no public
+	// key login. Each is breakglass_config_not_effective.
+	t.Run("files_in_force_trust_no_key", func(t *testing.T) {
+		t.Parallel()
+		// Each case replaces one file of the generation in force, or
+		// removes it (nil content).
+		for name, edit := range map[string]struct {
+			file    string
+			content []byte
+		}{
+			"no_key_line":        {BreakglassCAFile, []byte("# certlease: no key\n\n")},
+			"unparsable_line":    {BreakglassCAFile, []byte("not-a-key\n")},
+			"krl_missing":        {BreakglassKRLFile, nil},
+			"principals_missing": {BreakglassPrincipalsFile, nil},
+			"principal_absent":   {BreakglassPrincipalsFile, []byte(breakglassHeader + "deploy\n")},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := usableBG(t)
+				b.offer(k1)
+				b.mustApply()
+				b.wantBlock(t, "added", k1)
+				wantBG(t, b, heartbeat.BreakglassUsable, bgAccount)
+				p := filepath.Join(b.l.Current(), edit.file)
+				if err := os.Remove(p); err != nil {
+					t.Fatal(err)
+				}
+				if edit.content != nil {
+					writeFile(t, p, edit.content)
+				}
+				wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+			})
+		}
+	})
+	t.Run("rollback_keeping_rotation_trusts_no_key", func(t *testing.T) {
+		// A key 1 to key 2 rotation whose self-test fails rolls back
+		// through RollbackKeeping, which keeps only the lines current and
+		// last-good share: the break-glass CA list in force is there but
+		// empty, so the block stays and no break-glass login can succeed.
+		t.Parallel()
+		k2 := bgKey(t, 1)
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		b.wantBlock(t, "added", k1)
+		// The fake sshd stalls the self-test while current trusts key 2.
+		b.cfg.Fault = func(string) error {
+			dir, err := filepath.EvalSymlinks(b.l.Current())
+			if err != nil {
+				return err
+			}
+			g, err := readGeneration(dir)
+			b.sshd.setStall(err == nil && bgTrusts(g, k2))
+			return nil
+		}
+		b.offer(k2)
+		r, err := b.apply()
+		if err == nil || !r.Rollback {
+			t.Fatalf("the rotation did not roll back: %v, %+v", err, r)
+		}
+		b.cfg.Fault = nil
+		b.sshd.setStall(false)
+		g := b.inForce(t)
+		if _, ok := g.Files[BreakglassCAFile]; !ok || bgTrusts(g, k1) || bgTrusts(g, k2) {
+			t.Fatalf("after the rollback the break-glass CA list in force is %q, want present and trusting neither key", g.Files[BreakglassCAFile])
+		}
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+	})
+	t.Run("pubkey_authentication_off", func(t *testing.T) {
+		// A foreign Match all, or a later global line, turns public key
+		// login off for the account while the block is in force.
+		t.Parallel()
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		b.wantBlock(t, "added", k1)
+		b.run.mu.Lock()
+		b.run.match = map[string]map[string]string{bgAccount: {"pubkeyauthentication": "no"}}
+		b.run.mu.Unlock()
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassConfigNotEffective)
+	})
+	// checked applies the break-glass key to b, wants the block written,
+	// and the check to report problems.
+	checked := func(t *testing.T, b *bgH, problems ...string) {
+		t.Helper()
+		b.offer(k1)
+		b.mustApply()
+		b.wantBlock(t, "added", k1)
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, problems...)
+	}
+	t.Run("breakglass_shell_missing", func(t *testing.T) {
+		t.Parallel()
+		for name, shell := range map[string]string{"nologin": "/usr/sbin/nologin", "false": "/bin/false", "absent": "/bin/zsh", "not_executable": "/bin/sh"} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := newBGHost(t, false, bgAccount+":x:991:991::/home/"+bgAccount+":"+shell)
+				b.writeRootFile("usr/sbin/nologin", []byte("#!/bin/false\n"), 0o755)
+				b.writeRootFile("bin/false", []byte("#!/bin/false\n"), 0o755)
+				b.writeRootFile("bin/sh", []byte("#!/bin/false\n"), 0o644)
+				b.writeRootFile("etc/shadow", []byte(bgShadowHash(bgAccount)), 0o640)
+				checked(t, b, CodeBreakglassShellMissing)
+			})
+		}
+	})
+	t.Run("breakglass_account_locked", func(t *testing.T) {
+		t.Parallel()
+		for name, field := range map[string]string{"locked_hash": "!$6$salt$hash", "never_set": "!!"} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := usableBG(t)
+				b.writeRootFile("etc/shadow", []byte(bgAccount+":"+field+":20000::::::\n"), 0o640)
+				checked(t, b, CodeBreakglassLocked)
+			})
+		}
+	})
+	t.Run("breakglass_password_unusable", func(t *testing.T) {
+		t.Parallel()
+		for name, shadow := range map[string]string{
+			"no_shadow":  "",
+			"star":       bgAccount + ":*:20000::::::\n",
+			"empty":      bgAccount + "::20000::::::\n",
+			"malformed":  bgAccount + "\n",
+			"other_only": bgShadowHash("deploy"),
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				b := usableBG(t)
+				if shadow == "" {
+					if err := os.Remove(filepath.Join(b.l.Root, "etc", "shadow")); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					b.writeRootFile("etc/shadow", []byte(shadow), 0o640)
+				}
+				checked(t, b, CodeBreakglassPasswordUnusable)
+			})
+		}
+	})
+	t.Run("breakglass_account_excluded", func(t *testing.T) {
+		t.Parallel()
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		b.run.mu.Lock()
+		b.run.extraFor = map[string]string{bgAccount: "denyusers certlease-*\n"}
+		b.run.mu.Unlock()
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount, CodeBreakglassExcluded)
+	})
+	t.Run("problems_in_order", func(t *testing.T) {
+		t.Parallel()
+		b := usableBG(t)
+		b.writeRootFile("etc/shadow", []byte(bgAccount+":!$6$salt$hash:20000::::::\n"), 0o640)
+		b.offer(k1)
+		b.mustApply()
+		b.run.mu.Lock()
+		b.run.extraFor = map[string]string{bgAccount: "denyusers certlease-*\n"}
+		b.run.match = map[string]map[string]string{bgAccount: {"authenticationmethods": "any"}}
+		b.run.mu.Unlock()
+		b.writeRootFile("bin/bash", []byte("#!/bin/sh\n"), 0o644)
+		wantBG(t, b, heartbeat.BreakglassConfigured, bgAccount,
+			CodeBreakglassShellMissing, CodeBreakglassLocked, CodeBreakglassExcluded, CodeBreakglassConfigNotEffective)
+	})
+	t.Run("swapping_status_carries_previous", func(t *testing.T) {
+		// A swap's status runs no program (publishPending), so it carries
+		// the previous object.
+		t.Parallel()
+		b := usableBG(t)
+		b.offer(k1)
+		b.mustApply()
+		wantBG(t, b, heartbeat.BreakglassUsable, bgAccount)
+		b.writePasswd("root:x:0:0:root:/root:/bin/bash\n" + probeLogin + "\n")
+		s, err := WriteStatus(ctx, b.cfg, b.l, StatusUpdate{Swapping: true})
+		if err != nil || s.Breakglass == nil || s.Breakglass.State != heartbeat.BreakglassUsable {
+			t.Fatalf("a swap's status: %v, breakglass %+v, want the previous usable", err, s)
+		}
+	})
+	t.Run("codes_in_closed_set", func(t *testing.T) {
+		t.Parallel()
+		set := heartbeat.BreakglassProblems()
+		for _, c := range []string{CodeBreakglassMissing, CodeBreakglassShellMissing, CodeBreakglassLocked, CodeBreakglassPasswordUnusable,
+			CodeBreakglassExcluded, CodeBreakglassConfigNotEffective, CodeBreakglassPrivileged, CodeBreakglassMapped} {
+			if !slices.Contains(set, c) {
+				t.Errorf("%s is not in heartbeat.BreakglassProblems() %v", c, set)
+			}
+		}
+		if len(set) != 8 {
+			t.Errorf("heartbeat.BreakglassProblems() has %d codes, want the 8 of the agent", len(set))
+		}
+	})
+	t.Run("preflight_and_check_line", func(t *testing.T) {
+		t.Parallel()
+		for want, b := range map[string]*heartbeat.Breakglass{
+			"break-glass: -": nil,
+			"break-glass: usable, account certlease-breakglass": {State: heartbeat.BreakglassUsable, Account: bgAccount},
+			"break-glass: configured: NOT USABLE (breakglass_account_locked, breakglass_account_excluded), account emerg": {
+				State: heartbeat.BreakglassConfigured, Account: "emerg", Problems: []string{CodeBreakglassLocked, CodeBreakglassExcluded}},
+		} {
+			if got := BreakglassLine(b); got != want {
+				t.Errorf("BreakglassLine(%+v) = %q, want %q", b, got, want)
 			}
 		}
 	})
