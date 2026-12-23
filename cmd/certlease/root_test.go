@@ -8,12 +8,14 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -2838,6 +2840,204 @@ func TestRootSignOpsRotate(t *testing.T) {
 		}
 		if b.Log != prev.Log {
 			t.Fatalf("the successor's log entry %+v, want the one in force %+v", b.Log, prev.Log)
+		}
+	})
+}
+
+// TestRootSignBreakglass (03-14): root sign --breakglass-key sets the
+// break-glass key of a genesis bundle and of a successor, --breakglass-remove
+// removes it, and with neither a successor carries the one in force. Both
+// flags together and a removal without --prev are usage errors (exit 2);
+// every other refusal is exit 1. No refusal leaves anything in --out-dir.
+func TestRootSignBreakglass(t *testing.T) {
+	fixture := func(t *testing.T) *goldenFixture {
+		t.Helper()
+		f := newGoldenFixture(t)
+		setCeremonyNow(t, "2026-10-06T00:00:00Z")
+		return f
+	}
+	noOut := func(t *testing.T, out string) {
+		t.Helper()
+		if _, err := os.Stat(out); !os.IsNotExist(err) {
+			t.Fatalf("%s exists after a refusal (stat error %v)", out, err)
+		}
+	}
+	// refused runs root sign with a wrong confirmation, a successor or with
+	// genesis set a genesis bundle, so that flags let through would stop
+	// at the prompt after prepareBundle wrote the out-dir.
+	refused := func(t *testing.T, f *goldenFixture, genesis bool, code int, want string, extra ...string) {
+		t.Helper()
+		out := filepath.Join(f.dir, "out-refused")
+		args := []string{"root", "sign", "--ca-pubkeys", f.caPubkeys, "--policy", filepath.Join(f.prev, "policy.json"), "--roots", f.roots,
+			"--threshold", "2", "--out-dir", out, "--agent-key", f.fpA, "--confirm", "00000000"}
+		got, stderr := 0, ""
+		if genesis {
+			got, _, stderr = run(t, append(args, extra...)...)
+		} else {
+			got, _, stderr = f.rootSign(t, out, f.fpA, "00000000", extra...)
+		}
+		if got != code || !strings.Contains(stderr, want) {
+			t.Fatalf("root sign %q: exit %d, stderr %q; want exit %d and %q", extra, got, stderr, code, want)
+		}
+		noOut(t, out)
+	}
+	entry := func(t *testing.T, n byte, custody string) *trust.KeyEntry {
+		t.Helper()
+		return &trust.KeyEntry{Key: seedPub(t, n), Alg: ssh.KeyAlgoED25519, Custody: custody}
+	}
+
+	t.Run("genesis_sets_the_key", func(t *testing.T) {
+		f := fixture(t)
+		file, _ := f.breakglassFile(t, 70, "software")
+		f.genesis(t, "--breakglass-key", file)
+		if b, _ := bundleIn(t, filepath.Join(f.dir, "genesis")); !reflect.DeepEqual(b.Breakglass, entry(t, 70, "software")) {
+			t.Fatalf("the genesis bundle's break-glass key %+v", b.Breakglass)
+		}
+	})
+	t.Run("successor_adds_replaces_carries_and_removes", func(t *testing.T) {
+		f := fixture(t)
+		file70, _ := f.breakglassFile(t, 70, "software")
+		file71, _ := f.breakglassFile(t, 71, "pkcs11")
+		for i, step := range []struct {
+			extra []string
+			want  *trust.KeyEntry
+			line  string
+		}{
+			{[]string{"--breakglass-key", file70}, entry(t, 70, "software"), "ADDED"},
+			{nil, entry(t, 70, "software"), "unchanged"},
+			{[]string{"--breakglass-key", file71}, entry(t, 71, "pkcs11"), "CHANGED"},
+			{[]string{"--breakglass-remove"}, nil, "REMOVED"},
+			{nil, nil, "unchanged"},
+		} {
+			setCeremonyNow(t, fmt.Sprintf("2026-10-%02dT00:00:00Z", 6+i))
+			rs, tv, out := f.ceremony(t, "out-"+strconv.Itoa(i), step.extra...)
+			if b, _ := bundleIn(t, out); !reflect.DeepEqual(b.Breakglass, step.want) {
+				t.Fatalf("step %d: the successor's break-glass key %+v, want %+v", i, b.Breakglass, step.want)
+			}
+			for _, got := range []string{rs, tv} {
+				wantIn(t, got, "\nBreak-glass key change: "+step.line)
+			}
+			f.advance(t, out)
+		}
+	})
+	t.Run("both_flags_usage_error", func(t *testing.T) {
+		f := fixture(t)
+		file, _ := f.breakglassFile(t, 70, "software")
+		refused(t, f, false, 2, "root sign: give at most one of --breakglass-key and --breakglass-remove\n", "--breakglass-key", file, "--breakglass-remove")
+	})
+	t.Run("remove_needs_prev", func(t *testing.T) {
+		refused(t, fixture(t), true, 2, "root sign: --breakglass-remove needs --prev", "--breakglass-remove")
+	})
+	t.Run("remove_without_key_in_force_refused", func(t *testing.T) {
+		refused(t, fixture(t), false, 1, "the bundle in force has no break-glass key to remove", "--breakglass-remove")
+	})
+	t.Run("key_in_force_again_refused", func(t *testing.T) {
+		f := fixture(t)
+		file, _ := f.breakglassFile(t, 70, "software")
+		_, _, out := f.ceremony(t, "out-add", "--breakglass-key", file)
+		f.advance(t, out)
+		setCeremonyNow(t, "2026-10-07T00:00:00Z")
+		refused(t, f, false, 1, "the new break-glass key is the break-glass key in force", "--breakglass-key", file)
+	})
+	t.Run("file_refused", func(t *testing.T) {
+		f := fixture(t)
+		for name, tc := range map[string]struct{ data, want string }{
+			"age":       {"-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCg==\n-----END AGE ENCRYPTED FILE-----\n", "the file is age-encrypted, a private key such as breakglass.age"},
+			"two_keys":  {seedPub(t, 70) + " custody=software\n" + seedPub(t, 71) + " custody=software\n", "the file holds 2 keys; give exactly one break-glass key"},
+			"custody":   {seedPub(t, 70) + "\n", "comment must be custody="},
+			"root_key":  {seedPub(t, 1) + " custody=software\n", "equals a root key: breakglass (" + f.fpA + ")"},
+			"wrong_key": {"not a key\n", "roots line 1"},
+		} {
+			path := filepath.Join(f.dir, name+".pub")
+			writeTestFile(t, path, []byte(tc.data))
+			for _, genesis := range []bool{true, false} {
+				refused(t, f, genesis, 1, tc.want, "--breakglass-key", path)
+			}
+		}
+	})
+	t.Run("admin_as_breakglass_refused", func(t *testing.T) {
+		f := fixture(t)
+		p, err := trust.ParsePolicy(f.genesisPolicy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(f.dir, "admin.pub")
+		writeTestFile(t, path, []byte(p.Admins[0].Key+" custody=software\n"))
+		for _, genesis := range []bool{true, false} {
+			refused(t, f, genesis, 1, "policy admin alice is the break-glass key", "--breakglass-key", path)
+		}
+	})
+	t.Run("cosigner_with_other_breakglass_inputs_refused", func(t *testing.T) {
+		f := fixture(t)
+		file70, _ := f.breakglassFile(t, 70, "software")
+		file71, _ := f.breakglassFile(t, 71, "software")
+		pol, out := filepath.Join(f.prev, "policy.json"), filepath.Join(f.dir, "out")
+		f.display(t, pol, out, f.fpA, "--breakglass-key", file70)
+		f.signWith(t, pol, out, f.fpA, "--breakglass-key", file70)
+		sigs := func() []byte {
+			return append(readTestFile(t, filepath.Join(out, "bundle.json.sigs")), readTestFile(t, filepath.Join(out, "policy.json.sigs"))...)
+		}
+		before, confirm := sigs(), fileSHA256(t, filepath.Join(out, "bundle.json"))[:8]
+		for _, extra := range [][]string{{"--breakglass-key", file71}, nil} {
+			if code, _, stderr := f.rootSign(t, out, f.fpB, confirm, extra...); code != 1 || !strings.Contains(stderr, "refusing to sign a different bundle") {
+				t.Fatalf("a co-signer with %q: exit %d, stderr %q", extra, code, stderr)
+			}
+		}
+		if !bytes.Equal(sigs(), before) {
+			t.Fatal("a refused co-signer wrote a signature")
+		}
+		f.signWith(t, pol, out, f.fpB, "--breakglass-key", file70)
+		f.verifyPrev(t, out)
+	})
+	t.Run("v4_shape_successor", func(t *testing.T) {
+		// 03-15's offline ceremony on a bundle without an installation ID:
+		// new roots, --installation-id new, the break-glass key, the
+		// policy, the pinned prev and a ca-next in one successor, signed by
+		// the previous root and the new one.
+		c := newCeremony(t, 1)
+		newRoot := seedKey(73)
+		c.rootKeys = append(c.rootKeys, newRoot)
+		useKeyring(t, c.rootKeys...)
+		idless := c.idlessGenesis(t)
+		newRoots := filepath.Join(c.dir, "new-roots.pub")
+		writeTestFile(t, newRoots, []byte(seedPub(t, 73)+" custody=piv\n"))
+		bgFile := filepath.Join(c.dir, "breakglass.pub")
+		writeTestFile(t, bgFile, []byte(seedPub(t, 70)+" custody=software\n"))
+		caKey, err := trust.ParseKey(seedPub(t, 72))
+		if err != nil {
+			t.Fatal(err)
+		}
+		caData, err := trust.CanonicalJSON(caNextFile{Role: "user", Generation: 2, Key: seedPub(t, 72), Alg: caKey.Type(), Custody: "software"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		caFile := filepath.Join(c.dir, "user-g2.json")
+		writeTestFile(t, caFile, caData)
+		out, prevSHA := filepath.Join(c.dir, "v4"), fileSHA256(t, filepath.Join(idless, "bundle.json"))
+		var display string
+		for i := range 2 {
+			typeHashPrefix(t, out)
+			code, stdout, stderr := run(t, "root", "sign", "--prev", idless, "--prev-sha256", prevSHA, "--roots", newRoots, "--threshold", "1",
+				"--policy", c.policy, "--out-dir", out, "--agent-key", c.fingerprint(t, i), "--installation-id", "new",
+				"--breakglass-key", bgFile, "--ca-next", "user="+caFile, "--ca-next-fingerprint", "user="+ssh.FingerprintSHA256(caKey))
+			if code != 0 {
+				t.Fatalf("root %d: exit %d: %s", i, code, stderr)
+			}
+			if i == 0 {
+				display = stdout
+			}
+		}
+		b, _ := bundleIn(t, out)
+		if !trust.IsInstallationID(b.InstallationID) || !reflect.DeepEqual(b.Breakglass, entry(t, 70, "software")) ||
+			!reflect.DeepEqual(b.Root.Keys, []trust.RootKey{{Key: seedPub(t, 73), Custody: "piv"}}) ||
+			!slices.ContainsFunc(b.CAs, func(e trust.CAEntry) bool { return e.Key == seedPub(t, 72) && e.State == "next" && e.Generation == 2 }) {
+			t.Fatalf("the v4 successor %+v", b)
+		}
+		wantIn(t, display, "\nBreak-glass key change: ADDED "+keyFingerprint(t, seedKey(70))+" ssh-ed25519 custody=software\n")
+		wantIn(t, display, "installation id: "+b.InstallationID+" (new in this version)\n")
+		if code, _, stderr := run(t, "trust", "verify", "--prev", idless, "--prev-sha256", prevSHA, "--pin", c.fingerprint(t, 1), "--threshold", "1",
+			"--bundle", filepath.Join(out, "bundle.json"), "--policy", filepath.Join(out, "policy.json")); code != 0 {
+			t.Fatalf("trust verify --prev: exit %d: %s", code, stderr)
 		}
 	})
 }
