@@ -137,8 +137,12 @@ equal to it.
 
 ## Store it offline
 
-The break-glass key, its passphrase and the account's sudo password never
-touch a networked machine or the repository:
+The break-glass key and its passphrase never touch a networked machine or
+the repository. The account's sudo password is stored only offline, with
+the kit. It is typed only on the host: when the account is created
+(host-setup.md's block) and into `sudo` in a break-glass session (step 4
+of "Use it"). It is never stored on a networked machine or in the
+repository.
 
 - The medium with `breakglass.age` (or the token) is kept offline, in a
   different place from the root sticks.
