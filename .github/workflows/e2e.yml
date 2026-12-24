@@ -63,12 +63,6 @@ jobs:
           mkdir -p e2e-logs
           CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/certlease/openssh-$OPENSSH_VERSION" \
             go test -tags e2e -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-$OPENSSH_VERSION.log"
-      # The break-glass tests (03-14) must have run and passed on this
-      # build: a test that compiles out or is renamed would otherwise leave
-      # the suite green without them.
-      - name: Check that the break-glass tests ran and passed
-        run: |
-          for t in TestBreakglassSSHDFacts TestBreakglassMatch; do grep -q -- "^--- PASS: $t (" "e2e-logs/go-test-$OPENSSH_VERSION.log" || { echo "the log has no PASS line for $t"; exit 1; }; done
       # The harness prints the sshd, signer and agent logs of every failed
       # test into the go test output captured above.
       - name: Upload the sshd logs
@@ -216,14 +210,20 @@ jobs:
           key: openssh-${{ runner.os }}-${{ env.OPENSSH_VERSION }}-${{ hashFiles('scripts/build-openssh.sh') }}
       - name: Build OpenSSH (verified tarball)
         run: bash scripts/build-openssh.sh "$OPENSSH_VERSION"
+      # This job also runs the break-glass tests (03-14, build tag
+      # e2ebreakglass), which keeps them out of the e2e job's suite and its
+      # time.
       - name: Run the key-rotation e2e tests
         run: |
           mkdir -p e2e-logs
           CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/certlease/openssh-$OPENSSH_VERSION" \
-            go test -tags "e2e e2ekeyrotation" -run '^(TestEmergencyCARotation|TestLogKeyRotation|TestOpsKeyRotation)$' -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-keyrotation-$OPENSSH_VERSION.log"
+            go test -tags "e2e e2ekeyrotation e2ebreakglass" -run '^(TestEmergencyCARotation|TestLogKeyRotation|TestOpsKeyRotation|TestBreakglassSSHDFacts|TestBreakglassMatch)$' -count=1 -timeout 20m -v ./test/e2e/... 2>&1 | tee "e2e-logs/go-test-keyrotation-$OPENSSH_VERSION.log"
+      # Every test above, the break-glass tests included, must have run and
+      # passed on this build: a test that compiles out or is renamed would
+      # otherwise leave the job green without it.
       - name: Check that every key-rotation test ran and passed
         run: |
-          for t in TestEmergencyCARotation TestLogKeyRotation TestOpsKeyRotation; do grep -q -- "^--- PASS: $t (" "e2e-logs/go-test-keyrotation-$OPENSSH_VERSION.log" || { echo "the log has no PASS line for $t"; exit 1; }; done
+          for t in TestEmergencyCARotation TestLogKeyRotation TestOpsKeyRotation TestBreakglassSSHDFacts TestBreakglassMatch; do grep -q -- "^--- PASS: $t (" "e2e-logs/go-test-keyrotation-$OPENSSH_VERSION.log" || { echo "the log has no PASS line for $t"; exit 1; }; done
       - name: Upload the key-rotation logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

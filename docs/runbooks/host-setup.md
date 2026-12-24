@@ -2158,7 +2158,7 @@ refused while a managed account is offered a password and logs in with
 the plain key, the break-glass login still works with the main KRL corrupted,
 and the agent's check reports `breakglass_account_locked` after
 `passwd -l` and the account usable after `passwd -u`), and
-`TestBreakglassMatch` on both OpenSSH builds of the e2e lane (a
+`TestBreakglassMatch` on both OpenSSH builds of the `e2e-keyrotation` job (a
 certificate from `certlease breakglass sign` logs in with the signer and
 the server stopped, to the account `--breakglass-account` names and to no
 other; the main KRL and CA list corrupted; a key replacement by a FIDO
