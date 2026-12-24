@@ -5,19 +5,23 @@
 set -eu
 
 keygen_package=none
+# Each family also installs sudo, and the rhel family passwd, which its
+# image lacks (03-14): the break-glass account's sudoers drop-in needs
+# sudo, and TestDistroBreakglass locks and unlocks the account's password
+# with passwd -l and passwd -u.
 if command -v apt-get >/dev/null 2>&1; then
 	family=debian
 	export DEBIAN_FRONTEND=noninteractive
 	apt-get update -qq
-	apt-get install -y -qq --no-install-recommends openssh-server >/dev/null
+	apt-get install -y -qq --no-install-recommends openssh-server sudo >/dev/null
 elif command -v dnf >/dev/null 2>&1; then
 	family=rhel
-	dnf install -y -q openssh-server >/dev/null
+	dnf install -y -q openssh-server sudo passwd >/dev/null
 elif command -v apk >/dev/null 2>&1; then
 	family=alpine
 	# openssh-server-common-openrc is Alpine's /etc/init.d/sshd and
 	# /etc/conf.d/sshd: TestDistroDetectStock reads the stock conf.d.
-	apk add -q openssh openssh-keygen openssh-server-common-openrc
+	apk add -q openssh openssh-keygen openssh-server-common-openrc sudo
 	keygen_package=openssh-keygen
 elif command -v pacman >/dev/null 2>&1; then
 	family=arch
@@ -39,7 +43,7 @@ elif command -v pacman >/dev/null 2>&1; then
 	printf 'Server = https://archive.archlinux.org/repos/%s/$repo/os/$arch\n' "$snapshot" >/etc/pacman.d/mirrorlist
 	echo "run-in.sh: pacman from the Arch Linux Archive snapshot $snapshot"
 	tries=0
-	until pacman -Syyu --noconfirm --needed openssh >/dev/null; do
+	until pacman -Syyu --noconfirm --needed openssh sudo >/dev/null; do
 		tries=$((tries + 1))
 		if [ "$tries" -ge 3 ]; then
 			echo "run-in.sh: pacman failed 3 times against the Arch Linux Archive snapshot $snapshot" >&2

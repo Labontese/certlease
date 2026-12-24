@@ -2,15 +2,15 @@
 phase: 03-linux-agent-and-revocation
 plan: 14
 subsystem: agent
-tags: [break-glass, sshd, match-block, e2e]
+tags: [break-glass, sshd, match-block, e2e, distro]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8)]
+provides: [TestBreakglassSSHDFacts with its PASS check, in the e2e-keyrotation job since P10 (owner decision 2026-12-24; before that in the main e2e lane), B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8), TestBreakglassMatch with its PASS check in the e2e-keyrotation job, BREAK-01 end to end on both OpenSSH builds with the signer and server stopped, configurations A and B, the main files corrupted, a FIDO key through breakglass sign --agent-key, replacement and removal, and the FACT that sshd -T -C reports the block's AuthorizedKeysCommand none (B9), TestDistroBreakglass in every e2e-distro job with its PASS check, test/distro/breakglass-account.sh, and host-setup.md's break-glass account section held to the script by TestBreakglassAccountRunbook (B10)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
-  tasks: 10        # B1, B2, B3, B4, B6a, Bsk, B6b and B7 merged (#175, #177, #178, #176, #179, #186, #185, #187); B5 and B8 in P9, open
-  commits: 47      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), and P9's 5 (B5 RED, B5 GREEN, B8 RED, B8 GREEN and this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  tasks: 12        # B1, B2, B3, B4, B6a, Bsk, B6b, B7, B5 and B8 merged (#175, #177, #178, #176, #179, #186, #185, #187, #188); B9 and B10 in P10, open
+  commits: 59      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 12 (B9's test, B10's test and its runbook, the first record, the distro fix, the review fix round's e2e test, distro test, runbook and record, the Q3 step's distro fix, the move to the e2e-keyrotation job, and its record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -1606,8 +1606,9 @@ Commits:
 - **2026-12-22, owner decisions after PR #185.** In plain words:
   - **A third block line.** The block also sets `AuthorizedKeysCommand none`, so no keys command
     can let the emergency account in. `sshd -T -C` must show it for the account.
-    **UNVERIFIED:** that sshd accepts `AuthorizedKeysCommand` inside a Match block on both
-    OpenSSH builds. No FACT covers it yet; B9 (P10) adds one.
+    **UNVERIFIED until P10, now closed:** sshd accepts `AuthorizedKeysCommand none` inside the
+    agent's Match block on both OpenSSH builds, and `sshd -T -C` reports it for the account and
+    not for another. B9's FACT line shows it (see "B9", "FACT lines").
   - **Foreign Match blocks read first.** In sshd's Match pass the first value a matching block
     sets wins. So a foreign Match block that sshd reads before the agent's, and that may match
     the account, can override `AuthenticationMethods`, `AuthorizedKeysFile` or
@@ -2105,7 +2106,8 @@ for GOOS=linux over both packages.
 - **B9 (P10):**
   - the e2e leaves for an empty block CA list and a missing block principals file;
   - a FACT that sshd accepts `AuthorizedKeysCommand none` inside a Match block on both builds,
-    and that `sshd -T -C` then reports it for the account (UNVERIFIED until then).
+    and that `sshd -T -C` then reports it for the account (UNVERIFIED until then; closed in
+    P10, see "B9").
 - **B11:** docs/cli-reference.md for `--breakglass-account`, on run, apply, preflight and check.
 
 **Staged diffs.** Every staged file was read in full with `git diff --cached`, one file per call,
@@ -2387,7 +2389,7 @@ The staged scan exited 0 before every commit.
 **Changed lines** of the merged branch, 34e32e4 against b7d6201: without `.planning`, 13 files,
 992 insertions and 32 deletions; with it, 16 files, 1834 insertions and 40 deletions.
 
-## B5: certlease breakglass init and sign (P9)
+## B5: certlease breakglass init and sign (P9, #188)
 
 Base: `4620219e918ec9de63dce204f4560fff39932aaa` (main after #187). Branch `p03/14-p9-cli`, shared
 with B8. Light slice: RED, then GREEN with no test edit; B8 follows on the same branch, and one
@@ -2517,11 +2519,12 @@ restored with `git checkout --`. sign.go's sha256 was
 **Hand-offs.**
 - **B9 (P10):** the FIDO path through `breakglass sign --agent-key`, end to end with sk-dummy on
   both OpenSSH builds (owner decision Q2). Here the agent path runs with a software key in a test
-  agent only, so the FIDO path is UNVERIFIED in this pull request.
+  agent only, so the FIDO path is UNVERIFIED in this pull request. Closed in P10:
+  TestBreakglassMatch's `a_new_fido_key_logs_in` on both builds (see "B9").
 - **B11 (P11):** docs/cli-reference.md and break-glass.md for `breakglass init` and `sign`.
 - **Private backlog:** a test pinning `defaultBreakglassAccount` to the agent's default.
 
-## B8: root sign adds, replaces and removes the break-glass key (P9)
+## B8: root sign adds, replaces and removes the break-glass key (P9, #188)
 
 Base and branch as B5's. Light slice: RED with the new goldens, then GREEN in root.go alone.
 
@@ -2622,3 +2625,451 @@ The staged scan exited 0 before every commit.
 
 **Changed lines** against 4620219, without `.planning`: 18 files, 2081 insertions and 14
 deletions.
+
+## B9: TestBreakglassMatch, BREAK-01 end to end on both builds (P10)
+
+Base: `9c477dae5a23d7df60664f278939f1108bb9cf2e` (main after #188). Branch `p03/14-p10-e2e`,
+shared with B10. Light slice: the test and the workflow change in one commit (9b9e3c8). No
+product code changed.
+
+**What changed.**
+- test/e2e/breakglass_test.go (tag `e2e`) gains TestBreakglassMatch and its `bg` helpers,
+  built on B1's and on the e2e harness's signer, agent and root sign helpers. Each host runs a
+  non-root sshd that reads the agent's real drop-in through an `Include`, as distribution
+  configs include sshd_config.d. Its globals set `AuthorizedKeysFile <dir>/%u` (a plain key
+  for the runner), `AuthorizedKeysCommand /bin/false`, password and keyboard-interactive off,
+  and `LoginGraceTime 3`.
+  - Host A's agent runs with `--breakglass-account <runner>` (configuration A; owner decision
+    Q1, since a non-root sshd logs in only as its runner). Its passwd and shadow list the
+    runner with a shell and a password hash.
+  - Host B's agent runs with `--breakglass-account certlease-breakglass`, which the runner is
+    not (configuration B). Its passwd lists that account without a password.
+- The steps, all in the parent body, so each leaf passes or fails alone:
+  1. the signer, the two hosts, and a directory that maps `role:ops` to a managed account on
+     A and to the runner on B;
+  2. `breakglass init` (a software key), then a root ceremony that adds it in successor v2
+     (`--breakglass-key`; the ADDED line is checked). The signer installs v2 and both agents
+     spool it;
+  3. the first applies, with the signer stopped: exit 0, self-test pass, nothing withheld;
+  4. offline, with the signer and the server stopped: `breakglass sign --key` issues the
+     certificate, and every login below uses it;
+  5. the replacement (v3, the CHANGED line checked): an ed25519-sk key held by sk-dummy in
+     ssh-agent, custody fido, its certificate signed with `breakglass sign --agent-key`. A's
+     apply goes through the intermediate generation and the widening wait;
+  6. the removal (v4, `--breakglass-remove`, the REMOVED line checked), applied at once.
+- .github/workflows/e2e.yml: B1's PASS-line loop now also lists TestBreakglassMatch, so each
+  matrix entry fails unless its log holds `--- PASS: TestBreakglassMatch (`.
+
+**Tests.** 22 leaves:
+- `sshd_t_account_breakglass_paths_and_q3_lines`: for the runner on A, the real sshd's
+  `sshd -T -C` shows the three break-glass paths under `current` and the block's three login
+  lines (`AuthenticationMethods publickey`, `AuthorizedKeysFile none`,
+  `AuthorizedKeysCommand none`). `sshd_t_other_account_main_paths_no_q3_lines`: for another
+  account, the main paths and the globals. This is the proof B6b's fake sshd cannot give.
+- `dropin_match_block_names_the_flag_account`, `main_ca_list_never_lists_breakglass` (A and
+  B), `block_files_are_the_agents` (the block's CA list holds the v2 key, and the principals
+  file ends with `breakglass`).
+- Configuration A: `a_breakglass_logs_in` (sshd logs `Accepted certificate ID "<kbg1 ID>"`),
+  `a_user_ca_refused`, `a_plain_key_refused`, `a_main_files_corrupt_breakglass_logs_in` (A's
+  main KRL and CA list corrupted in place), `a_block_principals_missing_refuses` (it logs in
+  again once the file is restored), and `a_check_reports_usable`. Every break-glass login runs
+  against the `breakglass.krl` the agent rendered, so both builds accept it; from the review
+  fix round `block_files_are_the_agents` also checks that it is B6a's zero-byte form.
+- Configuration B: `b_main_files_corrupt_user_ca_refused` (the control),
+  `b_check_reports_configured` (`break-glass: configured: NOT USABLE
+  (breakglass_password_unusable), account certlease-breakglass`), `b_user_ca_logs_in`,
+  `b_plain_key_logs_in`, and `b_breakglass_refused`, with `breakglass` in the runner's
+  principals file meanwhile, so that only the CA list refuses it.
+- The replacement: `intermediate_block_ca_list_empty` (while A holds the intermediate, the
+  block's CA list lists no key and both certificates are refused), `a_new_fido_key_logs_in`,
+  `a_old_key_refused_after_replacement`.
+- The removal: `removal_drops_block_and_files`, `removed_key_refused`,
+  `removal_check_reports_none` (`break-glass: -`).
+
+**FACT lines.** Local runs on 50dc0d6 (the branch head; B9's files are unchanged since
+9b9e3c8), with the two OpenSSH builds from the local cache:
+
+```
+FACT B9 AuthorizedKeysCommand OpenSSH_9.5p1: sshd -t (in the agent's apply) accepts AuthorizedKeysCommand none in the agent's Match block: yes; sshd -T -C user=<the block's account>: authorizedkeyscommand "none"; for another account: "/bin/false" (the global is "/bin/false")
+FACT B9 AuthorizedKeysCommand OpenSSH_10.5p1: sshd -t (in the agent's apply) accepts AuthorizedKeysCommand none in the agent's Match block: yes; sshd -T -C user=<the block's account>: authorizedkeyscommand "none"; for another account: "/bin/false" (the global is "/bin/false")
+```
+
+"yes" is not a guess: the agent's apply runs `sshd -t` and refuses a block that `sshd -T -C`
+does not show in force (B6b's `dropin_not_effective`), so a build that refused or did not
+report the line would fail the first apply. The global `/bin/false` makes `none` in the block
+tell apart from the default. This closes the owner decision's UNVERIFIED line of 2026-12-22.
+
+**Readings.**
+- The apply reports: both first applies `generation=1 intermediate=0 waited_ms=0`; the
+  replacement `generation=2 intermediate=3 reloaded=false waited_ms=33003` on both builds
+  (LoginGraceTime 3 plus 30 s); the removal `generation=4 intermediate=0 waited_ms=0`.
+- The first applies are first installs, so the addition of the key here waits nothing. The
+  addition's widening wait on a host with a generation in force (B6b) is not run end to end;
+  the replacement's is.
+
+**Verify.** The plan's B9 verify, with the prefix of deviation 1, exited 0 on 50dc0d6: go vet
+with `-tags e2e` clean; per build one `--- PASS: TestBreakglassSSHDFacts` and one
+`--- PASS: TestBreakglassMatch` with 22 passing leaves, no FAIL or SKIP:
+- 9.5p1: TestBreakglassSSHDFacts 6.49 s, TestBreakglassMatch 39.94 s, package 50.747 s;
+- 10.5p1: 4.54 s, 39.37 s, package 48.162 s.
+
+An earlier run of the same verify, before the FACT line's wording was settled, gave the same
+readings (TestBreakglassMatch 39.91 s and 39.52 s).
+
+**Lane time.** The main e2e lane runs the whole e2e package under `go test -timeout 20m`. On
+main at 9c477da the package took 783.8 s (9.5p1) and 780.5 s (10.5p1), and the jobs about
+14 min and 13 min 44 s. CI on this pull request:
+
+| Commit | Build | TestBreakglassMatch | e2e package | Job |
+|---|---|---|---|---|
+| a486f33 | 9.5p1 | 37.55 s | 827.4 s | 14 min 38 s |
+| a486f33 | 10.5p1 | 36.76 s | 826.0 s | 14 min 36 s |
+| 49ec26d | 9.5p1 | 37.70 s | 832.7 s | 14 min 45 s |
+| 49ec26d | 10.5p1 | 36.91 s | 826.4 s | 14 min 44 s |
+
+The package stays under 14 minutes against its 20-minute timeout, and each job stays under
+the plan's 15-minute stop line, by 15 s at the closest. Both FACT B9 lines in CI read as the
+local ones above. The review fix round's run is not in this record.
+
+**Mutants**, one line each (1b two), never committed, run on 9.5p1 with `-timeout 12m` and
+restored with `git checkout --`:
+1. The Match block omitted: apply.go:2657 `if s.Breakglass != "" {` became
+   `if false && s.Breakglass != "" {` (sha256
+   `b2aee863c49f2532ec0137bf013b535c1316aac592c5f3ba5d5017fa6a96adaa` before and after).
+   TestBreakglassMatch failed at step 3, "host A's first apply" (breakglass_test.go:1114):
+   the agent's own check refused with `dropin_not_effective` (`sshd -T -C user=<runner>`
+   reports the main CA list, want the break-glass list). It fails before the login the plan
+   names, because the agent refuses that drop-in first.
+
+   1b. To reach the login, a second run also bypassed that check: apply.go:3130
+   `if spec.Breakglass != "" {` became `if false && spec.Breakglass != "" {`, beside mutant 1's
+   line (two lines; the same sha256 before and after). Both applies passed and 9 leaves failed,
+   among them `sshd_t_account_breakglass_paths_and_q3_lines` (breakglass_test.go:1145: the
+   main paths and the globals for the block's account), `a_breakglass_logs_in`
+   (breakglass_test.go:1229: refused, want accepted), `a_plain_key_refused`,
+   `a_main_files_corrupt_breakglass_logs_in`, `a_new_fido_key_logs_in` and both check leaves
+   (`breakglass_config_not_effective`). The FACT line's "yes" is derived from the apply's check,
+   so with the check bypassed it still read "yes", while its measured value read
+   `"/bin/false"`; the leaf above asserts the value.
+2. The break-glass CA added to the main CA list: render.go:350 also appended the key to
+   `g.Files[CAFile]` (sha256
+   `52c939e7fd512d0eb4d9fc9985d342505b6d51bc35b8e2de994794f39c290396` before and after).
+   Killed by `main_ca_list_never_lists_breakglass` (breakglass_test.go:1206, for A and B) and
+   by `b_breakglass_refused` (breakglass_test.go:1385: configuration B accepted the
+   certificate for the runner).
+
+**Deviations.**
+1. As in B1, `CERTLEASE_OPENSSH_PREFIX` named the local cache made before the rename, not the
+   plan's `$HOME/.cache/certlease/openssh-$v`. CI builds into the plan's path. The runs did
+   not use B1's namespace wrapper and needed none.
+2. Beyond the plan's list: the global `AuthorizedKeysCommand` for the FACT, the plain key on
+   both configurations, `a_block_principals_missing_refuses` and
+   `intermediate_block_ca_list_empty` (B6b's hand-off), and the check line after the removal.
+
+**Hand-offs followed** where they are newer than the plan: B6b's two e2e leaves (an empty
+block CA list, through the replacement's intermediate, and a missing block principals file);
+the owner decision of 2026-12-22 (the FACT above); B5's FIDO path through `--agent-key`; B8's
+successor with `--breakglass-key` from `breakglass init`, installed and applied by the agent.
+
+## B10: TestDistroBreakglass on the seven images, the account script and its runbook (P10)
+
+Base and branch as B9's. Light slice: the test, script and workflow in one commit (68d370d),
+the runbook section and its test in another (50dc0d6). No product code changed.
+
+**What changed.**
+- test/distro/breakglass-account.sh (new): creates `certlease-breakglass` per family (debian,
+  rhel, alpine, arch). Each arm checks for the login shell, sudo and the sudoers.d include,
+  creates the account (`useradd --create-home --shell /bin/bash`, Alpine `adduser -D -s
+  /bin/sh`), reads the password from stdin and sets it with `chpasswd`, then writes the
+  sudoers line `certlease-breakglass ALL=(ALL) ALL` to a temporary file, checks it with
+  `visudo -cf`, sets 0440 and moves it into place.
+- test/distro/breakglass_test.go (new, tag `e2edistro`): TestDistroBreakglass, as root with the
+  distribution's own sshd and the agent's real drop-in. The genesis bundle carries a key from
+  internal/breakglass, the test runs the script and the agent applies with its default
+  account. It asserts:
+  - the apply passes with nothing withheld, and `sshd -T -C user=certlease-breakglass` shows
+    the three break-glass paths and the three Q3 lines;
+  - the break-glass certificate logs in, sshd logs its kbg1 key ID, `sudo -n true` fails in
+    the session and `sudo -S true` with the password succeeds;
+  - the certificate is refused as root and as the managed account, with `breakglass` in that
+    account's principals file meanwhile;
+  - a certificate under the break-glass profile for `breakglass`, signed by the user CA, is
+    refused for the account; a user-CA certificate logs in as the managed account (the
+    control);
+  - with the main KRL corrupted the break-glass login works and a user-CA certificate is
+    refused (the control);
+  - a password, keyboard-interactive and a plain key in the account's authorized_keys are
+    refused; the same key logs in as the managed account (owner decision Q3);
+  - check reports `usable`, `breakglass_account_locked` after `passwd -l`, and `usable` after
+    `passwd -u` (T-03-91).
+
+  It records `FACT breakglass image=<image> sshd=<version> usepam=... authenticationmethods=...
+  authorizedkeysfile=... authorizedkeyscommand=...` per image.
+- test/distro/run-in.sh: each family also installs sudo, and the rhel family `passwd`.
+- .github/workflows/e2e-distro.yml: the test step keeps its output in a file (`set -o
+  pipefail`, `tee`), and a new step fails unless it holds `--- PASS: TestDistroBreakglass (`.
+- docs/runbooks/host-setup.md: a section "The break-glass account" between "Manual recovery"
+  and "Removing a host". It covers why the account exists, what it must be, creating it per
+  family (the same four blocks as the script), another account name, and each check code with
+  its fix. It says what the CI run covers and what stays UNVERIFIED.
+- cmd/certlease/breakglassaccount_runbook_test.go (new): TestBreakglassAccountRunbook, 12
+  subtests. They check the section's place, that the four command blocks equal the script's
+  arms, every code in `heartbeat.BreakglassProblems` and every check line in
+  `heartbeat.BreakglassText`, the block's lines, the account rules, the password on stdin, the
+  sudo install, the other-name advice, the CI labels, no address but loopback, and that the
+  tests it cites exist.
+
+**Verify.** The plan's B10 verify exited 0 on 50dc0d6: go vet with `-tags e2edistro`,
+TestBreakglassAccountRunbook with `-race` (12 subtests), `bash -n` on both scripts, and the
+workflow grep. The static distro test binary (`CGO_ENABLED=0`, `-tags e2edistro`) also built
+on test/distro as committed in 68d370d. A sanity mutant of the runbook
+(Alpine's `/bin/sh` written as `/bin/ash` in the doc's block) failed `commands_match_ci` and
+was restored. TestDistroBreakglass itself runs only in CI, in the seven e2e-distro jobs.
+
+**CI, first push (a486f33).** All seven e2e-distro jobs failed in TestDistroBreakglass alone,
+at breakglass_test.go:304: `cert: invalid key ID: the kbg1 issuance time X is not the
+request's X-60`. The test backdated the user-CA certificate's `Now` by a minute but not its
+kbg1 time, which cert.Build requires to be `Now`. Every step before that line passed on all
+seven: the account script, the apply, the `sshd -T -C` lines, the login with its kbg1 ID in
+sshd's log, both sudo checks, and the refusals as root and as the managed account. The fix,
+49ec26d, changes only the test (both times from one backdated `now`), after gofmt, vet, lint
+and the static build with `-tags e2edistro`.
+
+**CI, 49ec26d.** All seven jobs passed, each with `--- PASS: TestDistroBreakglass (` and no
+FAIL. Alpine's SKIP of `TestDistroProbe/usepam_no` was there before this slice. The FACT
+lines read `authenticationmethods="publickey" authorizedkeysfile="none"
+authorizedkeyscommand="none"` on every image, and `usepam="yes"` everywhere but Alpine
+(`""`, an sshd without PAM):
+
+| Image | OpenSSH | Job (30-minute timeout) |
+|---|---|---|
+| debian:12 | OpenSSH_9.2 | 4 min 23 s |
+| debian:13 | OpenSSH_10.0p2 | 6 min 22 s |
+| ubuntu:24.04 | OpenSSH_9.6p1 | 4 min 20 s |
+| ubuntu:26.04 | OpenSSH_10.2p1 | 6 min 27 s |
+| almalinux:9 | OpenSSH_9.9p1 | 6 min 29 s |
+| alpine | OpenSSH_10.3p1 | 5 min 48 s |
+| archlinux | OpenSSH_10.6p1 | 7 min 15 s |
+
+No job came near 25 minutes, and no image needed a PAM setting for the login.
+
+**Deviations.**
+1. The test embeds breakglass-account.sh (`//go:embed`) and writes it to a temporary
+   directory, instead of a copy by run.sh, which is not on the plan's file list.
+2. run-in.sh also installs `passwd` on the rhel family, for `passwd -l` and `-u`. Its comment
+   says the image lacks it; that is UNVERIFIED, since no local run had docker. On an image that
+   has it the install does nothing.
+3. The test runs `sudo -S true` without `-p ''`, so that it holds for sudo builds that treat an
+   empty prompt differently.
+4. The runbook section sits after "Manual recovery", not beside "The probe account", because
+   TestProbeAccountRunbook requires the probe section to end where "Manual recovery" starts.
+5. The user-CA certificate under the break-glass profile is built with `cert.Build`, the only
+   allowed signing site, not with `SignCert` (forbidigo).
+
+**UNVERIFIED** (named in the runbook section too): PAM faillock on the account, SSSD or LDAP
+and `AllowGroups`, the service managers, and every host outside CI until the drill in 03-16.
+The script and the runbook name no PAM setting, since no image needed one.
+
+**Hand-offs to B11.**
+- break-glass.md points to host-setup.md's "The break-glass account" for the host side, and
+  names PAM faillock as UNVERIFIED.
+- REQUIREMENTS marks BREAK-01 complete once this pull request's e2e-keyrotation and
+  e2e-distro checks have passed (the e2e-keyrotation job since the move below; the main e2e
+  lane before it).
+- Still in the backlog (B7): sudoers is not read by the account check.
+
+## P10: review fix round (orchestrator decision 2026-12-24)
+
+One reviewer read 49ec26d and found no high and three mediums. All three are fixed, with no
+product code and the same file list.
+
+1. **The account blocks fail closed outside CI** (ef3038f: host-setup.md,
+   breakglass-account.sh, TestBreakglassAccountRunbook).
+   - The guards stopped anything only under the script's `set -eu`, which a block pasted into
+     a root shell lacks. Pasted that way, a sudoers file visudo refused still landed, an empty
+     password went to chpasswd, and `read` could take the next pasted line.
+   - Chosen design: the runbook says to save the block as `breakglass-account.sh` and run
+     `sh -eu breakglass-account.sh` as root, and says not to paste it. Every step that can
+     fail ends in `|| exit 1`, and the sudoers file moves in only through
+     `visudo -cf ... && chmod 0440 ... && mv ... || exit 1`. The password is read, and an empty
+     one refused, before the account is created.
+   - On a terminal the block prompts with echo off (`if [ -t 0 ]; then ... stty -echo; fi`,
+     and `stty echo` after `IFS= read -r password || :`), so piped stdin in CI is unchanged.
+     The terminal path is labelled UNVERIFIED in the runbook.
+   - The arms and the blocks are still equal line for line. TestBreakglassAccountRunbook gains
+     `invocation` (the fenced `sh -eu breakglass-account.sh` and the do-not-paste sentence)
+     and `fail_closed` (every line's `|| exit 1`, the visudo chain, the empty-password stop).
+     Two sanity mutants of the doc, restored by `cmp`, each failed its subtest: the
+     invocation without `-eu`, and one visudo line without `|| exit 1` in the doc and the
+     script.
+   - The read lines were run from a pipe under dash and bash: a line, and a last line
+     without a newline, were read; empty input and a blank line exited 1 under `-eu`, and
+     empty input also exited 1 without it.
+   - The fix for `breakglass_account_locked` now says what to do when `passwd -u` refuses (a
+     bare `!` or `!!` field): set the password with the block's `chpasswd` line.
+2. **`removed_key_refused` can fail** (11c925f, test/e2e). Host A's runner had no main
+   principals file, so any certificate was refused once the block was gone. The reviewer
+   appended the FIDO key to A's main CA list before that login, and all 22 leaves still
+   passed.
+   - Before the login after the removal, the runner now gets a main principals file that
+     lists `breakglass`. A user-CA certificate that carries `breakglass` logs in through it
+     (the control), so the refusal of the removed key comes from the CA lists alone.
+   - `main_ca_list_never_lists_breakglass` reads both main CA lists after the first applies,
+     after the replacement and after the removal, for the v2 and the FIDO key.
+   - `block_files_are_the_agents` also checks that the break-glass KRL is zero bytes.
+   - The reviewer's mutant, rerun on 9.5p1 (`-timeout 12m`, test-only, the file restored from
+     a copy, sha256 `7550e594ce74e437b2261631f8c29899b46bbf62a5499b5a549cd5f867bda2d1` before
+     and after): the FIDO key's line appended to A's main CA list after the removal's CA
+     snapshot, before the login. Killed by `removed_key_refused` (breakglass_test.go:1452 with
+     the mutant line in place: "the removed key's certificate, with breakglass in the runner's
+     main principals file: accepted, want refused").
+   - Mutants 1 and 2 above were not rerun.
+3. **The Q3 password refusal has a control** (808689d, test/distro). Several images' packaged
+   globals already set `KbdInteractiveAuthentication no`, so the refusal could pass without
+   Q3.
+   - The test's sshd_config now starts with `PasswordAuthentication yes` and
+     `KbdInteractiveAuthentication yes`, ahead of every packaged line (sshd takes the first
+     value), so `sshd -T -C user=deploy` reports both as yes on every image. That an image's
+     sshd then also answers each method is not shown by it: on Alpine, an sshd without PAM,
+     keyboard-interactive failed the control (see the next section). What the run after the
+     next section's push must show is listed there.
+   - The FACT line adds `passwordauthentication` and `kbdinteractiveauthentication` from
+     `sshd -T -C user=deploy`. A second line, `FACT breakglass Q3`, records the methods
+     x/crypto/ssh tried, and the client tries only the methods sshd offers.
+   - The step now asserts that the break-glass account was refused with neither method
+     tried, and that the managed account was offered at least one (the control).
+   - What CI shows per image is not in this record.
+
+Local runs on this round's commits:
+- The plan's B9 verify exited 0 on 11c925f: 9.5p1 TestBreakglassSSHDFacts 6.38 s,
+  TestBreakglassMatch 40.69 s, package 52.797 s; 10.5p1 4.62 s, 39.82 s, 48.620 s; 22 passing
+  leaves per build.
+- The B10 verify exited 0 on ef3038f, and TestBreakglassAccountRunbook passed its 14
+  subtests with `-race`. `go test -race -count=1 -timeout 15m ./cmd/certlease/` passed in
+  370.5 s on ef3038f.
+- gofmt and vet with `-tags e2e` and `-tags e2edistro` were clean. golangci-lint for linux,
+  windows and darwin over ./cmd/certlease/, ./test/e2e/... and ./test/distro/... reported 0
+  issues, and so did `--build-tags e2edistro` over test/distro. With `--build-tags e2e` it
+  reports nothing in breakglass_test.go.
+
+## P10: CI on the review fix round, and the move to the e2e-keyrotation job (owner decision 2026-12-24)
+
+**CI on 3622829.**
+- Main e2e lane, 9.5p1: the job took 15 min 6 s, 6 s over the plan's 15-minute stop line
+  (the e2e package 850.4 s, the suite step 14 min 44 s; TestBreakglassSSHDFacts 6.27 s,
+  TestBreakglassMatch 37.61 s). 10.5p1: 14 min 3 s (package 802.8 s; 3.96 s and 36.26 s).
+  The two break-glass tests take 40 to 44 s per build. The package took between 803 and
+  850 s over this pull request's six runs, both builds counted.
+- e2e-keyrotation: 3 min 3 s (9.5p1) and 3 min 1 s (10.5p1).
+- e2e-distro: six images passed. Alpine failed in TestDistroBreakglass at
+  breakglass_test.go:378, the Q3 control: `login: ssh: handshake failed: ssh: unexpected
+  message type 51 (expected 60)`. The one attempt with a password and keyboard-interactive
+  for `deploy` ended in that error, not in a refusal, so the control saw no method tried.
+  The steps after it on Alpine passed.
+
+The Q3 readings on 3622829 (one attempt with both methods; `sshd -T -C user=deploy` gave
+`passwordauthentication="yes" kbdinteractiveauthentication="yes"` on every image):
+
+| Image | OpenSSH | Tried for certlease-breakglass | Tried for deploy | Job |
+|---|---|---|---|---|
+| debian:12 | OpenSSH_9.2 | none | none password keyboard-interactive | pass, 4 min 20 s |
+| debian:13 | OpenSSH_10.0p2 | none | none password keyboard-interactive | pass, 6 min 34 s |
+| ubuntu:24.04 | OpenSSH_9.6p1 | none | none password keyboard-interactive | pass, 4 min 33 s |
+| ubuntu:26.04 | OpenSSH_10.2p1 | none | none password keyboard-interactive | pass, 6 min 37 s |
+| almalinux:9 | OpenSSH_9.9p1 | none | none password keyboard-interactive | pass, 6 min 40 s |
+| archlinux | OpenSSH_10.6p1 | none | none password keyboard-interactive | pass, 6 min 40 s |
+| alpine | OpenSSH_10.3p1 | none | nothing (the error above) | fail, 5 min 49 s |
+
+**The fix, 32f5ff7** (test/distro only). Each method is tried alone, for both accounts. The
+step asserts that the break-glass account was refused with only `none` tried, once with a
+password and once with keyboard-interactive, and that `deploy` was refused after the
+password was tried (the control). The `FACT breakglass Q3` line records all four outcomes;
+keyboard-interactive for `deploy` is recorded, not asserted. gofmt, vet and golangci-lint with
+`-tags e2edistro` were clean, and the static test binary built. TestDistroBreakglass runs only
+in CI.
+
+**What the run on this push must show**, to be recorded after it: `--- PASS:
+TestDistroBreakglass (` in all seven e2e-distro jobs; on every image, both break-glass
+attempts refused after `[none]` and the `deploy` password attempt refused after a list that
+holds `password`. Q3 on Alpine is only what that run shows; this record has no Alpine reading
+of 32f5ff7.
+
+**Owner decision and the move (ee83a13).** After the 15 min 6 s, the owner chose on
+2026-12-24 to move the break-glass e2e tests out of the main e2e lane into the existing
+e2e-keyrotation job: no new job, no new required check, job names unchanged.
+- test/e2e/breakglass_test.go takes the build tag `e2e && e2ebreakglass`, as
+  key_rotation_test.go has `e2e && e2ekeyrotation`. No other file in test/e2e uses a name it
+  defines (each checked by name), so the main lane's suite compiles without it.
+- e2e.yml: the main lane's break-glass PASS step is gone, since its loop would be empty. The
+  e2e-keyrotation job runs `-tags "e2e e2ekeyrotation e2ebreakglass"` with
+  TestBreakglassSSHDFacts and TestBreakglassMatch in its `-run` pattern and in its PASS loop,
+  so both must pass on both builds. Its 30-minute timeout is unchanged.
+- host-setup.md names the e2e-keyrotation job as where TestBreakglassMatch runs.
+
+**Deviation, by owner decision.** The plan's CI text (B1, B9, the must_haves link and the
+success line) says the break-glass tests run in the main e2e lane and that it requires their
+PASS lines. Since ee83a13 B1's and B9's tests run in the e2e-keyrotation job, whose PASS loop
+requires them; the plan's "main e2e lane" wording no longer matches. B1's section above
+describes the step as P1 added it.
+
+**Backlog.**
+- The main e2e lane stays near its line: without the break-glass tests its package is about
+  760 to 810 s by this pull request's readings, and its jobs about 14 min. Splitting it is
+  backlog.
+- CONTRIBUTING.md's e2e-keyrotation row names only TestEmergencyCARotation and the tags
+  `e2e e2ekeyrotation`. The file is not on this slice's list, so the row is left for a later
+  change.
+
+**Local runs on ee83a13.**
+- gofmt clean. go vet clean with `-tags "e2e e2ebreakglass"`, with plain `-tags e2e` and with
+  `-tags "e2e e2ekeyrotation e2ebreakglass"`; `go test -tags e2e -list .` on test/e2e lists
+  no break-glass test.
+- The plan's B9 verify with the new tags and deviation 1's prefix exited 0:
+  `go vet -tags "e2e e2ebreakglass" ./test/e2e/ && for v in 9.5p1 10.5p1; do
+  CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$v" go test -tags "e2e e2ebreakglass"
+  -run "^(TestBreakglassSSHDFacts|TestBreakglassMatch)$" -count=1 -timeout 15m -v ./test/e2e/...
+  || exit 1; done && grep -q 'TestBreakglassMatch' .github/workflows/e2e.yml`. 9.5p1:
+  TestBreakglassSSHDFacts 6.95 s, TestBreakglassMatch 41.40 s, package 53.214 s; 10.5p1:
+  4.61 s, 39.71 s, 48.851 s; no FAIL or SKIP.
+- The same two tests with `-race -tags "e2e e2ebreakglass"`: 6.78 s and 40.22 s on 9.5p1,
+  4.58 s and 39.49 s on 10.5p1. `go test -race -count=1 -timeout 15m ./cmd/certlease/` passed
+  in 333.9 s.
+- golangci-lint for linux, windows and darwin over ./cmd/certlease/, ./test/e2e/... and
+  ./test/distro/...: 0 issues each. With `--build-tags e2e,e2ebreakglass` and with
+  `--build-tags e2e` it reports the same 18 linux issues in other e2e files, none in
+  breakglass_test.go.
+
+## P10: verification before the push (B9 and B10)
+
+- Race runs (`go test -race -count=1 -timeout 15m`): ./cmd/certlease/ passed in 358.4 s, and
+  TestBreakglassAccountRunbook, TestProbeAccountRunbook and TestHostTrustRunbooks again after
+  the last runbook edit (6.1 s). TestBreakglassSSHDFacts and TestBreakglassMatch passed with
+  `-race -tags e2e` on 50dc0d6: 6.38 s and 46.69 s on 9.5p1, 4.64 s and 46.86 s on 10.5p1.
+  test/distro runs only in the e2e-distro containers.
+- golangci-lint v2.14.0 for GOOS=linux, windows and darwin over ./cmd/certlease/: 0 issues
+  each. As CI runs it (no build tags) it compiles no file in test/e2e or test/distro. With
+  `--build-tags e2edistro` it reports 0 issues in test/distro for linux, and with
+  `--build-tags e2e` nothing in breakglass_test.go (the 18 linux issues in other e2e files
+  predate this slice). With the tags, windows and darwin fail to typecheck those packages
+  before this slice too.
+
+**Staged diffs.** Every staged file was read in full with `git diff --cached`, one file per call,
+after its last edit and before each commit:
+- breakglass_test.go and e2e.yml for 9b9e3c8;
+- breakglass-account.sh, breakglass_test.go, run-in.sh and e2e-distro.yml for 68d370d;
+- host-setup.md and breakglassaccount_runbook_test.go for 50dc0d6;
+- 03-14-SUMMARY.md, ROADMAP.md and STATE.md for a486f33;
+- breakglass_test.go (test/distro) for 49ec26d and 808689d, and breakglass_test.go
+  (test/e2e) for 11c925f;
+- host-setup.md, breakglass-account.sh and breakglassaccount_runbook_test.go for ef3038f;
+- 03-14-SUMMARY.md for the review fix round's record;
+- breakglass_test.go (test/distro) for 32f5ff7;
+- breakglass_test.go (test/e2e), e2e.yml and host-setup.md for ee83a13;
+- 03-14-SUMMARY.md for the record of the move.
+
+The staged scan exited 0 before every commit.
+
+**Changed lines** against 9c477da, without `.planning`: 8 files, 1747 insertions and 15
+deletions after the move (1718 and 7 after the review fix round, 1595 and 7 before the distro
+fix). The eight new deletions are the main lane's break-glass PASS step (six lines, which P1
+added) and the e2e-keyrotation job's two changed lines.

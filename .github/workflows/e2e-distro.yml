@@ -7,7 +7,8 @@ name: E2E distro
 # the image, which installs its own openssh-server with its package manager.
 # It covers drop-in precedence, apply --once with the signal reload and a
 # certificate login with StrictModes yes, the D-07 refusals, the D-08
-# Phase 2 takeover and drift. It does NOT cover the service managers:
+# Phase 2 takeover and drift, and the break-glass Match block with its
+# account and sudo (03-14). It does NOT cover the service managers:
 # systemd and OpenRC reloads, socket activation, SELinux and Proxmox stay
 # UNVERIFIED until the dogfood hosts (03-16).
 
@@ -70,7 +71,17 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The test output is kept in a file as well, for the check below;
+      # pipefail keeps the tests' exit status through tee.
       - name: Run the distro tests in the image
         env:
           IMAGE: ${{ matrix.image }}
-        run: bash test/distro/run.sh "$IMAGE"
+        run: |
+          set -o pipefail
+          bash test/distro/run.sh "$IMAGE" 2>&1 | tee distro-test.log
+      # The break-glass test (03-14) must have run and passed on this
+      # image: a test that compiles out or is renamed would otherwise leave
+      # the job green without it.
+      - name: Check that the break-glass test ran and passed
+        run: |
+          grep -q -- "^--- PASS: TestDistroBreakglass (" distro-test.log || { echo "the log has no PASS line for TestDistroBreakglass"; exit 1; }

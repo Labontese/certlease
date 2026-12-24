@@ -2147,6 +2147,206 @@ included, which is why the alert exists. On the host, as root:
 (UNVERIFIED on a real host until 03-16; the recovery itself is 03-05's,
 run in CI there.)
 
+## The break-glass account
+
+Run in CI (03-14): `TestDistroBreakglass` on the seven images of the
+`e2e-distro` matrix (the blocks below create the account; with the
+distribution's own sshd the break-glass certificate logs in to it and is
+refused as root and as a managed account, `sudo -n true` fails and
+`sudo -S` with the password succeeds, a password and a plain key are
+refused while a managed account is offered a password and logs in with
+the plain key, the break-glass login still works with the main KRL corrupted,
+and the agent's check reports `breakglass_account_locked` after
+`passwd -l` and the account usable after `passwd -u`), and
+`TestBreakglassMatch` on both OpenSSH builds of the `e2e-keyrotation` job (a
+certificate from `certlease breakglass sign` logs in with the signer and
+the server stopped, to the account `--breakglass-account` names and to no
+other; the main KRL and CA list corrupted; a key replacement by a FIDO
+key; and the removal). UNVERIFIED: PAM faillock or a similar
+lockout on the account, an AllowGroups list that a group from SSSD or
+LDAP satisfies, every service manager (the CI images run none), and every
+host that is not a CI image, until the drill in 03-16.
+
+**Why it exists.** When the server, the signer or the network is gone, a
+break-glass certificate still logs in. It is signed offline by the
+break-glass key that the trust bundle names, and the agent's drop-in ends
+with a `Match User` block for one local emergency account. The block
+trusts only that key, with its own principals file (the one principal
+`breakglass`) and its own KRL, so a broken main CA list or KRL does not
+lock the account out, and the key is never in the main CA list, so it
+opens no other account. In the block sshd takes a certificate and
+nothing else: `AuthenticationMethods publickey`, `AuthorizedKeysFile none`
+and `AuthorizedKeysCommand none` (owner decision Q3, the third line by
+the owner's decision of 2026-12-22), so every login to the account
+carries the certificate's `kbg1` key ID into sshd's log. The
+account's password is for `sudo` alone; keep it offline with the
+break-glass key. The key itself comes from `certlease breakglass init`
+(or a FIDO or PIV key) and enters the bundle by a root ceremony
+(`certlease root sign --breakglass-key`).
+
+**What the account must be.**
+
+- A line in the host's own `/etc/passwd`: an account that only NSS or
+  LDAP knows is `breakglass_account_missing`, since the account must work
+  when the directory service does not.
+- Not root: not uid 0, and listed once.
+- Not an account the directory maps on this host (that one logs in with
+  user certificates through the main CA list).
+- A login shell, not `nologin` or `false`.
+- A password hash in `/etc/shadow`, not locked, for `sudo`.
+- The sudoers line `certlease-breakglass ALL=(ALL) ALL`, which asks for
+  that password. The agent does not read sudoers.
+
+**Create it.** Install `sudo` first where the host lacks it
+(`apt-get install sudo`, `dnf install sudo`, `apk add sudo` or
+`pacman -S sudo`). Then save the block for the host's family as the file
+`breakglass-account.sh` and run it as root:
+
+```sh
+sh -eu breakglass-account.sh
+```
+
+On a terminal it asks `Password for certlease-breakglass:` with echo
+off and reads one line; with standard input from a pipe or a file it
+reads that line without a prompt, as CI does. Each block is what CI runs
+(`test/distro/breakglass-account.sh`, which a runbook gate keeps equal to
+these blocks): it checks that the shell and `sudo` are there and that
+`/etc/sudoers` reads `/etc/sudoers.d`, reads the password from standard
+input and stops if it is empty, creates `certlease-breakglass` with a
+home and a login shell, sets the password with `chpasswd` (never on a
+command line), and installs the sudoers drop-in only after `visudo -cf`
+accepts it. Every step that can fail ends in `|| exit 1` or an `&&`
+chain, so the block stops at its first failure even without `-e`. Do not
+paste a block into a shell: its `read` would take the next pasted line as
+the password, and its `exit` would end the shell. UNVERIFIED: the
+terminal path (the prompt with echo off), since CI gives the password on
+a pipe.
+
+breakglass-account debian
+
+```sh
+name=certlease-breakglass
+test -x /bin/bash || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+useradd --create-home --shell /bin/bash "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
+unset password
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
+```
+
+breakglass-account rhel
+
+```sh
+name=certlease-breakglass
+test -x /bin/bash || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+useradd --create-home --shell /bin/bash "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
+unset password
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
+```
+
+breakglass-account alpine
+
+```sh
+name=certlease-breakglass
+test -x /bin/sh || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+adduser -D -s /bin/sh "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
+unset password
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
+```
+
+breakglass-account arch
+
+```sh
+name=certlease-breakglass
+test -x /bin/bash || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+useradd --create-home --shell /bin/bash "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
+unset password
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
+```
+
+The sudoers file goes in under a name with a dot first: sudo skips such
+files, so a line `visudo -cf` refuses never takes effect.
+
+**Another account name.** The agent serves `certlease-breakglass` unless
+`--breakglass-account NAME` names another; the name must not be the probe
+account. Change `name=` and the sudoers file's name in the block, then
+add `--breakglass-account NAME` to the applier's command line with
+`systemctl edit certlease-agent` as for `--probe-account` above.
+`certlease-agent preflight` and `certlease-agent check` take the same
+flag.
+
+**Check it.** `certlease-agent check` and `certlease-agent preflight`
+print one line on standard error: `break-glass: -` while the bundle in
+force names no break-glass key, `break-glass: usable, account
+certlease-breakglass`, or `break-glass: configured: NOT USABLE (<codes>),
+account certlease-breakglass`. The line is a report: it never counts as
+drift. `certlease host status` carries the same state for every host and
+alerts on a host where it is not usable. The codes:
+
+- `breakglass_account_missing`: the host's `/etc/passwd` has no such
+  account, and the agent leaves the `Match` block out. Fix: create it with
+  the block above.
+- `breakglass_shell_missing`: the account's shell does not exist, is not
+  executable, or is `nologin` or `false`. Fix: give it a login shell with
+  `usermod --shell /bin/bash certlease-breakglass` (on Alpine `/bin/sh`,
+  with `usermod` from the `shadow` package).
+- `breakglass_account_locked`: the password field starts with `!`, so
+  `sudo` refuses it, and so does an sshd without PAM. Fix:
+  `passwd -u certlease-breakglass`. If `passwd -u` refuses (a bare `!`
+  or `!!` field: no password was ever set), set one with the block's
+  `chpasswd` line.
+- `breakglass_password_unusable`: no password hash (empty, `*`, no
+  `/etc/shadow` line, or a shadow file that does not read), so `sudo` has
+  no password to ask for. Fix: set one with the block's `chpasswd` line.
+- `breakglass_account_excluded`: `AllowUsers`, `DenyUsers`,
+  `AllowGroups` or `DenyGroups` in sshd's configuration shut the account
+  out. Fix: add it to the allow list, or take it off the deny list.
+- `breakglass_config_not_effective`: sshd would not apply the block as
+  written: a `Match` block that sshd reads before the agent's drop-in sets
+  `AuthenticationMethods`, `AuthorizedKeysFile` or `AuthorizedKeysCommand`
+  for the account, `sshd -T -C user=certlease-breakglass` does not show
+  the block's values, `PubkeyAuthentication` is not `yes` for it, or the
+  break-glass files trust no key (expected while a root ceremony replaces
+  the key, for LoginGraceTime plus 30 seconds). Fix: remove or narrow the
+  earlier `Match` block, then run `certlease-agent check` again.
+- `breakglass_account_privileged`: the account has uid 0, appears more
+  than once in `/etc/passwd`, or that file does not read; the agent leaves
+  the block out. Fix: use an ordinary account.
+- `breakglass_account_mapped`: the directory maps the account on this
+  host, so its certificates already come through the main CA list; the
+  agent leaves the block out. Fix: remove the mapping, or choose another
+  emergency account.
+
 ## Removing a host
 
 Run in CI: `TestAgentRemoval` (server unit tests: the removed host gets the

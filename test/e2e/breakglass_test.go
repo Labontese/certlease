@@ -1,4 +1,4 @@
-//go:build e2e
+//go:build e2e && e2ebreakglass
 
 package e2e
 
@@ -21,8 +21,11 @@ import (
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
 
+	"github.com/Labontese/certlease/internal/agent/apply"
 	"github.com/Labontese/certlease/internal/cert"
+	"github.com/Labontese/certlease/internal/directory"
 	"github.com/Labontese/certlease/internal/krl"
+	"github.com/Labontese/certlease/internal/trust"
 )
 
 // bgPrincipal is the one principal of every break-glass certificate and
@@ -712,4 +715,748 @@ func bgSKFact(t *testing.T, f bgFiles, runner, provider string, login func(*bgSS
 		return "sshd -t refuses the config: " + f.scrub(err.Error())
 	}
 	return login(s, []string{"-i", key, "-o", "CertificateFile=" + key + "-cert.pub"}).outcome()
+}
+
+// bgKeysCommand is the global AuthorizedKeysCommand of TestBreakglassMatch's
+// sshd. It lists no key; it is there so that sshd -T for an account outside
+// the Match block reports a value other than none, which makes the block's
+// AuthorizedKeysCommand none visible for the block's account.
+const bgKeysCommand = "/bin/false"
+
+// bgManaged is the account host A's directory maps, so that the runner,
+// the account of A's Match block, is not a mapped account.
+const bgManaged = "krmanaged"
+
+// bgOtherUID is bgOther's uid and gid in host B's passwd.
+const bgOtherUID = 61000
+
+// bgStartIncludeSSHD is startIncludeSSHD with TestBreakglassMatch's
+// globals after the Include: AuthorizedKeysFile akDir/%u, so a plain key
+// logs in outside the Match block, and AuthorizedKeysCommand bgKeysCommand
+// run as keysUser.
+func bgStartIncludeSSHD(t *testing.T, root, akDir, keysUser string) *includeSSHD {
+	t.Helper()
+	prefix := opensshPrefix(t)
+	dir := t.TempDir()
+	key := filepath.Join(dir, "ssh_host_ed25519_key")
+	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-f", key)
+	port := freePort(t)
+	pidFile := filepath.Join(dir, "sshd.pid")
+	lines := []string{
+		"Include " + filepath.Join(root, "etc", "ssh", "sshd_config.d") + "/*.conf",
+		"Port " + strconv.Itoa(port),
+		"ListenAddress 127.0.0.1",
+		"HostKey " + key,
+		"PidFile " + pidFile,
+		"StrictModes no",
+		"PasswordAuthentication no",
+		"KbdInteractiveAuthentication no",
+		"AuthorizedKeysFile " + filepath.Join(akDir, "%u"),
+		"AuthorizedKeysCommand " + bgKeysCommand,
+		"AuthorizedKeysCommandUser " + keysUser,
+		"LogLevel VERBOSE",
+		"LoginGraceTime " + strconv.Itoa(agentLoginGrace),
+	}
+	// The host's own sshd_config, below the layout's root, where the agent
+	// reads it (startIncludeSSHD).
+	cfgPath := filepath.Join(root, "etc", "ssh", "sshd_config")
+	bgWrite(t, cfgPath, []byte(strings.Join(lines, "\n")+"\n"))
+	if err := os.Chmod(cfgPath, 0o644); err != nil { //nolint:gosec // sshd_config's packaged mode, whatever the umask
+		t.Fatal(err)
+	}
+	// The path is absolute: sshd re-execs itself.
+	sshd := filepath.Join(prefix, "sbin", "sshd")
+	if out, err := exec.Command(sshd, "-t", "-f", cfgPath).CombinedOutput(); err != nil { //nolint:gosec // G204: the harness build
+		t.Fatalf("sshd -t: %v\n%s\n%s", err, out, strings.Join(lines, "\n"))
+	}
+	cmd, log, done := startDaemon(t, "sshd", envWithout("SSH_AUTH_SOCK"), sshd, "-D", "-e", "-f", cfgPath)
+	waitFor(t, "sshd port", done, log, func() bool {
+		c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 200*time.Millisecond)
+		if err != nil {
+			return false
+		}
+		_ = c.Close()
+		_, err = os.Stat(pidFile)
+		return err == nil
+	})
+	return &includeSSHD{sshdRun: &sshdRun{port: port, pidFile: pidFile, log: log}, cfg: cfgPath, hostKey: key + ".pub", cmd: cmd, done: done}
+}
+
+// bgAccount is one line of a host's passwd fixture.
+type bgAccount struct {
+	name     string
+	uid, gid int
+}
+
+// bgAgentHost is newAgentHost with bgStartIncludeSSHD's sshd and a passwd
+// below the root listing accounts, each with the login shell /bin/bash,
+// an executable file below the root (the account check's rule).
+func bgAgentHost(t *testing.T, env *signerEnv, akDir string, accounts ...bgAccount) *agentHost {
+	t.Helper()
+	h := newAgentHost(t, env)
+	h.sshd.stop(t)
+	h.sshd = bgStartIncludeSSHD(t, h.root, akDir, currentUser(t))
+	shell := filepath.Join(h.root, "bin", "bash")
+	if err := os.MkdirAll(filepath.Dir(shell), 0o755); err != nil { //nolint:gosec // G301: a host directory, 0755 as packaged
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\n"), 0o755); err != nil { //nolint:gosec // an executable shell fixture
+		t.Fatal(err)
+	}
+	var passwd strings.Builder
+	for _, a := range accounts {
+		_, _ = fmt.Fprintf(&passwd, "%s:x:%d:%d::/nonexistent:/bin/bash\n", a.name, a.uid, a.gid)
+	}
+	if err := os.WriteFile(filepath.Join(h.root, "etc", "passwd"), []byte(passwd.String()), 0o644); err != nil { //nolint:gosec // passwd's packaged mode
+		t.Fatal(err)
+	}
+	return h
+}
+
+// bgStart starts certlease-agent apply --once on h with --breakglass-account
+// account; finish waits for it.
+func bgStart(t *testing.T, h *agentHost, account string) *agentRun {
+	t.Helper()
+	a := &agentRun{cmd: exec.Command(agentBin(t), append(h.applyArgs(t), "--breakglass-account", account)...)} //nolint:gosec // G204: the binary under test
+	a.cmd.Env = envWithout("SSH_AUTH_SOCK")
+	a.cmd.Stdout, a.cmd.Stderr = &a.stdout, &a.stderr
+	if err := a.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+// bgCheck runs certlease-agent check on h with --breakglass-account account
+// and returns its exit code, its break-glass line and its whole output.
+func bgCheck(t *testing.T, h *agentHost, account string) (int, string, string) {
+	t.Helper()
+	prefix := opensshPrefix(t)
+	code, out := runBin(t, agentBin(t), "", "check", "--state-dir", h.state, "--root", h.root,
+		"--sshd", filepath.Join(prefix, "sbin", "sshd"), "--sshd-config", h.sshd.cfg,
+		"--ssh-keygen", filepath.Join(prefix, "bin", "ssh-keygen"), "--breakglass-account", account)
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "break-glass: ") {
+			line = l
+		}
+	}
+	return code, line, out
+}
+
+// bgKeyLine is the trust.FormatKey line of the OpenSSH .pub file path.
+func bgKeyLine(t *testing.T, path string) string {
+	t.Helper()
+	pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(readPub(t, path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trust.FormatKey(pub)
+}
+
+// bgDirectory is the installation-bound directory of TestBreakglassMatch:
+// role ops (principal role:ops), host web1 (host A, group laba mapping
+// bgManaged to ops) and host web2 (host B, group labb mapping runner).
+func bgDirectory(t *testing.T, env *signerEnv, a, b *agentHost, runner string) []byte {
+	t.Helper()
+	d := &directory.Directory{Version: 1, Prev: trust.GenesisPrev, Users: []directory.User{}, Groups: []directory.Group{},
+		Roles: []directory.Role{{Name: "ops", Principals: []string{"role:ops"}, MaxTTLSeconds: 3600, Extensions: []string{}, Users: []string{}, Groups: []string{}}},
+		HostGroups: []directory.HostGroup{
+			{Name: "laba", Accounts: []directory.AccountMap{{Account: bgManaged, Roles: []string{"ops"}}}},
+			{Name: "labb", Accounts: []directory.AccountMap{{Account: runner, Roles: []string{"ops"}}}},
+		},
+		Hosts: []directory.Host{
+			{Name: "web1", HostGroup: "laba", Keys: []string{bgKeyLine(t, a.sshd.hostKey)}, Principals: []string{"web1"}, Status: directory.StatusActive},
+			{Name: "web2", HostGroup: "labb", Keys: []string{bgKeyLine(t, b.sshd.hostKey)}, Principals: []string{"web2"}, Status: directory.StatusActive},
+		},
+		InstallationID: env.InstallationID,
+	}
+	d.Sort()
+	doc, err := d.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := directory.Parse(doc); err != nil {
+		t.Fatalf("test directory: %v", err)
+	}
+	return doc
+}
+
+// bgCeremony runs root sign --prev prevDir with env's genesis root and the
+// break-glass flags, into out: first with a wrong confirmation, which
+// signs nothing, then with the real hash prefix; trust verify --prev then
+// checks the successor against the pin. It returns both displays.
+func bgCeremony(t *testing.T, env *signerEnv, prevDir, out string, flags ...string) string {
+	t.Helper()
+	prev, err := os.ReadFile(filepath.Join(prevDir, "bundle.json")) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	prevSHA, rootFP := trust.SHA256Hex(prev), env.RootFingerprints[0]
+	sign := append([]string{"root", "sign", "--prev", prevDir, "--prev-sha256", prevSHA,
+		"--roots", filepath.Join(filepath.Dir(env.BundleDir), "roots.pub"), "--threshold", "1",
+		"--policy", filepath.Join(prevDir, "policy.json"), "--out-dir", out, "--agent-key", rootFP}, flags...)
+	code, display := certleaseWithAgent(t, env.RootAgent, append(sign, "--confirm", "00000000")...)
+	if code != 1 || !strings.Contains(display, "nothing was signed") {
+		t.Fatalf("root sign --prev %v with a wrong confirmation exited %d:\n%s", flags, code, display)
+	}
+	succ, err := os.ReadFile(filepath.Join(out, "bundle.json")) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := certleaseWithAgent(t, env.RootAgent, append(sign, "--confirm", trust.SHA256Hex(succ)[:8])...); code != 0 {
+		t.Fatalf("root sign --prev %v exited %d:\n%s", flags, code, msg)
+	}
+	code, verified := runCertlease(t, "trust", "verify", "--prev", prevDir, "--prev-sha256", prevSHA, "--pin", rootFP, "--threshold", "1",
+		"--bundle", filepath.Join(out, "bundle.json"), "--policy", filepath.Join(out, "policy.json"))
+	if code != 0 || !strings.Contains(verified, "OK: successor of trust bundle") {
+		t.Fatalf("trust verify --prev of %s exited %d:\n%s", out, code, verified)
+	}
+	return display + verified
+}
+
+// bgInstall installs the successor in dir on env's stopped signer and
+// starts serve again; it returns the new stop function.
+func bgInstall(t *testing.T, env *signerEnv, dir, version string) func() {
+	t.Helper()
+	if code, out := env.signerCmd(t, "install-bundle", "--state-dir", env.StateDir,
+		"--bundle", filepath.Join(dir, "bundle.json"), "--policy", filepath.Join(dir, "policy.json")); code != 0 ||
+		!strings.Contains(out, "installed bundle version "+version) {
+		t.Fatalf("install-bundle of %s exited %d:\n%s", dir, code, out)
+	}
+	return serveStoppable(t, env)
+}
+
+// bgUserCert signs a new key with the user CA's private key file caKey for
+// principals and returns ssh's identity options.
+func bgUserCert(t *testing.T, caKey, name, principals string) []string {
+	t.Helper()
+	key := newUserKey(t, name)
+	sshKeygen(t, "-q", "-s", caKey, "-I", name, "-n", principals, "-V", "-1m:+30m", key+".pub")
+	return []string{"-i", key, "-o", "CertificateFile=" + key + "-cert.pub"}
+}
+
+// bgSign runs certlease breakglass sign for a new key named name against
+// bundle with keyArgs (--key and --passphrase-fd 3, fed rotationPassphrase,
+// or --agent-key with SSH_AUTH_SOCK set to sock), and returns ssh's
+// identity options and the kbg1 key ID it printed.
+func bgSign(t *testing.T, sock, name, bundle string, keyArgs ...string) ([]string, string) {
+	t.Helper()
+	key := newUserKey(t, name)
+	certFile := key + "-cert.pub"
+	args := append([]string{"breakglass", "sign", "--bundle", bundle, "--pub", key + ".pub", "--operator", "e2e-operator",
+		"--ttl", "30m", "--out", certFile}, keyArgs...)
+	var code int
+	var out string
+	if sock == "" {
+		code, out = certleaseWithPassphrase(t, "", args...)
+	} else {
+		code, out = certleaseWithAgent(t, sock, args...)
+	}
+	if code != 0 {
+		t.Fatalf("breakglass sign %v exited %d:\n%s", keyArgs, code, out)
+	}
+	id := ""
+	for _, l := range strings.Split(out, "\n") {
+		if v, ok := strings.CutPrefix(l, "key id: "); ok {
+			id = v
+		}
+	}
+	if !strings.HasPrefix(id, "kbg1") {
+		t.Fatalf("breakglass sign printed no kbg1 key ID:\n%s", out)
+	}
+	return []string{"-i", key, "-o", "CertificateFile=" + certFile}, id
+}
+
+// bgView is h's sshd as bgSSH and dump take it.
+func bgView(h *agentHost) *bgSSHD { return &bgSSHD{sshdRun: h.sshd.sshdRun, cfg: h.sshd.cfg} }
+
+// bgWaitSwap waits until current on h names a generation other than
+// before and returns it.
+func bgWaitSwap(t *testing.T, h *agentHost, before string) string {
+	t.Helper()
+	link := apply.Layout{Root: h.root}.Current()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if target, err := os.Readlink(link); err == nil && target != before {
+			return target
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("current still names %s after 20 s", before)
+	return ""
+}
+
+// bgRead reads a file the agent wrote, or nil and the error.
+func bgRead(path string) ([]byte, error) {
+	return os.ReadFile(path) //nolint:gosec // test fixture
+}
+
+// bgLeaf is one of TestBreakglassMatch's assertions, run as a subtest
+// after every step of the parent body.
+type bgLeaf struct {
+	name string
+	f    func(t *testing.T)
+}
+
+// TestBreakglassMatch (03-14, B9) is BREAK-01 end to end on the harness's
+// OpenSSH build, with certlease-agent driving two hosts from signed state
+// and every certificate from the real binaries. certlease breakglass init
+// creates a software break-glass key; a root ceremony adds it to a
+// successor bundle (--breakglass-key); the signer installs it and the
+// agents apply it: host A's agent with --breakglass-account <runner>
+// (configuration A), host B's with the default account, which is not the
+// runner (configuration B). Then, with the signer stopped and no server,
+// certlease breakglass sign issues a certificate offline.
+//
+// Asserted, each in its own subtest: on A the break-glass certificate logs
+// in as the runner and sshd logs its kbg1 key ID, while a user-CA
+// certificate and a plain key the global AuthorizedKeysFile lists are
+// refused; sshd -T for the runner reports the three break-glass paths of
+// the agent's generation and the block's three login lines, and for
+// another account the main paths and the globals; neither main CA list
+// lists the break-glass key; with A's main KRL and CA list corrupted the
+// break-glass certificate still logs in, while the same corruption on B
+// refuses a user-CA certificate (the control); with the block's principals
+// file missing the certificate is refused, and once it is restored it logs
+// in; on B the break-glass certificate is refused for the runner, even
+// with breakglass in the runner's principals file, and a user-CA
+// certificate and the plain key log in; check reports the account usable
+// on A (shell and password hash) and configured on B (no password). A
+// second ceremony replaces the key with an ed25519-sk key held by sk-dummy
+// in ssh-agent (custody fido), signed through certlease breakglass sign
+// --agent-key: while A's agent holds the intermediate generation, the
+// block's CA list is empty and both keys are refused; after the widening
+// wait the new key logs in and the old one is refused. A third ceremony
+// removes the key (--breakglass-remove): the block and its files go, at
+// once, the certificate is refused and check reports no break-glass.
+//
+// Recorded as a FACT line: what sshd -T reports for AuthorizedKeysCommand
+// for the block's account and for another (the agent's apply requires
+// none for the block's account, so a build that reported otherwise would
+// fail the first apply).
+//
+// Every ssh run uses its own loopback source, never 127.0.0.1, which the
+// agent's self-test uses, so OpenSSH 10.x's PerSourcePenalties never touch
+// a later run.
+func TestBreakglassMatch(t *testing.T) {
+	prefix := opensshPrefix(t)
+	version := bgOpenSSHVersion(t)
+	runner := currentUser(t)
+	provider := filepath.Join(prefix, "libexec", "sk-dummy.so")
+	if _, err := os.Stat(provider); err != nil {
+		t.Fatalf("the build has no sk-dummy, which the FIDO key needs: %v", err)
+	}
+	// ssh-keygen, ssh-add and ssh-agent find the provider through it.
+	t.Setenv("SSH_SK_PROVIDER", provider)
+	next := 1
+	src := func() string {
+		next++
+		if next > 254 {
+			t.Fatal("out of loopback sources")
+		}
+		return "127.0.0." + strconv.Itoa(next)
+	}
+	var leaves []bgLeaf
+	leaf := func(name string, f func(t *testing.T)) { leaves = append(leaves, bgLeaf{name, f}) }
+	want := func(t *testing.T, what string, r bgTry, outcome string, s *bgSSHD) {
+		t.Helper()
+		if got := r.outcome(); got != outcome {
+			t.Fatalf("%s: %s, want %s\nssh:\n%s\nsshd log:\n%s", what, got, outcome, r.out, s.log.String())
+		}
+	}
+	wantLogged := func(t *testing.T, s *bgSSHD, id string) {
+		t.Helper()
+		if accepted := fmt.Sprintf("Accepted certificate ID %q", id); !strings.Contains(s.log.String(), accepted) {
+			t.Fatalf("the sshd log has no %s line:\n%s", accepted, s.log.String())
+		}
+	}
+	keys := t.TempDir()
+	akDir := filepath.Join(keys, "authorized_keys")
+
+	// 1. The signer, host A (passwd and shadow list the runner) and host B
+	// (passwd lists the runner and bgOther, no shadow), and the directory.
+	env := prepareSigner(t, bootstrapOpts{PoPHosts: true})
+	stop := serveStoppable(t, env)
+	uid, gid := os.Getuid(), os.Getgid()
+	a := bgAgentHost(t, env, akDir, bgAccount{runner, uid, gid})
+	if err := os.WriteFile(filepath.Join(a.root, "etc", "shadow"), []byte(runner+":$6$e2e$fixture:20000:0:99999:7:::\n"), 0o640); err != nil { //nolint:gosec // G306: shadow's packaged mode, read by the unprivileged test agent
+		t.Fatal(err)
+	}
+	b := bgAgentHost(t, env, akDir, bgAccount{runner, uid, gid}, bgAccount{bgOther, bgOtherUID, bgOtherUID})
+	installAgentDirectory(t, env, bgDirectory(t, env, a, b, runner))
+	stop()
+	va, vb := bgView(a), bgView(b)
+	curA, curB := apply.Layout{Root: a.root}.Current(), apply.Layout{Root: b.root}.Current()
+
+	plain := newUserKey(t, "e2e-plain")
+	bgWrite(t, filepath.Join(akDir, runner), []byte(readPub(t, plain+".pub")+"\n"))
+	plainArgs := []string{"-i", plain}
+	userCert := bgUserCert(t, env.RoleKeyFiles["user"], "e2e-user", "role:ops,"+bgPrincipal)
+
+	// 2. breakglass init, and the ceremony that adds the key (v2).
+	bg1Dir := filepath.Join(keys, "bg1")
+	if code, out := certleaseWithPassphrase(t, "", "breakglass", "init", "--out-dir", bg1Dir, "--passphrase-fd", "3"); code != 0 {
+		t.Fatalf("breakglass init exited %d:\n%s", code, out)
+	}
+	bg1Pub := filepath.Join(bg1Dir, "breakglass.pub")
+	fp1, bg1Line := fingerprint(t, bg1Pub), bgKeyLine(t, bg1Pub)
+	v2 := filepath.Join(keys, "v2")
+	if out := bgCeremony(t, env, env.BundleDir, v2, "--breakglass-key", bg1Pub); !strings.Contains(out, "Break-glass key change: ADDED "+fp1+" ") {
+		t.Fatalf("the ceremony that adds the break-glass key prints no ADDED line for %s:\n%s", fp1, out)
+	}
+	stop = bgInstall(t, env, v2, "2")
+	a.refreshSpool(t)
+	b.refreshSpool(t)
+	stop()
+
+	// 3. The first applies, with the signer stopped.
+	if code, r, stderr := bgStart(t, a, runner).finish(t); code != 0 || r.SelfTest != "pass" || r.BreakglassWithheld != "" {
+		t.Fatalf("host A's first apply: exit %d, report %+v\nstderr:\n%s", code, r, stderr)
+	}
+	if code, r, stderr := bgStart(t, b, bgOther).finish(t); code != 0 || r.SelfTest != "pass" || r.BreakglassWithheld != "" {
+		t.Fatalf("host B's first apply: exit %d, report %+v\nstderr:\n%s", code, r, stderr)
+	}
+	aRunner, aRunnerErr := va.dump(t, runner)
+	aOther, aOtherErr := va.dump(t, bgManaged)
+	shown := func(d map[string]string, err error, k string) string {
+		if err != nil {
+			return "sshd -T failed"
+		}
+		if v, ok := d[k]; ok {
+			return strconv.Quote(v)
+		}
+		return "not shown"
+	}
+	t.Logf("FACT B9 AuthorizedKeysCommand %s: sshd -t (in the agent's apply) accepts AuthorizedKeysCommand none in the agent's Match block: yes; sshd -T -C user=<the block's account>: authorizedkeyscommand %s; for another account: %s (the global is %q)",
+		version, shown(aRunner, aRunnerErr, "authorizedkeyscommand"), shown(aOther, aOtherErr, "authorizedkeyscommand"), bgKeysCommand)
+	leaf("sshd_t_account_breakglass_paths_and_q3_lines", func(t *testing.T) {
+		if aRunnerErr != nil {
+			t.Fatal(aRunnerErr)
+		}
+		for k, v := range map[string]string{
+			"trustedusercakeys":        filepath.Join(curA, apply.BreakglassCAFile),
+			"revokedkeys":              filepath.Join(curA, apply.BreakglassKRLFile),
+			"authorizedprincipalsfile": filepath.Join(curA, apply.BreakglassPrincipalsFile),
+			"authenticationmethods":    "publickey",
+			"authorizedkeysfile":       "none",
+			"authorizedkeyscommand":    "none",
+		} {
+			if aRunner[k] != v {
+				t.Errorf("sshd -T for the block's account: %s %q, want %q", k, aRunner[k], v)
+			}
+		}
+	})
+	leaf("sshd_t_other_account_main_paths_no_q3_lines", func(t *testing.T) {
+		if aOtherErr != nil {
+			t.Fatal(aOtherErr)
+		}
+		for k, v := range map[string]string{
+			"trustedusercakeys":        filepath.Join(curA, apply.CAFile),
+			"revokedkeys":              filepath.Join(curA, apply.KRLFile),
+			"authorizedprincipalsfile": filepath.Join(curA, apply.PrincipalsDir, "%u"),
+			"authorizedkeyscommand":    bgKeysCommand,
+		} {
+			if aOther[k] != v {
+				t.Errorf("sshd -T for another account: %s %q, want %q", k, aOther[k], v)
+			}
+		}
+		for _, k := range []string{"authenticationmethods", "authorizedkeysfile"} {
+			if v := map[string]string{"authenticationmethods": "publickey", "authorizedkeysfile": "none"}[k]; aOther[k] == v {
+				t.Errorf("sshd -T for another account: %s %q, the block's value", k, aOther[k])
+			}
+		}
+	})
+	dropA, dropAErr := bgRead(apply.Layout{Root: a.root}.DropIn())
+	dropB, dropBErr := bgRead(apply.Layout{Root: b.root}.DropIn())
+	leaf("dropin_match_block_names_the_flag_account", func(t *testing.T) {
+		if dropAErr != nil || dropBErr != nil {
+			t.Fatalf("the drop-ins: %v; %v", dropAErr, dropBErr)
+		}
+		for who, c := range map[string]struct {
+			drop    []byte
+			account string
+		}{"host A": {dropA, runner}, "host B": {dropB, bgOther}} {
+			if n := strings.Count(string(c.drop), "Match User "); n != 1 || !strings.Contains(string(c.drop), "Match User "+c.account+"\n") ||
+				!strings.Contains(string(c.drop), "\tAuthorizedKeysCommand none\n") {
+				t.Errorf("%s's drop-in, want one Match User %s block with AuthorizedKeysCommand none:\n%s", who, c.account, c.drop)
+			}
+		}
+	})
+	bg1Blob := strings.Fields(bg1Line)[1]
+	// The main CA lists are read after the first applies, after the
+	// replacement and after the removal; none may list a break-glass key.
+	type caSnap struct {
+		who, when string
+		data      []byte
+		keys      []string
+	}
+	var mainCAs []caSnap
+	var mainCAErr error
+	snapMainCAs := func(when string, keys ...string) {
+		for _, h := range []struct{ who, cur string }{{"host A", curA}, {"host B", curB}} {
+			data, err := bgRead(filepath.Join(h.cur, apply.CAFile))
+			mainCAs = append(mainCAs, caSnap{h.who, when, data, keys})
+			mainCAErr = errors.Join(mainCAErr, err)
+		}
+	}
+	snapMainCAs("after the first applies", bg1Blob)
+	bgFilesA := map[string][]byte{}
+	var bgFilesAErr error
+	for _, name := range []string{apply.BreakglassCAFile, apply.BreakglassKRLFile, apply.BreakglassPrincipalsFile} {
+		data, err := bgRead(filepath.Join(curA, name))
+		bgFilesA[name] = data
+		bgFilesAErr = errors.Join(bgFilesAErr, err)
+	}
+	leaf("main_ca_list_never_lists_breakglass", func(t *testing.T) {
+		if mainCAErr != nil {
+			t.Fatal(mainCAErr)
+		}
+		if len(mainCAs) != 6 {
+			t.Fatalf("%d main CA lists read, want 6 (two hosts, three times)", len(mainCAs))
+		}
+		for _, s := range mainCAs {
+			for _, k := range s.keys {
+				if strings.Contains(string(s.data), k) {
+					t.Errorf("%s's main CA list %s lists a break-glass key:\n%s", s.who, s.when, s.data)
+				}
+			}
+		}
+	})
+	leaf("block_files_are_the_agents", func(t *testing.T) {
+		if bgFilesAErr != nil {
+			t.Fatal(bgFilesAErr)
+		}
+		if got := string(bgFilesA[apply.BreakglassCAFile]); !strings.Contains(got, bg1Blob) {
+			t.Errorf("host A's break-glass CA list does not list the key %s:\n%s", fp1, got)
+		}
+		if got := strings.Split(strings.TrimSpace(string(bgFilesA[apply.BreakglassPrincipalsFile])), "\n"); got[len(got)-1] != bgPrincipal {
+			t.Errorf("host A's break-glass principals file ends %q, want %q", got[len(got)-1], bgPrincipal)
+		}
+		if n := len(bgFilesA[apply.BreakglassKRLFile]); n != 0 {
+			t.Errorf("host A's break-glass KRL is %d bytes, want the zero-byte form", n)
+		}
+	})
+
+	// 4. Offline: the signer and the server are stopped.
+	bundleV2 := filepath.Join(v2, "bundle.json")
+	bg1Cert, bg1ID := bgSign(t, "", "e2e-breakglass-1", bundleV2, "--key", filepath.Join(bg1Dir, "breakglass.age"), "--passphrase-fd", "3")
+	aBG := bgSSH(t, va, src(), runner, bg1Cert...)
+	aUser := bgSSH(t, va, src(), runner, userCert...)
+	aPlain := bgSSH(t, va, src(), runner, plainArgs...)
+	leaf("a_breakglass_logs_in", func(t *testing.T) {
+		want(t, "the break-glass certificate for the block's account", aBG, "accepted", va)
+		wantLogged(t, va, bg1ID)
+	})
+	leaf("a_user_ca_refused", func(t *testing.T) {
+		want(t, "a user-CA certificate for the block's account", aUser, "refused", va)
+	})
+	leaf("a_plain_key_refused", func(t *testing.T) {
+		want(t, "a plain key the global AuthorizedKeysFile lists, for the block's account", aPlain, "refused", va)
+	})
+
+	// The main KRL and CA list corrupted on both hosts, then restored.
+	type saved struct {
+		path string
+		data []byte
+		mode os.FileMode
+	}
+	save := func(path string) saved {
+		data, err := os.ReadFile(path) //nolint:gosec // test fixture
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved{path, data, st.Mode().Perm()}
+	}
+	restore := func(s saved) {
+		bgWrite(t, s.path, s.data)
+		if err := os.Chmod(s.path, s.mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var mains []saved
+	for _, cur := range []string{curA, curB} {
+		k, c := save(filepath.Join(cur, apply.KRLFile)), save(filepath.Join(cur, apply.CAFile))
+		mains = append(mains, k, c)
+		bgWrite(t, k.path, append(append([]byte{}, k.data...), 0x7f, 0, 0, 0, 0))
+		bgWrite(t, c.path, append([]byte("garbage\n"), c.data...))
+	}
+	aCorruptBG := bgSSH(t, va, src(), runner, bg1Cert...)
+	bCorruptUser := bgSSH(t, vb, src(), runner, userCert...)
+	for _, s := range mains {
+		restore(s)
+	}
+	leaf("a_main_files_corrupt_breakglass_logs_in", func(t *testing.T) {
+		want(t, "the break-glass certificate with the main KRL and CA list corrupted", aCorruptBG, "accepted", va)
+	})
+	leaf("b_main_files_corrupt_user_ca_refused", func(t *testing.T) {
+		want(t, "a user-CA certificate outside the block with the main KRL and CA list corrupted (the control)", bCorruptUser, "refused", vb)
+	})
+
+	// The block's principals file missing, then restored.
+	princ := save(filepath.Join(curA, apply.BreakglassPrincipalsFile))
+	if err := os.Remove(princ.path); err != nil {
+		t.Fatal(err)
+	}
+	aPrincMissing := bgSSH(t, va, src(), runner, bg1Cert...)
+	restore(princ)
+	aPrincRestored := bgSSH(t, va, src(), runner, bg1Cert...)
+	leaf("a_block_principals_missing_refuses", func(t *testing.T) {
+		want(t, "the break-glass certificate with the block's principals file missing", aPrincMissing, "refused", va)
+		want(t, "the break-glass certificate with the block's principals file restored", aPrincRestored, "accepted", va)
+	})
+
+	aCheckCode, aCheck, aCheckOut := bgCheck(t, a, runner)
+	bCheckCode, bCheck, bCheckOut := bgCheck(t, b, bgOther)
+	leaf("a_check_reports_usable", func(t *testing.T) {
+		if w := "break-glass: usable, account " + runner; aCheck != w {
+			t.Fatalf("check on host A (exit %d): %q, want %q\n%s", aCheckCode, aCheck, w, aCheckOut)
+		}
+	})
+	leaf("b_check_reports_configured", func(t *testing.T) {
+		if w := "break-glass: configured: NOT USABLE (breakglass_password_unusable), account " + bgOther; bCheck != w {
+			t.Fatalf("check on host B (exit %d): %q, want %q\n%s", bCheckCode, bCheck, w, bCheckOut)
+		}
+	})
+
+	// 5. The replacement (v3): an ed25519-sk key held by sk-dummy in
+	// ssh-agent, custody fido.
+	skSock := filepath.Join(shortTempDir(t), "agent.sock")
+	_, skLog, skDone := startDaemon(t, "ssh-agent", envWithout("SSH_AUTH_SOCK"), filepath.Join(prefix, "bin", "ssh-agent"),
+		"-D", "-a", skSock, "-P", filepath.Join(prefix, "libexec", "*"))
+	waitFor(t, "ssh-agent socket", skDone, skLog, func() bool { return isSocket(skSock) })
+	bg2Dir := filepath.Join(keys, "bg2")
+	if err := os.MkdirAll(bg2Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	bg2 := filepath.Join(bg2Dir, "id_breakglass_sk")
+	keygen := exec.Command(filepath.Join(prefix, "bin", "ssh-keygen"), "-q", "-t", "ed25519-sk", "-N", "", "-C", "breakglass-sk", "-w", provider, "-f", bg2) //nolint:gosec // G204: the harness build
+	keygen.Env = envWithout("SSH_AUTH_SOCK")
+	if out, err := keygen.CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen -t ed25519-sk: %v\n%s", err, out)
+	}
+	sshAdd(t, skSock, bg2)
+	bg2Pub := filepath.Join(bg2Dir, "breakglass.pub")
+	bgWrite(t, bg2Pub, []byte(bgKeyLine(t, bg2+".pub")+" custody=fido\n"))
+	fp2, bg2Blob := fingerprint(t, bg2+".pub"), strings.Fields(bgKeyLine(t, bg2+".pub"))[1]
+	v3 := filepath.Join(keys, "v3")
+	if out := bgCeremony(t, env, v2, v3, "--breakglass-key", bg2Pub); !strings.Contains(out, "Break-glass key change: CHANGED "+fp1+" -> "+fp2+"\n") {
+		t.Fatalf("the ceremony that replaces the break-glass key prints no CHANGED line from %s to %s:\n%s", fp1, fp2, out)
+	}
+	bg2Cert, bg2ID := bgSign(t, skSock, "e2e-breakglass-2", filepath.Join(v3, "bundle.json"), "--agent-key", fp2)
+	stop = bgInstall(t, env, v3, "3")
+	a.refreshSpool(t)
+	stop()
+
+	before := a.current(t)
+	run := bgStart(t, a, runner)
+	inter := bgWaitSwap(t, a, before)
+	interCA, interCAErr := bgRead(filepath.Join(curA, apply.BreakglassCAFile))
+	interOld := bgSSH(t, va, src(), runner, bg1Cert...)
+	interNew := bgSSH(t, va, src(), runner, bg2Cert...)
+	interHeld := a.current(t) == inter
+	// Host B, still on v2, while A's agent waits: breakglass in the
+	// runner's principals file, so that only the CA list refuses the
+	// break-glass certificate there.
+	bUser := bgSSH(t, vb, src(), runner, userCert...)
+	bPlain := bgSSH(t, vb, src(), runner, plainArgs...)
+	bPrinc := save(filepath.Join(curB, apply.PrincipalsDir, runner))
+	bgWrite(t, bPrinc.path, append(append([]byte{}, bPrinc.data...), []byte(bgPrincipal+"\n")...))
+	bBG := bgSSH(t, vb, src(), runner, bg1Cert...)
+	restore(bPrinc)
+	code, r, stderr := run.finish(t)
+	if code != 0 || r.Intermediate == 0 || r.WaitedMS < int64(agentLoginGrace+30)*1000 || r.SelfTest != "pass" || r.BreakglassWithheld != "" {
+		t.Fatalf("the replacement: exit %d, report %+v\nstderr:\n%s", code, r, stderr)
+	}
+	replNew := bgSSH(t, va, src(), runner, bg2Cert...)
+	replOld := bgSSH(t, va, src(), runner, bg1Cert...)
+	snapMainCAs("after the replacement", bg1Blob, bg2Blob)
+	leaf("intermediate_block_ca_list_empty", func(t *testing.T) {
+		if !interHeld {
+			t.Fatalf("current left the intermediate generation %s during its logins", inter)
+		}
+		if interCAErr != nil {
+			t.Fatal(interCAErr)
+		}
+		if strings.Contains(string(interCA), bg1Blob) || strings.Contains(string(interCA), bg2Blob) {
+			t.Fatalf("the intermediate's break-glass CA list lists a key:\n%s", interCA)
+		}
+		want(t, "the old key's certificate in the intermediate", interOld, "refused", va)
+		want(t, "the new key's certificate in the intermediate", interNew, "refused", va)
+	})
+	leaf("a_new_fido_key_logs_in", func(t *testing.T) {
+		want(t, "the new ed25519-sk key's certificate after the widening wait", replNew, "accepted", va)
+		wantLogged(t, va, bg2ID)
+	})
+	leaf("a_old_key_refused_after_replacement", func(t *testing.T) {
+		want(t, "the old key's certificate after the replacement", replOld, "refused", va)
+	})
+	leaf("b_user_ca_logs_in", func(t *testing.T) {
+		want(t, "a user-CA certificate for an account outside the block", bUser, "accepted", vb)
+	})
+	leaf("b_plain_key_logs_in", func(t *testing.T) {
+		want(t, "a plain key for an account outside the block", bPlain, "accepted", vb)
+	})
+	leaf("b_breakglass_refused", func(t *testing.T) {
+		want(t, "the break-glass certificate for an account outside the block", bBG, "refused", vb)
+	})
+
+	// 6. The removal (v4): a narrowing, applied at once.
+	v4 := filepath.Join(keys, "v4")
+	if out := bgCeremony(t, env, v3, v4, "--breakglass-remove"); !strings.Contains(out, "Break-glass key change: REMOVED "+fp2+"\n") {
+		t.Fatalf("the ceremony that removes the break-glass key prints no REMOVED line for %s:\n%s", fp2, out)
+	}
+	stop = bgInstall(t, env, v4, "4")
+	a.refreshSpool(t)
+	stop()
+	if code, r, stderr := bgStart(t, a, runner).finish(t); code != 0 || r.WaitedMS >= int64(agentLoginGrace)*1000 || r.SelfTest != "pass" {
+		t.Fatalf("the removal: exit %d, report %+v\nstderr:\n%s", code, r, stderr)
+	}
+	dropRemoved, dropRemovedErr := bgRead(apply.Layout{Root: a.root}.DropIn())
+	var leftOver []string
+	for _, name := range []string{apply.BreakglassCAFile, apply.BreakglassKRLFile, apply.BreakglassPrincipalsFile} {
+		if _, err := os.Lstat(filepath.Join(curA, name)); !errors.Is(err, os.ErrNotExist) {
+			leftOver = append(leftOver, name)
+		}
+	}
+	snapMainCAs("after the removal", bg1Blob, bg2Blob)
+	// The runner gets a main principals file that lists breakglass, so
+	// that after the removal only the main CA list refuses the
+	// certificate; a user-CA certificate, which also carries breakglass,
+	// logs in through that file (the control).
+	aPrinc := filepath.Join(curA, apply.PrincipalsDir, runner)
+	bgWrite(t, aPrinc, []byte(bgPrincipal+"\n"))
+	removed := bgSSH(t, va, src(), runner, bg2Cert...)
+	removedUser := bgSSH(t, va, src(), runner, userCert...)
+	if err := os.Remove(aPrinc); err != nil {
+		t.Fatal(err)
+	}
+	rmCheckCode, rmCheck, rmCheckOut := bgCheck(t, a, runner)
+	leaf("removal_drops_block_and_files", func(t *testing.T) {
+		if dropRemovedErr != nil {
+			t.Fatal(dropRemovedErr)
+		}
+		if strings.Contains(string(dropRemoved), "Match User ") {
+			t.Errorf("the drop-in after the removal still holds a Match block:\n%s", dropRemoved)
+		}
+		if len(leftOver) > 0 {
+			t.Errorf("the generation after the removal still holds %q", leftOver)
+		}
+	})
+	leaf("removed_key_refused", func(t *testing.T) {
+		want(t, "a user-CA certificate for breakglass through the runner's main principals file (the control)", removedUser, "accepted", va)
+		want(t, "the removed key's certificate, with breakglass in the runner's main principals file", removed, "refused", va)
+	})
+	leaf("removal_check_reports_none", func(t *testing.T) {
+		if rmCheck != "break-glass: -" {
+			t.Fatalf("check after the removal (exit %d): %q, want %q\n%s", rmCheckCode, rmCheck, "break-glass: -", rmCheckOut)
+		}
+	})
+
+	for _, l := range leaves {
+		t.Run(l.name, l.f)
+	}
 }
