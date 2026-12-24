@@ -359,23 +359,44 @@ func TestDistroBreakglass(t *testing.T) {
 	}
 
 	// Owner decision Q3: no password and no plain key for the account.
-	password := []ssh.AuthMethod{ssh.Password(bgPassword), ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
+	// Each method is tried alone: an sshd without PAM (Alpine) answers a
+	// keyboard-interactive request with a failure that x/crypto/ssh reports
+	// as an error, not as a refusal.
+	pwOnly := []ssh.AuthMethod{ssh.Password(bgPassword)}
+	kiOnly := []ssh.AuthMethod{ssh.KeyboardInteractive(func(_, _ string, questions []string, _ []bool) ([]string, error) {
 		answers := make([]string, len(questions))
 		for i := range answers {
 			answers[i] = bgPassword
 		}
 		return answers, nil
 	})}
-	_, _, bgPwErr := h.session(src(), bgAccount, password, "true", "")
-	_, _, otherPwErr := h.session(src(), account, password, "true", "")
-	bgTried, otherTried := triedMethods(bgPwErr), triedMethods(otherPwErr)
-	t.Logf("FACT breakglass Q3 image=%s: methods tried with a password and keyboard-interactive: for %s %q, for %s %q",
-		distro, bgAccount, bgTried, account, otherTried)
-	if !refused(bgPwErr) || strings.Contains(bgTried, "password") || strings.Contains(bgTried, "keyboard-interactive") {
-		t.Errorf("a password or keyboard-interactive login as %s: %v, want a refusal with neither method tried", bgAccount, bgPwErr)
+	try := func(name string, auth []ssh.AuthMethod) (string, error) {
+		_, _, err := h.session(src(), name, auth, "true", "")
+		return triedMethods(err), err
 	}
-	if !refused(otherPwErr) || (!strings.Contains(otherTried, "password") && !strings.Contains(otherTried, "keyboard-interactive")) {
-		t.Errorf("the same login as %s (the control): %v, want a refusal after password or keyboard-interactive was tried; without it the refusal for %s does not show Q3", account, otherPwErr, bgAccount)
+	outcome := func(tried string, err error) string {
+		switch {
+		case tried != "":
+			return "refused after [" + tried + "]"
+		case err == nil:
+			return "logged in"
+		}
+		return err.Error()
+	}
+	bgPw, bgPwErr := try(bgAccount, pwOnly)
+	bgKi, bgKiErr := try(bgAccount, kiOnly)
+	otherPw, otherPwErr := try(account, pwOnly)
+	otherKi, otherKiErr := try(account, kiOnly)
+	t.Logf("FACT breakglass Q3 image=%s: a password for %s: %s; keyboard-interactive: %s; for %s: a password: %s; keyboard-interactive: %s",
+		distro, bgAccount, outcome(bgPw, bgPwErr), outcome(bgKi, bgKiErr), account, outcome(otherPw, otherPwErr), outcome(otherKi, otherKiErr))
+	if !refused(bgPwErr) || bgPw != "none" {
+		t.Errorf("a password login as %s: %v, want a refusal with no method but none tried", bgAccount, bgPwErr)
+	}
+	if !refused(bgKiErr) || bgKi != "none" {
+		t.Errorf("a keyboard-interactive login as %s: %v, want a refusal with no method but none tried", bgAccount, bgKiErr)
+	}
+	if !refused(otherPwErr) || !strings.Contains(otherPw, "password") {
+		t.Errorf("a password login as %s (the control): %v, want a refusal after the password was tried; without it the refusal for %s does not show Q3", account, otherPwErr, bgAccount)
 	}
 	plainPub, plainKey := newSubject(t)
 	authorize(t, bgAccount, plainPub)
