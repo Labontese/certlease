@@ -10,7 +10,7 @@ affects: [03-15, 03-16]
 requirements-completed: [BREAK-01]
 actuals:
   tasks: 13        # B1, B2, B3, B4, B6a, Bsk, B6b, B7, B5, B8, B9 and B10 merged (#175, #177, #178, #176, #179, #186, #185, #187, #188, #189); B11 in P11
-  commits: 63      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 12 (B9's test, B10's test and its runbook, the first record, the distro fix, the review fix round's e2e test, distro test, runbook and record, the Q3 step's distro fix, the move to the e2e-keyrotation job, and its record) on its merged branch, head 21329db, and P11's 4 (the runbook and its pins, the reference docs, the ADRs with CONTRIBUTING.md and the heartbeat comment, and this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  commits: 65      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 12 (B9's test, B10's test and its runbook, the first record, the distro fix, the review fix round's e2e test, distro test, runbook and record, the Q3 step's distro fix, the move to the e2e-keyrotation job, and its record) on its merged branch, head 21329db, and P11's 6 (the runbook and its pins, the reference docs, the ADRs with CONTRIBUTING.md and the heartbeat comment, the first record, the storage rule's correction and its record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -3078,7 +3078,7 @@ added) and the e2e-keyrotation job's two changed lines.
 ## B11: the break-glass runbook and completion (P11)
 
 Base: `9e29daa59ed49a053dc8723aef35d274c159728c` (main after #189). Branch `p03/14-p11-docs`.
-Light slice: docs and pins only, in three commits and this record. No production Go code
+Light slice: docs and pins only, in three commits and a record, then a correction of the storage rule and its record. No production Go code
 changes; the one Go file outside the tests is a package comment.
 
 **What changed.**
@@ -3091,8 +3091,10 @@ changes; the one Go file outside the tests is a package comment.
   - creating the key: `certlease breakglass init` (software custody, age-encrypted file and
     `breakglass.pub`), or a FIDO (`ed25519-sk`) or PIV key used through ssh-agent, with the
     custody each takes;
-  - storing it: the key file, its passphrase and the account's sudo password offline, never
-    on a networked machine or in a repository (T-03-522);
+  - storing it: the key file and its passphrase offline, never on a networked machine or
+    in a repository; the account's sudo password stored only offline with the kit, typed
+    only on the host (at the account's creation and into `sudo`), and never stored on a
+    networked machine or in a repository (T-03-522);
   - adding, replacing and removing the key, each a successor-signing section: `root sign`
     with `--breakglass-key` or `--breakglass-remove`, 03-14b's checklist with the
     break-glass change line and the summary's key line verbatim from B8's goldens, the
@@ -3220,11 +3222,19 @@ after its last edit and before each commit:
   7677900;
 - cli-reference.md, format-registry.md and custody.md for 1891fee;
 - CONTRIBUTING.md, heartbeat.go, ADR 0013 and ADR 0009 for b82bb78;
-- 03-14-SUMMARY.md, ROADMAP.md, STATE.md and REQUIREMENTS.md for this record.
+- 03-14-SUMMARY.md, ROADMAP.md, STATE.md and REQUIREMENTS.md for ffdd81d;
+- break-glass.md for the storage rule's correction, and 03-14-SUMMARY.md for its record.
 
 The staged scan exited 0 before every commit.
 
-**Changed lines** against 9e29daa, without `.planning`: 11 files, 625 insertions and 19
+**The storage rule's correction.** The first text said the sudo password never touches a
+networked machine. It does: it is typed on the host when the account is created and into
+`sudo` in a break-glass session, and TestDistroBreakglass sends it over the ssh session.
+"Store it offline" now says that the key and its passphrase never touch a networked machine,
+and that the sudo password is stored only offline with the kit, typed only on the host, and
+never stored on a networked machine or in the repository. No procedure step was added.
+
+**Changed lines** against 9e29daa, without `.planning`: 11 files, 629 insertions and 19
 deletions.
 
 ## Completion of 03-14
