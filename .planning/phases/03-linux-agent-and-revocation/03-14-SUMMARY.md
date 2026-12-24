@@ -5,12 +5,12 @@ subsystem: agent
 tags: [break-glass, sshd, match-block, e2e, distro]
 status: in-progress
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts in the main e2e lane with its PASS check, B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8), TestBreakglassMatch in the main e2e lane with its PASS check, BREAK-01 end to end on both OpenSSH builds with the signer and server stopped, configurations A and B, the main files corrupted, a FIDO key through breakglass sign --agent-key, replacement and removal, and the FACT that sshd -T -C reports the block's AuthorizedKeysCommand none (B9), TestDistroBreakglass in every e2e-distro job with its PASS check, test/distro/breakglass-account.sh, and host-setup.md's break-glass account section held to the script by TestBreakglassAccountRunbook (B10)]
+provides: [TestBreakglassSSHDFacts with its PASS check, in the e2e-keyrotation job since P10 (owner decision 2026-12-24; before that in the main e2e lane), B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8), TestBreakglassMatch with its PASS check in the e2e-keyrotation job, BREAK-01 end to end on both OpenSSH builds with the signer and server stopped, configurations A and B, the main files corrupted, a FIDO key through breakglass sign --agent-key, replacement and removal, and the FACT that sshd -T -C reports the block's AuthorizedKeysCommand none (B9), TestDistroBreakglass in every e2e-distro job with its PASS check, test/distro/breakglass-account.sh, and host-setup.md's break-glass account section held to the script by TestBreakglassAccountRunbook (B10)]
 affects: [03-15, 03-16]
 requirements-completed: []
 actuals:
   tasks: 12        # B1, B2, B3, B4, B6a, Bsk, B6b, B7, B5 and B8 merged (#175, #177, #178, #176, #179, #186, #185, #187, #188); B9 and B10 in P10, open
-  commits: 56      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 9 (B9's test, B10's test and its runbook, the first record, the distro fix, and the review fix round's e2e test, distro test, runbook and record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  commits: 59      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 12 (B9's test, B10's test and its runbook, the first record, the distro fix, the review fix round's e2e test, distro test, runbook and record, the Q3 step's distro fix, the move to the e2e-keyrotation job, and its record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
@@ -2873,8 +2873,9 @@ The script and the runbook name no PAM setting, since no image needed one.
 **Hand-offs to B11.**
 - break-glass.md points to host-setup.md's "The break-glass account" for the host side, and
   names PAM faillock as UNVERIFIED.
-- REQUIREMENTS marks BREAK-01 complete once this pull request's main e2e and e2e-distro checks
-  have passed.
+- REQUIREMENTS marks BREAK-01 complete once this pull request's e2e-keyrotation and
+  e2e-distro checks have passed (the e2e-keyrotation job since the move below; the main e2e
+  lane before it).
 - Still in the backlog (B7): sudoers is not read by the account check.
 
 ## P10: review fix round (orchestrator decision 2026-12-24)
@@ -2928,7 +2929,10 @@ product code and the same file list.
    Q3.
    - The test's sshd_config now starts with `PasswordAuthentication yes` and
      `KbdInteractiveAuthentication yes`, ahead of every packaged line (sshd takes the first
-     value), so every image offers both outside the block.
+     value), so `sshd -T -C user=deploy` reports both as yes on every image. That an image's
+     sshd then also answers each method is not shown by it: on Alpine, an sshd without PAM,
+     keyboard-interactive failed the control (see the next section). What the run after the
+     next section's push must show is listed there.
    - The FACT line adds `passwordauthentication` and `kbdinteractiveauthentication` from
      `sshd -T -C user=deploy`. A second line, `FACT breakglass Q3`, records the methods
      x/crypto/ssh tried, and the client tries only the methods sshd offers.
@@ -2947,6 +2951,93 @@ Local runs on this round's commits:
   windows and darwin over ./cmd/certlease/, ./test/e2e/... and ./test/distro/... reported 0
   issues, and so did `--build-tags e2edistro` over test/distro. With `--build-tags e2e` it
   reports nothing in breakglass_test.go.
+
+## P10: CI on the review fix round, and the move to the e2e-keyrotation job (owner decision 2026-12-24)
+
+**CI on 3622829.**
+- Main e2e lane, 9.5p1: the job took 15 min 6 s, 6 s over the plan's 15-minute stop line
+  (the e2e package 850.4 s, the suite step 14 min 44 s; TestBreakglassSSHDFacts 6.27 s,
+  TestBreakglassMatch 37.61 s). 10.5p1: 14 min 3 s (package 802.8 s; 3.96 s and 36.26 s).
+  The two break-glass tests take 40 to 44 s per build. The package took between 803 and
+  850 s over this pull request's six runs, both builds counted.
+- e2e-keyrotation: 3 min 3 s (9.5p1) and 3 min 1 s (10.5p1).
+- e2e-distro: six images passed. Alpine failed in TestDistroBreakglass at
+  breakglass_test.go:378, the Q3 control: `login: ssh: handshake failed: ssh: unexpected
+  message type 51 (expected 60)`. The one attempt with a password and keyboard-interactive
+  for `deploy` ended in that error, not in a refusal, so the control saw no method tried.
+  The steps after it on Alpine passed.
+
+The Q3 readings on 3622829 (one attempt with both methods; `sshd -T -C user=deploy` gave
+`passwordauthentication="yes" kbdinteractiveauthentication="yes"` on every image):
+
+| Image | OpenSSH | Tried for certlease-breakglass | Tried for deploy | Job |
+|---|---|---|---|---|
+| debian:12 | OpenSSH_9.2 | none | none password keyboard-interactive | pass, 4 min 20 s |
+| debian:13 | OpenSSH_10.0p2 | none | none password keyboard-interactive | pass, 6 min 34 s |
+| ubuntu:24.04 | OpenSSH_9.6p1 | none | none password keyboard-interactive | pass, 4 min 33 s |
+| ubuntu:26.04 | OpenSSH_10.2p1 | none | none password keyboard-interactive | pass, 6 min 37 s |
+| almalinux:9 | OpenSSH_9.9p1 | none | none password keyboard-interactive | pass, 6 min 40 s |
+| archlinux | OpenSSH_10.6p1 | none | none password keyboard-interactive | pass, 6 min 40 s |
+| alpine | OpenSSH_10.3p1 | none | nothing (the error above) | fail, 5 min 49 s |
+
+**The fix, 32f5ff7** (test/distro only). Each method is tried alone, for both accounts. The
+step asserts that the break-glass account was refused with only `none` tried, once with a
+password and once with keyboard-interactive, and that `deploy` was refused after the
+password was tried (the control). The `FACT breakglass Q3` line records all four outcomes;
+keyboard-interactive for `deploy` is recorded, not asserted. gofmt, vet and golangci-lint with
+`-tags e2edistro` were clean, and the static test binary built. TestDistroBreakglass runs only
+in CI.
+
+**What the run on this push must show**, to be recorded after it: `--- PASS:
+TestDistroBreakglass (` in all seven e2e-distro jobs; on every image, both break-glass
+attempts refused after `[none]` and the `deploy` password attempt refused after a list that
+holds `password`. Q3 on Alpine is only what that run shows; this record has no Alpine reading
+of 32f5ff7.
+
+**Owner decision and the move (ee83a13).** After the 15 min 6 s, the owner chose on
+2026-12-24 to move the break-glass e2e tests out of the main e2e lane into the existing
+e2e-keyrotation job: no new job, no new required check, job names unchanged.
+- test/e2e/breakglass_test.go takes the build tag `e2e && e2ebreakglass`, as
+  key_rotation_test.go has `e2e && e2ekeyrotation`. No other file in test/e2e uses a name it
+  defines (each checked by name), so the main lane's suite compiles without it.
+- e2e.yml: the main lane's break-glass PASS step is gone, since its loop would be empty. The
+  e2e-keyrotation job runs `-tags "e2e e2ekeyrotation e2ebreakglass"` with
+  TestBreakglassSSHDFacts and TestBreakglassMatch in its `-run` pattern and in its PASS loop,
+  so both must pass on both builds. Its 30-minute timeout is unchanged.
+- host-setup.md names the e2e-keyrotation job as where TestBreakglassMatch runs.
+
+**Deviation, by owner decision.** The plan's CI text (B1, B9, the must_haves link and the
+success line) says the break-glass tests run in the main e2e lane and that it requires their
+PASS lines. Since ee83a13 B1's and B9's tests run in the e2e-keyrotation job, whose PASS loop
+requires them; the plan's "main e2e lane" wording no longer matches. B1's section above
+describes the step as P1 added it.
+
+**Backlog.**
+- The main e2e lane stays near its line: without the break-glass tests its package is about
+  760 to 810 s by this pull request's readings, and its jobs about 14 min. Splitting it is
+  backlog.
+- CONTRIBUTING.md's e2e-keyrotation row names only TestEmergencyCARotation and the tags
+  `e2e e2ekeyrotation`. The file is not on this slice's list, so the row is left for a later
+  change.
+
+**Local runs on ee83a13.**
+- gofmt clean. go vet clean with `-tags "e2e e2ebreakglass"`, with plain `-tags e2e` and with
+  `-tags "e2e e2ekeyrotation e2ebreakglass"`; `go test -tags e2e -list .` on test/e2e lists
+  no break-glass test.
+- The plan's B9 verify with the new tags and deviation 1's prefix exited 0:
+  `go vet -tags "e2e e2ebreakglass" ./test/e2e/ && for v in 9.5p1 10.5p1; do
+  CERTLEASE_OPENSSH_PREFIX="$HOME/.cache/keyroster/openssh-$v" go test -tags "e2e e2ebreakglass"
+  -run "^(TestBreakglassSSHDFacts|TestBreakglassMatch)$" -count=1 -timeout 15m -v ./test/e2e/...
+  || exit 1; done && grep -q 'TestBreakglassMatch' .github/workflows/e2e.yml`. 9.5p1:
+  TestBreakglassSSHDFacts 6.95 s, TestBreakglassMatch 41.40 s, package 53.214 s; 10.5p1:
+  4.61 s, 39.71 s, 48.851 s; no FAIL or SKIP.
+- The same two tests with `-race -tags "e2e e2ebreakglass"`: 6.78 s and 40.22 s on 9.5p1,
+  4.58 s and 39.49 s on 10.5p1. `go test -race -count=1 -timeout 15m ./cmd/certlease/` passed
+  in 333.9 s.
+- golangci-lint for linux, windows and darwin over ./cmd/certlease/, ./test/e2e/... and
+  ./test/distro/...: 0 issues each. With `--build-tags e2e,e2ebreakglass` and with
+  `--build-tags e2e` it reports the same 18 linux issues in other e2e files, none in
+  breakglass_test.go.
 
 ## P10: verification before the push (B9 and B10)
 
@@ -2971,9 +3062,14 @@ after its last edit and before each commit:
 - breakglass_test.go (test/distro) for 49ec26d and 808689d, and breakglass_test.go
   (test/e2e) for 11c925f;
 - host-setup.md, breakglass-account.sh and breakglassaccount_runbook_test.go for ef3038f;
-- 03-14-SUMMARY.md for the review fix round's record.
+- 03-14-SUMMARY.md for the review fix round's record;
+- breakglass_test.go (test/distro) for 32f5ff7;
+- breakglass_test.go (test/e2e), e2e.yml and host-setup.md for ee83a13;
+- 03-14-SUMMARY.md for the record of the move.
 
 The staged scan exited 0 before every commit.
 
-**Changed lines** against 9c477da, without `.planning`: 8 files, 1718 insertions and 7
-deletions (1595 and 7 before the distro fix and the review fix round).
+**Changed lines** against 9c477da, without `.planning`: 8 files, 1747 insertions and 15
+deletions after the move (1718 and 7 after the review fix round, 1595 and 7 before the distro
+fix). The eight new deletions are the main lane's break-glass PASS step (six lines, which P1
+added) and the e2e-keyrotation job's two changed lines.
