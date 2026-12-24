@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -41,6 +42,7 @@ const (
 	bgPassword = "distro break-glass password, not a secret" //nolint:gosec // G101: a test password, not a secret
 	bgSudoers  = "/etc/sudoers.d/certlease-breakglass"
 	bgSpec     = "user=" + bgAccount + ",host=127.0.0.1,addr=127.0.0.1,laddr=127.0.0.1,lport=22"
+	otherSpec  = "user=" + account + ",host=127.0.0.1,addr=127.0.0.1,laddr=127.0.0.1,lport=22"
 )
 
 // createBreakglassAccount runs the runbook's break-glass account script
@@ -109,6 +111,22 @@ func (h *host) session(src, name string, auth []ssh.AuthMethod, command, stdin s
 // refused reports whether err is sshd refusing every method offered.
 func refused(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "unable to authenticate")
+}
+
+// triedRE is the method list of x/crypto/ssh's refusal: the client tries
+// a method only when sshd offers it.
+var triedRE = regexp.MustCompile(`attempted methods \[([^\]]*)\]`)
+
+// triedMethods returns the methods the client tried before err, or "" if
+// err is not such a refusal.
+func triedMethods(err error) string {
+	if err == nil {
+		return ""
+	}
+	if m := triedRE.FindStringSubmatch(err.Error()); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // newSubject is a fresh Ed25519 key: its public key and a signer.
@@ -198,12 +216,17 @@ func breakglassLine(t *testing.T) string {
 // account (the control); with the main KRL corrupted the break-glass
 // certificate still logs in and the user-CA certificate is refused; a
 // password and a plain key in the account's authorized_keys are refused,
-// while the same key logs in as the managed account (owner decision Q3);
+// while sshd offers the managed account a password or keyboard-interactive
+// and the same key logs in as it (owner decision Q3, with its controls);
 // and check reports the account usable, breakglass_account_locked after
 // passwd -l, and usable again after passwd -u. Every login uses its own
 // loopback source (OpenSSH 10.x PerSourcePenalties).
 func TestDistroBreakglass(t *testing.T) {
-	h := newHost(t, true, hostEdit{})
+	// The globals offer a password and keyboard-interactive, read before
+	// any packaged line (sshd takes the first value), so that the refusal
+	// of both for the account comes from the Match block alone (Q3) and
+	// the managed account shows them offered (the control).
+	h := newHost(t, true, hostEdit{config: prepend("PasswordAuthentication yes\nKbdInteractiveAuthentication yes\n")})
 	pass := []byte("distro break-glass key passphrase")
 	encrypted, pub, err := breakglass.GenerateKeyFile(rand.Reader, pass)
 	if err != nil {
@@ -230,9 +253,11 @@ func TestDistroBreakglass(t *testing.T) {
 	}
 	version, _ := exec.Command(sshdBin, "-V").CombinedOutput()
 	d := sshdT(t, bgSpec)
-	t.Logf("FACT breakglass image=%s sshd=%s usepam=%q authenticationmethods=%q authorizedkeysfile=%q authorizedkeyscommand=%q",
+	other := sshdT(t, otherSpec)
+	t.Logf("FACT breakglass image=%s sshd=%s usepam=%q authenticationmethods=%q authorizedkeysfile=%q authorizedkeyscommand=%q; for %s: passwordauthentication=%q kbdinteractiveauthentication=%q",
 		distro, strings.TrimSuffix(strings.Fields(strings.TrimSpace(string(version)) + " unknown")[0], ","),
-		sshdT(t, "").One("usepam"), d.One("authenticationmethods"), d.One("authorizedkeysfile"), d.One("authorizedkeyscommand"))
+		sshdT(t, "").One("usepam"), d.One("authenticationmethods"), d.One("authorizedkeysfile"), d.One("authorizedkeyscommand"),
+		account, other.One("passwordauthentication"), other.One("kbdinteractiveauthentication"))
 	for k, v := range map[string]string{
 		"trustedusercakeys":        "/etc/ssh/certlease/current/" + apply.BreakglassCAFile,
 		"revokedkeys":              "/etc/ssh/certlease/current/" + apply.BreakglassKRLFile,
@@ -341,8 +366,16 @@ func TestDistroBreakglass(t *testing.T) {
 		}
 		return answers, nil
 	})}
-	if _, _, err := h.session(src(), bgAccount, password, "true", ""); !refused(err) {
-		t.Errorf("a password login as %s: %v, want a refusal", bgAccount, err)
+	_, _, bgPwErr := h.session(src(), bgAccount, password, "true", "")
+	_, _, otherPwErr := h.session(src(), account, password, "true", "")
+	bgTried, otherTried := triedMethods(bgPwErr), triedMethods(otherPwErr)
+	t.Logf("FACT breakglass Q3 image=%s: methods tried with a password and keyboard-interactive: for %s %q, for %s %q",
+		distro, bgAccount, bgTried, account, otherTried)
+	if !refused(bgPwErr) || strings.Contains(bgTried, "password") || strings.Contains(bgTried, "keyboard-interactive") {
+		t.Errorf("a password or keyboard-interactive login as %s: %v, want a refusal with neither method tried", bgAccount, bgPwErr)
+	}
+	if !refused(otherPwErr) || (!strings.Contains(otherTried, "password") && !strings.Contains(otherTried, "keyboard-interactive")) {
+		t.Errorf("the same login as %s (the control): %v, want a refusal after password or keyboard-interactive was tried; without it the refusal for %s does not show Q3", account, otherPwErr, bgAccount)
 	}
 	plainPub, plainKey := newSubject(t)
 	authorize(t, bgAccount, plainPub)
