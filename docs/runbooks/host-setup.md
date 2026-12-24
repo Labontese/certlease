@@ -2154,7 +2154,8 @@ Run in CI (03-14): `TestDistroBreakglass` on the seven images of the
 distribution's own sshd the break-glass certificate logs in to it and is
 refused as root and as a managed account, `sudo -n true` fails and
 `sudo -S` with the password succeeds, a password and a plain key are
-refused, the break-glass login still works with the main KRL corrupted,
+refused while a managed account is offered a password and logs in with
+the plain key, the break-glass login still works with the main KRL corrupted,
 and the agent's check reports `breakglass_account_locked` after
 `passwd -l` and the account usable after `passwd -u`), and
 `TestBreakglassMatch` on both OpenSSH builds of the e2e lane (a
@@ -2198,87 +2199,99 @@ break-glass key. The key itself comes from `certlease breakglass init`
 
 **Create it.** Install `sudo` first where the host lacks it
 (`apt-get install sudo`, `dnf install sudo`, `apk add sudo` or
-`pacman -S sudo`). Then run the block for the host's family as root, with
-the password on standard input. Each block is what CI runs
+`pacman -S sudo`). Then save the block for the host's family as the file
+`breakglass-account.sh` and run it as root:
+
+```sh
+sh -eu breakglass-account.sh
+```
+
+On a terminal it asks `Password for certlease-breakglass:` with echo
+off and reads one line; with standard input from a pipe or a file it
+reads that line without a prompt, as CI does. Each block is what CI runs
 (`test/distro/breakglass-account.sh`, which a runbook gate keeps equal to
 these blocks): it checks that the shell and `sudo` are there and that
-`/etc/sudoers` reads `/etc/sudoers.d`, creates `certlease-breakglass` with
-a home and a login shell, sets the password from one line of standard
-input with `chpasswd` (never on a command line), and installs the sudoers
-drop-in only after `visudo -cf` accepts it. On a terminal, run
-`stty -echo` before the block and `stty echo` after it, so the password
-is not shown as you type it.
+`/etc/sudoers` reads `/etc/sudoers.d`, reads the password from standard
+input and stops if it is empty, creates `certlease-breakglass` with a
+home and a login shell, sets the password with `chpasswd` (never on a
+command line), and installs the sudoers drop-in only after `visudo -cf`
+accepts it. Every step that can fail ends in `|| exit 1` or an `&&`
+chain, so the block stops at its first failure even without `-e`. Do not
+paste a block into a shell: its `read` would take the next pasted line as
+the password, and its `exit` would end the shell. UNVERIFIED: the
+terminal path (the prompt with echo off), since CI gives the password on
+a pipe.
 
 breakglass-account debian
 
 ```sh
 name=certlease-breakglass
-test -x /bin/bash
-command -v sudo >/dev/null 2>&1
-grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-useradd --create-home --shell /bin/bash "$name"
-IFS= read -r password
-test -n "$password"
-printf '%s:%s\n' "$name" "$password" | chpasswd
+test -x /bin/bash || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+useradd --create-home --shell /bin/bash "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 unset password
-printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 ```
 
 breakglass-account rhel
 
 ```sh
 name=certlease-breakglass
-test -x /bin/bash
-command -v sudo >/dev/null 2>&1
-grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-useradd --create-home --shell /bin/bash "$name"
-IFS= read -r password
-test -n "$password"
-printf '%s:%s\n' "$name" "$password" | chpasswd
+test -x /bin/bash || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+useradd --create-home --shell /bin/bash "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 unset password
-printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 ```
 
 breakglass-account alpine
 
 ```sh
 name=certlease-breakglass
-test -x /bin/sh
-command -v sudo >/dev/null 2>&1
-grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-adduser -D -s /bin/sh "$name"
-IFS= read -r password
-test -n "$password"
-printf '%s:%s\n' "$name" "$password" | chpasswd
+test -x /bin/sh || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+adduser -D -s /bin/sh "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 unset password
-printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 ```
 
 breakglass-account arch
 
 ```sh
 name=certlease-breakglass
-test -x /bin/bash
-command -v sudo >/dev/null 2>&1
-grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-useradd --create-home --shell /bin/bash "$name"
-IFS= read -r password
-test -n "$password"
-printf '%s:%s\n' "$name" "$password" | chpasswd
+test -x /bin/bash || exit 1
+command -v sudo >/dev/null 2>&1 || exit 1
+grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+IFS= read -r password || :
+if [ -t 0 ]; then stty echo; echo >&2; fi
+test -n "$password" || exit 1
+useradd --create-home --shell /bin/bash "$name" || exit 1
+printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 unset password
-printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 ```
 
 The sudoers file goes in under a name with a dot first: sudo skips such
@@ -2309,7 +2322,9 @@ alerts on a host where it is not usable. The codes:
   with `usermod` from the `shadow` package).
 - `breakglass_account_locked`: the password field starts with `!`, so
   `sudo` refuses it, and so does an sshd without PAM. Fix:
-  `passwd -u certlease-breakglass`.
+  `passwd -u certlease-breakglass`. If `passwd -u` refuses (a bare `!`
+  or `!!` field: no password was ever set), set one with the block's
+  `chpasswd` line.
 - `breakglass_password_unusable`: no password hash (empty, `*`, no
   `/etc/shadow` line, or a shadow file that does not read), so `sudo` has
   no password to ask for. Fix: set one with the block's `chpasswd` line.

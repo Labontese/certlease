@@ -8,11 +8,15 @@
 #   sh test/distro/breakglass-account.sh debian|rhel|alpine|arch
 #
 # Each arm checks that the login shell and sudo are there and that sudoers
-# reads /etc/sudoers.d, creates certlease-breakglass with a home and a
-# login shell, sets its password from one line of standard input with
-# chpasswd (never on a command line), and installs the sudoers drop-in
-# "certlease-breakglass ALL=(ALL) ALL" only after visudo -cf accepts it.
-# POSIX sh: Alpine has no bash.
+# reads /etc/sudoers.d, reads the password from one line of standard input
+# (with echo off when that is a terminal) and stops if it is empty,
+# creates certlease-breakglass with a home and a login shell, sets its
+# password with chpasswd (never on a command line), and installs the
+# sudoers drop-in "certlease-breakglass ALL=(ALL) ALL" only after
+# visudo -cf accepts it. Every step that can fail ends in "|| exit 1" or
+# an && chain, so an arm stops at its first failure even without set -e;
+# the runbook runs a block with "sh -eu", as this script runs under
+# set -eu. POSIX sh: Alpine has no bash.
 set -eu
 
 if [ "$#" -ne 1 ]; then
@@ -22,63 +26,63 @@ fi
 case "$1" in
 debian)
 	name=certlease-breakglass
-	test -x /bin/bash
-	command -v sudo >/dev/null 2>&1
-	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-	useradd --create-home --shell /bin/bash "$name"
-	IFS= read -r password
-	test -n "$password"
-	printf '%s:%s\n' "$name" "$password" | chpasswd
+	test -x /bin/bash || exit 1
+	command -v sudo >/dev/null 2>&1 || exit 1
+	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+	if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+	IFS= read -r password || :
+	if [ -t 0 ]; then stty echo; echo >&2; fi
+	test -n "$password" || exit 1
+	useradd --create-home --shell /bin/bash "$name" || exit 1
+	printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 	unset password
-	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-	visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-	chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-	mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+	visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 	;;
 rhel)
 	name=certlease-breakglass
-	test -x /bin/bash
-	command -v sudo >/dev/null 2>&1
-	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-	useradd --create-home --shell /bin/bash "$name"
-	IFS= read -r password
-	test -n "$password"
-	printf '%s:%s\n' "$name" "$password" | chpasswd
+	test -x /bin/bash || exit 1
+	command -v sudo >/dev/null 2>&1 || exit 1
+	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+	if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+	IFS= read -r password || :
+	if [ -t 0 ]; then stty echo; echo >&2; fi
+	test -n "$password" || exit 1
+	useradd --create-home --shell /bin/bash "$name" || exit 1
+	printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 	unset password
-	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-	visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-	chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-	mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+	visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 	;;
 alpine)
 	name=certlease-breakglass
-	test -x /bin/sh
-	command -v sudo >/dev/null 2>&1
-	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-	adduser -D -s /bin/sh "$name"
-	IFS= read -r password
-	test -n "$password"
-	printf '%s:%s\n' "$name" "$password" | chpasswd
+	test -x /bin/sh || exit 1
+	command -v sudo >/dev/null 2>&1 || exit 1
+	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+	if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+	IFS= read -r password || :
+	if [ -t 0 ]; then stty echo; echo >&2; fi
+	test -n "$password" || exit 1
+	adduser -D -s /bin/sh "$name" || exit 1
+	printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 	unset password
-	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-	visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-	chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-	mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+	visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 	;;
 arch)
 	name=certlease-breakglass
-	test -x /bin/bash
-	command -v sudo >/dev/null 2>&1
-	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers
-	useradd --create-home --shell /bin/bash "$name"
-	IFS= read -r password
-	test -n "$password"
-	printf '%s:%s\n' "$name" "$password" | chpasswd
+	test -x /bin/bash || exit 1
+	command -v sudo >/dev/null 2>&1 || exit 1
+	grep -Eq '^[@#]includedir /etc/sudoers.d[[:space:]]*$' /etc/sudoers || exit 1
+	if [ -t 0 ]; then printf 'Password for %s: ' "$name" >&2; stty -echo; fi
+	IFS= read -r password || :
+	if [ -t 0 ]; then stty echo; echo >&2; fi
+	test -n "$password" || exit 1
+	useradd --create-home --shell /bin/bash "$name" || exit 1
+	printf '%s:%s\n' "$name" "$password" | chpasswd || exit 1
 	unset password
-	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new
-	visudo -cf /etc/sudoers.d/.certlease-breakglass.new
-	chmod 0440 /etc/sudoers.d/.certlease-breakglass.new
-	mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass
+	printf '%s ALL=(ALL) ALL\n' "$name" >/etc/sudoers.d/.certlease-breakglass.new || exit 1
+	visudo -cf /etc/sudoers.d/.certlease-breakglass.new && chmod 0440 /etc/sudoers.d/.certlease-breakglass.new && mv /etc/sudoers.d/.certlease-breakglass.new /etc/sudoers.d/certlease-breakglass || exit 1
 	;;
 *)
 	echo "breakglass-account.sh: unknown family $1 (debian, rhel, alpine or arch)" >&2

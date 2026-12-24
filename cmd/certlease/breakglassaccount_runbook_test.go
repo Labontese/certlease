@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,10 @@ const bgaSelf = "breakglassaccount_runbook_test.go"
 // bgaFamilies are the four families of test/distro/breakglass-account.sh,
 // each a labelled command block of the runbook section.
 var bgaFamilies = []string{"debian", "rhel", "alpine", "arch"}
+
+// bgaInvocation is how the runbook runs a saved block: as root, under
+// sh -eu, as CI runs the script under set -eu.
+const bgaInvocation = "sh -eu breakglass-account.sh"
 
 // bgaArm returns the lines of the script's arm for family: the lines
 // between the label line `<family>)` and `;;`, their leading tab removed.
@@ -132,7 +137,41 @@ func TestBreakglassAccountRunbook(t *testing.T) {
 			"`/etc/shadow`", "`certlease-breakglass ALL=(ALL) ALL`", "The agent does not read sudoers")
 	})
 	t.Run("password_on_stdin", func(t *testing.T) {
-		htrbWant(t, "the password", sec, "standard input", "`chpasswd`", "never on a command line", "`stty -echo`", "`stty echo`", "offline")
+		htrbWant(t, "the password", sec, "standard input", "`chpasswd`", "never on a command line", "with echo off", "offline")
+	})
+	t.Run("invocation", func(t *testing.T) {
+		// The blocks rely on being run as a file under sh -eu: pasted into
+		// a shell, read takes the next pasted line and exit ends the shell.
+		if !strings.Contains(sec, "\n```sh\n"+bgaInvocation+"\n```\n") {
+			t.Errorf("the section has no fenced block holding exactly %q", bgaInvocation)
+		}
+		htrbWant(t, "the invocation", sec, "as the file `breakglass-account.sh`", "run it as root", "Do not paste a block into a shell", "UNVERIFIED: the terminal path")
+	})
+	t.Run("fail_closed", func(t *testing.T) {
+		// Each block stops at its first failure even without set -e: every
+		// line that can fail ends in || exit 1, the read in || : (so that
+		// echo comes back on), and the sudoers file moves into place only
+		// through visudo -cf && chmod && mv.
+		for _, fam := range bgaFamilies {
+			block := bgaBlock(t, sec, fam)
+			var visudo bool
+			for _, l := range block {
+				switch {
+				case strings.HasPrefix(l, "name="), l == "unset password", strings.HasPrefix(l, "if [ -t 0 ]; then "):
+				case l == "IFS= read -r password || :":
+				case strings.HasPrefix(l, "visudo -cf "):
+					visudo = strings.Contains(l, " && chmod 0440 ") && strings.Contains(l, " && mv ") && strings.HasSuffix(l, " || exit 1")
+				case !strings.HasSuffix(l, " || exit 1"):
+					t.Errorf("the block breakglass-account %s: the line %q does not end in || exit 1", fam, l)
+				}
+			}
+			if !visudo {
+				t.Errorf("the block breakglass-account %s has no line visudo -cf ... && chmod 0440 ... && mv ... || exit 1", fam)
+			}
+			if !slices.Contains(block, `test -n "$password" || exit 1`) {
+				t.Errorf("the block breakglass-account %s does not stop on an empty password", fam)
+			}
+		}
 	})
 	t.Run("sudo_install", func(t *testing.T) {
 		htrbWant(t, "the sudo install", sec, "`apt-get install sudo`", "`dnf install sudo`", "`apk add sudo`", "`pacman -S sudo`")
