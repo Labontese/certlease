@@ -296,9 +296,10 @@ func TestDistroBreakglass(t *testing.T) {
 	// A certificate for the principal breakglass under the break-glass
 	// profile, signed by the user CA instead of the break-glass key.
 	userSubject, userKey := newSubject(t)
-	now := time.Now()
+	// The kbg1 key ID's issuance time is the request's Now (cert.Build).
+	now := time.Now().Add(-time.Minute)
 	uc, err := cert.Build(cert.Request{Profile: cert.BreakglassProfile(), Subject: userSubject, Principals: []string{cert.BreakglassPrincipal},
-		Now: now.Add(-time.Minute), ValidFor: 30 * time.Minute, Serial: 77,
+		Now: now, ValidFor: 30 * time.Minute, Serial: 77,
 		BreakglassKeyID: cert.BreakglassKeyID{Operator: "distro", At: uint64(now.Unix()), Serial: 77}}, h.w.user, rand.Reader) //nolint:gosec // G115: the clock is after 1970
 	if err != nil {
 		t.Fatal(err)
