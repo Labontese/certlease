@@ -3,21 +3,22 @@ phase: 03-linux-agent-and-revocation
 plan: 14
 subsystem: agent
 tags: [break-glass, sshd, match-block, e2e, distro]
-status: in-progress
+status: complete
 requires: [03-13c]
-provides: [TestBreakglassSSHDFacts with its PASS check, in the e2e-keyrotation job since P10 (owner decision 2026-12-24; before that in the main e2e lane), B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8), TestBreakglassMatch with its PASS check in the e2e-keyrotation job, BREAK-01 end to end on both OpenSSH builds with the signer and server stopped, configurations A and B, the main files corrupted, a FIDO key through breakglass sign --agent-key, replacement and removal, and the FACT that sshd -T -C reports the block's AuthorizedKeysCommand none (B9), TestDistroBreakglass in every e2e-distro job with its PASS check, test/distro/breakglass-account.sh, and host-setup.md's break-glass account section held to the script by TestBreakglassAccountRunbook (B10)]
+provides: [TestBreakglassSSHDFacts with its PASS check, in the e2e-keyrotation job since P10 (owner decision 2026-12-24; before that in the main e2e lane), B1's FACT lines for both OpenSSH builds, the bundle's optional breakglass field (B2), the break-glass key in the installation's key set and never online in the signer and audit (B3), the kbg1 key ID and the break-glass profile (B4), sk (FIDO) break-glass keys signed only under the break-glass profile and proven with sk-dummy on both OpenSSH builds (Bsk), trust.SigningIdentity and every key comparison of trust, the signer, krl and audit taking an sk key as the plain key over its point (Bsk fix round), audit's install and generation checks matching the signer's and cert.CheckSubjectKey and the probe key's checks by signing identity (Bsk review fix round), the three break-glass files in every rendered generation with their classes, intersection and rollback (B6a), the drop-in's break-glass Match block and the account guard (B6b), the break-glass account check in the heartbeat's breakglass object, the preflight and check line and host status's note and alert (B7), certlease breakglass init and sign, the offline break-glass key and certificates through internal/breakglass, the only caller of the break-glass profile (B5), root sign --breakglass-key and --breakglass-remove at genesis and in successors (B8), TestBreakglassMatch with its PASS check in the e2e-keyrotation job, BREAK-01 end to end on both OpenSSH builds with the signer and server stopped, configurations A and B, the main files corrupted, a FIDO key through breakglass sign --agent-key, replacement and removal, and the FACT that sshd -T -C reports the block's AuthorizedKeysCommand none (B9), TestDistroBreakglass in every e2e-distro job with its PASS check, test/distro/breakglass-account.sh, and host-setup.md's break-glass account section held to the script by TestBreakglassAccountRunbook (B10), docs/runbooks/break-glass.md with its add, replace and remove sections pinned in TestRootCeremonyPolicyChecks, the break-glass lines of root-ceremony.md and the transcript template, and break-glass in the CLI reference, the format registry, custody.md, ADR 0009, ADR 0013 and CONTRIBUTING.md's e2e-keyrotation rows (B11), BREAK-01 complete]
 affects: [03-15, 03-16]
-requirements-completed: []
+requirements-completed: [BREAK-01]
 actuals:
-  tasks: 12        # B1, B2, B3, B4, B6a, Bsk, B6b, B7, B5 and B8 merged (#175, #177, #178, #176, #179, #186, #185, #187, #188); B9 and B10 in P10, open
-  commits: 59      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 12 (B9's test, B10's test and its runbook, the first record, the distro fix, the review fix round's e2e test, distro test, runbook and record, the Q3 step's distro fix, the move to the e2e-keyrotation job, and its record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
+  tasks: 13        # B1, B2, B3, B4, B6a, Bsk, B6b, B7, B5, B8, B9 and B10 merged (#175, #177, #178, #176, #179, #186, #185, #187, #188, #189); B11 in P11
+  commits: 63      # P1's 6, counted as P1 recorded them, P6's 7 (B6a RED, B6a GREEN, the lint fix, the first record, and the fix round's test, fix and record), P5's 9 (Bsk RED, Bsk GREEN, the first record, the fix round's test, fix and record, and the review fix round's test, fix and record), P7's 11 as its section names them, P8's 9 on its merged branch (B7 RED, B7 GREEN, the first record, the capslock baseline and its record, and the fix round's two tests, fix and record), P9's 5 on its merged branch (B5 RED, B5 GREEN, B8 RED, B8 GREEN and its record), and P10's 12 (B9's test, B10's test and its runbook, the first record, the distro fix, the review fix round's e2e test, distro test, runbook and record, the Q3 step's distro fix, the move to the e2e-keyrotation job, and its record) on its merged branch, head 21329db, and P11's 4 (the runbook and its pins, the reference docs, the ADRs with CONTRIBUTING.md and the heartbeat comment, and this record); P2's, P3's and P4's commits were squash-merged before their sections were recorded and are not counted here
 plan_head_before: 459919579922c980e08297251e20115e86b1fcdd
 ---
 
 # Phase 03 Plan 14: the break-glass CA Summary
 
 The plan runs in twelve slices in eleven pull requests, merged in the order P1 to P11 (see
-the plan's "Slices and order"). 03-14 stays open until B11 (P11), which completes BREAK-01.
+the plan's "Slices and order"). B11 (P11) completes 03-14 and BREAK-01 ("Completion of
+03-14" at the end).
 
 The owner's decisions of 2026-12-19 (the plan's "Owner decisions (2026-12-19)"): the
 emergency account comes from the agent's flag `--breakglass-account` (default
@@ -2626,7 +2627,7 @@ The staged scan exited 0 before every commit.
 **Changed lines** against 4620219, without `.planning`: 18 files, 2081 insertions and 14
 deletions.
 
-## B9: TestBreakglassMatch, BREAK-01 end to end on both builds (P10)
+## B9: TestBreakglassMatch, BREAK-01 end to end on both builds (P10, #189)
 
 Base: `9c477dae5a23d7df60664f278939f1108bb9cf2e` (main after #188). Branch `p03/14-p10-e2e`,
 shared with B10. Light slice: the test and the workflow change in one commit (9b9e3c8). No
@@ -2771,7 +2772,7 @@ block CA list, through the replacement's intermediate, and a missing block princ
 the owner decision of 2026-12-22 (the FACT above); B5's FIDO path through `--agent-key`; B8's
 successor with `--breakglass-key` from `breakglass init`, installed and applied by the agent.
 
-## B10: TestDistroBreakglass on the seven images, the account script and its runbook (P10)
+## B10: TestDistroBreakglass on the seven images, the account script and its runbook (P10, #189)
 
 Base and branch as B9's. Light slice: the test, script and workflow in one commit (68d370d),
 the runbook section and its test in another (50dc0d6). No product code changed.
@@ -2878,7 +2879,7 @@ The script and the runbook name no PAM setting, since no image needed one.
   lane before it).
 - Still in the backlog (B7): sudoers is not read by the account check.
 
-## P10: review fix round (orchestrator decision 2026-12-24)
+## P10 (#189): review fix round (orchestrator decision 2026-12-24)
 
 One reviewer read 49ec26d and found no high and three mediums. All three are fixed, with no
 product code and the same file list.
@@ -2952,7 +2953,7 @@ Local runs on this round's commits:
   issues, and so did `--build-tags e2edistro` over test/distro. With `--build-tags e2e` it
   reports nothing in breakglass_test.go.
 
-## P10: CI on the review fix round, and the move to the e2e-keyrotation job (owner decision 2026-12-24)
+## P10 (#189): CI on the review fix round, and the move to the e2e-keyrotation job (owner decision 2026-12-24)
 
 **CI on 3622829.**
 - Main e2e lane, 9.5p1: the job took 15 min 6 s, 6 s over the plan's 15-minute stop line
@@ -3039,7 +3040,7 @@ describes the step as P1 added it.
   `--build-tags e2e` it reports the same 18 linux issues in other e2e files, none in
   breakglass_test.go.
 
-## P10: verification before the push (B9 and B10)
+## P10 (#189): verification before the push (B9 and B10)
 
 - Race runs (`go test -race -count=1 -timeout 15m`): ./cmd/certlease/ passed in 358.4 s, and
   TestBreakglassAccountRunbook, TestProbeAccountRunbook and TestHostTrustRunbooks again after
@@ -3073,3 +3074,234 @@ The staged scan exited 0 before every commit.
 deletions after the move (1718 and 7 after the review fix round, 1595 and 7 before the distro
 fix). The eight new deletions are the main lane's break-glass PASS step (six lines, which P1
 added) and the e2e-keyrotation job's two changed lines.
+
+## B11: the break-glass runbook and completion (P11)
+
+Base: `9e29daa59ed49a053dc8723aef35d274c159728c` (main after #189). Branch `p03/14-p11-docs`.
+Light slice: docs and pins only, in three commits and this record. No production Go code
+changes; the one Go file outside the tests is a package comment.
+
+**What changed.**
+- docs/runbooks/break-glass.md (new), the operator's procedure from start to end:
+  - how it works, and what CI runs (TestBreakglassSSHDFacts, TestBreakglassMatch,
+    TestDistroBreakglass, TestCeremonyGolden, TestRootCeremonyPolicyChecks);
+  - before the first break-glass bundle: every signer, server, agent with its fetcher and
+    CLI on a build that contains 9e29daa, upgraded signer and server first, then agents with
+    their fetchers, then CLIs, and how to check each component's build (below);
+  - creating the key: `certlease breakglass init` (software custody, age-encrypted file and
+    `breakglass.pub`), or a FIDO (`ed25519-sk`) or PIV key used through ssh-agent, with the
+    custody each takes;
+  - storing it: the key file, its passphrase and the account's sudo password offline, never
+    on a networked machine or in a repository (T-03-522);
+  - adding, replacing and removing the key, each a successor-signing section: `root sign`
+    with `--breakglass-key` or `--breakglass-remove`, 03-14b's checklist with the
+    break-glass change line and the summary's key line verbatim from B8's goldens, the
+    transcript row, `trust verify --prev` and the install;
+  - the host side: host-setup.md's "The break-glass account", the agent's
+    `--breakglass-account`, and the check line and host status note to read;
+  - using it: an operator key, `certlease breakglass sign` with `--key` or `--agent-key`,
+    its printed fields and its refusal codes, `ssh` with the certificate, then `sudo`;
+  - the paper log: who, when, which host, key ID, serial, and the CA fingerprint from sshd's
+    `Accepted publickey` line;
+  - limits: a leaked key is stopped only by a root ceremony (the signer refuses to revoke it,
+    `key_is_ca_of_this_installation`); removing the agent's state directory removes
+    break-glass (T-03-88's residual); no online record in Phase 3 (BREAK-02, Phase 5);
+    sudoers is not read (B7's backlog); one principal for every host; and the UNVERIFIED
+    list below.
+- docs/runbooks/root-ceremony.md: genesis step 4 compares the break-glass line with the
+  fingerprint on paper; the rotation and policy-change step 3 checklists gain "The
+  break-glass line" (`Break-glass key change: unchanged`, the summary's key line as at the
+  previous ceremony).
+- docs/runbooks/ceremony-transcript-template.md: the break-glass key row (the fingerprint
+  on paper, the change line and the summary's key line, compared by a second person).
+- cmd/certlease/runbook_test.go: seven `successorSigningSections` entries and seven
+  `policyCheckPrefixes` (below).
+- docs/cli-reference.md: `breakglass init` and `breakglass sign` (both key kinds,
+  `--agent-key`, every flag as `-h` prints it); root sign's `--breakglass-key` and
+  `--breakglass-remove`; trust verify's break-glass lines; host status's note and alert;
+  the agent's `--breakglass-account` on run, apply, preflight and check, and the preflight
+  and check line.
+- docs/format-registry.md: break-glass in the intro, and `certlease-breakglass` among the
+  reserved names (`account_reserved`, `breakglass_account_mapped`).
+- docs/security/custody.md: "Break-glass key (03-14)", the custody rule, the software
+  banners, `breakglass_custody_mismatch`, and the key never online.
+- ADR 0013's "Built today" now says the break-glass CA is built; ADR 0009's break-glass
+  clause says what the agent renders. The rest of ADR 0009's sentence (the log-key and
+  ops-key rotations "still open") is not this slice's and is unchanged, although both
+  rotations exist since 03-13b and 03-13c.
+- CONTRIBUTING.md's two e2e-keyrotation rows: the five tests and the tags
+  `e2e e2ekeyrotation e2ebreakglass` (P10's backlog item).
+- internal/agent/heartbeat/heartbeat.go: the package comment no longer reads
+  "03-14 adds"; it says that breakglass follows probe_detail's rule.
+
+**Version check, per component**, as the runbook gives it. `certlease version` and
+`certlease-signer version` print the module version, the revision and its time
+(cmd/certlease/version.go, cmd/certlease-signer/commands.go); `certlease-agent version`
+prints the module version and the revision (cmd/certlease-agent/commands.go); host status's
+AGENT column is the heartbeat's `agent_version` with no revision
+(internal/agent/apply/status.go). certlease-server and certlease-agent-fetch have no
+version command and report no version: the runbook says so and has the operator compare
+`sha256sum` with the recorded `SHA256SUMS` (signer-install.md). The revision is tested with
+`git merge-base --is-ancestor 9e29daa <revision>`. No test runs the check (UNVERIFIED).
+
+**Pins.** `successorSigningSections` gains `genesis_step_4_breakglass`,
+`rotation_step_3_breakglass`, `change_the_policy_breakglass_item`,
+`transcript_template_breakglass`, `breakglass_add_sign`, `breakglass_replace_sign` and
+`breakglass_remove_sign` (the last three with 03-14b's checks through `caChecks`).
+`policyCheckPrefixes` gains the four `Break-glass key change:` forms, `Break-glass key:
+none`, `Break-glass key: SHA256:` and the software warning, so each must be quoted by a
+pinned section and by a golden. Each pin was checked by deleting its text locally, running
+TestRootCeremonyPolicyChecks, and restoring the file (sha256 equal before and after; never
+committed):
+- the genesis paragraph: `--- FAIL: TestRootCeremonyPolicyChecks/genesis_step_4_breakglass`,
+  missing `Break-glass key: none`;
+- the rotation bullet: `rotation_step_3_breakglass`, missing
+  `Break-glass key change: unchanged`;
+- the policy bullet: `change_the_policy_breakglass_item`, marker
+  `- **The break-glass line.**` occurs 0 times, want 1;
+- the transcript row: `transcript_template_breakglass`, missing
+  `` Break-glass key: the fingerprint `breakglass init` printed ``;
+- the add, replace and remove sections' change lines: `breakglass_add_sign`,
+  `breakglass_replace_sign` and `breakglass_remove_sign` each missing its line, and
+  `output_prefixes`: no section quotes `Break-glass key change: ADDED SHA256:`,
+  `... CHANGED SHA256:` or `... REMOVED SHA256:`;
+- both root-ceremony bullets: `output_prefixes`: no section quotes
+  `Break-glass key change: unchanged`;
+- the warning line: `breakglass_add_sign` missing it, and `output_prefixes`: no section
+  quotes `WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on
+  offline media`.
+
+The first run of the policy bullet's entry failed on the test's own setup (no end line after
+the marker, since the bullet is the window's last); the entry runs to the end of step 3.
+
+**Hand-offs**, where they are newer than the plan's B11 text:
+- e2e-keyrotation (owner decision 2026-12-24): the runbook and CONTRIBUTING.md name that job
+  for TestBreakglassSSHDFacts and TestBreakglassMatch, not the main e2e lane.
+- B6b: preflight and check take `--breakglass-account` too, and the block has three login
+  lines (`AuthenticationMethods publickey`, `AuthorizedKeysFile none`,
+  `AuthorizedKeysCommand none`).
+- B7: the texts are `break-glass: -`, `break-glass: usable, account <a>` and
+  `break-glass: configured: NOT USABLE (<codes>), account <a>`; host status prints
+  `<host>: break-glass: <text>` and the alert `break-glass: not usable`.
+- B5 and B8: `root sign` has no account flag (the account is the agent's, owner decision Q1);
+  the summary and change lines are B8's goldens.
+- The brief: the paper log carries the CA fingerprint as well as the plan's five fields; the
+  upgrade order is signer and server, then agents with their fetchers, then CLIs, a finer
+  form of the plan's "servers before agents".
+
+**Deviations.** Two files outside the plan's list, both named by the brief: CONTRIBUTING.md
+(its e2e-keyrotation rows only) and heartbeat.go (its comment only).
+
+**What stays open.**
+- The real-host drill (03-16): break-glass on real hosts with the server down, a real
+  offline machine, and real FIDO and PIV keys.
+- UNVERIFIED in the runbook: PAM faillock and other lockout modules on the account; sudo
+  through LDAP, SSSD or PAM sudo modules; sshd under an enforcing SELinux policy; OpenSSH
+  versions outside CI; the version check on a real installation; where each real host keeps
+  sshd's log; the removal of a state directory (not run by a test); every step on a real
+  host and offline machine.
+- Backlog: sudoers is not read (B7); the main e2e lane's length (P10).
+
+**Verify.** The plan's B11 verify, run as written, exited 0:
+`go test -race -count=1 -timeout 15m ./cmd/certlease/` passed in 466.2 s, and no doc,
+comment or test under internal, cmd or docs matches the four patterns. TestBreakglassAccountRunbook
+runs in that package. `go vet ./internal/agent/heartbeat/` was clean and gofmt listed nothing.
+Race runs: ./internal/agent/heartbeat/ (1.1 s), ./internal/tlog/ (TestFormatRegistry, 4.3 s),
+./internal/custodytext/ (custody.md, 1.0 s), ./internal/cert/ (9.7 s) and ./internal/wire/
+(9.8 s), the last two because they walk the module's Go files, passed. ./internal/agent/apply/
+(host-setup.md, unchanged) timed out at 15 min on its first run, which ran beside the
+./cmd/certlease/ run (in TestSpoolWindow, not a break-glass test), and passed alone in 760.2 s
+on its one rerun. golangci-lint v2.14.0 for GOOS=linux, windows and darwin over ./cmd/certlease/ and
+./internal/agent/heartbeat/: 0 issues each.
+
+**Staged diffs.** Every staged file was read in full with `git diff --cached`, one file per call,
+after its last edit and before each commit:
+- break-glass.md, root-ceremony.md, ceremony-transcript-template.md and runbook_test.go for
+  7677900;
+- cli-reference.md, format-registry.md and custody.md for 1891fee;
+- CONTRIBUTING.md, heartbeat.go, ADR 0013 and ADR 0009 for b82bb78;
+- 03-14-SUMMARY.md, ROADMAP.md, STATE.md and REQUIREMENTS.md for this record.
+
+The staged scan exited 0 before every commit.
+
+**Changed lines** against 9e29daa, without `.planning`: 11 files, 625 insertions and 19
+deletions.
+
+## Completion of 03-14
+
+**CI on #189's merged head (21329db), recorded here** because P10's record ends before it:
+all 33 checks passed. e2e-keyrotation printed `--- PASS:` for TestBreakglassSSHDFacts (6.00 s
+and 3.97 s), TestBreakglassMatch (39.10 s and 37.72 s), TestEmergencyCARotation,
+TestLogKeyRotation and TestOpsKeyRotation on 9.5p1 and 10.5p1. All seven e2e-distro jobs
+printed `--- PASS: TestDistroBreakglass (`. On Alpine the Q3 line read: a password and
+keyboard-interactive for certlease-breakglass refused after `[none]`, for deploy a password
+refused after `[none password]`, and keyboard-interactive for deploy ended in `ssh: unexpected
+message type 51 (expected 60)`, which the step records and does not assert.
+
+**The must_haves truths, and where each is proven.** "build-test" is CI's unit-test job.
+1. Planned out on 2026-12-19 against 4599195, with D-13, BREAK-01, the intersection rule
+   and the swap timing unchanged: the plan itself; B6a's intersection tests
+   (TestIntermediate, TestRollbackBreakglass) and B9 keep the swap timing (build-test,
+   e2e-keyrotation).
+2. With the server and signer down, a break-glass certificate logs in to the emergency
+   account on both builds and the seven images, and is refused for every other account; a
+   user-CA certificate is refused for the account: TestBreakglassMatch (configurations A and
+   B) and TestBreakglassSSHDFacts in e2e-keyrotation (9.5p1, 10.5p1), TestDistroBreakglass in
+   all seven e2e-distro jobs.
+3. A corrupt or missing main KRL or a bad main CA line does not lock the account out, and
+   the main CA list never holds the break-glass CA: TestBreakglassSSHDFacts and
+   TestBreakglassMatch (e2e-keyrotation), TestDistroBreakglass (e2e-distro), and
+   TestRenderBreakglass (build-test).
+4. Only a root-signed bundle adds, replaces or removes the CA; one account, never uid 0, the
+   probe account or a directory-granted one, certificate only; the key equals no other key
+   and the signer refuses a bundle that says otherwise: TestBundleBreakglass,
+   TestBuildSuccessorBreakglass and TestBreakglassAdminKeys (internal/trust),
+   TestInstallBundleBreakglass, TestPolicyAdminsBreakglass, TestDirectoryReservedBreakglass and
+   TestBreakglassHistory (internal/signer), TestInstallationKeysBreakglass (internal/krl),
+   TestVerifyBreakglass (internal/audit), TestDropInBreakglass and TestApplyBreakglass with
+   the account guard (internal/agent/apply), TestRootSignBreakglass (cmd/certlease), all in
+   build-test; the Q3 lines in TestBreakglassMatch (e2e-keyrotation) and
+   TestDistroBreakglass (e2e-distro).
+5. The files change only through the two-step swap with the intersection rule, a widening
+   waits LoginGraceTime plus 30 s, and no crash point leaves the drop-in naming a missing
+   file: TestApplyBreakglass, TestIntermediate and TestRollbackBreakglass (build-test);
+   the replacement's intermediate and wait in TestBreakglassMatch (e2e-keyrotation).
+6. The agent reports configured or usable and omits the report without a CA, and host
+   status shows each and `-`: TestBreakglassAccount, TestHeartbeatBreakglass,
+   TestBreakglassLine and TestRenderHostsStatusBreakglass (build-test); check's line in
+   TestBreakglassMatch (e2e-keyrotation); the codes on the seven images in
+   TestDistroBreakglass (e2e-distro).
+7. breakglass sign issues a kbg1 certificate with principal breakglass, permit-pty only and
+   at most 1 h, only under the bundle's key and custody, and ParseKeyID refuses kbg1:
+   TestBreakglassSign and TestBreakglassInit (cmd/certlease), TestBuildBreakglass,
+   TestKeyIDBreakglass, TestBreakglassProfileGuard and TestBreakglassPrincipalReserved
+   (internal/cert), all in build-test; `--agent-key` with an sk key in TestBreakglassMatch
+   (e2e-keyrotation).
+8. The owner's decisions of 2026-12-19 hold: the agent flag and its guard
+   (TestBreakglassAccountFlag, TestDropInBreakglass, build-test), FIDO keys (Bsk's tests and
+   the sk-dummy legs of TestBreakglassSSHDFacts and TestBreakglassMatch), the Q3 lines
+   (TestBreakglassMatch, TestDistroBreakglass), and the full process for B4 and B6b (their
+   sections above).
+
+**Deviation, by owner decision 2026-12-24.** The plan's success line and CI text place the
+break-glass e2e tests in the main e2e lane. They run in the e2e-keyrotation job (P10's move,
+ee83a13), whose PASS loop requires TestBreakglassSSHDFacts and TestBreakglassMatch on both
+builds; the success line is met there, by the readings above.
+
+**Threat rows.** Mitigated, each by the slices the plan names: T-03-87 (truths 2 and 3),
+T-03-88 (truth 3; residual, accepted: removing the agent's state directory, in the runbook's
+limits), T-03-89 (offline custody, B5, Bsk and the runbook's storage section), T-03-90
+(truth 4), T-03-91 (truth 6; residual: sudoers, backlog), T-03-260 (truth 5), T-03-516
+(the custody rules, B2 and Bsk), T-03-517 (truth 7), T-03-518 (truth 4, B3), T-03-519 (truth
+5, B6b), T-03-520 (the Q3 lines), T-03-522 (`breakglass init` and the runbook's storage
+section), T-03-524 (the account guard), T-03-525 (strict decode and the runbook's upgrade
+rule and version check), T-03-SC (go.mod and go.sum unchanged in every slice). Accepted:
+T-03-521 (sshd's log and the paper log; BREAK-02 in Phase 5) and T-03-523 (the heartbeat is
+the host's claim; 03-16's drill).
+
+**UNVERIFIED** at completion: break-glass on real hosts with the server down, on a real
+offline machine and with real FIDO and PIV keys (03-16's drill); PAM faillock and other
+lockout modules; sudo through LDAP, SSSD or PAM modules; enforcing SELinux; OpenSSH versions
+outside CI; the runbook's version check on a real installation.
+
+BREAK-01 is complete, verified in CI; the real-host drill is in 03-16.

@@ -3,8 +3,8 @@ gsd_state_version: "1.0"
 current_phase: 03
 current_phase_name: Linux Agent and Revocation
 status: executing
-stopped_at: "03-14-PLAN.md: P1 to P9 merged (B1, the sshd facts for a break-glass Match block, #175; B4, the kbg1 key ID and the break-glass profile, #176; B2, the bundle's optional break-glass key, #177; B3, the break-glass key in the installation's key set and never online in the signer and audit, also for break-glass keys of earlier bundles, #178; B6a, the three break-glass files in every rendered generation, #179; B6b, the drop-in's Match block and the account guard, #185; Bsk, sk (FIDO) break-glass keys proven with sk-dummy on both OpenSSH builds, #186; B7, the break-glass account check in the heartbeat, preflight, check and host status, #187; B5, certlease breakglass init and sign, and B8, root sign --breakglass-key and --breakglass-remove, #188). P10 open: slices B9, TestBreakglassMatch end to end on both OpenSSH builds, and B10, TestDistroBreakglass on the seven images with the account script and its runbook section (03-14-SUMMARY, B9 and B10). Next: P11, slice B11, the break-glass runbook and completion. 03-13c is complete (O9 and O10 merged, #173), and KEY-08 is complete; 03-13d moved to Phase 6 on 2026-12-17; 03-14 stays open until B11 (P11), which completes BREAK-01"
-last_updated: "2026-12-24T00:55:00.000Z"
+stopped_at: "03-14-PLAN.md complete: P1 to P10 merged (B1, the sshd facts for a break-glass Match block, #175; B4, the kbg1 key ID and the break-glass profile, #176; B2, the bundle's optional break-glass key, #177; B3, the break-glass key in the installation's key set and never online in the signer and audit, also for break-glass keys of earlier bundles, #178; B6a, the three break-glass files in every rendered generation, #179; B6b, the drop-in's Match block and the account guard, #185; Bsk, sk (FIDO) break-glass keys proven with sk-dummy on both OpenSSH builds, #186; B7, the break-glass account check in the heartbeat, preflight, check and host status, #187; B5, certlease breakglass init and sign, and B8, root sign --breakglass-key and --breakglass-remove, #188; B9, TestBreakglassMatch end to end on both OpenSSH builds, and B10, TestDistroBreakglass on the seven images with the account script and its runbook section, #189). 03-14 complete: P11, slice B11, the break-glass runbook and completion, in one pull request not yet merged (03-14-SUMMARY, B11 and Completion of 03-14). BREAK-01 is complete, verified in CI; the real-host drill is in 03-16. Next: 03-15-PLAN.md (Wave 46), the D-01 checkpoint, rehearsal and the owner's real offline v4 ceremony. 03-13c is complete (O9 and O10 merged, #173), and KEY-08 is complete; 03-13d moved to Phase 6 on 2026-12-17"
+last_updated: "2026-12-24T09:02:17.000Z"
 last_activity: 2026-10-24
 last_activity_desc: Phase 03 execution started
 state_head: cd1c98795c963feba8894048b12d113b32caecb8
@@ -12,7 +12,7 @@ progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 84
-  completed_plans: 80
+  completed_plans: 81
   percent: 17
 ---
 
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-10-04)
 ## Current Position
 
 Phase: 03 (Linux Agent and Revocation) — EXECUTING
-Plan: 45 of 49
+Plan: 46 of 49
 Status: Ready to execute
 Last activity: 2026-10-24 — Phase 03 execution started
 
