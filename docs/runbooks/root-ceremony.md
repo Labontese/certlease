@@ -224,6 +224,12 @@ These two checks run in CI (TestCeremonyGolden, TestSummaryGolden and
 TestRootCeremonyPolicyChecks, 03-14b; TestAuditLoginAcrossPolicyChange,
 e2e, real binaries) and are UNVERIFIED in a real ceremony.
 
+Also compare the break-glass line. It reads `Break-glass key: none`
+unless the ceremony adds a break-glass key with `--breakglass-key`
+([break-glass.md](break-glass.md)); then it names that key, whose
+fingerprint must equal the one on paper from `breakglass init`. (Run in
+CI: TestCeremonyGolden; UNVERIFIED in a real ceremony.)
+
 Then type the hash
 prefix. `root sign` prints the `SOFTWARE ROOT:` banner and appends the
 signatures to `bundle.json.sigs` and `policy.json.sigs`. If it stops after
@@ -406,6 +412,11 @@ apply the same rule (`trust.VerifySuccessor`):
      agreed rotation. Any `CA <role> gen` line means the ceremony is not
      what was agreed: answer no (a CA rotation follows
      docs/runbooks/ca-rotation.md).
+   - **The break-glass line.** After the log and ops key lines,
+     `Break-glass key change: unchanged`, and the summary's
+     `Break-glass key:` line names the key in force, or `none`, as at the
+     previous ceremony. Any other break-glass line means answer no (a
+     break-glass change follows [break-glass.md](break-glass.md)).
 
    A ceremony that both rotates the roots and changes the policy (03-15's
    v4) follows the section written for it. That section compares the new
@@ -724,6 +735,11 @@ You need everything from [What you need](#what-you-need), plus:
      `Root set: unchanged`. Any `CA <role> gen` line means the ceremony is
      not what was agreed: answer no (a CA rotation follows
      docs/runbooks/ca-rotation.md).
+   - **The break-glass line.** After the log and ops key lines,
+     `Break-glass key change: unchanged`, and the summary's
+     `Break-glass key:` line names the key in force, or `none`, as at the
+     previous ceremony. Any other break-glass line means answer no (a
+     break-glass change follows [break-glass.md](break-glass.md)).
 
    A ceremony that both rotates the roots and changes the policy (03-15's
    v4) follows the section written for it. That section compares the new

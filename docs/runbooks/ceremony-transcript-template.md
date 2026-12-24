@@ -24,6 +24,7 @@ transcript. Nothing below is secret, but the storage section is private.
 | CA emergency: role, the retired fingerprint and, for a prepared key, the new active fingerprint as read from the signer console by <name>, who did not run prepare | |
 | Log key rotation: the new log key fingerprint as read from the signer console by <name>, who did not run prepare; and the old and new fingerprints and the new origin on the `Log key change: CHANGED` line of `root sign`, as read by <name> | |
 | Ops key rotation: the new ops key fingerprint as read from the signer console by <name>, who did not run prepare; and the old and new fingerprints on the `Ops key change: CHANGED` line of `root sign`, as read by <name> | |
+| Break-glass key: the fingerprint `breakglass init` printed (or `ssh-add -l` showed for a FIDO or PIV key), as written on paper by <name>; and the `Break-glass key change:` line of `root sign` (ADDED, CHANGED or REMOVED, with its fingerprints) and the summary's `Break-glass key:` line, as read by <name>, who compares them with the paper (break-glass.md) | |
 
 For a policy change, every custodian takes the changed field names from the
 `Agreed policy change` row and checks every value in the policy block of `root sign --prev`

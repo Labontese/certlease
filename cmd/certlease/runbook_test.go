@@ -304,6 +304,33 @@ func successorSigningSections() []*signingSection {
 			want: []string{"successor_pop", "CHANGED"}},
 		{id: "machine_identities_pop", file: "machine-identities.md", section: "Renewal needs pop.machines",
 			want: []string{"machines=true", "CHANGED"}},
+		// The break-glass key (03-14): the break-glass line in every
+		// root-ceremony.md signing and the transcript, and the three
+		// successor signings of break-glass.md, each with the checks of
+		// every successor signing, the break-glass line of its change and
+		// the summary's key line.
+		{id: "genesis_step_4_breakglass", file: "root-ceremony.md", section: "4. Sign with root A",
+			want: []string{"Break-glass key: none", "`--breakglass-key`", "on paper from `breakglass init`"}},
+		{id: "rotation_step_3_breakglass", file: "root-ceremony.md", section: "Rotate the roots",
+			start: "3. **Build the successor", end: "4. **Sign with a current root",
+			want: []string{"Break-glass key change: unchanged", "`Break-glass key:` line names the key in force"}},
+		{id: "change_the_policy_breakglass_item", file: "root-ceremony.md", section: "Change the policy", within: step3,
+			start: "- **The break-glass line.**",
+			want:  []string{"Break-glass key change: unchanged", "`Break-glass key:` line names the key in force"}},
+		{id: "transcript_template_breakglass", file: "ceremony-transcript-template.md", section: "Ceremony",
+			want: []string{"Break-glass key: the fingerprint `breakglass init` printed", "the `Break-glass key change:` line of `root sign`"}},
+		{id: "breakglass_add_sign", file: "break-glass.md", section: "Add the break-glass key",
+			want: caChecks("Break-glass key change: ADDED SHA256:<new> <alg> custody=<custody>", "CA entries: unchanged",
+				"Log key change: unchanged", "Ops key change: unchanged", "Break-glass key: SHA256:<new> <alg> custody=<custody>",
+				"WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media",
+				"the one on paper", "`Break-glass key` row")},
+		{id: "breakglass_replace_sign", file: "break-glass.md", section: "Replace the break-glass key",
+			want: caChecks("Break-glass key change: CHANGED SHA256:<old> -> SHA256:<new>", "CA entries: unchanged",
+				"Log key change: unchanged", "Ops key change: unchanged", "Break-glass key: SHA256:<new> <alg> custody=<custody>",
+				"WARNING: SOFTWARE BREAK-GLASS KEY", "names no algorithm or custody", "intermediate generation")},
+		{id: "breakglass_remove_sign", file: "break-glass.md", section: "Remove the break-glass key",
+			want: caChecks("Break-glass key change: REMOVED SHA256:<old>", "CA entries: unchanged",
+				"Log key change: unchanged", "Ops key change: unchanged", "Break-glass key: none")},
 	}
 }
 
@@ -401,6 +428,10 @@ var policyCheckPrefixes = []string{
 	"Log key change: CHANGED ", "Ops key change: unchanged",
 	// The ops-key rotation.
 	"Ops key change: CHANGED ", "Log key change: unchanged",
+	// The break-glass key (03-14).
+	"Break-glass key change: unchanged", "Break-glass key change: ADDED SHA256:", "Break-glass key change: CHANGED SHA256:",
+	"Break-glass key change: REMOVED SHA256:", "Break-glass key: none", "Break-glass key: SHA256:",
+	"WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media",
 }
 
 // TestRootCeremonyPolicyChecks (03-14b, F04, F14): every successor-signing
