@@ -1183,13 +1183,23 @@ func TestBreakglassMatch(t *testing.T) {
 		}
 	})
 	bg1Blob := strings.Fields(bg1Line)[1]
-	mainCAs := map[string][]byte{}
-	var mainCAErr error
-	for who, cur := range map[string]string{"host A": curA, "host B": curB} {
-		data, err := bgRead(filepath.Join(cur, apply.CAFile))
-		mainCAs[who] = data
-		mainCAErr = errors.Join(mainCAErr, err)
+	// The main CA lists are read after the first applies, after the
+	// replacement and after the removal; none may list a break-glass key.
+	type caSnap struct {
+		who, when string
+		data      []byte
+		keys      []string
 	}
+	var mainCAs []caSnap
+	var mainCAErr error
+	snapMainCAs := func(when string, keys ...string) {
+		for _, h := range []struct{ who, cur string }{{"host A", curA}, {"host B", curB}} {
+			data, err := bgRead(filepath.Join(h.cur, apply.CAFile))
+			mainCAs = append(mainCAs, caSnap{h.who, when, data, keys})
+			mainCAErr = errors.Join(mainCAErr, err)
+		}
+	}
+	snapMainCAs("after the first applies", bg1Blob)
 	bgFilesA := map[string][]byte{}
 	var bgFilesAErr error
 	for _, name := range []string{apply.BreakglassCAFile, apply.BreakglassKRLFile, apply.BreakglassPrincipalsFile} {
@@ -1201,9 +1211,14 @@ func TestBreakglassMatch(t *testing.T) {
 		if mainCAErr != nil {
 			t.Fatal(mainCAErr)
 		}
-		for who, data := range mainCAs {
-			if strings.Contains(string(data), bg1Blob) {
-				t.Errorf("%s's main CA list lists the break-glass key:\n%s", who, data)
+		if len(mainCAs) != 6 {
+			t.Fatalf("%d main CA lists read, want 6 (two hosts, three times)", len(mainCAs))
+		}
+		for _, s := range mainCAs {
+			for _, k := range s.keys {
+				if strings.Contains(string(s.data), k) {
+					t.Errorf("%s's main CA list %s lists a break-glass key:\n%s", s.who, s.when, s.data)
+				}
 			}
 		}
 	})
@@ -1216,6 +1231,9 @@ func TestBreakglassMatch(t *testing.T) {
 		}
 		if got := strings.Split(strings.TrimSpace(string(bgFilesA[apply.BreakglassPrincipalsFile])), "\n"); got[len(got)-1] != bgPrincipal {
 			t.Errorf("host A's break-glass principals file ends %q, want %q", got[len(got)-1], bgPrincipal)
+		}
+		if n := len(bgFilesA[apply.BreakglassKRLFile]); n != 0 {
+			t.Errorf("host A's break-glass KRL is %d bytes, want the zero-byte form", n)
 		}
 	})
 
@@ -1355,6 +1373,7 @@ func TestBreakglassMatch(t *testing.T) {
 	}
 	replNew := bgSSH(t, va, src(), runner, bg2Cert...)
 	replOld := bgSSH(t, va, src(), runner, bg1Cert...)
+	snapMainCAs("after the replacement", bg1Blob, bg2Blob)
 	leaf("intermediate_block_ca_list_empty", func(t *testing.T) {
 		if !interHeld {
 			t.Fatalf("current left the intermediate generation %s during its logins", inter)
@@ -1403,7 +1422,18 @@ func TestBreakglassMatch(t *testing.T) {
 			leftOver = append(leftOver, name)
 		}
 	}
+	snapMainCAs("after the removal", bg1Blob, bg2Blob)
+	// The runner gets a main principals file that lists breakglass, so
+	// that after the removal only the main CA list refuses the
+	// certificate; a user-CA certificate, which also carries breakglass,
+	// logs in through that file (the control).
+	aPrinc := filepath.Join(curA, apply.PrincipalsDir, runner)
+	bgWrite(t, aPrinc, []byte(bgPrincipal+"\n"))
 	removed := bgSSH(t, va, src(), runner, bg2Cert...)
+	removedUser := bgSSH(t, va, src(), runner, userCert...)
+	if err := os.Remove(aPrinc); err != nil {
+		t.Fatal(err)
+	}
 	rmCheckCode, rmCheck, rmCheckOut := bgCheck(t, a, runner)
 	leaf("removal_drops_block_and_files", func(t *testing.T) {
 		if dropRemovedErr != nil {
@@ -1417,7 +1447,8 @@ func TestBreakglassMatch(t *testing.T) {
 		}
 	})
 	leaf("removed_key_refused", func(t *testing.T) {
-		want(t, "the removed key's certificate", removed, "refused", va)
+		want(t, "a user-CA certificate for breakglass through the runner's main principals file (the control)", removedUser, "accepted", va)
+		want(t, "the removed key's certificate, with breakglass in the runner's main principals file", removed, "refused", va)
 	})
 	leaf("removal_check_reports_none", func(t *testing.T) {
 		if rmCheck != "break-glass: -" {
