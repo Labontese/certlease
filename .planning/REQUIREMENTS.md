@@ -67,7 +67,7 @@ Requirements for the first public release. Each maps to roadmap phases.
 
 ### Emergency Access (BREAK)
 
-- [ ] **BREAK-01**: An offline break-glass CA, distributed by the agent, can grant login to a dedicated emergency account only
+- [x] **BREAK-01**: An offline break-glass CA, distributed by the agent, can grant login to a dedicated emergency account only
 - [ ] **BREAK-02**: Use of break-glass access is recorded and visible in the audit log / reconciliation
 
 ### Audit & Visibility (VIS)
@@ -206,7 +206,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | REVOKE-02 | Phase 3 | Complete |
 | REVOKE-03 | Phase 3 | Complete |
 | REVOKE-04 | Phase 3 | Pending |
-| BREAK-01 | Phase 3 | Pending |
+| BREAK-01 | Phase 3 | Complete (03-14, verified in CI; the real-host drill is in 03-16) |
 | BREAK-02 | Phase 5 | Pending |
 | VIS-01 | Phase 1 | Complete |
 | VIS-02 | Phase 4 | Pending |

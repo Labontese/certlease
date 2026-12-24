@@ -17,9 +17,9 @@
 // outcomes through last_apply.detail. 03-10b adds probe_detail, the probe
 // self-test's standing code, omitted when empty: a server that predates it
 // refuses a heartbeat that carries it (the decode is strict), so servers
-// are upgraded before agents. 03-14 adds breakglass under the same rule:
-// the emergency account's state, account and problems (Breakglass),
-// omitted while no break-glass CA list is in force.
+// are upgraded before agents. breakglass (Breakglass, 03-14) follows the
+// same rule: the emergency account's state, account and problems, omitted
+// while no break-glass CA list is in force.
 //
 // The package is portable (no build tag): the server and the CLI import
 // it, and so do the Linux-only applier and fetcher. It imports no network

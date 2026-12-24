@@ -31,7 +31,7 @@ A host agent runs as root and edits sshd's trust files. If it applies whatever t
 
 ## Built today
 
-The Linux fetcher and applier exist, with pinning, the signed KRL manifest, `sshd -t`, a self-test and rollback. Break-glass access, the log-key and ops-key rotations and the restore cases of Phase 3 are still open. There is no agent for other platforms.
+The Linux fetcher and applier exist, with pinning, the signed KRL manifest, `sshd -t`, a self-test and rollback. Break-glass access exists (03-14): the agent renders the break-glass CA list, principals file and KRL from the bundle and a Match block for one emergency account ([docs/runbooks/break-glass.md](../runbooks/break-glass.md)). The log-key and ops-key rotations and the restore cases of Phase 3 are still open. There is no agent for other platforms.
 
 ## Sources
 

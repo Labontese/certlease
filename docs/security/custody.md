@@ -229,6 +229,28 @@ root prints a **SOFTWARE ROOT** banner (see
 [docs/runbooks/root-ceremony.md](../runbooks/root-ceremony.md)). `doctor`
 flags it too (plan 01-13).
 
+## Break-glass key (03-14)
+
+The break-glass key is offline, like the roots, and the root-signed
+bundle records its custody under the same rule as a root's: `software`,
+`piv` or `pkcs11` for an Ed25519 or ECDSA P-256 key, and `fido` for an
+`sk-` key, which takes no other custody. `certlease breakglass init` creates a
+`software` key, an age-encrypted file for offline media. Every ceremony
+summary that shows a software break-glass key prints
+`WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media`,
+and `breakglass init` and `breakglass sign --key` print a
+`SOFTWARE BREAK-GLASS KEY:` notice. A `piv`, `pkcs11` or `fido` key
+signs through ssh-agent (`breakglass sign --agent-key`), and
+`breakglass sign --key` refuses a bundle that declares one of them
+(`breakglass_custody_mismatch`). As for roots, a hardware custody is
+declared, not verified: a software key in an agent labelled `piv` cannot
+be told apart. Custody stays with the key: a successor that keeps the
+key cannot relabel it. The key is never online: the signer refuses to
+install a bundle whose break-glass key is one of its stored keys. See
+[docs/runbooks/break-glass.md](../runbooks/break-glass.md); a real FIDO
+or PIV break-glass key is UNVERIFIED (CI uses sk-dummy and an agent-held
+software key).
+
 ## No backend survives a live server compromise as a signing oracle
 
 Every backend above protects the key from being copied. None of them stops

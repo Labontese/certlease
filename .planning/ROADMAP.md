@@ -160,7 +160,7 @@ Plans:
   4. Users connect to enrolled hosts without a TOFU prompt: agents obtain and renew host certificates by proof of possession of the host key, and `sshcm` manages the `@cert-authority` known_hosts line and the revoked host keys list. Machine/automation identities obtain day-scale certificates within role caps.
   5. Admin rotates a CA key with no failed logins (old and new trusted in parallel until heartbeats show every host converged), and with the server down an offline break-glass CA still grants login to the dedicated emergency account and to nothing else.
 
-**Plans:** 45/48 plans executed in 47 waves (03-13d moved to Phase 6 on 2026-12-17, see there). They execute and merge one at a time, each PR through an owner merge gate (01-SKELETON.md "Delivery Protocol", branches `p03/NN-slug`). Plan numbers are identifiers; waves decide order.
+**Plans:** 46/48 plans executed in 47 waves (03-13d moved to Phase 6 on 2026-12-17, see there). They execute and merge one at a time, each PR through an owner merge gate (01-SKELETON.md "Delivery Protocol", branches `p03/NN-slug`). Plan numbers are identifiers; waves decide order.
 
 Plans:
 **Wave 1**
@@ -297,7 +297,7 @@ Plans:
 - [x] 03-13c-PLAN.md — Key rotation, the ops key (D-14, KEY-08): root-signed ops-key rotation, the KRL and the server across it (in ten slices, all done; O1, the builder's ops field, O2, audit verify across an ops-key change, O3, the start publish under the ops key in force, O4, certlease-server across an ops-key change, O5, every signer walk's ops-key rule, O6, install-bundle installs an ops-key change, O7, ca-rotate prepare --role ops, O8, root sign --ops-rotate, O9, TestOpsKeyRotation end to end through certlease-server, and O10, the runbook procedure)
 
 **Wave 45** *(blocked on Wave 44 completion)*
-- [ ] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13) (in twelve slices and eleven pull requests; B1, the sshd facts for a break-glass Match block on both OpenSSH builds, merged in P1 (#175); B2, the bundle's optional break-glass key, merged in P2 (#177); B4, the kbg1 key ID and the break-glass profile, merged in P3 (#176); B3, the break-glass key in the installation's key set and never online, merged in P4 (#178); B6a, the break-glass files in every generation, merged in P6 (#179); Bsk, sk (FIDO) break-glass keys proven with sk-dummy, merged in P5 (#186); B6b, the drop-in's Match block and the account guard, merged in P7 (#185); B7, the break-glass account check and its report, merged in P8 (#187); B5, certlease breakglass init and sign, and B8, root sign --breakglass-key and --breakglass-remove, merged in P9 (#188); B9, TestBreakglassMatch end to end on both OpenSSH builds, and B10, TestDistroBreakglass on the seven images with the account script and its runbook section, in P10, open)
+- [x] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13, BREAK-01) (in twelve slices and eleven pull requests, all done; B1, the sshd facts for a break-glass Match block on both OpenSSH builds, merged in P1 (#175); B2, the bundle's optional break-glass key, merged in P2 (#177); B4, the kbg1 key ID and the break-glass profile, merged in P3 (#176); B3, the break-glass key in the installation's key set and never online, merged in P4 (#178); B6a, the break-glass files in every generation, merged in P6 (#179); Bsk, sk (FIDO) break-glass keys proven with sk-dummy, merged in P5 (#186); B6b, the drop-in's Match block and the account guard, merged in P7 (#185); B7, the break-glass account check and its report, merged in P8 (#187); B5, certlease breakglass init and sign, and B8, root sign --breakglass-key and --breakglass-remove, merged in P9 (#188); B9, TestBreakglassMatch end to end on both OpenSSH builds, and B10, TestDistroBreakglass on the seven images with the account script and its runbook section, merged in P10 (#189); and B11, the break-glass runbook and completion, in P11)
 
 **Wave 46** *(blocked on Wave 45 completion)*
 - [ ] 03-15-PLAN.md — D-01 checkpoint, rehearsal, then the owner's real offline v4 ceremony (closes KEY-07), directory rebind, TEST roots C and D destroyed
@@ -374,7 +374,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Trust Core | 21/21 | In Progress|  |
 | 2. Passkey Login MVP | 14/14 | Complete    | 2026-10-23 |
-| 3. Linux Agent and Revocation | 45/48 | In Progress | - |
+| 3. Linux Agent and Revocation | 46/48 | In Progress | - |
 | 4. Insider Resistance and Web UI | 0/TBD | Not started | - |
 | 5. Visibility and Cross-Platform Agents | 0/TBD | Not started | - |
 | 6. Hardening and Release | 0/TBD | Not started | - |

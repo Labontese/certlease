@@ -26,7 +26,7 @@ Run with no command, or with an unknown command, it prints the command list to s
 
 Commands that act as an admin read the admin key from `ssh-agent` (`SSH_AUTH_SOCK`) and the server and trust pins from the config that `certlease init` saved.
 
-Commands: [`agent`](#agent), [`audit`](#audit), [`ca`](#ca), [`directory`](#directory), [`group`](#group), [`host`](#host), [`host-group`](#host-group), [`init`](#init), [`known-hosts`](#known-hosts), [`login`](#login), [`machine`](#machine), [`revoke`](#revoke), [`role`](#role), [`root`](#root), [`trust`](#trust), [`user`](#user), [`version`](#version).
+Commands: [`agent`](#agent), [`audit`](#audit), [`breakglass`](#breakglass), [`ca`](#ca), [`directory`](#directory), [`group`](#group), [`host`](#host), [`host-group`](#host-group), [`init`](#init), [`known-hosts`](#known-hosts), [`login`](#login), [`machine`](#machine), [`revoke`](#revoke), [`role`](#role), [`root`](#root), [`trust`](#trust), [`user`](#user), [`version`](#version).
 
 ## Shared flags
 
@@ -77,6 +77,42 @@ Verifies an audit log export from `certlease-signer export-log`, offline. Reads 
 | `--json` | bool | false | print the result as JSON |
 | `--installation-id` | string | empty | the installation ID this export must be the log of: 32 lowercase hex digits, from the ceremony transcript's Installation ID line |
 | `--any-installation` | bool | false | verify without binding the result to one installation; the output still names the installation |
+
+## breakglass
+
+The offline break-glass key and its certificates ([break-glass.md](runbooks/break-glass.md)). These commands run on the offline machine and do not contact the server. Subcommands: `init`, `sign`.
+
+### breakglass init
+
+```
+certlease breakglass init --out-dir DIR [--passphrase-fd N]
+```
+
+Creates an age-encrypted software break-glass key, an Ed25519 key. Writes `DIR/breakglass.age` (mode 0600, created exclusively) and `DIR/breakglass.pub` with the comment `custody=software`, the file `root sign --breakglass-key` reads; refuses if either exists. The passphrase follows `root init`'s rules. Prints the key's SHA256 fingerprint to standard output and a notice to standard error. No positional arguments.
+
+| Flag | Type | Default | Help |
+|---|---|---|---|
+| `--out-dir` | string | empty | directory for breakglass.age and breakglass.pub; neither may exist (required) |
+| `--passphrase-fd` | int | -1 | read the passphrase from this inherited file descriptor instead of the terminal |
+
+### breakglass sign
+
+```
+certlease breakglass sign (--key FILE.age | --agent-key FP) --bundle FILE --pub FILE --operator NAME [--ttl D] --out FILE [--passphrase-fd N]
+```
+
+Signs a break-glass certificate offline for the key in `--pub`: principal `breakglass`, extension `permit-pty` only, a `kbg1/sub=<operator>/at=<unix seconds>/ser=<serial>` key ID with a random serial, valid from 5 minutes before issuance for `--ttl`, at most 1 hour. The signing key must be the break-glass key of the bundle in `--bundle`, which is read but whose signatures are not verified. Writes the certificate to `--out` and prints the certificate file, the key ID, the serial, the principal, the validity, the default account (`certlease-breakglass`; a host whose agent sets `--breakglass-account` serves that account instead) and the break-glass and subject key fingerprints. Refusals sign nothing; each message starts with its code: `no_breakglass_key` (the bundle names no break-glass key), `breakglass_key_mismatch` (the signing key is not the bundle's break-glass key), `breakglass_custody_mismatch` (`--key` for a key the bundle says is held in hardware), `breakglass_ttl_too_long` and `breakglass_subject_key_in_bundle` (the `--pub` key is a key of the bundle). It also refuses an `--out` that exists, a `--pub` that holds a certificate and a root key file as `--key`. No positional arguments.
+
+| Flag | Type | Default | Help |
+|---|---|---|---|
+| `--key` | string | empty | age-encrypted software break-glass key breakglass.age that signs (this or --agent-key) |
+| `--agent-key` | string | empty | SHA256 fingerprint of the break-glass key in ssh-agent that signs: a PIV, PKCS#11 or FIDO key (this or --key) |
+| `--passphrase-fd` | int | -1 | with --key: read the passphrase from this inherited file descriptor instead of the terminal |
+| `--bundle` | string | empty | the trust bundle in force, bundle.json, which names the break-glass key (required) |
+| `--pub` | string | empty | the operator's public key, which the certificate is for (required) |
+| `--operator` | string | empty | who uses the certificate, as the kbg1 key ID's sub field records it (required) |
+| `--ttl` | duration | 1h0m0s | validity, at most 1h0m0s |
+| `--out` | string | empty | certificate output file; must not exist (required) |
 
 ## ca
 
@@ -258,7 +294,7 @@ Deletes one agent on the server, so its identity is refused from then on and its
 certlease host status [--json] [--admin-key FP]
 ```
 
-Per host: when it was last seen, the bundle, directory and KRL versions it applied against the current ones, drift, its last apply, a swap in progress, and the stuck, silent, KRL-stale and clock-skew flags. Header lines count the hosts converged on each version. No positional arguments.
+Per host: when it was last seen, the bundle, directory and KRL versions it applied against the current ones, drift, its last apply, a swap in progress, and the stuck, silent, KRL-stale and clock-skew flags. Header lines count the hosts converged on each version. Each host also gets a break-glass note, `<host>: break-glass: usable, account <account>`, `<host>: break-glass: NOT USABLE (<problem codes>), account <account>` or `<host>: break-glass: -` (no break-glass key in force, an older agent, or no heartbeat), and a host whose emergency account is not usable has the alert `break-glass: not usable`. No positional arguments.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -605,10 +641,12 @@ Writes the successor of the policy in force that sets or changes its WebAuthn re
 ### root sign
 
 ```
-certlease root sign --policy FILE --roots FILE --threshold N --out-dir DIR (--agent-key FP | --key FILE.age) [--ca-pubkeys FILE | --prev DIR --prev-sha256 HEX [CA flags] [--log-rotate FILE --log-rotate-fingerprint SHA256:...] [--ops-rotate FILE --ops-rotate-fingerprint SHA256:...]] [flags]
+certlease root sign --policy FILE --roots FILE --threshold N --out-dir DIR (--agent-key FP | --key FILE.age) [--ca-pubkeys FILE | --prev DIR --prev-sha256 HEX [CA flags] [--log-rotate FILE --log-rotate-fingerprint SHA256:...] [--ops-rotate FILE --ops-rotate-fingerprint SHA256:...]] [--breakglass-key FILE | --breakglass-remove] [flags]
 ```
 
 Builds the trust bundle and signs the bundle and the policy with one root key. Prints a summary, asks you to type the first 8 hex digits of the bundle hash unless `--confirm` is given, and writes `bundle.json`, `policy.json` and their `.sigs` files into `--out-dir`. A genesis bundle needs `--ca-pubkeys`; a successor needs `--prev`. A successor replaces the log key with `--log-rotate` and the key's fingerprint; a fingerprint that is not the prepare file's key is refused as `log_rotate_fingerprint_mismatch` before anything is written or signed. It replaces the ops key in the same way with `--ops-rotate` and the key's fingerprint, and a wrong fingerprint is refused as `ops_rotate_fingerprint_mismatch`, again before anything is written or signed. Each of the two takes only its own role's prepare file and names the flag that takes any other. Root sign and `trust verify --prev` print the change on the `Ops key change:` line. Whether the new ops key is a newer generation is checked when the signer installs the bundle. A document that already holds a signature by the key is not signed again. No positional arguments.
+
+The break-glass key: `--breakglass-key` sets it in a genesis bundle, or adds or replaces it in a successor; `--breakglass-remove` removes it from a successor; with neither, a successor carries the key in force. Both together, and `--breakglass-remove` without `--prev`, are usage errors. An age file, a file with other than one key or without a `custody=` comment, the key in force given again, a removal when no key is in force, and a policy admin equal to the break-glass key are refused before anything is written or signed. The summary prints the `Break-glass key:` line (`none` when absent), and root sign and `trust verify --prev` print the `Break-glass key change:` line (`unchanged`, `ADDED`, `CHANGED` or `REMOVED`) after the `Ops key change:` line.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -634,6 +672,8 @@ Builds the trust bundle and signs the bundle and the policy with one root key. P
 | `--log-rotate-fingerprint` | string | empty | with --log-rotate: SHA256:... is the new log key's fingerprint as read from the signer console |
 | `--ops-rotate` | string | empty | with --prev: FILE is the ops key's prepare file (certlease-signer ca-rotate prepare --role ops), whose key becomes the successor's ops key (needs --ops-rotate-fingerprint) |
 | `--ops-rotate-fingerprint` | string | empty | with --ops-rotate: SHA256:... is the new ops key's fingerprint as read from the signer console |
+| `--breakglass-key` | string | empty | FILE holds the break-glass public key, one line with the comment custody=<value> (breakglass init writes it as breakglass.pub): the genesis bundle's break-glass key, or with --prev the successor's, added or replacing the one in force |
+| `--breakglass-remove` | bool | false | with --prev: the successor has no break-glass key; the one in force is removed |
 | `--drain-allowance` | duration | 24h | with --ca-switch: what the switch adds to the floor of the draining key's trusted_until, a whole number of seconds from 0 to 168h0m0s; the printed "install by" is the issued_at plus this, the time by which the signer must stop issuing with the old key (advice) |
 
 ## trust
@@ -644,7 +684,7 @@ Builds the trust bundle and signs the bundle and the policy with one root key. P
 certlease trust verify --pin FP [--pin ...] --threshold N --bundle FILE --policy FILE [--prev DIR --prev-sha256 HEX]
 ```
 
-Verifies a signed trust bundle and policy offline. Reads `--bundle` and its `.sigs` file, and `--policy` and its `.sigs` file. Prints a summary of the bundle, the signers it found, and an `OK:` line. Exits 1 when verification fails. No positional arguments.
+Verifies a signed trust bundle and policy offline. Reads `--bundle` and its `.sigs` file, and `--policy` and its `.sigs` file. Prints a summary of the bundle, the signers it found, and an `OK:` line. The summary includes the `Break-glass key:` line, and with `--prev` the change lines include `Break-glass key change:`, as root sign prints them. Exits 1 when verification fails. No positional arguments.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -908,12 +948,15 @@ Used by `apply`, `check`, `identity`, `preflight` and `run`. `--reload` exists o
 
 ### Probe flags
 
-`--probe-account` is used by `apply`, `check`, `preflight` and `run`. `--probe-self-test` is used by `apply` and `run`.
+`--probe-account` and `--breakglass-account` are used by `apply`, `check`, `preflight` and `run`. `--probe-self-test` is used by `apply` and `run`.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--probe-account` | string | certlease-probe | the probe account the probe self-test authenticates as |
+| `--breakglass-account` | string | certlease-breakglass | the emergency account the drop-in's break-glass Match block names |
 | `--probe-self-test` | string | required | the probe self-test: required (off exists only in the e2e test build) |
+
+A `--breakglass-account` that is not a valid account name, or that is the probe account, is a usage error. While the bundle in force names a break-glass key, the drop-in ends with a `Match User` block for that account; the agent leaves the block out when its account guard refuses the account (for example uid 0, or an account the directory maps on this host), and the apply report's `breakglass_withheld` names the code ([host-setup.md](runbooks/host-setup.md), "The break-glass account").
 
 The state directory default is `/var/lib/certlease-agent`. `--state-dir` must be an absolute path.
 
@@ -938,16 +981,16 @@ Also the service flags (with `--reload`) and the probe flags.
 ## check
 
 ```
-certlease-agent check [--state-dir DIR] [service flags] [--probe-account NAME]
+certlease-agent check [--state-dir DIR] [service flags] [--probe-account NAME] [--breakglass-account NAME]
 ```
 
-Compares `sshd -T` (and `sshd -T -C` for every managed account) with the agent's drop-in, and re-hashes the current generation against its record. Fixes nothing. Prints the report as JSON. Exit status: 0 nothing drifted, 3 drift, 2 for a usage or tool error.
+Compares `sshd -T` (and `sshd -T -C` for every managed account) with the agent's drop-in, and re-hashes the current generation against its record. Fixes nothing. Prints the report as JSON. Exit status: 0 nothing drifted, 3 drift, 2 for a usage or tool error. It also prints the emergency account's check on standard error, one line that never counts as drift: `break-glass: -` while the bundle in force names no break-glass key, `break-glass: usable, account <account>`, or `break-glass: configured: NOT USABLE (<problem codes>), account <account>` (the codes: [host-setup.md](runbooks/host-setup.md), "The break-glass account").
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory |
 
-Also the service flags (without `--reload`) and `--probe-account`.
+Also the service flags (without `--reload`), `--probe-account` and `--breakglass-account`.
 
 ## identity
 
@@ -996,17 +1039,17 @@ Prints one line, `installed KRL version: N`: the KRL version this host enforces 
 ## preflight
 
 ```
-certlease-agent preflight [--state-dir DIR] [--spool DIR] [service flags] [--probe-account NAME]
+certlease-agent preflight [--state-dir DIR] [--spool DIR] [service flags] [--probe-account NAME] [--breakglass-account NAME]
 ```
 
-Checks whether the agent can manage this host's sshd without editing `sshd_config`, and prints the result as JSON. It changes nothing except a trial copy of the drop-in, which is removed before it exits. Exit status: 0 when nothing refuses the host, 3 when something does, 2 for a usage or tool error. While the state directory does not exist, as before enrollment, the policy and account checks do not run.
+Checks whether the agent can manage this host's sshd without editing `sshd_config`, and prints the result as JSON. It changes nothing except a trial copy of the drop-in, which is removed before it exits. Exit status: 0 when nothing refuses the host, 3 when something does, 2 for a usage or tool error. While the state directory does not exist, as before enrollment, the policy and account checks do not run. It prints the same break-glass line on standard error as `check`, report only: it does not change the exit status.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
 | `--state-dir` | string | /var/lib/certlease-agent | the applier's state directory (absent before enrollment) |
 | `--spool` | string | empty | the spool directory (optional) |
 
-Also the service flags (without `--reload`) and `--probe-account`.
+Also the service flags (without `--reload`), `--probe-account` and `--breakglass-account`.
 
 ## reset-directory
 
