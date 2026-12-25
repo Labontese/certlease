@@ -10,9 +10,17 @@ certlease is a self-hosted SSH certificate authority and access roster for teams
 
 ## Status
 
-Development happens in public. The current work is the trust core: an offline trust root, a separate signer process that holds the CA keys (preferably in hardware), and a Merkle audit log. Nothing here is ready for real use yet.
+Development happens in public. What is on `main` today runs end to end in CI against real OpenSSH (9.5p1 and 10.5p1), and the install runbooks ran once in a lab of three virtual machines. It has not yet run on a production fleet, with real hardware tokens or in a real offline ceremony, and each runbook marks what CI does not run as UNVERIFIED. Nothing here is ready for real use yet.
 
-Discovering and reporting the plain SSH keys that grant access outside the CA (the inventory) is planned and not built yet. A revocation takes effect on a host or a client only once it has fetched the new revocation list.
+Built:
+
+- the trust core: an offline root-signed trust bundle, a separate signer process that holds the CA keys, and a Merkle audit log (CI runs the TPM backend on a software TPM and the PIV backend on a fake card, not on real hardware);
+- passkey login, which puts a short-lived certificate in ssh-agent;
+- the Linux host agent, which CI runs on seven distribution images: it applies the CA lists, principals and revocation lists to stock sshd and obtains host certificates, and machine identities cover automation;
+- rotation of the user, host and machine CA keys, of the log key and of the ops key (the key that signs the revocation lists), and emergency replacement of a compromised CA key (CI rotates the user and host CA keys and replaces a compromised user CA key; no test runs the machine CA, or the emergency replacement of a machine or host CA key);
+- break-glass access to one emergency account when the server or the signer is down (CI runs it with both stopped; real hosts, real FIDO or PIV keys, PAM lockout modules and SELinux are UNVERIFIED).
+
+Discovering and reporting the plain SSH keys that grant access outside the CA (the inventory) is planned and not built yet. Also planned and not built: two-person approval of access and the admin web UI, agents for other platforms (the agent runs on Linux only), signed releases and an external security review. A revocation takes effect on a host or a client only once it has fetched the new revocation list.
 
 ## Get the software
 
@@ -37,6 +45,7 @@ Read the [CLI reference](docs/cli-reference.md) for the commands and flags of ev
 - [Machine identities](docs/runbooks/machine-identities.md)
 - [CA rotation](docs/runbooks/ca-rotation.md)
 - [Revoke certificates, keys and users](docs/runbooks/revoke.md)
+- [Break-glass access](docs/runbooks/break-glass.md)
 
 The decisions behind the design, with the alternatives that were rejected, are in the [architecture decision records](docs/adr/README.md).
 
