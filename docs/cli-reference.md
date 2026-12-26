@@ -624,10 +624,10 @@ Writes the first policy. Prints the policy path and its SHA-256. No positional a
 ### root successor-policy
 
 ```
-certlease root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines]
+certlease root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines] [--timelock DURATION]
 ```
 
-Writes the successor of the policy in force that sets or changes its WebAuthn relying party, or enables proof-of-possession issuance. Refuses an existing `--out`, a `--prev` that is not a canonical policy, a successor that changes nothing, and one that turns `--pop-hosts` off. Needs `--webauthn-rp-id`, `--pop-hosts` or `--pop-machines`.
+Writes the successor of the policy in force that sets or changes its WebAuthn relying party, enables proof-of-possession issuance, or sets the timelock. Refuses an existing `--out`, a `--prev` that is not a canonical policy, a successor that changes nothing (a `--timelock` equal to the policy in force included), a negative or fractional `--timelock`, and one that turns `--pop-hosts` off. Needs `--webauthn-rp-id`, `--pop-hosts`, `--pop-machines` or `--timelock`. The timelock is written as `timelock_seconds` and printed as `timelock_seconds: OLD (duration) -> NEW (duration)`; no rule limits lowering it and nothing reads it yet.
 
 | Flag | Type | Default | Help |
 |---|---|---|---|
@@ -637,6 +637,7 @@ Writes the successor of the policy in force that sets or changes its WebAuthn re
 | `--webauthn-origin` | string, repeatable | none | allowed WebAuthn origin https://HOST[:PORT] (repeatable; default https://<rp-id>) |
 | `--pop-hosts` | bool | false | enable host certificates for enrolled host agents on proof of possession (one-way: cannot be turned off again) |
 | `--pop-machines` | bool | false | enable machine certificate renewals on proof of possession |
+| `--timelock` | duration | not set | set the policy's timelock_seconds: a whole number of seconds, 0 or more (for example 24h); without the flag the timelock is carried over |
 
 ### root sign
 
