@@ -600,21 +600,25 @@ signer, `trust verify --prev` and `audit verify` apply the same rule as
 for a rotation (`trust.VerifySuccessor`).
 
 `certlease root successor-policy` changes only the **WebAuthn relying
-party** (`rp_id` and its origins), which passkey logins need, and the
-**PoP switches** (`--pop-hosts`, `--pop-machines`), and carries every
-other field over. `root sign --prev` signs any policy that chains to the
-policy in force: a successor written by hand may change the admins (for
-example, to remove a lost admin key, [enroll-user.md](enroll-user.md)),
-the admin quorum, a CA profile or the timelock, and the chain rule
-accepts it. The policy block of `root sign --prev` is where every
-custodian sees what changed: it prints a
+party** (`rp_id` and its origins), which passkey logins need, the
+**PoP switches** (`--pop-hosts`, `--pop-machines`) and the **timelock**
+(`--timelock`, a whole number of seconds, for example `24h`; it writes
+`timelock_seconds` and nothing in the product reads that field yet), and
+carries every other field over. `root sign --prev` signs any policy that
+chains to the policy in force: a successor written by hand may change the
+admins (for example, to remove a lost admin key,
+[enroll-user.md](enroll-user.md)), the admin quorum or a CA profile, and
+the chain rule accepts it. The policy block of `root sign --prev` is where
+every custodian sees what changed: it prints a
 `WARNING: this successor changes ...` line when the successor changes
-`admin_quorum`, `admins`, `ca_profiles` or `timelock_seconds`, the fields
-`root successor-policy` never writes. Two other changes also come only
-from a hand-written successor: a removed `webauthn` RP, and a cleared
-`pop.machines` (with `pop.hosts` off, that removes `pop`). The block shows
-them as `CHANGED` with no WARNING, and step 3's "Only the agreed change",
-RP and PoP items catch them (step 3; run in CI by TestCeremonyGolden and TestPolicyChangeFields, 03-14b; UNVERIFIED in a real ceremony). A
+`admin_quorum`, `admins`, `ca_profiles` or `timelock_seconds`. For the
+first three the line adds that `root successor-policy` never writes them;
+`timelock_seconds` has a line of its own, `WARNING: this successor
+changes timelock_seconds`, because `--timelock` can write it. Two other
+changes also come only from a hand-written successor: a removed `webauthn`
+RP, and a cleared `pop.machines` (with `pop.hosts` off, that removes
+`pop`). The block shows them as `CHANGED` with no WARNING, and step 3's
+"Only the agreed change", RP and PoP items catch them (step 3; run in CI by TestCeremonyGolden and TestPolicyChangeFields, 03-14b; UNVERIFIED in a real ceremony). A
 quorum-gated policy change comes in Phase 4 (AUTHZ-03).
 
 > **`rp_id` is a one-way setting.** Every passkey enrolled under it works
@@ -711,9 +715,10 @@ You need everything from [What you need](#what-you-need), plus:
      sub-field, the RP and the pop switches. If any other field reads
      `CHANGED`, or a value differs from the record, answer no: nothing is
      signed. A `WARNING: this successor changes ...` line names which of
-     `admin_quorum`, `admins`, `ca_profiles` and `timelock_seconds` changed,
-     the fields `root successor-policy` never writes; sign only when the row
-     names exactly those fields and the record holds exactly the values
+     `admin_quorum`, `admins`, `ca_profiles` and `timelock_seconds` changed;
+     the first three are fields `root successor-policy` never writes, and a
+     changed `timelock_seconds` has its own WARNING line. Sign only when the
+     row names exactly those fields and the record holds exactly the values
      shown. A removed RP or a cleared `pop.machines` reads `CHANGED` with
      no WARNING; this item and the next two catch it.
    - **The RP.** `webauthn rp_id <hostname>  origins [...]` names exactly

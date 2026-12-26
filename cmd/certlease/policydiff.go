@@ -17,12 +17,17 @@ import (
 // every custodian sees what the roots' signature changes.
 
 // handWrittenFields are the top-level policy fields that root
-// successor-policy never writes (it writes only webauthn and pop), in
-// policy.json order. A change to any of them gets the block's WARNING line
-// (owner decision Q-B1). The wording is tied to Phase 3's root
-// successor-policy and is revisited with AUTHZ-03, which adds a path that
-// writes these fields.
-var handWrittenFields = []string{"admin_quorum", "admins", "ca_profiles", "timelock_seconds"}
+// successor-policy never writes (it writes webauthn, pop and, with
+// --timelock, timelock_seconds), in policy.json order. A change to any of
+// them gets the block's WARNING line (owner decision Q-B1). The wording is
+// tied to Phase 3's root successor-policy and is revisited with AUTHZ-03,
+// which adds a path that writes these fields.
+var handWrittenFields = []string{"admin_quorum", "admins", "ca_profiles"}
+
+// timelockWarning is the WARNING line of a changed timelock_seconds (03-15
+// T1, owner decision Q6). root successor-policy --timelock writes the field,
+// so the line makes no claim about what successor-policy never writes.
+const timelockWarning = "WARNING: this successor changes timelock_seconds; sign only if the new value is part of the agreed change\n"
 
 // changedPolicyFields returns the top-level policy.json names whose values
 // differ between prev and next, in policy.json order, from admin_quorum,
@@ -85,9 +90,10 @@ func popEqual(a, b *trust.PoPPolicy) bool {
 //
 // Byte-identical documents give the two-line unchanged form. Otherwise the
 // header names the successor's version and SHA-256, a WARNING line names
-// the changed fields that root successor-policy never writes, and one line
-// per field in policy.json order reads "carried over" or "CHANGED" with the
-// old and new values.
+// the changed fields that root successor-policy never writes, a WARNING line
+// of its own names a changed timelock_seconds, and one line per field in
+// policy.json order reads "carried over" or "CHANGED" with the old and new
+// values.
 func policyChange(prevPolicy, policy []byte) (string, error) {
 	prev, err := trust.ParsePolicy(prevPolicy)
 	if err != nil {
@@ -112,6 +118,9 @@ func policyChange(prevPolicy, policy []byte) (string, error) {
 	}
 	if len(hand) > 0 {
 		fmt.Fprintf(&w, "WARNING: this successor changes %s, which root successor-policy never writes; sign only if each is part of the agreed change\n", strings.Join(hand, ", "))
+	}
+	if prev.TimelockSeconds != next.TimelockSeconds {
+		w.WriteString(timelockWarning)
 	}
 
 	if prev.AdminQuorum == next.AdminQuorum {
