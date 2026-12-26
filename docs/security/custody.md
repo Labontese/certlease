@@ -219,15 +219,18 @@ document to quote it verbatim.
 
 ## Software root (D-10, D-11)
 
-The homelab's offline trust root is a **software root**: two independent
-Ed25519 root keys, each age-encrypted with its own passphrase on its own USB
-stick, threshold 1-of-2. This is a deliberate deviation for the homelab
-only; the tooling supports hardware roots (ed25519-sk and PIV) and CI tests
-them with software stand-ins. The deviation stays visible: the bundle
-records root custody `software`, and every ceremony that signs with such a
-root prints a **SOFTWARE ROOT** banner (see
+The offline trust root of the lab installation is a **software root**: two
+independent Ed25519 root keys (lab A and lab B), each age-encrypted with its
+own passphrase, threshold 1-of-2. This is a deliberate deviation; the tooling
+supports hardware roots (ed25519-sk and PIV) and CI tests them with software
+stand-ins. The deviation stays visible: the bundle records root custody
+`software`, and every ceremony that signs with such a root prints a
+**SOFTWARE ROOT** banner (see
 [docs/runbooks/root-ceremony.md](../runbooks/root-ceremony.md)). `doctor`
-flags it too (plan 01-13).
+flags it too (plan 01-13). Plan 03-15's combined ceremony replaces lab A and
+lab B with three software roots at threshold 2 on separate offline media;
+this section records the installation's roots and their custody once that
+ceremony has run.
 
 ## Break-glass key (03-14)
 

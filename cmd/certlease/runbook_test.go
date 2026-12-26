@@ -209,6 +209,11 @@ type signingSection struct {
 
 var numberedStep = regexp.MustCompile(`^[0-9]+\. \*\*`)
 
+// rotateRootsHeading is the full heading of root-ceremony.md's rotation
+// section. The prefix "Rotate the roots" no longer names it alone: the
+// combined successor section (03-15) starts with the same words.
+const rotateRootsHeading = "Rotate the roots (successor bundle)"
+
 // successorSigningSections lists every runbook section with a confirmation
 // list for a successor or genesis signing (03-14b). 03-12, 03-13, 03-14 and
 // 03-15 extend it with the sections they add.
@@ -232,11 +237,11 @@ func successorSigningSections() []*signingSection {
 	return []*signingSection{
 		{id: "genesis_step_4", file: "root-ceremony.md", section: "4. Sign with root A",
 			want: []string{"pop: none", "pop.hosts", "without `--confirm`"}},
-		{id: "rotation_step_3", file: "root-ceremony.md", section: "Rotate the roots",
+		{id: "rotation_step_3", file: "root-ceremony.md", section: rotateRootsHeading,
 			start: "3. **Build the successor", end: "4. **Sign with a current root",
 			want: []string{"Successor policy: unchanged, every field carried over", "without `--confirm`", "do not apply there",
 				"CA entries: unchanged", "Root set:"}},
-		{id: "rotation_step_4", file: "root-ceremony.md", section: "Rotate the roots",
+		{id: "rotation_step_4", file: "root-ceremony.md", section: rotateRootsHeading,
 			start: "4. **Sign with a current root", end: "5. **Verify against the paper",
 			want: []string{"checks of step 3", "policy block"}},
 		{id: "change_the_policy_paragraph", file: "root-ceremony.md", section: "Change the policy",
@@ -311,7 +316,7 @@ func successorSigningSections() []*signingSection {
 		// the summary's key line.
 		{id: "genesis_step_4_breakglass", file: "root-ceremony.md", section: "4. Sign with root A",
 			want: []string{"Break-glass key: none", "`--breakglass-key`", "on paper from `breakglass init`"}},
-		{id: "rotation_step_3_breakglass", file: "root-ceremony.md", section: "Rotate the roots",
+		{id: "rotation_step_3_breakglass", file: "root-ceremony.md", section: rotateRootsHeading,
 			start: "3. **Build the successor", end: "4. **Sign with a current root",
 			want: []string{"Break-glass key change: unchanged", "`Break-glass key:` line names the key in force"}},
 		{id: "change_the_policy_breakglass_item", file: "root-ceremony.md", section: "Change the policy", within: step3,
@@ -331,8 +336,61 @@ func successorSigningSections() []*signingSection {
 		{id: "breakglass_remove_sign", file: "break-glass.md", section: "Remove the break-glass key",
 			want: caChecks("Break-glass key change: REMOVED SHA256:<old>", "CA entries: unchanged",
 				"Log key change: unchanged", "Ops key change: unchanged", "Break-glass key: none")},
+		// The combined successor ceremony (03-15): the checklist every
+		// signer goes through, quoted from the combined goldens, with the
+		// clock window, the network check, the two blocks, the failure table
+		// and the custody alternatives around it, and the transcript rows.
+		{id: "combined_successor_checklist", file: "root-ceremony.md", section: combinedHeading,
+			start: "### The summary checklist", endNext: combinedNextHeading,
+			want: []string{"No `--confirm`.", "Successor of trust bundle v2, sha256", "Previous root keys (threshold 1 of 2):",
+				"signatures needed: 1 of the 2 previous roots AND 2 of the 3 new roots, on both documents",
+				"WARNING: the bundle in force has root threshold 1.", "CA entries: unchanged",
+				"Root set: CHANGED (added 3, removed 2)", "Log key change: unchanged", "Ops key change: unchanged",
+				"Break-glass key change: ADDED SHA256:", "`Break-glass key:` line", "WARNING: SOFTWARE BREAK-GLASS KEY",
+				"Trust bundle version 3, issued", "Root keys (threshold 2 of 3):", "A threshold other than 2 of 3",
+				"`installation id: <id>`", "(new in this version)", "Policy in force: v2", "Successor policy: v3",
+				"pop: CHANGED hosts=true machines=false -> hosts=true machines=true",
+				"timelock_seconds: CHANGED 0 (0s) -> 86400 (24h0m0s)",
+				"WARNING: this successor changes timelock_seconds; sign only if the new value is part of the agreed change",
+				"webauthn: carried over", "admins: carried over", "admin_quorum: carried over",
+				"ca_profiles user: carried over", "ca_profiles host: carried over", "ca_profiles machine: carried over",
+				"No other `WARNING:` line", "A changed WebAuthn RP is one-way and prints no WARNING", "policy sha256:",
+				"Bundle SHA-256:", "is the same at every signing"}},
+		{id: "combined_successor_clock", file: "root-ceremony.md", section: combinedHeading,
+			start: "### The clock window", endNext: combinedNextHeading,
+			want: []string{"date -u -s <reference-utc>", "never ahead of it", "within 60 seconds", "later than bundle v2's `issued_at`",
+				"within a minute of the reference clock", "`bundle_issued_in_future`", "hardware clock keeps local time"}},
+		{id: "combined_successor_network_check", file: "root-ceremony.md", section: combinedHeading,
+			start: "### The network check", endNext: combinedNextHeading,
+			want: []string{"`LOOPBACK` and `UP`", "`DOWN`", "`LOWER_UP`", "`NO-CARRIER`", "`Soft blocked: yes` or `Hard blocked: yes`",
+				"Any other output stops the block before a key exists"}},
+		{id: "combined_successor_offline_block", file: "root-ceremony.md", section: combinedHeading,
+			start: "### The offline block", endNext: combinedNextHeading,
+			want: []string{"owner-only lines", "They are not run in CI", "UNVERIFIED", "None of the lines has `--confirm`",
+				"same bundle hash", "must print nothing"}},
+		{id: "combined_successor_networked_block", file: "root-ceremony.md", section: combinedHeading,
+			start: "### The networked block", endNext: combinedNextHeading,
+			want: []string{"unshare -r -n", "`signed by previous root SHA256:...`", "`signed by new root SHA256:...`",
+				"OK: successor of trust bundle v2: previous roots 1 of 2 signed both documents (threshold 1); new roots 3 of 3 signed both documents (threshold 2, pinned)"}},
+		{id: "combined_successor_failures", file: "root-ceremony.md", section: combinedHeading,
+			start: "### If a step after signing fails", endNext: combinedNextHeading,
+			want: []string{"`bundle_issued_in_future`", "fresh `--out-dir`", "stored keys or generations", "Fix forward",
+				"`bundle_behind`", "It does not: the RP ID and the ops key are unchanged", "three `--root-pin` flags and `--threshold 2`"}},
+		{id: "combined_successor_other_custody", file: "root-ceremony.md", section: combinedHeading,
+			start: "### Roots and break-glass keys of other custody",
+			want:  []string{"`TestRootSK`", "A FIDO or PIV root signing a successor is in no test"}},
+		{id: "transcript_template_combined", file: "ceremony-transcript-template.md", section: "Combined successor ceremony",
+			want: []string{"`ip -br link` output", "`rfkill list` output", "your decision to accept it",
+				"Reference clock reading (UTC)", "within a minute of the reference clock",
+				"New root 1", "New root 2", "New root 3", "Break-glass key", "Passphrase stored apart",
+				"`timelock_seconds: CHANGED 0 (0s) -> 86400 (24h0m0s)`", "SHA-256 of `roots.pub`",
+				"SHA-256 of `policy-next.json`", "SHA-256 of `successor/bundle.json` (trust bundle v3)",
+				"`OK: successor of trust bundle v2: ...`"}},
 	}
 }
+
+// combinedNextHeading ends a window at the next "### " heading.
+func combinedNextHeading(trimmed string) bool { return strings.HasPrefix(trimmed, "### ") }
 
 // sectionWindow returns e's window in text: its "## " section, or its
 // parent entry's window, narrowed from the start marker's line up to, not
@@ -432,6 +490,17 @@ var policyCheckPrefixes = []string{
 	"Break-glass key change: unchanged", "Break-glass key change: ADDED SHA256:", "Break-glass key change: CHANGED SHA256:",
 	"Break-glass key change: REMOVED SHA256:", "Break-glass key: none", "Break-glass key: SHA256:",
 	"WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media",
+	// The combined successor (03-15): the lines of its checklist that no
+	// other golden prints (successor_combined, T1).
+	"Successor of trust bundle v2, sha256", "Previous root keys (threshold 1 of 2):",
+	"signatures needed: 1 of the 2 previous roots AND 2 of the 3 new roots, on both documents",
+	"Root set: CHANGED (added 3, removed 2)", "Trust bundle version 3, issued", "Root keys (threshold 2 of 3):",
+	"policy sha256:", "timelock_seconds: CHANGED 0 (0s) -> 86400 (24h0m0s)",
+	"WARNING: this successor changes timelock_seconds; sign only if the new value is part of the agreed change",
+	"pop: CHANGED hosts=true machines=false -> hosts=true machines=true",
+	"webauthn: carried over", "admins: carried over", "admin_quorum: carried over",
+	"ca_profiles user: carried over", "ca_profiles host: carried over", "ca_profiles machine: carried over",
+	"OK: successor of trust bundle v2: previous roots 1 of 2 signed both documents (threshold 1); new roots 3 of 3 signed both documents (threshold 2, pinned)",
 }
 
 // TestRootCeremonyPolicyChecks (03-14b, F04, F14): every successor-signing
@@ -3104,6 +3173,390 @@ func TestOpsKeyRotationRunbook(t *testing.T) {
 		})
 		if err != nil || n == 0 {
 			t.Fatalf("walking docs: %d files, %v", n, err)
+		}
+	})
+}
+
+// The combined successor ceremony (03-15, R1): root-ceremony.md's section
+// "Rotate the roots and change the policy in one ceremony" holds the owner's
+// command list in two marker-delimited blocks. TestCombinedSuccessorBlocks
+// checks them statically: the markers, every flag against the real flag
+// sets, the closed set of angle-bracket fields, the flags the ceremony must
+// not use, the shape (three roots, one break-glass key) and the names that
+// cross from the offline machine. It runs nothing: the rehearsal that does
+// (03-15, R2a and R2b) reads the same blocks.
+const (
+	combinedHeading        = "Rotate the roots and change the policy in one ceremony"
+	combinedOfflineBegin   = "<!-- combined-successor-offline:begin -->"
+	combinedOfflineEnd     = "<!-- combined-successor-offline:end -->"
+	combinedNetworkedBegin = "<!-- combined-successor-networked:begin -->"
+	combinedNetworkedEnd   = "<!-- combined-successor-networked:end -->"
+)
+
+// combinedClosedFields are the only angle-bracket fields a block may hold.
+var combinedClosedFields = []string{
+	"<prev-sha256>", "<current-root-key>", "<new-root-1-fp>", "<new-root-2-fp>", "<new-root-3-fp>", "<reference-utc>",
+}
+
+// combinedOwnerOnly are the lines of the offline block that a CI runner
+// cannot run: the network check and the clock set. They come first.
+var combinedOwnerOnly = []string{"rfkill block all", "ip -br link", "rfkill list", "date -u -s <reference-utc>"}
+
+// combinedWhitelist is every name the transfer stick holds when the offline
+// machine is shut down: what the preparation put there, then what crosses
+// from the offline machine. A private key file (`.age`) is never one.
+var combinedWhitelist = []string{
+	"prev/bundle.json", "prev/bundle.json.sigs", "prev/policy.json", "prev/policy.json.sigs", "policy-next.json",
+	"certlease", "SHA256SUMS",
+	"root-1.age.pub", "root-2.age.pub", "root-3.age.pub", "roots.pub", "breakglass.pub",
+	"successor/bundle.json", "successor/bundle.json.sigs", "successor/policy.json", "successor/policy.json.sigs",
+}
+
+var combinedField = regexp.MustCompile(`<[a-z0-9-]+>`)
+
+// combinedBlock returns the command lines of the fenced blocks between begin
+// and end: backslash continuations joined, blank lines dropped. It refuses a
+// marker that does not occur exactly once, markers out of order, and an
+// empty block.
+func combinedBlock(text, begin, end string) ([]string, error) {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	for _, m := range []string{begin, end} {
+		if n := strings.Count(text, m); n != 1 {
+			return nil, fmt.Errorf("marker %s occurs %d times, want 1", m, n)
+		}
+	}
+	b, e := strings.Index(text, begin), strings.Index(text, end)
+	if b > e {
+		return nil, fmt.Errorf("%s comes after %s", begin, end)
+	}
+	var lines []string
+	for _, block := range fencedBlocks(text[b+len(begin) : e]) {
+		for _, l := range joinContinued(block) {
+			if l != "" {
+				lines = append(lines, l)
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return nil, fmt.Errorf("no command line between %s and %s", begin, end)
+	}
+	return lines, nil
+}
+
+// combinedCertleaseArgs returns the arguments after the certlease binary of
+// a block line, a leading `unshare -r -n` removed, or nil when the line does
+// not run the binary.
+func combinedCertleaseArgs(line string) []string {
+	f := strings.Fields(line)
+	if len(f) >= 3 && f[0] == "unshare" && f[1] == "-r" && f[2] == "-n" {
+		f = f[3:]
+	}
+	if len(f) == 0 || filepath.Base(f[0]) != "certlease" {
+		return nil
+	}
+	return f[1:]
+}
+
+// combinedDefinedFlags returns the flags the real certlease command words
+// define, read from the usage its flag set prints for -h.
+func combinedDefinedFlags(t *testing.T, words ...string) map[string]bool {
+	t.Helper()
+	_, _, stderr := run(t, append(slices.Clone(words), "-h")...)
+	if strings.Contains(stderr, "unknown") {
+		t.Fatalf("certlease %s is not a command: %s", strings.Join(words, " "), stderr)
+	}
+	defined := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^\s+-([A-Za-z0-9][A-Za-z0-9-]*)`).FindAllStringSubmatch(stderr, -1) {
+		defined[m[1]] = true
+	}
+	return defined
+}
+
+// combinedSignLine is a root sign line with its --key value removed, so the
+// signing lines can be compared as inputs.
+func combinedSignLine(t *testing.T, line string) (string, string) {
+	t.Helper()
+	f := strings.Fields(line)
+	for i, w := range f {
+		if w == "--key" && i+1 < len(f) {
+			return strings.Join(append(slices.Clone(f[:i]), f[i+2:]...), " "), f[i+1]
+		}
+	}
+	t.Fatalf("no --key in %q", line)
+	return "", ""
+}
+
+func TestCombinedSuccessorBlocks(t *testing.T) {
+	text := string(readTestFile(t, filepath.Join("..", "..", "docs", "runbooks", "root-ceremony.md")))
+	blocks := func(t *testing.T) (offline, networked []string) {
+		t.Helper()
+		offline, err := combinedBlock(text, combinedOfflineBegin, combinedOfflineEnd)
+		if err != nil {
+			t.Fatalf("offline block: %v", err)
+		}
+		networked, err = combinedBlock(text, combinedNetworkedBegin, combinedNetworkedEnd)
+		if err != nil {
+			t.Fatalf("networked block: %v", err)
+		}
+		return offline, networked
+	}
+	t.Run("markers_once_in_order", func(t *testing.T) {
+		win, err := sectionWindow(text, &signingSection{id: "combined", file: "root-ceremony.md", section: combinedHeading})
+		if err != nil {
+			t.Fatal(err)
+		}
+		last := -1
+		for _, m := range []string{combinedOfflineBegin, combinedOfflineEnd, combinedNetworkedBegin, combinedNetworkedEnd} {
+			if n := strings.Count(text, m); n != 1 {
+				t.Errorf("marker %s occurs %d times in root-ceremony.md, want 1", m, n)
+				continue
+			}
+			if n := strings.Count(win, m); n != 1 {
+				t.Errorf("marker %s is not inside the section %q", m, combinedHeading)
+				continue
+			}
+			at := strings.Index(win, m)
+			if at < last {
+				t.Errorf("marker %s is out of order", m)
+			}
+			last = at
+		}
+	})
+	t.Run("owner_only_lines_first", func(t *testing.T) {
+		offline, networked := blocks(t)
+		if len(offline) < len(combinedOwnerOnly)+1 || !slices.Equal(offline[:len(combinedOwnerOnly)], combinedOwnerOnly) {
+			t.Fatalf("the offline block does not begin with the owner-only lines %q:\n%q", combinedOwnerOnly, offline)
+		}
+		if offline[len(combinedOwnerOnly)] != "date -u" {
+			t.Errorf("the clock read `date -u` does not follow the owner-only lines, the line is %q", offline[len(combinedOwnerOnly)])
+		}
+		for _, l := range offline[len(combinedOwnerOnly):] {
+			if slices.Contains(combinedOwnerOnly, l) {
+				t.Errorf("an owner-only line occurs twice: %q", l)
+			}
+		}
+		for _, l := range networked {
+			if slices.Contains(combinedOwnerOnly, l) {
+				t.Errorf("the networked block holds the owner-only line %q", l)
+			}
+		}
+	})
+	t.Run("every_flag_defined", func(t *testing.T) {
+		offline, networked := blocks(t)
+		n := 0
+		for _, l := range slices.Concat(offline, networked) {
+			args := combinedCertleaseArgs(l)
+			if args == nil {
+				continue
+			}
+			n++
+			words := 1
+			if len(args) > 0 && slices.Contains([]string{"root", "breakglass", "trust"}, args[0]) {
+				words = 2
+			}
+			if len(args) < words {
+				t.Errorf("%q names no subcommand", l)
+				continue
+			}
+			defined := combinedDefinedFlags(t, args[:words]...)
+			for _, a := range args[words:] {
+				if !strings.HasPrefix(a, "-") {
+					continue
+				}
+				name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+				if !defined[name] {
+					t.Errorf("%q: certlease %s defines no flag %q", l, strings.Join(args[:words], " "), name)
+				}
+			}
+		}
+		if n == 0 {
+			t.Error("no certlease line in either block")
+		}
+	})
+	t.Run("closed_field_set", func(t *testing.T) {
+		offline, networked := blocks(t)
+		used := map[string]bool{}
+		for _, l := range slices.Concat(offline, networked) {
+			for _, f := range combinedField.FindAllString(l, -1) {
+				if !slices.Contains(combinedClosedFields, f) {
+					t.Errorf("%q holds the field %s, which is not in the closed set %v", l, f, combinedClosedFields)
+				}
+				used[f] = true
+			}
+		}
+		win, err := sectionWindow(text, &signingSection{id: "combined", file: "root-ceremony.md", section: combinedHeading})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range combinedClosedFields {
+			if !used[f] {
+				t.Errorf("no block line uses the field %s", f)
+			}
+			if !strings.Contains(win, "`"+f+"`") {
+				t.Errorf("the section does not explain the field `%s`", f)
+			}
+		}
+	})
+	t.Run("no_forbidden_flags", func(t *testing.T) {
+		offline, networked := blocks(t)
+		// The installation ID is bound since genesis, there is no account
+		// flag on root sign (03-14 owner decision Q1; --breakglass-account
+		// is the agent's flag), and a next CA, --confirm and
+		// --passphrase-fd are not part of this ceremony: the rehearsal adds
+		// the last two, the owner types at the prompts.
+		for _, l := range slices.Concat(offline, networked) {
+			for _, bad := range []string{"--installation-id", "--breakglass-account", "--ca-next", "--confirm", "--passphrase-fd"} {
+				if slices.Contains(strings.Fields(l), bad) {
+					t.Errorf("%q uses %s", l, bad)
+				}
+			}
+		}
+	})
+	t.Run("three_roots_one_bg", func(t *testing.T) {
+		offline, networked := blocks(t)
+		var inits, signs []string
+		bg := 0
+		for _, l := range offline {
+			args := combinedCertleaseArgs(l)
+			switch {
+			case len(args) >= 2 && args[0] == "root" && args[1] == "init":
+				inits = append(inits, l)
+			case len(args) >= 2 && args[0] == "root" && args[1] == "sign":
+				signs = append(signs, l)
+			case len(args) >= 2 && args[0] == "breakglass" && args[1] == "init":
+				bg++
+				if !strings.HasSuffix(l, " --out-dir /media/bg") {
+					t.Errorf("the break-glass key goes to the stick /media/bg: %q", l)
+				}
+			}
+		}
+		if len(inits) != 3 || len(signs) != 3 || bg != 1 {
+			t.Fatalf("the offline block has %d root init, %d root sign and %d breakglass init lines, want 3, 3 and 1", len(inits), len(signs), bg)
+		}
+		for i, l := range inits {
+			want := fmt.Sprintf("/tmp/certlease/certlease root init --out /media/root%[1]d/root-%[1]d.age", i+1)
+			if l != want {
+				t.Errorf("root init line %d is %q, want %q", i+1, l, want)
+			}
+		}
+		common, _ := combinedSignLine(t, signs[0])
+		for i, l := range signs {
+			rest, key := combinedSignLine(t, l)
+			if rest != common {
+				t.Errorf("root sign line %d differs from line 1 apart from --key:\n%s\n%s", i+1, rest, common)
+			}
+			if want := fmt.Sprintf("/media/root%[1]d/root-%[1]d.age", i+1); key != want {
+				t.Errorf("root sign line %d signs with %q, want %q", i+1, key, want)
+			}
+		}
+		for _, want := range []string{"--threshold 2 ", "--prev-sha256 <prev-sha256> ", " --breakglass-key "} {
+			if !strings.Contains(common+" ", want) {
+				t.Errorf("the root sign lines lack %q:\n%s", want, common)
+			}
+		}
+		// The networked block signs once more, with the current root, on
+		// the same inputs, and verifies the result under the three pins.
+		var net, verify []string
+		for _, l := range networked {
+			args := combinedCertleaseArgs(l)
+			switch {
+			case len(args) >= 2 && args[0] == "root" && args[1] == "sign":
+				net = append(net, l)
+			case len(args) >= 2 && args[0] == "trust" && args[1] == "verify":
+				verify = append(verify, l)
+			}
+			if args != nil && !strings.HasPrefix(l, "unshare -r -n ") {
+				t.Errorf("a certlease line of the networked block runs with a network: %q", l)
+			}
+		}
+		for _, l := range offline {
+			if strings.HasPrefix(l, "unshare") {
+				t.Errorf("the offline block has no network to cut off: %q", l)
+			}
+		}
+		if len(net) != 1 || len(verify) != 1 {
+			t.Fatalf("the networked block has %d root sign and %d trust verify lines, want 1 and 1", len(net), len(verify))
+		}
+		if _, key := combinedSignLine(t, net[0]); key != "<current-root-key>" {
+			t.Errorf("the networked root sign signs with %q, want <current-root-key>", key)
+		}
+		flagNames := func(l string) []string {
+			var names []string
+			for _, f := range strings.Fields(strings.TrimPrefix(l, "unshare -r -n ")) {
+				if strings.HasPrefix(f, "--") {
+					names = append(names, f)
+				}
+			}
+			slices.Sort(names)
+			return names
+		}
+		if got, want := flagNames(net[0]), flagNames(signs[0]); !slices.Equal(got, want) {
+			t.Errorf("the networked root sign uses the flags %q, the offline ones use %q", got, want)
+		}
+		for _, want := range []string{
+			"--prev-sha256 <prev-sha256>", "--pin <new-root-1-fp>", "--pin <new-root-2-fp>", "--pin <new-root-3-fp>", "--threshold 2 ",
+		} {
+			if !strings.Contains(verify[0]+" ", want) {
+				t.Errorf("trust verify lacks %q: %q", want, verify[0])
+			}
+		}
+	})
+	t.Run("whitelist_named", func(t *testing.T) {
+		offline, _ := blocks(t)
+		// The names the offline machine copies to the transfer stick: the
+		// last argument of each cp is the destination.
+		var crossing []string
+		for _, l := range offline {
+			f := strings.Fields(l)
+			if len(f) < 3 || f[0] != "cp" {
+				continue
+			}
+			dest := f[len(f)-1]
+			rel, ok := strings.CutPrefix(dest, "/media/transfer")
+			if !ok {
+				continue
+			}
+			rel = strings.Trim(rel, "/")
+			for _, src := range f[1 : len(f)-1] {
+				crossing = append(crossing, strings.TrimPrefix(filepath.ToSlash(filepath.Join(rel, filepath.Base(src))), "/"))
+			}
+		}
+		slices.Sort(crossing)
+		want := []string{
+			"breakglass.pub", "root-1.age.pub", "root-2.age.pub", "root-3.age.pub", "roots.pub",
+			"successor/bundle.json", "successor/bundle.json.sigs", "successor/policy.json", "successor/policy.json.sigs",
+		}
+		if !slices.Equal(crossing, want) {
+			t.Errorf("the offline block copies %q to the transfer stick, want exactly %q", crossing, want)
+		}
+		// The stick is then listed, and a private key file is searched for.
+		for _, l := range []string{"find /media/transfer -type f", "find /media/transfer -name '*.age'"} {
+			if !slices.Contains(offline, l) {
+				t.Errorf("the offline block lacks the check %q", l)
+			}
+		}
+		// What the stick holds when you leave is listed once, as bullets.
+		win, err := sectionWindow(text, &signingSection{id: "combined_stick", file: "root-ceremony.md", section: combinedHeading,
+			start: "### What the transfer stick holds", endNext: func(l string) bool { return strings.HasPrefix(l, "### ") }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var listed []string
+		for _, l := range strings.Split(win, "\n") {
+			if m := regexp.MustCompile("^- `([^` ]+)`$").FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+				listed = append(listed, m[1])
+			}
+		}
+		slices.Sort(listed)
+		all := slices.Clone(combinedWhitelist)
+		slices.Sort(all)
+		if !slices.Equal(listed, all) {
+			t.Errorf("the section lists %q for the transfer stick, want %q", listed, all)
+		}
+		for _, n := range listed {
+			if strings.HasSuffix(n, ".age") {
+				t.Errorf("the whitelist names a private key file: %s", n)
+			}
 		}
 	})
 }

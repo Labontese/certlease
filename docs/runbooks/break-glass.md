@@ -218,9 +218,10 @@ TestRootCeremonyPolicyChecks; UNVERIFIED in a real ceremony):
 
 The checks describe the output of this tool version; if `root sign`
 prints something these checks do not name, do not apply there: stop and
-answer no. A ceremony that also rotates the roots or changes the policy
-(03-15's v4) follows the section written for it, with this section's
-break-glass items added.
+answer no. A ceremony that also rotates the roots and changes the policy
+in one sitting follows the section written for it
+([root-ceremony.md, "Rotate the roots and change the policy in one ceremony"](root-ceremony.md#rotate-the-roots-and-change-the-policy-in-one-ceremony)),
+with this section's break-glass items added.
 
 Record the break-glass line in the transcript's `Break-glass key` row.
 Then verify against the paper with `trust verify --prev`, as in
