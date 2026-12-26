@@ -143,6 +143,11 @@ func TestPolicyFieldLines(t *testing.T) {
 
 const oneWayLine = "    pop.hosts is one-way: no later policy may turn it off (pop_hosts_removed)"
 
+// wantTimelockWarning is the timelock's own WARNING line (03-15 T1): root
+// successor-policy writes timelock_seconds with --timelock, so the line makes
+// no claim about what successor-policy never writes.
+const wantTimelockWarning = "WARNING: this successor changes timelock_seconds; sign only if the new value is part of the agreed change"
+
 // diffBase returns the canonical bytes of the test base policy, version 1:
 // policy_genesis_v1 with admins alice (seed 20) and bob (seed 22) at quorum
 // 1, the RP certlease.example.org and pop hosts=false machines=true, then
@@ -326,10 +331,10 @@ func normalizeSlice(v reflect.Value) any {
 
 // checkBlock compares the block of a single-field change with what the case
 // expects: the changed header, the warning exactly for a field root
-// successor-policy never writes, and the eight field lines, only line
-// reading CHANGED, with its sub-lines. A change must name its CHANGED line,
-// and that line must be one of policyFieldLines, so no case is dropped from
-// the comparison.
+// successor-policy never writes and, for timelock_seconds, its own warning
+// line, and the eight field lines, only line reading CHANGED, with its
+// sub-lines. A change must name its CHANGED line, and that line must be one
+// of policyFieldLines, so no case is dropped from the comparison.
 func checkBlock(t *testing.T, base, next []byte, field, line, text string, sub []string) {
 	t.Helper()
 	if field != "" && line == "" {
@@ -342,8 +347,11 @@ func checkBlock(t *testing.T, base, next []byte, field, line, text string, sub [
 		fmt.Sprintf("Policy in force: v1, sha256 %s", trust.SHA256Hex(base)),
 		fmt.Sprintf("Successor policy: v2, sha256 %s, chained to the policy in force; against it:", trust.SHA256Hex(next)),
 	}
-	if slices.Contains([]string{"admin_quorum", "admins", "ca_profiles", "timelock_seconds"}, field) {
+	if slices.Contains([]string{"admin_quorum", "admins", "ca_profiles"}, field) {
 		want = append(want, "WARNING: this successor changes "+field+", which root successor-policy never writes; sign only if each is part of the agreed change")
+	}
+	if field == "timelock_seconds" {
+		want = append(want, wantTimelockWarning)
 	}
 	for _, l := range policyFieldLines {
 		if l == line {
@@ -364,9 +372,10 @@ func checkBlock(t *testing.T, base, next []byte, field, line, text string, sub [
 
 // TestPolicyChangeFields changes one policy field per case and requires the
 // block to mark exactly that field CHANGED, with its sub-lines, every other
-// field carried over, and the warning exactly for admin_quorum, admins,
-// ca_profiles and timelock_seconds (Q-B1). For a leaf key, a reflect walk
-// requires the case to change exactly that leaf (leaf honesty).
+// field carried over, and the warning exactly for admin_quorum, admins and
+// ca_profiles (Q-B1), with timelock_seconds' own line (03-15 T1). For a leaf
+// key, a reflect walk requires the case to change exactly that leaf (leaf
+// honesty).
 func TestPolicyChangeFields(t *testing.T) {
 	for _, c := range policyChangeCases {
 		t.Run(c.name, func(t *testing.T) {
@@ -472,6 +481,47 @@ func TestPolicyChangeDurations(t *testing.T) {
 		next := diffSuccessor(t, base, func(p *trust.Policy) { p.TimelockSeconds = c.secs })
 		checkBlock(t, base, next, "timelock_seconds", "timelock_seconds", c.text, nil)
 	}
+}
+
+// TestPolicyChangeTimelockWarning (03-15 T1): a successor that changes the
+// timelock together with a hand-written field gets both warning lines, the
+// existing one naming only the fields root successor-policy never writes,
+// then the timelock's own; a timelock change alone gets only its own.
+func TestPolicyChangeTimelockWarning(t *testing.T) {
+	base := diffBase(t, nil)
+	warnings := func(t *testing.T, next []byte) []string {
+		t.Helper()
+		got, err := policyChange(base, next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w []string
+		for _, l := range strings.Split(got, "\n") {
+			if strings.HasPrefix(l, "WARNING:") {
+				w = append(w, l)
+			}
+		}
+		return w
+	}
+	t.Run("with_hand_written_fields", func(t *testing.T) {
+		next := diffSuccessor(t, base, func(p *trust.Policy) { p.AdminQuorum = 2; p.TimelockSeconds = 86400 })
+		want := []string{"WARNING: this successor changes admin_quorum, which root successor-policy never writes; sign only if each is part of the agreed change", wantTimelockWarning}
+		if got := warnings(t, next); !slices.Equal(got, want) {
+			t.Errorf("warnings = %q, want %q", got, want)
+		}
+	})
+	t.Run("alone", func(t *testing.T) {
+		next := diffSuccessor(t, base, func(p *trust.Policy) { p.TimelockSeconds = 86400 })
+		if got := warnings(t, next); !slices.Equal(got, []string{wantTimelockWarning}) {
+			t.Errorf("warnings = %q, want only the timelock's", got)
+		}
+	})
+	t.Run("not_for_other_fields", func(t *testing.T) {
+		next := diffSuccessor(t, base, func(p *trust.Policy) { p.PoP.Hosts = true })
+		if got := warnings(t, next); len(got) != 0 {
+			t.Errorf("warnings = %q for a pop change, want none", got)
+		}
+	})
 }
 
 // TestPolicyChangeInvalid: a document that does not parse is named.

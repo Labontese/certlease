@@ -39,7 +39,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. A certificate issued through the signer is accepted by real `sshd` on OpenSSH 9.5p2 and on the latest release in CI. It carries a unique non-zero serial that is never reissued, even after the signer's state is restored from an older copy, plus a structured key ID and `permit-pty`-only extensions. The signer refuses empty, wildcard or malformed principals, certificate-type CA keys, and anything other than a client-supplied public key.
   5. Every issuance is in the Merkle audit log before the certificate is released; `sshcm audit verify` checks the log end to end, fails on any tampered or removed entry, and can export it.
 
-**Plans:** 21/21 plans executed; 01-17..01-21 work the KEY-07 gap, and KEY-07 stays open after them until the owner's real offline ceremony (a later v4 rotation (v3 became the Phase 2 RP successor, 02-13); owner decision 2026-10-09) (11 waves plus 4 gap waves; executed and merged one at a time, each PR through an owner merge gate — see 01-SKELETON.md "Delivery Protocol"; plan numbers are identifiers, waves decide order)
+**Plans:** 21/21 plans executed; 01-17..01-21 work the KEY-07 gap, and KEY-07 stays open after them until the owner's real offline ceremony (a later v4 rotation (v3 became the Phase 2 RP successor, 02-13); owner decision 2026-10-09; since the 03-13r clean break it is the lab's bundle 3, 03-15) (11 waves plus 4 gap waves; executed and merged one at a time, each PR through an owner merge gate — see 01-SKELETON.md "Delivery Protocol"; plan numbers are identifiers, waves decide order)
 
 Plans:
 **Wave 1**
@@ -300,7 +300,7 @@ Plans:
 - [x] 03-14-PLAN.md — Offline break-glass CA scoped to the emergency account (D-13, BREAK-01) (in twelve slices and eleven pull requests, all done; B1, the sshd facts for a break-glass Match block on both OpenSSH builds, merged in P1 (#175); B2, the bundle's optional break-glass key, merged in P2 (#177); B4, the kbg1 key ID and the break-glass profile, merged in P3 (#176); B3, the break-glass key in the installation's key set and never online, merged in P4 (#178); B6a, the break-glass files in every generation, merged in P6 (#179); Bsk, sk (FIDO) break-glass keys proven with sk-dummy, merged in P5 (#186); B6b, the drop-in's Match block and the account guard, merged in P7 (#185); B7, the break-glass account check and its report, merged in P8 (#187); B5, certlease breakglass init and sign, and B8, root sign --breakglass-key and --breakglass-remove, merged in P9 (#188); B9, TestBreakglassMatch end to end on both OpenSSH builds, and B10, TestDistroBreakglass on the seven images with the account script and its runbook section, merged in P10 (#189); and B11, the break-glass runbook and completion, in P11)
 
 **Wave 46** *(blocked on Wave 45 completion)*
-- [ ] 03-15-PLAN.md — D-01 checkpoint, rehearsal, then the owner's real offline v4 ceremony (closes KEY-07), directory rebind, TEST roots C and D destroyed
+- [ ] 03-15-PLAN.md — D-01 checkpoint, the lab upgrade and rehearsal, then the owner's real offline root ceremony on the lab (closes KEY-07): bundle 3 under three software roots at threshold 2, with the break-glass key, pop.machines and the 24 h timelock; lab roots A and B destroyed (owner decisions 2026-12-25)
 
 **Wave 47** *(blocked on Wave 46 completion)*
 - [ ] 03-16-PLAN.md — Homelab dogfood: enroll the owner's hosts, take over the 02-14 hosts, drills (revocation, no TOFU, corrupt file, break-glass, machine, rotation if chosen, forget and re-enrollment)

@@ -2200,6 +2200,171 @@ func TestRootSuccessorPolicyPoP(t *testing.T) {
 	})
 }
 
+// TestRootSuccessorPolicyTimelock (03-15 T1, owner decision Q6):
+// successor-policy --timelock writes the policy's timelock_seconds as whole
+// seconds, prints the change beside the pop line, counts as a change by
+// itself and refuses a negative or fractional value and one equal to the
+// policy in force when nothing else changes, writing nothing. It builds no
+// rule about lowering the value and no maximum, and nothing reads the field
+// yet (04-09).
+func TestRootSuccessorPolicyTimelock(t *testing.T) {
+	dir := t.TempDir()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := ssh.NewPublicKey(priv.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := filepath.Join(dir, "alice.pub")
+	writeTestFile(t, admin, ssh.MarshalAuthorizedKey(pub))
+	plain := filepath.Join(dir, "plain.json")
+	if code, _, stderr := run(t, "root", "genesis-policy", "--admin", "alice="+admin, "--webauthn-rp-id", "certlease.example.org", "--out", plain); code != 0 {
+		t.Fatalf("genesis-policy exited %d: %s", code, stderr)
+	}
+	read := func(t *testing.T, path string) *trust.Policy {
+		t.Helper()
+		p, err := trust.ParsePolicy(readTestFile(t, path))
+		if err != nil {
+			t.Fatalf("%s does not parse as a canonical policy: %v", path, err)
+		}
+		return p
+	}
+	successor := func(name string, extra ...string) (int, string, string, string) {
+		out := filepath.Join(dir, name)
+		code, stdout, stderr := run(t, append([]string{"root", "successor-policy", "--out", out}, extra...)...)
+		return code, stdout, stderr, out
+	}
+	wantNothing := func(t *testing.T, path string) {
+		t.Helper()
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("%s written despite the refusal (stat %v)", path, err)
+		}
+	}
+	// held writes, once, a policy in force that already holds 24 h, for the
+	// cases that start there.
+	held := func(t *testing.T) string {
+		t.Helper()
+		out := filepath.Join(dir, "held.json")
+		if _, err := os.Stat(out); err != nil {
+			if code, _, stderr, _ := successor("held.json", "--prev", plain, "--timelock", "24h"); code != 0 {
+				t.Fatalf("the 24 h policy: exit %d: %s", code, stderr)
+			}
+		}
+		return out
+	}
+
+	t.Run("sets_seconds", func(t *testing.T) {
+		code, _, stderr, out := successor("sets.json", "--prev", plain, "--timelock", "24h")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		p := read(t, out)
+		if p.TimelockSeconds != 86400 || p.Version != 2 {
+			t.Fatalf("timelock_seconds %d, version %d, want 86400 and 2", p.TimelockSeconds, p.Version)
+		}
+	})
+	t.Run("with_pop_machines", func(t *testing.T) {
+		code, _, stderr, out := successor("both.json", "--prev", plain, "--timelock", "24h", "--pop-machines")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		p := read(t, out)
+		if p.TimelockSeconds != 86400 || p.PoP == nil || p.PoP.Hosts || !p.PoP.Machines {
+			t.Fatalf("timelock_seconds %d, pop %+v, want 86400 and hosts=false machines=true", p.TimelockSeconds, p.PoP)
+		}
+	})
+	t.Run("alone_is_a_change", func(t *testing.T) {
+		// No RP, pop or other flag: --timelock alone passes the "something to
+		// change" check.
+		code, _, stderr, out := successor("alone.json", "--prev", plain, "--timelock", "90s")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		if p := read(t, out); p.TimelockSeconds != 90 {
+			t.Fatalf("timelock_seconds %d, want 90", p.TimelockSeconds)
+		}
+	})
+	t.Run("prints_change_line", func(t *testing.T) {
+		code, stdout, stderr, _ := successor("line.json", "--prev", plain, "--timelock", "24h")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		if !strings.Contains(stdout, "timelock_seconds: 0 (0s) -> 86400 (24h0m0s)\n") {
+			t.Fatalf("the change line is missing:\n%s", stdout)
+		}
+		if strings.Contains(stdout, "pop:") || strings.Contains(stdout, "rp_id:") {
+			t.Fatalf("a change line for a field that did not change:\n%s", stdout)
+		}
+		// A change in the other direction prints both values as well.
+		code, stdout, stderr, _ = successor("line-down.json", "--prev", held(t), "--timelock", "1h")
+		if code != 0 || !strings.Contains(stdout, "timelock_seconds: 86400 (24h0m0s) -> 3600 (1h0m0s)\n") {
+			t.Fatalf("exit %d, stderr %q, stdout:\n%s", code, stderr, stdout)
+		}
+	})
+	t.Run("usage_lists_flag", func(t *testing.T) {
+		_, _, stderr := run(t, "root", "successor-policy", "-h")
+		if !strings.Contains(stderr, "-timelock") {
+			t.Fatalf("the usage does not list --timelock:\n%s", stderr)
+		}
+		// The header names what can be changed here, the timelock included,
+		// and what is carried over: admins, quorum and CA profiles.
+		if !strings.Contains(strings.Join(strings.Fields(stderr), " "), "Only the WebAuthn RP, the PoP switches and the timelock can be changed here") {
+			t.Fatalf("the usage does not say that the timelock can be changed here:\n%s", stderr)
+		}
+	})
+	t.Run("negative_refused", func(t *testing.T) {
+		code, _, stderr, out := successor("neg.json", "--prev", plain, "--timelock", "-1s")
+		if code == 0 || !strings.Contains(stderr, "--timelock") {
+			t.Fatalf("a negative timelock: exit %d, stderr %q", code, stderr)
+		}
+		wantNothing(t, out)
+	})
+	t.Run("fraction_refused", func(t *testing.T) {
+		code, _, stderr, out := successor("frac.json", "--prev", plain, "--timelock", "1500ms")
+		if code == 0 || !strings.Contains(stderr, "whole number of seconds") {
+			t.Fatalf("a fractional timelock: exit %d, stderr %q", code, stderr)
+		}
+		wantNothing(t, out)
+	})
+	t.Run("equal_is_no_op_refused", func(t *testing.T) {
+		code, _, stderr, out := successor("equal.json", "--prev", held(t), "--timelock", "24h")
+		if code == 0 || !strings.Contains(stderr, "nothing to change") || !strings.Contains(stderr, "timelock_seconds 86400") {
+			t.Fatalf("a timelock equal to the policy in force: exit %d, stderr %q", code, stderr)
+		}
+		wantNothing(t, out)
+		// Zero against a policy that holds zero is the same refusal.
+		code, _, stderr, out = successor("equal0.json", "--prev", plain, "--timelock", "0s")
+		if code == 0 || !strings.Contains(stderr, "nothing to change") {
+			t.Fatalf("a zero timelock against zero: exit %d, stderr %q", code, stderr)
+		}
+		wantNothing(t, out)
+		// An equal timelock beside another real change is no refusal.
+		code, _, stderr, _ = successor("equal-pop.json", "--prev", held(t), "--timelock", "24h", "--pop-machines")
+		if code != 0 {
+			t.Fatalf("an equal timelock with a pop change: exit %d: %s", code, stderr)
+		}
+	})
+	t.Run("other_fields_carried", func(t *testing.T) {
+		code, _, stderr, out := successor("carried.json", "--prev", plain, "--timelock", "24h")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		prevData := readTestFile(t, plain)
+		prev, next := read(t, plain), read(t, out)
+		if next.Prev != trust.SHA256Hex(prevData) || next.Version != prev.Version+1 {
+			t.Fatalf("successor version %d prev %s", next.Version, next.Prev)
+		}
+		next.Version, next.Prev, next.TimelockSeconds = prev.Version, prev.Prev, prev.TimelockSeconds
+		a, errA := next.Canonical()
+		b, errB := prev.Canonical()
+		if errA != nil || errB != nil || !bytes.Equal(a, b) {
+			t.Fatalf("a field besides version, prev and timelock_seconds changed (%v, %v):\n%s\nwas\n%s", errA, errB, a, b)
+		}
+	})
+}
+
 // caPrepareFile writes the prepare file of role's CA generation gen with
 // the key of seed n, as certlease-signer ca-rotate prepare writes it, and
 // returns its path and the key's fingerprint (03-12e2).

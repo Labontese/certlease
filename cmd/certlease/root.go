@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -227,21 +228,24 @@ const rpOneWayWarning = "WARNING: rp_id is a one-way setting. Every passkey enro
 const popOneWayNote = "note: pop.hosts cannot be removed once set (pop_hosts_removed)\n"
 
 // successorPolicyUsage is the flag set's usage header.
-const successorPolicyUsage = `usage: certlease root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines]
+const successorPolicyUsage = `usage: certlease root successor-policy --prev POLICY --out FILE [--webauthn-rp-id HOST [--webauthn-origin URL]...] [--pop-hosts] [--pop-machines] [--timelock DURATION]
 
 Writes the successor of the policy in force (policy.json of the bundle in
 force): version + 1, prev = SHA-256 of that policy, every other field
-unchanged, and the WebAuthn relying party set or changed, or proof of
+unchanged, and the WebAuthn relying party set or changed, proof of
 possession enabled for host agents (--pop-hosts) or machine renewals
-(--pop-machines). The output is unsigned: sign it into a successor bundle
-with "certlease root sign --prev", check it with "certlease trust verify
---prev", then install it.
+(--pop-machines), or the timelock set (--timelock). The output is unsigned:
+sign it into a successor bundle with "certlease root sign --prev", check it
+with "certlease trust verify --prev", then install it.
 
-Only the WebAuthn RP and the PoP switches can be changed here. A PoP flag
-that is not given keeps the previous policy's value, and pop.hosts cannot
-be turned off again once a policy sets it (pop_hosts_removed). Admins,
-admin quorum, CA profiles and every other policy field are carried over
-unchanged; a quorum-gated policy change is Phase 4 (AUTHZ-03).
+Only the WebAuthn RP, the PoP switches and the timelock can be changed here.
+A PoP flag that is not given keeps the previous policy's value, and
+pop.hosts cannot be turned off again once a policy sets it
+(pop_hosts_removed). --timelock takes a whole number of seconds, 0 or more
+(for example 24h), and writes it as the policy's timelock_seconds; without it
+the timelock is carried over. Admins, admin quorum, CA profiles and every
+other policy field are carried over unchanged; a quorum-gated policy change
+is Phase 4 (AUTHZ-03).
 
 `
 
@@ -254,10 +258,11 @@ func popText(p *trust.PoPPolicy) string {
 }
 
 // runRootSuccessorPolicy writes the successor of the policy in force that
-// sets or changes its WebAuthn RP (D-09), or enables proof-of-possession
-// issuance (pop.hosts, pop.machines). It refuses an existing --out, a
-// --prev that is not a canonical policy, a successor that changes nothing,
-// one that turns pop.hosts off (trust.CheckPoPSuccessor) and an RP the
+// sets or changes its WebAuthn RP (D-09), enables proof-of-possession
+// issuance (pop.hosts, pop.machines) or sets the timelock (--timelock,
+// 03-15). It refuses an existing --out, a --prev that is not a canonical
+// policy, a successor that changes nothing, one that turns pop.hosts off
+// (trust.CheckPoPSuccessor), a negative or fractional timelock and an RP the
 // policy rules refuse, and writes nothing then.
 func runRootSuccessorPolicy(_ context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("root successor-policy", flag.ContinueOnError)
@@ -273,12 +278,18 @@ func runRootSuccessorPolicy(_ context.Context, args []string, stdout, stderr io.
 	fset.Var(&origins, "webauthn-origin", "allowed WebAuthn origin https://HOST[:PORT] (repeatable; default https://<rp-id>)")
 	popHosts := fset.Bool("pop-hosts", false, "enable host certificates for enrolled host agents on proof of possession (one-way: cannot be turned off again)")
 	popMachines := fset.Bool("pop-machines", false, "enable machine certificate renewals on proof of possession")
+	timelock := fset.Duration("timelock", 0, "set the policy's timelock_seconds: a whole number of seconds, 0 or more (for example 24h); without the flag the timelock is carried over")
 	if err := fset.Parse(args); err != nil {
 		return errUsage
 	}
-	if fset.NArg() != 0 || *prevPath == "" || *out == "" || (*rpID == "" && !*popHosts && !*popMachines) {
-		_, _ = fmt.Fprintln(stderr, "root successor-policy: --prev and --out are required, with --webauthn-rp-id, --pop-hosts or --pop-machines")
+	timelockGiven := false
+	fset.Visit(func(f *flag.Flag) { timelockGiven = timelockGiven || f.Name == "timelock" })
+	if fset.NArg() != 0 || *prevPath == "" || *out == "" || (*rpID == "" && !*popHosts && !*popMachines && !timelockGiven) {
+		_, _ = fmt.Fprintln(stderr, "root successor-policy: --prev and --out are required, with --webauthn-rp-id, --pop-hosts or --pop-machines, or with --timelock")
 		return errUsage
+	}
+	if timelockGiven && (*timelock < 0 || *timelock%time.Second != 0) {
+		return fmt.Errorf("--timelock must be a whole number of seconds, 0 or more; nothing was written")
 	}
 	if *rpID == "" && len(origins) > 0 {
 		_, _ = fmt.Fprintln(stderr, "root successor-policy: --webauthn-origin needs --webauthn-rp-id")
@@ -306,7 +317,7 @@ func runRootSuccessorPolicy(_ context.Context, args []string, stdout, stderr io.
 		}
 		slices.Sort(rp.Origins)
 		rpChanged = prev.WebAuthn == nil || prev.WebAuthn.RPID != rp.RPID || !slices.Equal(prev.WebAuthn.Origins, rp.Origins)
-		if !rpChanged && !*popHosts && !*popMachines {
+		if !rpChanged && !*popHosts && !*popMachines && !timelockGiven {
 			return fmt.Errorf("the policy in force (v%d) already has rp_id %s with origins %s: nothing to change; nothing was written",
 				prev.Version, rp.RPID, strings.Join(rp.Origins, " "))
 		}
@@ -325,8 +336,17 @@ func runRootSuccessorPolicy(_ context.Context, args []string, stdout, stderr io.
 		next.PoP = &pop
 	}
 	popChanged := popText(prev.PoP) != popText(next.PoP)
-	if !rpChanged && !popChanged {
-		return fmt.Errorf("the policy in force (v%d) already has %s: nothing to change; nothing was written", prev.Version, successorWhat(prev, *rpID != ""))
+	// A flag that is not given leaves the timelock alone, and a given one
+	// equal to the policy in force changes nothing. No rule about lowering it
+	// and no maximum are built here (04-09); nothing reads timelock_seconds
+	// yet.
+	timelockChanged := false
+	if timelockGiven {
+		next.TimelockSeconds = uint64(*timelock / time.Second) //nolint:gosec // G115: checked non-negative above
+		timelockChanged = next.TimelockSeconds != prev.TimelockSeconds
+	}
+	if !rpChanged && !popChanged && !timelockChanged {
+		return fmt.Errorf("the policy in force (v%d) already has %s: nothing to change; nothing was written", prev.Version, successorWhat(prev, *rpID != "", timelockGiven))
 	}
 	if prev.Version == math.MaxUint64 {
 		return fmt.Errorf("the policy in force has the last possible version; nothing was written")
@@ -359,6 +379,10 @@ func runRootSuccessorPolicy(_ context.Context, args []string, stdout, stderr io.
 	if popChanged {
 		_, _ = fmt.Fprintf(stdout, "pop: %s -> %s\n", popText(prev.PoP), popText(next.PoP))
 	}
+	if timelockChanged {
+		_, _ = fmt.Fprintf(stdout, "timelock_seconds: %d (%s) -> %d (%s)\n",
+			prev.TimelockSeconds, diffSeconds(prev.TimelockSeconds), next.TimelockSeconds, diffSeconds(next.TimelockSeconds))
+	}
 	_, _ = fmt.Fprintf(stdout, "policy: %s (version %d)\nsha256: %s\n", *out, next.Version, trust.SHA256Hex(data))
 	if rpChanged {
 		_, _ = io.WriteString(stderr, rpOneWayWarning)
@@ -370,10 +394,13 @@ func runRootSuccessorPolicy(_ context.Context, args []string, stdout, stderr io.
 }
 
 // successorWhat names what a no-op successor-policy request asked for.
-func successorWhat(prev *trust.Policy, rp bool) string {
+func successorWhat(prev *trust.Policy, rp, timelock bool) string {
 	what := "pop " + popText(prev.PoP)
 	if rp && prev.WebAuthn != nil {
 		what = "rp_id " + prev.WebAuthn.RPID + " with origins " + strings.Join(prev.WebAuthn.Origins, " ") + " and " + what
+	}
+	if timelock {
+		what += " and timelock_seconds " + strconv.FormatUint(prev.TimelockSeconds, 10)
 	}
 	return what
 }

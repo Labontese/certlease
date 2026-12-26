@@ -1,0 +1,51 @@
+Successor of trust bundle v2, sha256 90a6de957751c637e598beeac9851533dce85eced37052c9da1498a4926ce3d3
+Previous root keys (threshold 1 of 2):
+  SHA256:fe85JkIjo8VPe+XqXJGH5Mau1EMFdK1OdKvJUFicyA8  ssh-ed25519                        custody=software
+  SHA256:4A9jyZBOhnKZvcGQ6TRFbf5Gymb41AfYvYaVmWHD+G4  ssh-ed25519                        custody=software
+signatures needed: 1 of the 2 previous roots AND 2 of the 3 new roots, on both documents
+CA entries: unchanged
+Root set: CHANGED (added 3, removed 2)
+Log key change: unchanged
+Ops key change: unchanged
+Break-glass key change: ADDED SHA256:VMvTszjHbnNKimotGELMhaW/PzERy1rrntCdZmvvvas ssh-ed25519 custody=software
+Trust bundle version 3, issued 2026-12-27T09:00:00Z
+  prev:          90a6de957751c637e598beeac9851533dce85eced37052c9da1498a4926ce3d3
+  policy sha256: e7b6476d4198cc97a60dee8419c1126bae91c6dc295cae3ca6c887d02f49e278
+Root keys (threshold 2 of 3):
+  SHA256:zbv/nU7iZdO0fB0DalMI70dP6/yFD8sctXvvW4+OokY  ssh-ed25519                        custody=software
+    WARNING: SOFTWARE ROOT - this key is not hardware-protected; keep it on offline media
+  SHA256:vxu9sT7+WkqIPG3kOwohja2DmYBjKw903FLEcS+Xb6o  ssh-ed25519                        custody=software
+    WARNING: SOFTWARE ROOT - this key is not hardware-protected; keep it on offline media
+  SHA256:LA4QoSmstGCy/UHfdU3jKjnPz56pQzud9OmslMh3g8w  ssh-ed25519                        custody=software
+    WARNING: SOFTWARE ROOT - this key is not hardware-protected; keep it on offline media
+CA keys:
+  user     gen 1   active   SHA256:UldozjhLRtMxFfVP9NKV++9jn3fXpWdh/Z6cBNjeyeg  ecdsa-sha2-nistp256  custody=vtpm
+  host     gen 1   active   SHA256:kLPh7MnG2KoZ74EMsUgw57MmiI+kwHfYDEZKKqb1Tnw  ecdsa-sha2-nistp256  custody=vtpm
+  machine  gen 1   active   SHA256:tbmF+7/My1dBY4FK74G3CxiYKMI4NP39WrM3r2Gj9uw  ecdsa-sha2-nistp256  custody=vtpm
+Ops key (KRL authority): SHA256:xdYOYfAqW54EuhVfwuwJx8AAoYAbm1chG9ehYfe8Jdw  ecdsa-sha2-nistp256  custody=vtpm
+Log key: SHA256:fVgyj0kOcqVT1YQ7/hKS1yX147NuE5BtwkamzFG2Isc  ecdsa-sha2-nistp256  custody=vtpm  origin=certlease/log/7d58328f490e72a5
+Break-glass key: SHA256:VMvTszjHbnNKimotGELMhaW/PzERy1rrntCdZmvvvas  ssh-ed25519  custody=software
+  WARNING: SOFTWARE BREAK-GLASS KEY - this key is not hardware-protected; keep it on offline media
+Policy version 3:
+  admin quorum 1 of 1
+  admin alice            SHA256:Sy7Qz9Ql8tk5vYkt3wypNP4pnGftzz06aeXKZcuFbxw  ssh-ed25519
+  profile user     max ttl 12h0m0s  default extensions [permit-pty]  allowed extensions []  allowed critical options []
+  profile host     max ttl 720h0m0s  default extensions []  allowed extensions []  allowed critical options []
+  profile machine  max ttl 24h0m0s  default extensions [permit-pty]  allowed extensions []  allowed critical options []
+  webauthn rp_id certlease.example.org  origins [https://certlease.example.org]
+  pop hosts=true machines=true
+    pop.hosts is one-way: no later policy may turn it off (pop_hosts_removed)
+  timelock 24h0m0s
+Bundle SHA-256: 1fca4efb92eac2b74c00ced6fb7c042f41b0028e094a905b6bfae4b72b847af9
+installation id: 00112233445566778899aabbccddeeff
+Policy in force: v2, sha256 8fb0d271ab1be7050888fb8e978a907e93d1fbfdd3f8f78e46b1bbdd6f3e8b49
+Successor policy: v3, sha256 e7b6476d4198cc97a60dee8419c1126bae91c6dc295cae3ca6c887d02f49e278, chained to the policy in force; against it:
+WARNING: this successor changes timelock_seconds; sign only if the new value is part of the agreed change
+  admin_quorum: carried over
+  admins: carried over
+  ca_profiles user: carried over
+  ca_profiles host: carried over
+  ca_profiles machine: carried over
+  timelock_seconds: CHANGED 0 (0s) -> 86400 (24h0m0s)
+  webauthn: carried over
+  pop: CHANGED hosts=true machines=false -> hosts=true machines=true

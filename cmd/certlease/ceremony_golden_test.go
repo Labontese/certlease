@@ -600,6 +600,8 @@ func TestCeremonyGolden(t *testing.T) {
 		})
 	})
 
+	t.Run("successor_combined", combinedGolden)
+
 	t.Run("successor_ca_next", func(t *testing.T) {
 		f := newGoldenFixture(t)
 		setCeremonyNow(t, "2026-10-06T00:00:00Z")
@@ -841,6 +843,182 @@ func TestCeremonyGolden(t *testing.T) {
 			})
 		})
 	}
+}
+
+// labFixture is the lab's shape (03-15 T1): the bundle in force is version 2
+// of an installation with two software roots, lab A (seed 1) and lab B
+// (seed 2), at threshold 1, with an RP, pop.hosts on (policy 2) and the
+// fixed installation ID; the successor takes three new software roots
+// (seeds 3, 4 and 5) at threshold 2. It sits beside goldenFixture, whose
+// bundle in force has two roots at threshold 2 and no pop, and reuses its
+// CA, ops and log keys and its helpers. f.fpA and f.fpB are lab A's and lab
+// B's fingerprints.
+type labFixture struct {
+	*goldenFixture
+	newFPs []string // the three new roots' fingerprints
+}
+
+func newLabFixture(t *testing.T) *labFixture {
+	t.Helper()
+	g := newGoldenFixture(t)
+	labA, labB := seedKey(1), seedKey(2)
+	newSeeds := []byte{3, 4, 5}
+	keys := []ed25519.PrivateKey{labA, labB}
+	f := &labFixture{goldenFixture: g}
+	var rootsPub strings.Builder
+	for _, n := range newSeeds {
+		keys = append(keys, seedKey(n))
+		f.newFPs = append(f.newFPs, keyFingerprint(t, seedKey(n)))
+		rootsPub.WriteString(seedPub(t, n) + " custody=software\n")
+	}
+	useKeyring(t, keys...)
+	g.roots = filepath.Join(g.dir, "roots-new.pub")
+	writeTestFile(t, g.roots, []byte(rootsPub.String()))
+
+	// The lab's policy 1 (with the RP) and policy 2 (pop.hosts on), and its
+	// bundle 1 and bundle 2, issued before the ceremony's clock. Only
+	// bundle 2 and policy 2 are written and signed: they are the pair in
+	// force.
+	base, err := trust.ParseBundle(readTestFile(t, filepath.Join(g.prev, "bundle.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, err := trust.ParsePolicy(g.genesisPolicy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1.WebAuthn = &trust.WebAuthnRP{RPID: "certlease.example.org", Origins: []string{"https://certlease.example.org"}}
+	policy1 := canonicalPolicy(t, p1)
+	p2 := *p1
+	p2.Version, p2.Prev, p2.PoP = 2, trust.SHA256Hex(policy1), &trust.PoPPolicy{Hosts: true}
+	policy2 := canonicalPolicy(t, &p2)
+	b1 := *base
+	b1.Version, b1.Prev, b1.IssuedAt = 1, trust.GenesisPrev, "2026-12-01T00:00:00Z"
+	b1.Root = trust.RootSet{Keys: []trust.RootKey{{Key: seedPub(t, 1), Custody: "software"}, {Key: seedPub(t, 2), Custody: "software"}}, Threshold: 1}
+	b1.PolicySHA256 = trust.SHA256Hex(policy1)
+	b1Data, err := b1.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2 := b1
+	b2.Version, b2.Prev, b2.IssuedAt, b2.PolicySHA256 = 2, trust.SHA256Hex(b1Data), "2026-12-15T12:00:00Z", trust.SHA256Hex(policy2)
+	if err := b2.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	b2Data, err := b2.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.prev = filepath.Join(g.dir, "prev-lab")
+	if err := os.MkdirAll(g.prev, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(g.prev, "bundle.json"), b2Data)
+	writeTestFile(t, filepath.Join(g.prev, "policy.json"), policy2)
+	signGoldenDocs(t, g.prev, labA)
+	g.prevSHA = trust.SHA256Hex(b2Data)
+	return f
+}
+
+// successorPolicy writes the ceremony's policy 3 with root successor-policy,
+// as the runbook does: pop.machines on and a 24 h timelock.
+func (f *labFixture) successorPolicy(t *testing.T) string {
+	t.Helper()
+	out := filepath.Join(f.dir, "policy-next.json")
+	if code, _, stderr := run(t, "root", "successor-policy", "--prev", filepath.Join(f.prev, "policy.json"), "--out", out,
+		"--pop-machines", "--timelock", "24h"); code != 0 {
+		t.Fatalf("root successor-policy: exit %d: %s", code, stderr)
+	}
+	return out
+}
+
+// verifyNew runs trust verify --prev on out under the three new roots'
+// pins at threshold 2, requires exit 0 and returns stdout.
+func (f *labFixture) verifyNew(t *testing.T, out string) string {
+	t.Helper()
+	args := []string{"trust", "verify", "--prev", f.prev, "--prev-sha256", f.prevSHA, "--threshold", "2",
+		"--bundle", filepath.Join(out, "bundle.json"), "--policy", filepath.Join(out, "policy.json")}
+	for _, fp := range f.newFPs {
+		args = append(args, "--pin", fp)
+	}
+	code, stdout, stderr := run(t, args...)
+	if code != 0 {
+		t.Fatalf("trust verify --prev: exit %d: %s", code, stderr)
+	}
+	return stdout
+}
+
+// combinedGolden is TestCeremonyGolden's successor_combined subtest (03-15
+// T1): the successor that replaces two software roots at threshold 1 by
+// three at threshold 2, adds a break-glass key and sets pop.machines and a
+// 24 h timelock in one bundle, on the lab's shape. All three new roots sign,
+// then lab A co-signs as the previous threshold. The threshold-1 warning goes
+// to stderr, which no golden holds.
+func combinedGolden(t *testing.T) {
+	f := newLabFixture(t)
+	setCeremonyNow(t, "2026-12-27T09:00:00Z")
+	pol, out := f.successorPolicy(t), filepath.Join(f.dir, "out")
+	file, fp := f.breakglassFile(t, 70, "software")
+	bg := []string{"--breakglass-key", file}
+	rs := f.display(t, pol, out, f.newFPs[0], bg...)
+	for _, nfp := range f.newFPs {
+		f.signWith(t, pol, out, nfp, bg...)
+	}
+	f.signWith(t, pol, out, f.fpA, bg...)
+	tv := f.verifyNew(t, out)
+
+	both := []string{
+		"Successor of trust bundle v2, sha256 " + f.prevSHA,
+		"\nRoot set: CHANGED (added 3, removed 2)\n",
+		"\nCA entries: unchanged\n",
+		"\nLog key change: unchanged\n",
+		"\nOps key change: unchanged\n",
+		"\nBreak-glass key change: ADDED " + fp + " ssh-ed25519 custody=software\n",
+		"\nTrust bundle version 3, issued 2026-12-27T09:00:00Z\n",
+		"\nRoot keys (threshold 2 of 3):\n",
+		"\ninstallation id: " + goldenInstallationID + "\n",
+		"\n  admin_quorum: carried over\n",
+		"\n  admins: carried over\n",
+		"\n  ca_profiles user: carried over\n",
+		"\n  ca_profiles host: carried over\n",
+		"\n  ca_profiles machine: carried over\n",
+		"\n  timelock_seconds: CHANGED 0 (0s) -> 86400 (24h0m0s)\n",
+		"\n  webauthn: carried over\n",
+		"\n  pop: CHANGED hosts=true machines=false -> hosts=true machines=true\n",
+		"\n" + wantTimelockWarning + "\n",
+	}
+	check := func(t *testing.T, got string, extra ...string) {
+		t.Helper()
+		for _, want := range append(both, extra...) {
+			wantIn(t, got, want)
+		}
+		for _, fp := range f.newFPs {
+			wantIn(t, got, "\n  "+fp+"  ssh-ed25519")
+		}
+		if strings.Contains(got, "(new in this version)") {
+			t.Errorf("the installation line says the ID is new:\n%s", got)
+		}
+		// The timelock's is the only WARNING line outside the key sections.
+		var warn []string
+		for _, l := range strings.Split(got, "\n") {
+			if strings.HasPrefix(l, "WARNING:") {
+				warn = append(warn, l)
+			}
+		}
+		if !slices.Equal(warn, []string{wantTimelockWarning}) {
+			t.Errorf("WARNING lines = %q, want only the timelock's", warn)
+		}
+	}
+	t.Run("root_sign", func(t *testing.T) {
+		checkCeremony(t, kindSuccessorRootSign, "successor_combined.root_sign", rs, true)
+		check(t, rs, "\nPrevious root keys (threshold 1 of 2):\n  "+f.fpA+"  ssh-ed25519",
+			"\nsignatures needed: 1 of the 2 previous roots AND 2 of the 3 new roots, on both documents\n")
+	})
+	t.Run("trust_verify", func(t *testing.T) {
+		checkCeremony(t, kindSuccessorTrustVerify, "successor_combined.trust_verify", tv, true)
+		check(t, tv, "\nsigned by previous root "+f.fpA+"\n",
+			"\nOK: successor of trust bundle v2: previous roots 1 of 2 signed both documents (threshold 1); new roots 3 of 3 signed both documents (threshold 2, pinned)\n")
+	})
 }
 
 // wantIn fails t unless got contains want.
