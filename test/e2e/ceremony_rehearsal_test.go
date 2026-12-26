@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -33,6 +34,12 @@ import (
 // below, each applied by one function. A line that is neither owner-only nor
 // runnable under those rewrites fails the test; the fix goes into the
 // runbook text, never into this file.
+//
+// The owner's first root sign runs as written, with no extra step and no
+// --confirm: the test answers its confirmation prompt on stdin with the
+// prefix of the bundle the command has just written. Rewrite 3 applies to the
+// three later signings. The lab chain's own helper (ceremonyChainSign) is not
+// the owner's text and uses a wrong confirmation to learn the prefix.
 
 // ceremonyOwnerOnly is the closed list of lines the rehearsal cannot run on a
 // CI runner (an unprivileged runner can neither block its radios, show the
@@ -70,6 +77,10 @@ var ceremonyWhitelist = []string{
 	"root-1.age.pub", "root-2.age.pub", "root-3.age.pub", "roots.pub", "breakglass.pub",
 	"successor/bundle.json", "successor/bundle.json.sigs", "successor/policy.json", "successor/policy.json.sigs",
 }
+
+// ceremonyFindLines are the two listings of the offline block, the only find
+// commands a block line may hold (a find can delete or execute).
+var ceremonyFindLines = []string{"find /media/transfer -type f", "find /media/transfer -name '*.age'"}
 
 // ceremonyChecklist are the line prefixes (after leading white space) of the
 // summary lines the runbook's checklist names; the rehearsal compares these
@@ -229,19 +240,63 @@ func (c ceremonyClass) String() string {
 // command of the closed list a runnable line may hold: the file and
 // checksum tools of the block, the clock read, and the ceremony binary's
 // own subcommands.
+//
+// The arguments are closed too. The ceremony machine's keys are on the root
+// and break-glass media, so nothing but the ceremony binary may write there:
+// cp and mkdir write only below the work directory and the transfer stick,
+// chmod makes the binary executable and nothing else, cat writes only
+// roots.pub, and find is one of the block's two listings.
 func ceremonySegmentOK(seg string) bool {
-	f := strings.Fields(seg)
+	f := strings.Fields(strings.ReplaceAll(seg, ">", " > "))
 	if len(f) == 0 {
 		return false
 	}
+	under := func(p string, dirs ...string) bool {
+		for _, d := range dirs {
+			if p == d || strings.HasPrefix(p, d+"/") {
+				return true
+			}
+		}
+		return false
+	}
+	const work, stick = "/tmp/certlease", "/media/transfer"
 	switch f[0] {
 	case "mkdir":
-		return len(f) >= 3 && f[1] == "-p"
-	case "cp", "cd", "chmod", "find", "sha256sum", "cat":
-		return len(f) >= 2
+		if len(f) < 3 || f[1] != "-p" {
+			return false
+		}
+		for _, p := range f[2:] {
+			if !under(p, work, stick) {
+				return false
+			}
+		}
+		return true
+	case "cp":
+		if len(f) < 3 || strings.HasPrefix(f[1], "-") {
+			return false
+		}
+		return under(f[len(f)-1], work, stick) // never a destination on the root or break-glass media
+	case "cd":
+		return len(f) == 2 && f[1] == work
+	case "chmod":
+		return seg == "chmod +x "+work+"/certlease"
+	case "find":
+		return slices.Contains(ceremonyFindLines, seg)
+	case "sha256sum":
+		return seg == "sha256sum -c SHA256SUMS" || (len(f) == 2 && under(f[1], work))
+	case "cat":
+		if len(f) < 4 || f[len(f)-2] != ">" || f[len(f)-1] != work+"/roots.pub" || slices.Contains(f[1:len(f)-2], ">") {
+			return false
+		}
+		for _, p := range f[1 : len(f)-2] {
+			if !under(p, work) {
+				return false
+			}
+		}
+		return true
 	case "date":
 		return seg == "date -u"
-	case "/tmp/certlease/certlease":
+	case work + "/certlease":
 		rest := strings.Join(f[1:], " ")
 		for _, ok := range []string{"version", "root init ", "breakglass init ", "root sign ", "trust verify "} {
 			if rest == strings.TrimSpace(ok) || strings.HasPrefix(rest, ok) {
@@ -289,7 +344,10 @@ func classifyCeremonyLine(line string) (ceremonyClass, error) {
 		return c, errors.New("a redirect outside cat is in neither class")
 	}
 	mapped := false
-	for _, tok := range strings.Fields(bare) {
+	for _, tok := range strings.Fields(strings.ReplaceAll(bare, ">", " > ")) {
+		if i := strings.Index(tok, "="); i >= 0 { // --flag=/path names a path too
+			tok = tok[i+1:]
+		}
 		if !strings.HasPrefix(tok, "/") {
 			continue
 		}
@@ -304,7 +362,7 @@ func classifyCeremonyLine(line string) (ceremonyClass, error) {
 		}
 	}
 	for _, seg := range strings.Split(bare, " && ") {
-		if !ceremonySegmentOK(strings.TrimSpace(strings.SplitN(seg, ">", 2)[0])) {
+		if !ceremonySegmentOK(strings.TrimSpace(seg)) {
 			return c, fmt.Errorf("command %q is outside the closed list", seg)
 		}
 	}
@@ -324,6 +382,7 @@ func classifyCeremonyLine(line string) (ceremonyClass, error) {
 
 // ceremonyRun is one executed command.
 type ceremonyRun struct {
+	block          string // "offline" or "networked" for a block line
 	line, ran      string // the block line, and the command as run
 	code           int
 	stdout, stderr string
@@ -353,13 +412,29 @@ func ceremonyKeyArg(ran string) string {
 // descriptor 3.
 func ceremonyExec(t *testing.T, dir, pass, name string, args ...string) ceremonyRun {
 	t.Helper()
+	return ceremonyExecAnswer(t, dir, pass, "", nil, name, args...)
+}
+
+// ceremonyExecAnswer is ceremonyExec for a command that asks a question on
+// stderr: when answer is not nil it waits for prompt to appear on stderr,
+// then writes answer() and a newline to the command's stdin, as the owner
+// types at the prompt.
+func ceremonyExecAnswer(t *testing.T, dir, pass, prompt string, answer func() string, name string, args ...string) ceremonyRun {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the binary under test and the runbook's own lines
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "LC_ALL=C"}
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr syncBuffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var stdin io.WriteCloser
+	if answer != nil {
+		var err error
+		if stdin, err = cmd.StdinPipe(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if pass != "" {
 		r, w, err := os.Pipe()
 		if err != nil {
@@ -374,11 +449,33 @@ func ceremonyExec(t *testing.T, dir, pass, name string, args ...string) ceremony
 		}
 		cmd.ExtraFiles = []*os.File{r} // descriptor 3 in the child
 	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("%s %v: %v", filepath.Base(name), args, err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var waitErr error
+	exited := false
+	for answer != nil && !strings.Contains(stderr.String(), prompt) && !exited {
+		select {
+		case waitErr, exited = <-done: // a value was received: the command ended
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if answer != nil && !exited {
+		if _, err := io.WriteString(stdin, answer()+"\n"); err != nil {
+			t.Fatal(err)
+		}
+		_ = stdin.Close()
+	}
+	if !exited {
+		waitErr = <-done
+	}
 	code := 0
-	if err := cmd.Run(); err != nil {
+	if waitErr != nil {
 		var ee *exec.ExitError
-		if !errors.As(err, &ee) {
-			t.Fatalf("%s %v: %v", filepath.Base(name), args, err)
+		if !errors.As(waitErr, &ee) {
+			t.Fatalf("%s %v: %v", filepath.Base(name), args, waitErr)
 		}
 		code = ee.ExitCode()
 	}
@@ -412,7 +509,7 @@ func ceremonyChainSign(t *testing.T, dir, outDir, key string, args ...string) {
 	full := slices.Concat([]string{"root", "sign"}, args, []string{"--out-dir", outDir, "--key", key, "--passphrase-fd", "3"})
 	pass := ceremonyPassphrase(key)
 	probe := ceremonyExec(t, dir, pass, certleaseBin, slices.Concat(full, []string{"--confirm", "00000000"})...)
-	if probe.code != 1 || !strings.Contains(probe.stdout+probe.stderr, "nothing was signed") {
+	if probe.code != 1 || !strings.Contains(probe.stdout+probe.stderr, "does not match the bundle hash prefix") {
 		t.Fatalf("root sign with a wrong confirmation exited %d:\n%s%s", probe.code, probe.stdout, probe.stderr)
 	}
 	bundle, err := os.ReadFile(filepath.Join(outDir, "bundle.json")) //nolint:gosec // test file
@@ -548,11 +645,9 @@ func ceremonySnapshot(t *testing.T, outDir string) ceremonySnap {
 		bundleSigs: count("bundle.json.sigs"), policySigs: count("policy.json.sigs")}
 }
 
-// ceremonySign is one root sign of a block: the probe (a wrong confirmation,
-// which signs nothing) or the real signing, with the state it left.
+// ceremonySign is one root sign of a block, with the state it left.
 type ceremonySign struct {
 	block string // "offline" or "networked"
-	probe bool
 	run   ceremonyRun
 	snap  ceremonySnap
 }
@@ -563,10 +658,23 @@ type ceremony struct {
 	values map[string]string // the fields' values, and the fingerprints the blocks print
 	prefix string            // the first 8 hex digits of the successor's SHA-256
 	bgFP   string            // the break-glass key's fingerprint, from breakglass init
+	// keys holds the SHA-256 of each key file on the root and break-glass
+	// media right after the init line that made it.
+	keys map[string]string
 	// executed and skipped are the block lines, in order, with their results.
 	executed []ceremonyRun
 	skipped  []string
 	signs    []ceremonySign
+}
+
+// ran returns the first executed line of block that is exactly line.
+func (c *ceremony) ran(block, line string) (ceremonyRun, bool) {
+	for _, r := range c.executed {
+		if r.block == block && r.line == line {
+			return r, true
+		}
+	}
+	return ceremonyRun{}, false
 }
 
 // ceremonyOutDir returns the --out-dir value of a command.
@@ -608,52 +716,65 @@ func (c *ceremony) walk(block string, lines []string, dirs map[string]string, ma
 			pass = ceremonyPassphrase(ceremonyKeyArg(ran))
 		}
 		if !strings.Contains(line, "certlease root sign ") {
-			c.exec(line, ran, pass, machine, block)
+			c.exec(line, ran, pass, machine, block, nil)
 			continue
 		}
 		outDir := ceremonyOutDir(ran)
+		var run ceremonyRun
 		if c.prefix == "" {
-			// The first signing has no bundle yet: the established idiom is a
-			// wrong confirmation, which writes the bundle and signs nothing,
-			// and prints the hash the real confirmation is the prefix of.
-			probe := c.exec(line, rewriteConfirm(ran, "00000000"), pass, machine, block, true)
-			if probe.code != 1 || !strings.Contains(probe.stdout+probe.stderr, "nothing was signed") {
-				t.Fatalf("%s block line %d: the wrong confirmation exited %d:\n%s%s", block, i+1, probe.code, probe.stdout, probe.stderr)
+			// The first signing has no bundle yet, and the owner does not know
+			// its hash until the summary shows it. The line runs as written,
+			// without --confirm: the test waits for the confirmation prompt
+			// on stderr, reads the prefix of the bundle the command has just
+			// written, and types it, as the owner does. Rewrite 3 applies to
+			// the later signings.
+			run = c.exec(line, ran, pass, machine, block, func() string {
+				bundle, err := os.ReadFile(filepath.Join(outDir, "bundle.json")) //nolint:gosec // test file
+				if err != nil {
+					t.Fatalf("%s block line %d: no bundle.json at the confirmation prompt: %v", block, i+1, err)
+				}
+				c.prefix = trust.SHA256Hex(bundle)[:8]
+				return c.prefix
+			})
+			if m := ceremonyBundleRe.FindStringSubmatch(run.stdout); m == nil || m[1][:8] != c.prefix {
+				t.Fatalf("%s block line %d: the printed Bundle SHA-256 %v is not the prefix %s typed at the prompt", block, i+1, m, c.prefix)
 			}
-			m := ceremonyBundleRe.FindStringSubmatch(probe.stdout)
-			if m == nil {
-				t.Fatalf("%s block line %d: no Bundle SHA-256 line:\n%s", block, i+1, probe.stdout)
-			}
-			c.prefix = m[1][:8]
-			c.signs[len(c.signs)-1].snap = ceremonySnapshot(t, outDir)
+		} else {
+			run = c.exec(line, rewriteConfirm(ran, c.prefix), pass, machine, block, nil)
 		}
-		run := c.exec(line, rewriteConfirm(ran, c.prefix), pass, machine, block)
 		c.signs = append(c.signs, ceremonySign{block: block, run: run, snap: ceremonySnapshot(t, outDir)})
 	}
 }
 
 // exec runs one command line with bash and records it; a command that exits
-// non-zero fails the test unless it is a probe.
-func (c *ceremony) exec(line, ran, pass, machine, block string, probe ...bool) ceremonyRun {
+// non-zero fails the test. A non-nil answer is typed at the command's
+// confirmation prompt.
+func (c *ceremony) exec(line, ran, pass, machine, block string, answer func() string) ceremonyRun {
 	t := c.t
 	t.Helper()
-	run := ceremonyExec(t, machine, pass, "bash", "-c", ran)
-	run.line, run.ran = line, ran
-	if len(probe) > 0 {
-		c.signs = append(c.signs, ceremonySign{block: block, probe: true, run: run})
-		return run
-	}
+	run := ceremonyExecAnswer(t, machine, pass, "Type the first 8 hex digits", answer, "bash", "-c", ran)
+	run.block, run.line, run.ran = block, line, ran
 	if run.code != 0 {
 		t.Fatalf("%s block line %q exited %d:\n%s%s", block, line, run.code, run.stdout, run.stderr)
 	}
 	c.executed = append(c.executed, run)
-	if strings.Contains(line, "certlease root init ") {
+	var key string
+	switch {
+	case strings.Contains(line, "certlease root init "):
+		key = ceremonyKeyArg(ran)
 		if m := ceremonyRootKeyRe.FindStringSubmatch(ran); m != nil {
 			c.values["<new-root-"+m[1]+"-fp>"] = strings.TrimSpace(run.stdout)
 		}
-	}
-	if strings.Contains(line, "certlease breakglass init ") {
+	case strings.Contains(line, "certlease breakglass init "):
+		key = filepath.Join(ceremonyKeyArg(ran), "breakglass.age")
 		c.bgFP = strings.TrimSpace(run.stdout)
+	}
+	if key != "" {
+		data, err := os.ReadFile(key) //nolint:gosec // test file
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.keys[key] = trust.SHA256Hex(data)
 	}
 	return run
 }
@@ -718,7 +839,7 @@ func ceremonyStick(t *testing.T, lab *ceremonyLab, stick, policyNext string) {
 		mode os.FileMode
 	}{
 		"policy-next.json": {next, 0o644},
-		"certlease":        {bin, 0o755},
+		"certlease":        {bin, 0o644}, // as a stick mounted without exec bits: the block's chmod +x has to make it run
 		"SHA256SUMS":       {[]byte(trust.SHA256Hex(bin) + "  certlease\n"), 0o644},
 	}
 	for n, f := range files {
@@ -788,6 +909,70 @@ func ceremonyWhitelistProblems(t *testing.T, dir string) []string {
 	for _, n := range ceremonyWhitelist {
 		if !slices.Contains(have, n) {
 			problems = append(problems, "missing: "+n)
+		}
+	}
+	return problems
+}
+
+// ceremonyContentProblems checks what the files on the stick are, not only
+// their names: each root-N.age.pub is the public key of new root N,
+// breakglass.pub is the break-glass key, roots.pub holds exactly the three
+// new roots, no file but the ceremony binary holds the age header of an
+// encrypted key, and successor/ is byte for byte the work directory's.
+func ceremonyContentProblems(t *testing.T, stick, work string, rootFPs []string, bgFP string) []string {
+	t.Helper()
+	var problems []string
+	fp := func(data []byte) string {
+		pub, _, _, _, err := ssh.ParseAuthorizedKey(data)
+		if err != nil {
+			return "unparsable: " + err.Error()
+		}
+		return ssh.FingerprintSHA256(pub)
+	}
+	read := func(dir, name string) []byte {
+		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name))) //nolint:gosec // test file
+		if err != nil {
+			problems = append(problems, "unreadable: "+name)
+		}
+		return data
+	}
+	for i, want := range rootFPs {
+		name := fmt.Sprintf("root-%d.age.pub", i+1)
+		if got := fp(read(stick, name)); got != want {
+			problems = append(problems, fmt.Sprintf("%s is %s, want new root %d %s", name, got, i+1, want))
+		}
+	}
+	if got := fp(read(stick, "breakglass.pub")); got != bgFP {
+		problems = append(problems, fmt.Sprintf("breakglass.pub is %s, want the break-glass key %s", got, bgFP))
+	}
+	var roots []string
+	for _, l := range strings.Split(string(read(stick, "roots.pub")), "\n") {
+		if strings.TrimSpace(l) != "" {
+			roots = append(roots, fp([]byte(l)))
+		}
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(roots)), slices.Sorted(slices.Values(rootFPs))) {
+		problems = append(problems, fmt.Sprintf("roots.pub holds %v, want exactly %v", roots, rootFPs))
+	}
+	err := filepath.WalkDir(stick, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(stick, p)
+		if err != nil {
+			return err
+		}
+		if rel != "certlease" && bytes.Contains(read(stick, rel), []byte("age-encryption.org/")) {
+			problems = append(problems, "holds an age header: "+filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"bundle.json", "bundle.json.sigs", "policy.json", "policy.json.sigs"} {
+		if !bytes.Equal(read(stick, "successor/"+n), read(work, "successor/"+n)) {
+			problems = append(problems, "successor/"+n+" differs from the work directory's")
 		}
 	}
 	return problems
@@ -940,7 +1125,7 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	stick := dirs["offline"]["/media/transfer"]
 	ceremonyStick(t, lab, stick, policyNext)
 
-	c := &ceremony{t: t, values: map[string]string{"<prev-sha256>": lab.v2SHA, "<current-root-key>": lab.labA}}
+	c := &ceremony{t: t, keys: map[string]string{}, values: map[string]string{"<prev-sha256>": lab.v2SHA, "<current-root-key>": lab.labA}}
 
 	// R2b's seam: an agent host enrolled under bundle 2 and one certificate
 	// issued from lab.env go here, before the blocks run.
@@ -972,11 +1157,46 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 			offlineSigns = append(offlineSigns, s)
 		}
 	}
-	t.Run("offline_block", func(t *testing.T) {
-		if len(offlineSigns) != 4 { // the probe and the three signings
-			t.Fatalf("the offline block ran %d root sign commands (probe included), want 4", len(offlineSigns))
+	binary, err := os.ReadFile(certleaseBin) //nolint:gosec // the binary under test
+	if err != nil {
+		t.Fatal(err)
+	}
+	// binaryChecks asserts the owner's paper checks of a machine ran and
+	// printed what the stick's binary gives: sha256sum -c, and the binary's
+	// SHA-256 to compare with paper.
+	binaryChecks := func(t *testing.T, block string) {
+		t.Helper()
+		work := dirs[block]["/tmp/certlease"]
+		if r, ok := c.ran(block, "cd /tmp/certlease && sha256sum -c SHA256SUMS"); !ok || !strings.Contains(r.stdout, "certlease: OK") {
+			t.Errorf("%s block: no executed sha256sum -c printed certlease: OK (%v)", block, ok)
 		}
-		first := offlineSigns[1].run.stdout
+		if r, ok := c.ran(block, "sha256sum /tmp/certlease/certlease"); !ok || strings.TrimSpace(r.stdout) != trust.SHA256Hex(binary)+"  "+work+"/certlease" {
+			t.Errorf("%s block: the printed binary hash is %q, want %s  %s/certlease (%v)", block, r.stdout, trust.SHA256Hex(binary), work, ok)
+		}
+	}
+	t.Run("offline_block", func(t *testing.T) {
+		binaryChecks(t, "offline")
+		if r, ok := c.ran("offline", "/tmp/certlease/certlease version"); !ok || strings.TrimSpace(r.stdout) == "" {
+			t.Errorf("the offline block did not run certlease version and print its version (%v)", ok)
+		}
+		// The new keys are on their media, as init wrote them, to the last line.
+		if len(c.keys) != 4 {
+			t.Errorf("recorded %d key files, want the three roots and the break-glass key", len(c.keys))
+		}
+		for path, sum := range c.keys {
+			data, err := os.ReadFile(path) //nolint:gosec // test file
+			if err != nil {
+				t.Errorf("key file %s is gone at the end of the offline block: %v", path, err)
+				continue
+			}
+			if info, err := os.Stat(path); err != nil || trust.SHA256Hex(data) != sum || info.Mode().Perm() != 0o600 {
+				t.Errorf("key file %s changed after its init line, or is not mode 0600 (%v)", path, err)
+			}
+		}
+		if len(offlineSigns) != 3 {
+			t.Fatalf("the offline block ran %d root sign commands, want 3", len(offlineSigns))
+		}
+		first := offlineSigns[0].run.stdout
 		golden := ceremonyChecklistLines(read("cmd/certlease/testdata/ceremony/successor_combined.root_sign.golden"))
 		if got := ceremonyChecklistLines(first); !slices.Equal(got, golden) || len(golden) < 20 {
 			t.Errorf("the first signing's checklist lines differ from the combined golden's:\ngot:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(golden, "\n"))
@@ -1011,23 +1231,13 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 		if m == "" || m < lab.v2Issued {
 			t.Errorf("bundle 3 issued at %q, not after bundle 2's %s", m, lab.v2Issued)
 		}
-		// The binary the block runs is the one on the stick, checked against
-		// the stick's SHA256SUMS by the block's own sha256sum -c.
-		checked := false
-		for _, r := range c.executed {
-			if strings.Contains(r.line, "sha256sum -c") && strings.Contains(r.stdout, "certlease: OK") {
-				checked = true
-			}
-		}
-		if !checked {
-			t.Error("no executed line printed certlease: OK for sha256sum -c")
-		}
 	})
 
 	// The copy of the transfer stick that the networked workstation uses.
 	ceremonyCopyTree(t, stick, dirs["networked"]["/media/transfer"])
 	c.walk("networked", networked, dirs["networked"], machines["networked"])
 	t.Run("networked_block", func(t *testing.T) {
+		binaryChecks(t, "networked")
 		last := c.executed[len(c.executed)-1]
 		if !strings.Contains(last.line, "trust verify --prev") {
 			t.Fatalf("the networked block's last command is %q, want trust verify --prev", last.line)
@@ -1050,16 +1260,11 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	})
 
 	t.Run("accumulation", func(t *testing.T) {
-		var signed []ceremonySign
-		for _, s := range c.signs {
-			if !s.probe {
-				signed = append(signed, s)
-			}
+		signed := c.signs
+		if len(signed) != 4 {
+			t.Fatalf("%d signings, want 4 (three offline, then lab A's)", len(signed))
 		}
-		if len(signed) != 4 || !c.signs[0].probe || c.signs[0].snap.bundleSigs != 0 || c.signs[0].snap.policySigs != 0 {
-			t.Fatalf("%d signings, want 4 after a probe that signed nothing: %+v", len(signed), c.signs[0].snap)
-		}
-		base := c.signs[0].snap
+		base := signed[0].snap
 		firstSummary := ceremonyChecklistLines(signed[0].run.stdout)
 		for i, s := range signed {
 			// Three offline signatures, then lab A's fourth in the stick's copy.
@@ -1081,40 +1286,52 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	})
 
 	t.Run("whitelist", func(t *testing.T) {
-		if p := ceremonyWhitelistProblems(t, stick); len(p) != 0 {
-			t.Errorf("the transfer stick does not hold exactly the whitelist: %q", p)
+		work := dirs["offline"]["/tmp/certlease"]
+		rootFPs := []string{c.values["<new-root-1-fp>"], c.values["<new-root-2-fp>"], c.values["<new-root-3-fp>"]}
+		problems := func(dir string) []string {
+			return append(ceremonyWhitelistProblems(t, dir), ceremonyContentProblems(t, dir, work, rootFPs, c.bgFP)...)
 		}
-		// The block's own listing shows the same names, and no private key.
-		var listing, ages []string
-		for _, r := range c.executed {
-			switch r.line {
-			case "find /media/transfer -type f":
-				for _, l := range strings.Fields(r.stdout) {
-					rel, err := filepath.Rel(dirs["offline"]["/media/transfer"], l)
-					if err != nil {
-						t.Fatal(err)
-					}
-					listing = append(listing, filepath.ToSlash(rel))
-				}
-			case "find /media/transfer -name '*.age'":
-				ages = strings.Fields(r.stdout)
+		if p := problems(stick); len(p) != 0 {
+			t.Errorf("the transfer stick does not hold exactly the whitelist, or what it holds is not what the ceremony made: %q", p)
+		}
+		// The block's own listings were run, show the same names, and no private key.
+		var listing []string
+		files, ok := c.ran("offline", ceremonyFindLines[0])
+		if !ok {
+			t.Errorf("the offline block did not run %q", ceremonyFindLines[0])
+		}
+		for _, l := range strings.Fields(files.stdout) {
+			rel, err := filepath.Rel(stick, l)
+			if err != nil {
+				t.Fatal(err)
 			}
+			listing = append(listing, filepath.ToSlash(rel))
 		}
 		slices.Sort(listing)
 		if want := slices.Sorted(slices.Values(ceremonyWhitelist)); !slices.Equal(listing, want) {
 			t.Errorf("find -type f listed %q, want %q", listing, want)
 		}
-		if len(ages) != 0 {
-			t.Errorf("find -name '*.age' printed %q", ages)
+		if ages, ok := c.ran("offline", ceremonyFindLines[1]); !ok || strings.TrimSpace(ages.stdout) != "" {
+			t.Errorf("find -name '*.age' was not run (%v) or printed %q", ok, ages.stdout)
 		}
-		// A planted .age file in a copy of the stick fails the same check.
-		planted := filepath.Join(t.TempDir(), "stick")
-		ceremonyCopyTree(t, stick, planted)
-		if err := os.WriteFile(filepath.Join(planted, "root-1.age"), []byte("not a key"), 0o600); err != nil {
-			t.Fatal(err)
+		// A planted .age file, an age file under a .pub name and a changed
+		// successor file, in copies of the stick, fail the same checks.
+		plant := func(name string, data []byte) []string {
+			planted := filepath.Join(t.TempDir(), "stick")
+			ceremonyCopyTree(t, stick, planted)
+			if err := os.WriteFile(filepath.Join(planted, name), data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return problems(planted)
 		}
-		if p := ceremonyWhitelistProblems(t, planted); !slices.Contains(p, "private key file: root-1.age") {
+		if p := plant("root-1.age", []byte("not a key")); !slices.Contains(p, "private key file: root-1.age") {
 			t.Errorf("a planted root-1.age was not refused: %q", p)
+		}
+		if p := plant("root-1.age.pub", []byte("age-encryption.org/v1\n")); len(p) == 0 {
+			t.Errorf("an age file under the name root-1.age.pub was not refused")
+		}
+		if p := plant("successor/bundle.json", []byte("{}")); len(p) == 0 {
+			t.Errorf("a successor/bundle.json that differs from the work directory's was not refused")
 		}
 	})
 
