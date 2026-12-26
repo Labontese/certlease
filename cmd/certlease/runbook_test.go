@@ -3257,6 +3257,18 @@ func combinedCertleaseArgs(line string) []string {
 	return f[1:]
 }
 
+// combinedFlagName is the name of a flag as the flag package reads it: a
+// field of a block line that starts with a dash, the dashes (one or two) and
+// anything from an equals sign on removed. It returns "" for a field that is
+// not a flag.
+func combinedFlagName(field string) string {
+	if !strings.HasPrefix(field, "-") {
+		return ""
+	}
+	name, _, _ := strings.Cut(strings.TrimLeft(field, "-"), "=")
+	return name
+}
+
 // combinedDefinedFlags returns the flags the real certlease command words
 // define, read from the usage its flag set prints for -h.
 func combinedDefinedFlags(t *testing.T, words ...string) map[string]bool {
@@ -3360,10 +3372,10 @@ func TestCombinedSuccessorBlocks(t *testing.T) {
 			}
 			defined := combinedDefinedFlags(t, args[:words]...)
 			for _, a := range args[words:] {
-				if !strings.HasPrefix(a, "-") {
+				name := combinedFlagName(a)
+				if name == "" {
 					continue
 				}
-				name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
 				if !defined[name] {
 					t.Errorf("%q: certlease %s defines no flag %q", l, strings.Join(args[:words], " "), name)
 				}
@@ -3405,9 +3417,12 @@ func TestCombinedSuccessorBlocks(t *testing.T) {
 		// --passphrase-fd are not part of this ceremony: the rehearsal adds
 		// the last two, the owner types at the prompts.
 		for _, l := range slices.Concat(offline, networked) {
-			for _, bad := range []string{"--installation-id", "--breakglass-account", "--ca-next", "--confirm", "--passphrase-fd"} {
-				if slices.Contains(strings.Fields(l), bad) {
-					t.Errorf("%q uses %s", l, bad)
+			// Each field is read as the flag package reads it, so --confirm=x,
+			// -confirm x and -installation-id x are caught as well.
+			for _, f := range strings.Fields(l) {
+				name := combinedFlagName(f)
+				if slices.Contains([]string{"installation-id", "breakglass-account", "ca-next", "confirm", "passphrase-fd"}, name) {
+					t.Errorf("%q uses %s", l, f)
 				}
 			}
 		}
@@ -3483,8 +3498,8 @@ func TestCombinedSuccessorBlocks(t *testing.T) {
 		flagNames := func(l string) []string {
 			var names []string
 			for _, f := range strings.Fields(strings.TrimPrefix(l, "unshare -r -n ")) {
-				if strings.HasPrefix(f, "--") {
-					names = append(names, f)
+				if name := combinedFlagName(f); name != "" {
+					names = append(names, name)
 				}
 			}
 			slices.Sort(names)

@@ -940,8 +940,10 @@ SHA-256 that you type as `--prev-sha256`.
 > command blocks below, which `TestCombinedSuccessorBlocks` checks without
 > running them: the markers, every flag against the real flag sets, the closed
 > set of fields, the flags this ceremony must not use, the three roots and the
-> one break-glass key, and the names that cross from the offline machine. No
-> test has run the command lines themselves yet: `TestSuccessorCeremonyRehearsal`
+> one break-glass key, and the names that cross from the offline machine. That
+> static test checks flags and fields, not paths: the paths of the lines are
+> checked when the rehearsal runs them. No test has run the command lines
+> themselves yet: `TestSuccessorCeremonyRehearsal`
 > (03-15, R2a and R2b) is planned to run every line except the owner-only ones,
 > and nothing here depends on it until it exists and is green. The owner-only lines (the
 > network check and the clock set) cannot run on a CI runner, so they stay
@@ -960,12 +962,12 @@ SHA-256 that you type as `--prev-sha256`.
 - **Four passphrases** of at least 20 characters, all different: one per new
   root and one for the break-glass key. Type them only at the prompts.
 - **Paper** with the expected values, which the preparation gave you apart
-  from the transfer stick (for the owner's lab, in the conversation) and which
-  you wrote down: the SHA-256 of bundle v2's `bundle.json`; the policy's
-  `policy sha256:`; the unchanged CA, ops, log and admin fingerprints; the
-  installation ID; bundle v2's `issued_at`; the ceremony binary's SHA-256;
-  and, from your own records of the lab's first ceremony, which never passed
-  through the preparation, the lab root fingerprints. Each new root's and the
+  from the transfer stick and which you wrote down: the SHA-256 of bundle
+  v2's `bundle.json`; the policy's `policy sha256:`; the unchanged CA, ops,
+  log and admin fingerprints; the installation ID; bundle v2's `issued_at`;
+  the ceremony binary's SHA-256; and, from your own records of the lab's
+  first ceremony, which never passed through the preparation, the lab root
+  fingerprints. Each new root's and the
   break-glass key's fingerprint you write on paper yourself, from what
   `root init` and `breakglass init` print.
 - A **reference clock** that you can read during the ceremony: a phone on
@@ -994,8 +996,10 @@ The paths stand for the following: `/media/root1`, `/media/root2`,
 mounted, `/media/transfer` where the transfer stick is mounted, and
 `/tmp/certlease` is a work directory in the live system's RAM. Mount a stick at
 the path its line uses (`lsblk -o NAME,LABEL,MOUNTPOINT` shows the devices;
-`mkdir -p /media/root1 && mount /dev/<device> /media/root1` mounts one). The
-lines are written without `sudo`: the live system's user is not root, so open a
+`mkdir -p /media/root1 && mount /dev/<device> /media/root1` mounts one;
+`umount /media/root1` unmounts it). The mount and `umount` commands are not
+lines of the block, and they are the same for every stick. The lines are
+written without `sudo`: the live system's user is not root, so open a
 root shell first (`sudo -i`) and stay in it for the whole offline block.
 
 ### The clock window
@@ -1011,9 +1015,14 @@ So:
   within 60 seconds of it and **never ahead of it**.
 - Write the reference reading, and the reading of `date -u` that follows the
   clock set, into the transcript before the first signing.
-- After the first signing, check that `Trust bundle version 3, issued <time>`
-  is later than bundle v2's `issued_at` on your paper and within a minute of the
-  reference clock at that moment. Every later signing prints the same time.
+- At the first `root sign`, before you type its hash prefix, check that
+  `Trust bundle version 3, issued <time>` in its summary is later than bundle
+  v2's `issued_at` on your paper and within a minute of the reference clock at
+  that moment. `root sign` has already written `bundle.json` with this time
+  when it prints the summary, and every later signing reuses it. If the time is
+  wrong, answer no (nothing is signed), remove the written bundle with
+  `rm -r /tmp/certlease/successor`, set the clock again with the owner-only
+  clock line, and run the three `root sign` lines again from the first.
 - The trap: a spare PC whose hardware clock keeps local time (the Windows
   default) shows that local time as UTC on a live system, so it is off by the
   UTC offset. Compare `date -u` with the reference before you set anything.
@@ -1053,19 +1062,24 @@ block's lines, in order:
    `SHA256SUMS` to the work directory, check the binary against them, print its
    SHA-256 (compare it with your paper: `sha256sum -c` alone only checks the
    binary against the file next to it) and print `certlease version`, which
-   must name the commit on your paper.
+   must name the commit on your paper. The transfer stick's `SHA256SUMS` holds
+   exactly one line, for `certlease`, with no path in front of the name: a
+   line for any other file, or for a name with a path, makes `sha256sum -c`
+   fail on the ceremony machine before any key exists.
 3. Each `root init` line creates one new root on its own stick. It asks for the
    stick's passphrase twice and prints the root's fingerprint: **write it on
    paper**. The `cp` line after it copies the public key to the work directory.
-   Mount the stick of one root at a time and remove it after its `cp` line.
+   Mount the stick of one root at a time. After its `cp` line, unmount it
+   (`umount /media/root1`, and so on) before you pull it out.
 4. `breakglass init --out-dir /media/bg` creates the break-glass key on the bg
    stick, with its own passphrase, and prints its fingerprint: **write it on
-   paper**. Remove the stick after its `cp` line.
+   paper**. After its `cp` line, run `umount /media/bg` before you pull the
+   stick out.
 5. `cat` builds `roots.pub` from the three public keys.
 6. The three `root sign` lines are the same command with the same inputs, each
-   with its own root's key: mount that root's stick again for its line. Each
-   asks for its passphrase, prints the summary and asks for the first 8 hex
-   digits of the bundle SHA-256. **Go through
+   with its own root's key: mount that root's stick again for its line and
+   unmount it afterwards. Each asks for its passphrase, prints the summary
+   and asks for the first 8 hex digits of the bundle SHA-256. **Go through
    [the summary checklist](#the-summary-checklist) before you type them.** None
    of the lines has `--confirm`. The first signing writes the bundle and its
    `issued_at` into `/tmp/certlease/successor`, and the two later ones add their
@@ -1142,7 +1156,8 @@ passphrases meet it too, so keep them apart.
 
 The stick holds exactly these names, no others. The first seven come from the
 preparation, the other nine from the offline block. A `.age` file is never one
-of them.
+of them. `SHA256SUMS` holds exactly one line, for `certlease`, with no path in
+front of the name.
 
 - `prev/bundle.json`
 - `prev/bundle.json.sigs`
@@ -1196,9 +1211,9 @@ UNVERIFIED). The summary comes first; the policy block follows it.
   `WARNING: SOFTWARE BREAK-GLASS KEY` line under it. Any other change word
   (`CHANGED`, `REMOVED`, `unchanged`) or fingerprint: answer no.
 - **The bundle version and its time.** `Trust bundle version 3, issued <time>`:
-  check it as [the clock window](#the-clock-window) says, after the first
-  signing; its `policy sha256:` line equals the expected policy hash on your
-  paper.
+  check it as [the clock window](#the-clock-window) says, at the first signing
+  and before you type its prefix; its `policy sha256:` line equals the
+  expected policy hash on your paper.
 - **The new roots.** `Root keys (threshold 2 of 3):` lists exactly your three new
   fingerprints, each with the `SOFTWARE ROOT` warning, and no others. A threshold
   other than 2 of 3 or any other key: answer no.
@@ -1218,7 +1233,9 @@ UNVERIFIED). The summary comes first; the policy block follows it.
   `admins: carried over`; `admin_quorum: carried over`; and
   `ca_profiles user: carried over`, `ca_profiles host: carried over` and
   `ca_profiles machine: carried over`. No other `WARNING:` line and no other
-  `CHANGED`. A changed WebAuthn RP is one-way and prints no WARNING, so the
+  `CHANGED` in this policy block; the lines above it, which the items before
+  name, carry their own `CHANGED`, `ADDED` and `WARNING:` words. A changed
+  WebAuthn RP is one-way and prints no WARNING, so the
   `webauthn: carried over` line is the check that catches it.
 - **The hash of the policy.** `policy sha256:` equals the expected policy hash
   on your paper.
@@ -1229,9 +1246,16 @@ UNVERIFIED). The summary comes first; the policy block follows it.
 ### The networked block
 
 On the networked workstation, with the lab root. The transfer stick's files are
-copied to a folder, and `/media/transfer` stands for that folder here (create it
-as a directory or a link, for example `sudo mkdir -p /media/transfer`, before
-you copy). `/tmp/certlease` is a scratch directory. Every `certlease` line runs
+copied to a folder, and `/media/transfer` stands for that folder here. Make it a
+folder **you own**: `sudo install -d -o "$USER" /media/transfer`, or a link to a
+folder of yours. Then copy the stick's files into it as yourself, without
+`sudo`, so that the folder, its `successor` directory and the files in it are
+writable by you. The co-sign runs as your user: `unshare -r -n` only cuts off
+the network and maps your user to root inside the command, so a write into a
+root-owned folder fails with a permission error after the lab root has been
+decrypted. The stick's `SHA256SUMS` holds exactly one line, for `certlease`
+and with no path, so that `sha256sum -c` finds the one file it names in
+`/tmp/certlease`, which is a scratch directory. Every `certlease` line runs
 under `unshare -r -n`, which gives the command no network, as in the rehearsal
 of 01-20. The lab root's `root sign` goes through
 [the summary checklist](#the-summary-checklist) first, with the same inputs and
@@ -1273,11 +1297,15 @@ OK: successor of trust bundle v2: previous roots 1 of 2 signed both documents (t
 ```
 
 The OK line names no root fingerprint: it counts them, and the pins you typed
-fix which three roots they are. Then copy the four files of
-`/media/transfer/successor` back into the transfer folder's `successor`
-directory (they now carry the lab root's signature as well), and reply with the
-first 8 hex digits of the bundle hash and the fingerprints from your paper.
-Install is a step of its own and waits for your answer; see
+fix which three roots they are. The four files in the transfer folder's
+`successor` directory now carry the lab root's signature as well. Mount the
+transfer stick again and copy those four files from the folder
+(`/media/transfer/successor` on the workstation) onto the stick's own
+`successor` directory, replacing the three-signature files that are there. The
+install uses the files of the stick's `successor` directory after this copy;
+never install the earlier ones, which lack the lab root's signature. Then reply
+with the first 8 hex digits of the bundle hash and the fingerprints from your
+paper. Install is a step of its own and waits for your answer; see
 [signer-install.md, "Install a successor bundle"](signer-install.md#install-a-successor-bundle-stop-install-start).
 
 ### If a step after signing fails
@@ -1290,12 +1318,29 @@ as a whole is UNVERIFIED in a real ceremony.
 | What happens | What to do |
 |---|---|
 | `install-bundle` refuses the successor, for any reason | It writes nothing, and the signer is started again on bundle v2. The lab roots exist, so sign a corrected successor in a fresh `--out-dir` and destroy every copy of the refused one (the transfer stick, the transfer folder, the signer's incoming directory). Never install or keep a refused bundle: it is a valid successor for any component still on bundle v2. |
-| `bundle_issued_in_future` | The bundle's `issued_at` is more than 300 seconds ahead of the signer's clock: the offline machine's clock ran ahead, or the signer's runs behind. Compare both with network time, repeat the ceremony from a fresh output directory with the clock set as [the clock window](#the-clock-window) says, and destroy the refused files (TestInstallIssuedAtAhead). |
-| The break-glass key is one of the signer's stored keys | The signer refuses, and writes nothing, a bundle whose break-glass key is one of its stored keys or generations (usually the wrong `.pub` file). Such a successor cannot be installed on this signer: destroy every copy and repeat the ceremony with the right `breakglass.pub` (break-glass.md). |
+| `bundle_issued_in_future` | The bundle's `issued_at` is more than 300 seconds ahead of the signer's clock: the offline machine's clock ran ahead, or the signer's runs behind. The check of `issued` at the first signing, before its prefix, should have caught the first case. Compare both clocks with network time, [repeat the signing](#repeating-the-signing) with the clock set as [the clock window](#the-clock-window) says, and destroy the refused files (TestInstallIssuedAtAhead). |
+| The break-glass key is one of the signer's stored keys | The signer refuses, and writes nothing, a bundle whose break-glass key is one of its stored keys or generations (usually the wrong `.pub` file). Such a successor cannot be installed on this signer: destroy every copy and [repeat the signing](#repeating-the-signing) with the right `breakglass.pub` (break-glass.md). |
 | The signer does not start on bundle v3 | Fix forward: read the signer's log. Keep the pre-install copy of the state directory that the install step made, and do not restore it on your own: it brings back bundle v2, with the cost that signer-install.md's restore section describes, and is the owner's decision. |
 | A lab host stays on bundle v2 | Its agent or fetcher is older than the break-glass field and refuses the bundle. Upgrade it as break-glass.md's "Before the first break-glass bundle" says; it takes bundle v3 at its next poll, and `certlease host status` shows `bundle_behind` for a host that has not after 2 hours. Do not destroy the lab roots until every host and every CLI is on bundle v3. |
 | `certlease-server` needs a restart | It does not: the RP ID and the ops key are unchanged. |
 | A CLI refuses after its re-init | The pins were typed wrong. Run the re-init of step 9 of [Rotate the roots](#rotate-the-roots-successor-bundle) again with the three new fingerprints from your paper as three `--root-pin` flags and `--threshold 2`, and with `--user` and `--admin-key`; never copy a pin from the server or from an error message. |
+
+#### Repeating the signing
+
+The roots and the break-glass key already exist on their sticks, and `root init`
+refuses a stick that holds a key, so a repeat never runs the `init` lines. Boot
+the live system again (its `/tmp/certlease` is then empty, so the signing starts
+from a fresh output directory) and run these lines of
+[the offline block](#the-offline-block), in order, with the same fields as
+before: the owner-only lines, `date -u`, the lines from the first `mkdir` to
+`certlease version`, the `cp` line of each public key from its mounted stick
+(the three roots and `breakglass.pub`), the `cat` line, the three `root sign`
+lines and the copy-out. Remove the refused `successor` directory from the
+transfer stick first, and check the stick against
+[the list of names](#what-the-transfer-stick-holds-when-you-leave) at the end.
+Leaving out the `init` lines is the one change to a block that this section
+allows; the other lines and the fields stay as they are. The networked block
+is run again from its first line, with a fresh transfer folder.
 
 ### Roots and break-glass keys of other custody
 
