@@ -1047,9 +1047,10 @@ func ceremonyKeyFP(t *testing.T, key string) string {
 // R2b carries bundle 3 on. Two hosts, driven by certlease-agent from signed
 // state as TestBreakglassMatch drives its two, apply bundle 2 before the
 // blocks run: host A is the host whose agent serves the runner as its
-// emergency account, host B maps the runner to a role and serves the default
-// account certlease-breakglass, which does not exist on it yet (the lab's
-// order: the account comes after the install). Two hosts, because a host
+// emergency account, host B maps the runner to a role and runs its agent with
+// no --breakglass-account, as the lab does, so it serves the default account
+// certlease-breakglass, which does not exist on it yet (the lab's order: the
+// account comes after the install). Two hosts, because a host
 // cannot serve one account both ways: bundle 3's Match block gives the runner
 // the break-glass CA alone, so a user certificate logs in only where the
 // runner is a mapped account. After the networked verify, each in its own
@@ -1235,7 +1236,7 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	preCert := issueAgentCert(t, lab.env, "pre-install", "role:ops")
 	hostA.refreshSpool(t)
 	hostB.refreshSpool(t)
-	firstA, firstB := bgStart(t, hostA, runner), bgStart(t, hostB, bgOther)
+	firstA, firstB := bgStart(t, hostA, runner), hostB.start(t) // host B runs the agent as the lab does, with no --breakglass-account
 	for who, run := range map[string]*agentRun{"host A": firstA, "host B": firstB} {
 		if code, r, stderr := run.finish(t); code != 0 || r.BundleVersion != 2 || r.SelfTest != "pass" || r.BreakglassWithheld != "" {
 			t.Fatalf("%s's first apply under bundle 2: exit %d, report %+v\nstderr:\n%s", who, code, r, stderr)
@@ -1578,11 +1579,12 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	// not exist on host B yet, so its agent withholds the block (the lab's
 	// order: the account comes after the install); C4's step creates it, and
 	// the agent writes the block at its next run.
-	runA, runB := bgStart(t, hostA, runner), bgStart(t, hostB, bgOther)
+	runA, runB := bgStart(t, hostA, runner), hostB.start(t)
 	codeA, repA, errA := runA.finish(t)
 	codeB, repB, errB := runB.finish(t)
 	statusA, statusB := hostA.outboxStatus(t), hostB.outboxStatus(t)
 	checkCodeA, checkA, checkOutA := bgCheck(t, hostA, runner)
+	checkCodeB, checkB, checkOutB := bgCheck(t, hostB, "") // C3's check: the default account, which does not exist yet
 	dropA, dropAErr := bgRead(apply.Layout{Root: hostA.root}.DropIn())
 	dropB, dropBErr := bgRead(apply.Layout{Root: hostB.root}.DropIn())
 	passwd := fmt.Sprintf("%s:x:%d:%d::/nonexistent:/bin/bash\n%s:x:%d:%d::/nonexistent:/bin/bash\n", runner, uid, gid, bgOther, bgOtherUID, bgOtherUID)
@@ -1592,8 +1594,9 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(hostB.root, "etc", "shadow"), []byte(bgOther+":$6$e2e$fixture:20000:0:99999:7:::\n"), 0o640); err != nil { //nolint:gosec // G306: shadow's packaged mode, read by the unprivileged test agent
 		t.Fatal(err)
 	}
-	codeB2, repB2, errB2 := bgStart(t, hostB, bgOther).finish(t)
+	codeB2, repB2, errB2 := hostB.start(t).finish(t)
 	statusB2 := hostB.outboxStatus(t)
+	checkCodeB2, checkB2, checkOutB2 := bgCheck(t, hostB, "") // C4's check, as the runbook greps it
 	dropB2, dropB2Err := bgRead(apply.Layout{Root: hostB.root}.DropIn())
 
 	t.Run("agent_takes_bundle", func(t *testing.T) {
@@ -1625,6 +1628,12 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 			t.Errorf("host B's apply of bundle 3: exit %d, report %+v, want breakglass_account_missing withheld\nstderr:\n%s", codeB, repB, errB)
 		}
 		takes("host B (account missing)", statusB, "NOT USABLE (breakglass_account_missing), account "+bgOther)
+		if statusB == nil || statusB.Breakglass == nil || statusB.Breakglass.State != heartbeat.BreakglassConfigured {
+			t.Errorf("host B's break-glass state = %+v, want %q while %s is missing", statusB, heartbeat.BreakglassConfigured, bgOther)
+		}
+		if want := "break-glass: configured: NOT USABLE (breakglass_account_missing), account " + bgOther; checkCodeB != 0 || checkB != want {
+			t.Errorf("check on host B, run with no --breakglass-account (exit %d): %q, want %q\n%s", checkCodeB, checkB, want, checkOutB)
+		}
 		if strings.Contains(string(dropB), "Match User ") {
 			t.Errorf("host B's drop-in holds a Match block while %s is missing (%v):\n%s", bgOther, dropBErr, dropB)
 		}
@@ -1632,6 +1641,9 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 			t.Errorf("host B's apply after the account exists: exit %d, report %+v\nstderr:\n%s", codeB2, repB2, errB2)
 		}
 		takes("host B (account created)", statusB2, "usable, account "+bgOther)
+		if want := "break-glass: usable, account " + bgOther; checkCodeB2 != 0 || checkB2 != want {
+			t.Errorf("check on host B after the account exists, run with no --breakglass-account (exit %d): %q, want %q\n%s", checkCodeB2, checkB2, want, checkOutB2)
+		}
 		if !hasBlock("host B", dropB2, dropB2Err, bgOther) {
 			t.Errorf("host B's drop-in lacks the Match block for %s after the account exists:\n%s", bgOther, dropB2)
 		}
@@ -1639,6 +1651,7 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 
 	// login_across_change: on host B, where the runner is a mapped account.
 	va, vb := bgView(hostA), bgView(hostB)
+	logBefore := hostB.sshd.log.String() // the baseline's own login of preCert is in here; the proof is what follows
 	preLogin := bgSSH(t, vb, src(), runner, identity(preCert)...)
 	postLogin := bgSSH(t, vb, src(), runner, identity(postCert)...)
 
@@ -1662,8 +1675,8 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 			}
 			if tc.login.outcome() != "accepted" {
 				t.Errorf("the certificate %s on host B: %s, want accepted\nssh:\n%s\nsshd log:\n%s", tc.what, tc.login.outcome(), tc.login.out, hostB.sshd.log.String())
-			} else if want := fmt.Sprintf("Accepted certificate ID %q", tc.info.keyID); !strings.Contains(hostB.sshd.log.String(), want) {
-				t.Errorf("the sshd log of host B has no %s line:\n%s", want, hostB.sshd.log.String())
+			} else if want, after := fmt.Sprintf("Accepted certificate ID %q", tc.info.keyID), strings.TrimPrefix(hostB.sshd.log.String(), logBefore); !strings.Contains(after, want) {
+				t.Errorf("the sshd log of host B has no new %s line after the install:\n%s", want, after)
 			}
 		}
 	})
@@ -1691,9 +1704,13 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	bgOnA := bgSSH(t, va, src(), runner, bgIdentity...)
 	bgOnB := bgSSH(t, vb, src(), runner, bgIdentity...)
 	userOnA := bgSSH(t, va, src(), runner, identity(postCert)...)
-	// Another break-glass key: the CLI refuses to sign with it against bundle 3,
-	// and a certificate it signs by other means (ssh-keygen -s) is refused by
-	// host A's sshd, which trusts the bundle's key alone.
+	// The user CA's own key signs a certificate for role:ops and the break-glass
+	// principal (TestBreakglassMatch's control): host A's block must trust the
+	// bundle's break-glass key and not the user CA.
+	userBGOnA := bgSSH(t, va, src(), runner, bgUserCert(t, lab.env.RoleKeyFiles["user"], "e2e-ceremony-user-bg", "role:ops,"+bgPrincipal)...)
+	// Another break-glass key: the CLI refuses to sign with it against bundle 3.
+	// A certificate of a fresh CA, which nothing trusts (ssh-keygen -s), is
+	// refused by host A's sshd too.
 	otherDir := filepath.Join(t.TempDir(), "other-breakglass")
 	if code, out := certleaseWithPassphrase(t, "", "breakglass", "init", "--out-dir", otherDir, "--passphrase-fd", "3"); code != 0 {
 		t.Fatalf("breakglass init of the other key exited %d:\n%s", code, out)
@@ -1718,8 +1735,15 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 		if bgOnB.outcome() != "refused" {
 			t.Errorf("the break-glass certificate as %s on host B, whose emergency account is %s: %s, want refused\n%s", runner, bgOther, bgOnB.outcome(), bgOnB.out)
 		}
+		// A user certificate is refused as an account the directory does not map;
+		// that shows the account is closed, not that the block confines it.
 		if userOnA.outcome() != "refused" {
 			t.Errorf("a user certificate as %s on host A, the emergency account: %s, want refused\n%s", runner, userOnA.outcome(), userOnA.out)
+		}
+		// This one shows the block trusts the bundle's break-glass key and not the
+		// user CA: the principal is the break-glass one, the signer is the user CA.
+		if userBGOnA.outcome() != "refused" {
+			t.Errorf("a certificate of the user CA with the break-glass principal as %s on host A: %s, want refused\n%s", runner, userBGOnA.outcome(), userBGOnA.out)
 		}
 		if otherSignCode == 0 || !strings.Contains(otherSignOut, "breakglass_key_mismatch") {
 			t.Errorf("breakglass sign with another break-glass key against bundle 3 exited %d, want the breakglass_key_mismatch refusal:\n%s", otherSignCode, otherSignOut)

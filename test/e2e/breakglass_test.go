@@ -827,13 +827,18 @@ func bgStart(t *testing.T, h *agentHost, account string) *agentRun {
 }
 
 // bgCheck runs certlease-agent check on h with --breakglass-account account
-// and returns its exit code, its break-glass line and its whole output.
+// (no flag when account is "", the lab's default) and returns its exit code,
+// its break-glass line and its whole output.
 func bgCheck(t *testing.T, h *agentHost, account string) (int, string, string) {
 	t.Helper()
 	prefix := opensshPrefix(t)
-	code, out := runBin(t, agentBin(t), "", "check", "--state-dir", h.state, "--root", h.root,
+	args := []string{"check", "--state-dir", h.state, "--root", h.root,
 		"--sshd", filepath.Join(prefix, "sbin", "sshd"), "--sshd-config", h.sshd.cfg,
-		"--ssh-keygen", filepath.Join(prefix, "bin", "ssh-keygen"), "--breakglass-account", account)
+		"--ssh-keygen", filepath.Join(prefix, "bin", "ssh-keygen")}
+	if account != "" {
+		args = append(args, "--breakglass-account", account)
+	}
+	code, out := runBin(t, agentBin(t), "", args...)
 	line := ""
 	for _, l := range strings.Split(out, "\n") {
 		if strings.HasPrefix(l, "break-glass: ") {
