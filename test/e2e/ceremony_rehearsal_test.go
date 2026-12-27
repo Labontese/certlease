@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,17 +15,21 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Labontese/certlease/internal/agent/apply"
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
+	"github.com/Labontese/certlease/internal/signerclient"
 	"github.com/Labontese/certlease/internal/trust"
 )
 
 // This file is the rehearsal of the owner's combined successor ceremony
-// (03-15, R2a). It reads the two marker-delimited command blocks of
+// (03-15, R2a and R2b). It reads the two marker-delimited command blocks of
 // docs/runbooks/root-ceremony.md at run time, never a copy of the command
 // list, and executes every line of them on a chain shaped like the lab's:
 // two software roots, "lab A" and "lab B", at threshold 1, a bundle 2 with
@@ -486,9 +491,10 @@ func ceremonyExecAnswer(t *testing.T, dir, pass, prompt string, answer func() st
 
 // ceremonyLab is the lab's chain on a scratch signer: genesis bundle 1 with
 // lab A and lab B (software, age) at threshold 1, an RP and an installation
-// ID, bundle 2 with policy 2 setting pop.hosts, installed. env holds what a
-// test needs of the signer (R2b's seam: the agent host and the certificate
-// issued under bundle 2 are made from env after newCeremonyLab returns).
+// ID, bundle 2 with policy 2 setting pop.hosts, installed on a signer that is
+// not serving. env holds what a test needs of the signer: the two agent hosts
+// and the certificate issued under bundle 2 are made from env after
+// newCeremonyLab returns.
 type ceremonyLab struct {
 	env        *signerEnv
 	dir        string
@@ -978,15 +984,88 @@ func ceremonyContentProblems(t *testing.T, stick, work string, rootFPs []string,
 	return problems
 }
 
-// TestSuccessorCeremonyRehearsal (03-15, R2a) rehearses the owner's combined
-// successor ceremony: lab A and lab B at threshold 1 are replaced by three
-// new software roots at threshold 2, a break-glass key is added, pop.machines
-// and a 24 h timelock are set, all in one bundle 3. It reads both command
-// blocks of docs/runbooks/root-ceremony.md and executes every line of them
-// except the closed owner-only list, which it pins verbatim and does not run
-// (UNVERIFIED until the owner's run), through the networked trust verify.
-// The second half (R2b) extends the same test: install, audit, an agent
-// with the break-glass block and the logins across the change.
+// ceremonyAudit is the part of audit verify --json the rehearsal reads.
+type ceremonyAudit struct {
+	OK             bool              `json:"ok"`
+	Bundle         uint64            `json:"bundle_version"`
+	Policy         uint64            `json:"policy_version"`
+	Anchor         uint64            `json:"anchor_bundle_version"`
+	InstallationID string            `json:"installation_id"`
+	Kinds          map[string]uint64 `json:"kinds"`
+}
+
+// ceremonyAuditVerify runs certlease audit verify --json on export, pinned to
+// pins at threshold and bound to installationID, and returns its exit code and
+// output; the result is the zero value when the output is not JSON.
+func ceremonyAuditVerify(t *testing.T, pins []string, threshold int, installationID, export string) (int, ceremonyAudit, string) {
+	t.Helper()
+	args := []string{"audit", "verify", "--json", "--threshold", strconv.Itoa(threshold), "--installation-id", installationID}
+	for _, p := range pins {
+		args = append(args, "--pin", p)
+	}
+	code, out := runCertlease(t, append(args, export)...)
+	var res ceremonyAudit
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		res = ceremonyAudit{}
+	}
+	return code, res, out
+}
+
+// ceremonyBundle parses the bundle.json in dir.
+func ceremonyBundle(t *testing.T, dir string) (*trust.Bundle, []byte) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, "bundle.json")) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := trust.ParseBundle(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b, data
+}
+
+// ceremonyKeyFP is the fingerprint of the key a bundle line names.
+func ceremonyKeyFP(t *testing.T, key string) string {
+	t.Helper()
+	pub, err := trust.ParseKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ssh.FingerprintSHA256(pub)
+}
+
+// TestSuccessorCeremonyRehearsal (03-15, R2a and R2b) rehearses the owner's
+// combined successor ceremony: lab A and lab B at threshold 1 are replaced by
+// three new software roots at threshold 2, a break-glass key is added,
+// pop.machines and a 24 h timelock are set, all in one bundle 3. It reads
+// both command blocks of docs/runbooks/root-ceremony.md and executes every
+// line of them except the closed owner-only list, which it pins verbatim and
+// does not run (UNVERIFIED until the owner's run), through the networked
+// trust verify (R2a).
+//
+// R2b carries bundle 3 on. Two hosts, driven by certlease-agent from signed
+// state as TestBreakglassMatch drives its two, apply bundle 2 before the
+// blocks run: host A is the host whose agent serves the runner as its
+// emergency account, host B maps the runner to a role and serves the default
+// account certlease-breakglass, which does not exist on it yet (the lab's
+// order: the account comes after the install). Two hosts, because a host
+// cannot serve one account both ways: bundle 3's Match block gives the runner
+// the break-glass CA alone, so a user certificate logs in only where the
+// runner is a mapped account. After the networked verify, each in its own
+// subtest and each reading what the step really did:
+//   - install_and_audit: the offline stick's three-signature successor is
+//     refused, the networked copy with lab A's fourth signature installs
+//     without --pin, and audit verify under the three new pins, threshold 2
+//     and the installation ID reports bundle 3, policy 3 and anchor 3;
+//   - agent_takes_bundle: both hosts take bundle 3 and policy 3 (the hashes
+//     the ceremony compared), host A reports the break-glass account usable,
+//     host B withholds the block until the account exists and then writes it;
+//   - login_across_change: the user certificate issued under bundle 2 and
+//     one issued under bundle 3 both log in on host B;
+//   - breakglass_login: a certificate signed with the ceremony's break-glass
+//     key logs in as the runner on host A, and a user certificate and a
+//     certificate of another break-glass key do not.
 func TestSuccessorCeremonyRehearsal(t *testing.T) {
 	root, err := moduleRoot()
 	if err != nil {
@@ -1127,8 +1206,72 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 
 	c := &ceremony{t: t, keys: map[string]string{}, values: map[string]string{"<prev-sha256>": lab.v2SHA, "<current-root-key>": lab.labA}}
 
-	// R2b's seam: an agent host enrolled under bundle 2 and one certificate
-	// issued from lab.env go here, before the blocks run.
+	// The lab's two hosts under bundle 2 (R2b), before the blocks run: the
+	// directory (host A maps krmanaged, host B maps the runner), a user
+	// certificate issued under bundle 2, the signed state in each spool, and
+	// each host's first apply. The signer serves until the install, which
+	// stops it.
+	runner := currentUser(t)
+	uid, gid := os.Getuid(), os.Getgid()
+	akDir := filepath.Join(t.TempDir(), "authorized_keys")
+	hostA := bgAgentHost(t, lab.env, akDir, bgAccount{runner, uid, gid})
+	if err := os.WriteFile(filepath.Join(hostA.root, "etc", "shadow"), []byte(runner+":$6$e2e$fixture:20000:0:99999:7:::\n"), 0o640); err != nil { //nolint:gosec // G306: shadow's packaged mode, read by the unprivileged test agent
+		t.Fatal(err)
+	}
+	hostB := bgAgentHost(t, lab.env, akDir, bgAccount{runner, uid, gid}) // no certlease-breakglass yet
+	for _, h := range []*agentHost{hostA, hostB} {
+		// An enrolled host has an outbox, and writes its status.json there after
+		// every apply; a host applied by hand writes none.
+		outbox := filepath.Join(h.state, "outbox")
+		if err := os.Mkdir(outbox, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(outbox, 0o750); err != nil { //nolint:gosec // the outbox's mode, whatever the umask
+			t.Fatal(err)
+		}
+	}
+	stopSigner := serveStoppable(t, lab.env)
+	installAgentDirectory(t, lab.env, bgDirectory(t, lab.env, hostA, hostB, runner))
+	preCert := issueAgentCert(t, lab.env, "pre-install", "role:ops")
+	hostA.refreshSpool(t)
+	hostB.refreshSpool(t)
+	firstA, firstB := bgStart(t, hostA, runner), bgStart(t, hostB, bgOther)
+	for who, run := range map[string]*agentRun{"host A": firstA, "host B": firstB} {
+		if code, r, stderr := run.finish(t); code != 0 || r.BundleVersion != 2 || r.SelfTest != "pass" || r.BreakglassWithheld != "" {
+			t.Fatalf("%s's first apply under bundle 2: exit %d, report %+v\nstderr:\n%s", who, code, r, stderr)
+		}
+	}
+	nextSrc := 1
+	src := func() string { // every ssh run has its own loopback source, which OpenSSH 10.x's PerSourcePenalties never touch
+		nextSrc++
+		if nextSrc > 254 {
+			t.Fatal("out of loopback sources")
+		}
+		return "127.0.0." + strconv.Itoa(nextSrc)
+	}
+	identity := func(c agentCert) []string { return []string{"-i", c.key, "-o", "CertificateFile=" + c.cert} }
+	userCAFP := fingerprint(t, lab.env.UserCAPub)
+	preInfo := parseCertInfo(t, sshKeygen(t, "-L", "-f", preCert.cert))
+	if !t.Run("baseline_bundle_2", func(t *testing.T) {
+		for who, h := range map[string]*agentHost{"host A": hostA, "host B": hostB} {
+			s := h.outboxStatus(t)
+			if s == nil || s.Bundle.Version != 2 || s.Bundle.SHA256 != lab.v2SHA || s.Policy.Version != 2 || s.Breakglass != nil ||
+				s.LastApply == nil || s.LastApply.Result != heartbeat.ResultOK {
+				t.Errorf("%s's status under bundle 2 = %+v, want bundle 2 (%s), policy 2, no break-glass state, a successful apply", who, s, lab.v2SHA)
+			}
+		}
+		if code, line, out := bgCheck(t, hostA, runner); code != 0 || line != "break-glass: -" {
+			t.Errorf("check on host A under bundle 2 (exit %d): %q, want no break-glass line\n%s", code, line, out)
+		}
+		if !strings.Contains(preInfo.keyID, "/pol=2/") || preInfo.signingCAFP != userCAFP {
+			t.Errorf("the certificate issued under bundle 2 has key ID %q signed by %s, want pol=2 and the user CA %s", preInfo.keyID, preInfo.signingCAFP, userCAFP)
+		}
+		if r := bgSSH(t, bgView(hostB), src(), runner, identity(preCert)...); r.outcome() != "accepted" {
+			t.Errorf("the certificate issued under bundle 2 on host B: %s, want accepted\n%s", r.outcome(), r.out)
+		}
+	}) {
+		t.FailNow()
+	}
 
 	// The offline machine: the whole offline block.
 	c.walk("offline", offline, dirs["offline"], machines["offline"])
@@ -1344,6 +1487,245 @@ func TestSuccessorCeremonyRehearsal(t *testing.T) {
 		}
 		if last := c.executed[len(c.executed)-1]; !strings.Contains(last.stdout, "\n  "+want+"\n") {
 			t.Errorf("trust verify --prev: the display lacks %q", want)
+		}
+	})
+
+	// ---- R2b: bundle 3 installed, audited, applied and logged in under ----
+
+	// The install uses the networked copy, the one with lab A's signature, as
+	// the runbook says; the offline stick's copy has three signatures.
+	succDir := filepath.Join(dirs["networked"]["/media/transfer"], "successor")
+	offlineSuccDir := filepath.Join(stick, "successor")
+	newRootFPs := []string{c.values["<new-root-1-fp>"], c.values["<new-root-2-fp>"], c.values["<new-root-3-fp>"]}
+	v3SHA := c.signs[len(c.signs)-1].snap.sha
+	// The steps of R2b run here, in order, and each leaf below reads what its
+	// step did (TestBreakglassMatch's way): a break in one step fails its own
+	// leaf, and the steps after it still run on what that step left.
+	// install_and_audit: stop, install-bundle without --pin, start. "Never
+	// install the earlier ones, which lack the lab root's signature": the
+	// offline stick's copy is tried first.
+	installBundle := func(dir string) (int, string) {
+		return lab.env.signerCmd(t, "install-bundle", "--state-dir", lab.env.StateDir,
+			"--bundle", filepath.Join(dir, "bundle.json"), "--policy", filepath.Join(dir, "policy.json"))
+	}
+	stopSigner()
+	refusedCode, refusedOut := installBundle(offlineSuccDir)
+	installCode, installOut := installBundle(succDir)
+	stopSigner = serveStoppable(t, lab.env)
+	b2, _ := ceremonyBundle(t, lab.bundle2Dir)
+	b3, b3Data := ceremonyBundle(t, succDir)
+	signerSt, signerStErr := signerclient.Status(context.Background(), lab.env.Socket)
+	export := lab.env.exportLog(t)
+	id := lab.env.InstallationID
+	newCode, newRes, newOut := ceremonyAuditVerify(t, newRootFPs, 2, id, export)
+	oldCode, oldRes, oldOut := ceremonyAuditVerify(t, []string{lab.fpA, lab.fpB}, 1, id, export)
+	lowCode, _, lowOut := ceremonyAuditVerify(t, newRootFPs, 1, id, export)
+
+	// A certificate issued by the signer under bundle 3, and the signed state
+	// of bundle 3 in each host's spool.
+	postCert := issueAgentCert(t, lab.env, "post-install", "role:ops")
+	postInfo := parseCertInfo(t, sshKeygen(t, "-L", "-f", postCert.cert))
+	hostA.refreshSpool(t)
+	hostB.refreshSpool(t)
+	stopSigner() // the agents read their spools, never the signer
+
+	t.Run("install_and_audit", func(t *testing.T) {
+		if refusedCode == 0 || !strings.Contains(refusedOut, "threshold not met") || !strings.Contains(refusedOut, "previous roots") {
+			t.Errorf("install-bundle of the offline stick's three-signature successor exited %d, want the previous roots' threshold refusal:\n%s", refusedCode, refusedOut)
+		}
+		if installCode != 0 || !strings.Contains(installOut, "installed bundle version 3") {
+			t.Errorf("install-bundle of the networked successor, without --pin, exited %d:\n%s", installCode, installOut)
+		}
+		// What C2 checks on the signer VM: the bundle that went in is the one
+		// the ceremony signed, with the three new roots at threshold 2, the
+		// break-glass key, and the CA, ops and log keys and the installation ID
+		// of bundle 2 unchanged.
+		var rootFPs []string
+		for _, k := range b3.Root.Keys {
+			rootFPs = append(rootFPs, ceremonyKeyFP(t, k.Key))
+		}
+		if trust.SHA256Hex(b3Data) != v3SHA || b3.Version != 3 || b3.Root.Threshold != 2 ||
+			!slices.Equal(slices.Sorted(slices.Values(rootFPs)), slices.Sorted(slices.Values(newRootFPs))) {
+			t.Errorf("bundle 3: sha256 %s version %d threshold %d roots %v, want %s version 3 threshold 2 roots %v",
+				trust.SHA256Hex(b3Data), b3.Version, b3.Root.Threshold, rootFPs, v3SHA, newRootFPs)
+		}
+		if b3.Breakglass == nil || ceremonyKeyFP(t, b3.Breakglass.Key) != c.bgFP || b3.Breakglass.Custody != "software" {
+			t.Errorf("bundle 3's break-glass key = %+v, want the ceremony's key %s (software)", b3.Breakglass, c.bgFP)
+		}
+		if !slices.Equal(b3.CAs, b2.CAs) || b3.OpsKey != b2.OpsKey || b3.Log != b2.Log || b3.InstallationID != b2.InstallationID || b2.InstallationID != id {
+			t.Errorf("bundle 3's CA, ops and log keys or installation ID differ from bundle 2's:\n%+v\n%+v", b3, b2)
+		}
+		// The signer itself serves the bundle and the policy the owner compared.
+		if signerStErr != nil || signerSt.BundleVersion != 3 || trust.SHA256Hex(signerSt.Bundle) != v3SHA || trust.SHA256Hex(signerSt.Policy) != policyHash {
+			t.Errorf("the signer's status (%v) is bundle %v, want bundle 3 (%s) and the prepared policy %s", signerStErr, signerSt, v3SHA, policyHash)
+		}
+		// The log verifies under the three new pins alone, at threshold 2 and
+		// bound to the installation, anchored on bundle 3.
+		if newCode != 0 || !newRes.OK || newRes.Bundle != 3 || newRes.Policy != 3 || newRes.Anchor != 3 || newRes.InstallationID != id || newRes.Kinds["bundle_install"] != 3 {
+			t.Errorf("audit verify under the three new pins at threshold 2 exited %d: %+v, want ok, bundle 3, policy 3, anchor 3, installation %s and three bundle_install entries:\n%s", newCode, newRes, id, newOut)
+		}
+		// The pins decide the anchor (the lab roots are the root set of bundle 1
+		// and of bundle 2), and the threshold is bundle 3's own.
+		if oldCode != 0 || !oldRes.OK || oldRes.Anchor != 1 || oldRes.Bundle != 3 {
+			t.Errorf("audit verify under lab A and lab B at threshold 1 exited %d: %+v, want ok, bundle 3 and anchor 1:\n%s", oldCode, oldRes, oldOut)
+		}
+		if lowCode == 0 {
+			t.Errorf("audit verify under the three new pins at threshold 1 passed, want a refusal:\n%s", lowOut)
+		}
+	})
+
+	// agent_takes_bundle: both hosts apply bundle 3. The emergency account does
+	// not exist on host B yet, so its agent withholds the block (the lab's
+	// order: the account comes after the install); C4's step creates it, and
+	// the agent writes the block at its next run.
+	runA, runB := bgStart(t, hostA, runner), bgStart(t, hostB, bgOther)
+	codeA, repA, errA := runA.finish(t)
+	codeB, repB, errB := runB.finish(t)
+	statusA, statusB := hostA.outboxStatus(t), hostB.outboxStatus(t)
+	checkCodeA, checkA, checkOutA := bgCheck(t, hostA, runner)
+	dropA, dropAErr := bgRead(apply.Layout{Root: hostA.root}.DropIn())
+	dropB, dropBErr := bgRead(apply.Layout{Root: hostB.root}.DropIn())
+	passwd := fmt.Sprintf("%s:x:%d:%d::/nonexistent:/bin/bash\n%s:x:%d:%d::/nonexistent:/bin/bash\n", runner, uid, gid, bgOther, bgOtherUID, bgOtherUID)
+	if err := os.WriteFile(filepath.Join(hostB.root, "etc", "passwd"), []byte(passwd), 0o644); err != nil { //nolint:gosec // passwd's packaged mode
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hostB.root, "etc", "shadow"), []byte(bgOther+":$6$e2e$fixture:20000:0:99999:7:::\n"), 0o640); err != nil { //nolint:gosec // G306: shadow's packaged mode, read by the unprivileged test agent
+		t.Fatal(err)
+	}
+	codeB2, repB2, errB2 := bgStart(t, hostB, bgOther).finish(t)
+	statusB2 := hostB.outboxStatus(t)
+	dropB2, dropB2Err := bgRead(apply.Layout{Root: hostB.root}.DropIn())
+
+	t.Run("agent_takes_bundle", func(t *testing.T) {
+		takes := func(who string, s *heartbeat.Status, want string) {
+			t.Helper()
+			if s == nil || s.Bundle.Version != 3 || s.Bundle.SHA256 != v3SHA || s.Policy.Version != 3 || s.Policy.SHA256 != policyHash ||
+				s.LastApply == nil || s.LastApply.Result != heartbeat.ResultOK || s.Breakglass == nil || heartbeat.BreakglassText(s.Breakglass) != want {
+				t.Errorf("%s's status = %+v, want bundle 3 (%s), policy 3 (%s), a successful apply and break-glass %q", who, s, v3SHA, policyHash, want)
+			}
+		}
+		hasBlock := func(who string, drop []byte, err error, account string) bool {
+			t.Helper()
+			if err != nil {
+				t.Errorf("%s's drop-in: %v", who, err)
+			}
+			return strings.Contains(string(drop), "Match User "+account+"\n")
+		}
+		if codeA != 0 || repA.BundleVersion != 3 || repA.SelfTest != "pass" || repA.BreakglassWithheld != "" {
+			t.Errorf("host A's apply of bundle 3: exit %d, report %+v\nstderr:\n%s", codeA, repA, errA)
+		}
+		takes("host A", statusA, "usable, account "+runner)
+		if want := "break-glass: usable, account " + runner; checkCodeA != 0 || checkA != want {
+			t.Errorf("check on host A (exit %d): %q, want %q\n%s", checkCodeA, checkA, want, checkOutA)
+		}
+		if !hasBlock("host A", dropA, dropAErr, runner) {
+			t.Errorf("host A's drop-in lacks the Match block for %s:\n%s", runner, dropA)
+		}
+		if codeB != 0 || repB.BundleVersion != 3 || repB.SelfTest != "pass" || repB.BreakglassWithheld != "breakglass_account_missing" {
+			t.Errorf("host B's apply of bundle 3: exit %d, report %+v, want breakglass_account_missing withheld\nstderr:\n%s", codeB, repB, errB)
+		}
+		takes("host B (account missing)", statusB, "NOT USABLE (breakglass_account_missing), account "+bgOther)
+		if strings.Contains(string(dropB), "Match User ") {
+			t.Errorf("host B's drop-in holds a Match block while %s is missing (%v):\n%s", bgOther, dropBErr, dropB)
+		}
+		if codeB2 != 0 || repB2.SelfTest != "pass" || repB2.BreakglassWithheld != "" {
+			t.Errorf("host B's apply after the account exists: exit %d, report %+v\nstderr:\n%s", codeB2, repB2, errB2)
+		}
+		takes("host B (account created)", statusB2, "usable, account "+bgOther)
+		if !hasBlock("host B", dropB2, dropB2Err, bgOther) {
+			t.Errorf("host B's drop-in lacks the Match block for %s after the account exists:\n%s", bgOther, dropB2)
+		}
+	})
+
+	// login_across_change: on host B, where the runner is a mapped account.
+	va, vb := bgView(hostA), bgView(hostB)
+	preLogin := bgSSH(t, vb, src(), runner, identity(preCert)...)
+	postLogin := bgSSH(t, vb, src(), runner, identity(postCert)...)
+
+	t.Run("login_across_change", func(t *testing.T) {
+		// The logins are across the change only if host B took bundle 3 first.
+		if statusB2 == nil || statusB2.Bundle.Version != 3 || statusB2.Bundle.SHA256 != v3SHA {
+			t.Errorf("host B's status = %+v, want bundle 3 (%s): these logins are not across the change", statusB2, v3SHA)
+		}
+		for _, tc := range []struct {
+			what  string
+			cert  agentCert
+			info  certInfo
+			login bgTry
+			pol   string
+		}{
+			{"issued under bundle 2, before the install", preCert, preInfo, preLogin, "/pol=2/"},
+			{"issued under bundle 3, after it", postCert, postInfo, postLogin, "/pol=3/"},
+		} {
+			if !strings.Contains(tc.info.keyID, tc.pol) || tc.info.signingCAFP != userCAFP {
+				t.Errorf("the certificate %s has key ID %q signed by %s, want %s and the unchanged user CA %s", tc.what, tc.info.keyID, tc.info.signingCAFP, tc.pol, userCAFP)
+			}
+			if tc.login.outcome() != "accepted" {
+				t.Errorf("the certificate %s on host B: %s, want accepted\nssh:\n%s\nsshd log:\n%s", tc.what, tc.login.outcome(), tc.login.out, hostB.sshd.log.String())
+			} else if want := fmt.Sprintf("Accepted certificate ID %q", tc.info.keyID); !strings.Contains(hostB.sshd.log.String(), want) {
+				t.Errorf("the sshd log of host B has no %s line:\n%s", want, hostB.sshd.log.String())
+			}
+		}
+	})
+
+	// breakglass_login: a certificate signed with the key the ceremony made,
+	// from the offline machine's break-glass stick, as break-glass.md has the
+	// owner issue one, logs in as the account host A's agent serves.
+	bundle3 := filepath.Join(succDir, "bundle.json")
+	bgStick := dirs["offline"]["/media/bg"]
+	bgUserKey := newUserKey(t, "e2e-ceremony-breakglass")
+	bgCertFile := bgUserKey + "-cert.pub"
+	signed := ceremonyExec(t, machines["offline"], ceremonyPassphrase(bgStick), certleaseBin, "breakglass", "sign",
+		"--bundle", bundle3, "--pub", bgUserKey+".pub", "--operator", "e2e-operator", "--ttl", "30m", "--out", bgCertFile,
+		"--key", filepath.Join(bgStick, "breakglass.age"), "--passphrase-fd", "3")
+	bgID, bgCA := "", ""
+	if signed.code == 0 {
+		for _, l := range strings.Split(signed.stdout, "\n") {
+			if v, ok := strings.CutPrefix(l, "key id: "); ok {
+				bgID = v
+			}
+		}
+		bgCA = parseCertInfo(t, sshKeygen(t, "-L", "-f", bgCertFile)).signingCAFP
+	}
+	bgIdentity := []string{"-i", bgUserKey, "-o", "CertificateFile=" + bgCertFile}
+	bgOnA := bgSSH(t, va, src(), runner, bgIdentity...)
+	bgOnB := bgSSH(t, vb, src(), runner, bgIdentity...)
+	userOnA := bgSSH(t, va, src(), runner, identity(postCert)...)
+	// Another break-glass key: the CLI refuses to sign with it against bundle 3,
+	// and a certificate it signs by other means (ssh-keygen -s) is refused by
+	// host A's sshd, which trusts the bundle's key alone.
+	otherDir := filepath.Join(t.TempDir(), "other-breakglass")
+	if code, out := certleaseWithPassphrase(t, "", "breakglass", "init", "--out-dir", otherDir, "--passphrase-fd", "3"); code != 0 {
+		t.Fatalf("breakglass init of the other key exited %d:\n%s", code, out)
+	}
+	otherPub := newUserKey(t, "e2e-other-breakglass-pub")
+	otherSignCode, otherSignOut := certleaseWithPassphrase(t, "", "breakglass", "sign", "--bundle", bundle3, "--pub", otherPub+".pub", "--operator", "e2e-operator",
+		"--ttl", "30m", "--out", otherPub+"-cert.pub", "--key", filepath.Join(otherDir, "breakglass.age"), "--passphrase-fd", "3")
+	otherOnA := bgSSH(t, va, src(), runner, bgUserCert(t, newUserKey(t, "e2e-other-breakglass-ca"), "e2e-other-breakglass", bgPrincipal)...)
+
+	t.Run("breakglass_login", func(t *testing.T) {
+		if signed.code != 0 || !strings.HasPrefix(bgID, "kbg1") || bgCA != c.bgFP {
+			t.Fatalf("breakglass sign with the ceremony's key exited %d with key ID %q signed by %q, want a kbg1 key ID signed by the ceremony's key %s:\n%s%s",
+				signed.code, bgID, bgCA, c.bgFP, signed.stdout, signed.stderr)
+		}
+		if bgOnA.outcome() != "accepted" {
+			t.Errorf("the break-glass certificate as %s on host A: %s, want accepted\nssh:\n%s\nsshd log:\n%s", runner, bgOnA.outcome(), bgOnA.out, hostA.sshd.log.String())
+		} else if want := fmt.Sprintf("Accepted certificate ID %q", bgID); !strings.Contains(hostA.sshd.log.String(), want) {
+			t.Errorf("the sshd log of host A has no %s line:\n%s", want, hostA.sshd.log.String())
+		}
+		// What it must not do: the break-glass key opens the emergency account
+		// of one host and nothing else, and no other key opens it.
+		if bgOnB.outcome() != "refused" {
+			t.Errorf("the break-glass certificate as %s on host B, whose emergency account is %s: %s, want refused\n%s", runner, bgOther, bgOnB.outcome(), bgOnB.out)
+		}
+		if userOnA.outcome() != "refused" {
+			t.Errorf("a user certificate as %s on host A, the emergency account: %s, want refused\n%s", runner, userOnA.outcome(), userOnA.out)
+		}
+		if otherSignCode == 0 || !strings.Contains(otherSignOut, "breakglass_key_mismatch") {
+			t.Errorf("breakglass sign with another break-glass key against bundle 3 exited %d, want the breakglass_key_mismatch refusal:\n%s", otherSignCode, otherSignOut)
+		}
+		if otherOnA.outcome() != "refused" {
+			t.Errorf("a certificate of another break-glass CA as %s on host A: %s, want refused\n%s", runner, otherOnA.outcome(), otherOnA.out)
 		}
 	})
 }
