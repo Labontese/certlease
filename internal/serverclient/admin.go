@@ -114,6 +114,38 @@ type InstallDirectoryAnswer struct {
 	LeafIndex uint64 `json:"leaf_index"`
 }
 
+// AdminTrustPath is the admin route of an installed trust bundle by
+// version (04-07): GET AdminTrustVersionPath(v) answers the TrustResponse
+// of bundle version v, from 1 to the installed version, with the bundle,
+// its signatures, its policy and the policy's signatures; the directory
+// version and the custody list are left out. Nothing in it is trusted
+// until the CLI has verified it against the root-verified bundle in force.
+const AdminTrustPath = "/api/v1/admin/trust"
+
+// The refusals of AdminTrustVersionPath: 400 for a version that is not a
+// decimal number from 1, 404 for one above the installed version.
+const (
+	AdminErrBadVersion    = "malformed version"
+	AdminErrNoSuchVersion = "no such version"
+)
+
+// AdminTrustVersionPath is AdminTrustPath's route for bundle version v.
+func AdminTrustVersionPath(v uint64) string {
+	return AdminTrustPath + "/" + strconv.FormatUint(v, 10)
+}
+
+// AdminTrustVersion fetches the installed trust bundle of version v (an
+// admin-signed GET of AdminTrustVersionPath) and returns the answer as the
+// server sent it: the caller verifies it. A body over the response limit
+// is refused as for every admin call.
+func (c *Client) AdminTrustVersion(ctx context.Context, v uint64, signer ssh.Signer) (*TrustResponse, error) {
+	var out TrustResponse
+	if err := c.AdminJSON(ctx, http.MethodGet, AdminTrustVersionPath(v), nil, &out, signer); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // AdminRevokePath is the admin route of a revocation (POST, certlease
 // revoke): its body is a RevokeBody carrying the admin-signed
 // wire.RevokeRequest, which the server forwards to the signer unchanged.

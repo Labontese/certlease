@@ -2,7 +2,12 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Labontese/certlease/internal/audit"
+	"github.com/Labontese/certlease/internal/directory"
 	"github.com/Labontese/certlease/internal/krl"
 	"github.com/Labontese/certlease/internal/tlog"
 	"github.com/Labontese/certlease/internal/trust"
@@ -351,6 +357,166 @@ func TestAuditVerifyCheckpointSigner(t *testing.T) {
 		}
 		if !strings.Contains(string(js), `"checkpoint_key":"`+ssh.FingerprintSHA256(old)+`"`) || !strings.Contains(string(js), `"ends_at_change":true`) {
 			t.Fatalf("--json %s, want checkpoint_key the old key and ends_at_change true", js)
+		}
+	})
+}
+
+// TestAuditVerifyDirectoryLine (04-07, R0): after a verification against
+// the root pins, audit verify names the last directory the log installs,
+// its version and the SHA-256 of its bytes, or that the log installs none,
+// right after the checkpoint line; --json carries both. The OK line is
+// unchanged, and a verification that fails prints no directory line.
+func TestAuditVerifyDirectoryLine(t *testing.T) {
+	e := newDirEnv(t, 1, 1)
+	id := e.bundle.InstallationID
+	doc1 := buildDir(t, nil, boundTo(id, roleBase(t, nil)))
+	doc2 := buildDir(t, doc1, func(d *directory.Directory) { d.Roles[0].MaxTTLSeconds = 1800 })
+	hexOf := func(doc []byte) string { sum := sha256.Sum256(doc); return hex.EncodeToString(sum[:]) }
+	if hexOf(doc1) == hexOf(doc2) {
+		t.Fatal("the two test directories are the same bytes")
+	}
+	verify := func(file string, extra ...string) (int, string, string) {
+		args := []string{"audit", "verify", "--threshold", "1", "--installation-id", id}
+		for _, p := range e.cfg.TrustPins {
+			args = append(args, "--pin", p)
+		}
+		return run(t, append(append(args, extra...), file)...)
+	}
+	// twoInstalls is a log that installs directory 1 and then directory 2.
+	twoInstalls := func(t *testing.T) *logBuilder {
+		t.Helper()
+		b := newLogBuilder(t, e, nil)
+		b.installDirectory(1, doc1, e.sign(t, doc1, 0))
+		b.issue(trust.RoleUser)
+		b.installDirectory(2, doc2, e.sign(t, doc2, 0))
+		b.publish()
+		return b
+	}
+	lineOf := func(version uint64, doc []byte) string {
+		return "last installed directory: v" + strconv.FormatUint(version, 10) + ", sha256 " + hexOf(doc)
+	}
+
+	t.Run("names_last_installed_directory", func(t *testing.T) {
+		export := twoInstalls(t).export(-1)
+		code, out, errOut := verify(export)
+		if code != 0 || lineAfter(out, "checkpoint signed by: ") != lineOf(2, doc2) {
+			t.Fatalf("exit %d, want %q right after the checkpoint line:\n%s%s", code, lineOf(2, doc2), out, errOut)
+		}
+		if strings.Contains(out, hexOf(doc1)) || !strings.HasPrefix(lineAfter(out, lineOf(2, doc2)), "not checked: ") {
+			t.Fatalf("the earlier install is named, or the line is not before the closing note:\n%s", out)
+		}
+		code, out, errOut = verify(export, "--json")
+		var res map[string]any
+		if code != 0 || json.Unmarshal([]byte(out), &res) != nil || res["last_directory_version"] != float64(2) || res["last_directory_sha256"] != hexOf(doc2) {
+			t.Fatalf("--json: exit %d, want last_directory_version 2 and last_directory_sha256 %s:\n%s%s", code, hexOf(doc2), out, errOut)
+		}
+	})
+	t.Run("no_directory_installed", func(t *testing.T) {
+		b := newLogBuilder(t, e, nil)
+		b.issue(trust.RoleUser)
+		b.publish()
+		export := b.export(-1)
+		const want = "last installed directory: none (this log installs no directory)"
+		code, out, errOut := verify(export)
+		if code != 0 || lineAfter(out, "checkpoint signed by: ") != want {
+			t.Fatalf("exit %d, want %q right after the checkpoint line:\n%s%s", code, want, out, errOut)
+		}
+		code, out, errOut = verify(export, "--json")
+		var res map[string]any
+		if code != 0 || json.Unmarshal([]byte(out), &res) != nil || res["last_directory_version"] != float64(0) || res["last_directory_sha256"] != "" {
+			t.Fatalf("--json: exit %d, want last_directory_version 0 and an empty last_directory_sha256:\n%s%s", code, out, errOut)
+		}
+	})
+	t.Run("failed_verify_prints_no_directory", func(t *testing.T) {
+		b := twoInstalls(t)
+		// the entry after the first install's is the issue entry, the one
+		// after that the second install's: index 3 counting the bundle
+		// install, so a log of the first three entries ends before it.
+		const second = 3
+		covered := b.export(second)
+		code, out, errOut := verify(covered)
+		if code != 0 || lineAfter(out, "checkpoint signed by: ") != lineOf(1, doc1) {
+			t.Fatalf("control: the first three entries: exit %d, want %q:\n%s%s", code, lineOf(1, doc1), out, errOut)
+		}
+		// The same file with the second install's entry line added before
+		// the checkpoint line, which does not cover it: the verification
+		// refuses the file, and nothing of the tail is printed.
+		lines := func(file string) []string {
+			data, err := os.ReadFile(file) //nolint:gosec // G304: a file the test just wrote
+			if err != nil {
+				t.Fatal(err)
+			}
+			return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+		}
+		whole, short := lines(b.export(-1)), lines(covered)
+		tail := append(append(append([]string(nil), short[:len(short)-1]...), whole[second]), short[len(short)-1])
+		file := filepath.Join(t.TempDir(), "tail.jsonl")
+		writeTestFile(t, file, []byte(strings.Join(tail, "\n")+"\n"))
+		for _, extra := range [][]string{nil, {"--json"}} {
+			code, out, errOut = verify(file, extra...)
+			if code == 0 || out != "" || strings.Contains(out+errOut, hexOf(doc2)) || strings.Contains(out, "last installed directory") {
+				t.Fatalf("a tail the checkpoint does not cover %v: exit %d, want a refusal and no stdout:\n%s%s", extra, code, out, errOut)
+			}
+		}
+	})
+	// The tap sees the export in whatever pieces audit.Verify's scanner
+	// reads it in, so a line is split across calls: it must name the same
+	// directory as a whole read, whatever the piece size, 1 byte included.
+	t.Run("split_reads", func(t *testing.T) {
+		data, err := os.ReadFile(twoInstalls(t).export(-1)) //nolint:gosec // G304: a file the test just wrote
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed := func(size int) directoryTap {
+			var tap directoryTap
+			for rest := data; len(rest) > 0; {
+				n := min(size, len(rest))
+				if _, err := tap.Write(rest[:n]); err != nil {
+					t.Fatal(err)
+				}
+				rest = rest[n:]
+			}
+			return tap
+		}
+		whole := feed(len(data))
+		if whole.version != 2 || whole.sha256 != hexOf(doc2) {
+			t.Fatalf("a whole read names v%d, sha256 %s; want v2, sha256 %s", whole.version, whole.sha256, hexOf(doc2))
+		}
+		for _, size := range []int{1, 2, 7, 100, 1000, 4096, len(data) - 1} {
+			if got := feed(size); got.version != whole.version || got.sha256 != whole.sha256 {
+				t.Errorf("reads of %d bytes name v%d, sha256 %s; want v%d, sha256 %s as a whole read",
+					size, got.version, got.sha256, whole.version, whole.sha256)
+			}
+		}
+	})
+	// An export of several reads of the scanner's buffer, through the
+	// command: the second install sits after hundreds of entries.
+	t.Run("large_export_names_last_installed_directory", func(t *testing.T) {
+		b := newLogBuilder(t, e, nil)
+		b.installDirectory(1, doc1, e.sign(t, doc1, 0))
+		for range 150 {
+			b.issue(trust.RoleUser)
+		}
+		b.installDirectory(2, doc2, e.sign(t, doc2, 0))
+		for range 150 {
+			b.issue(trust.RoleUser)
+		}
+		b.publish()
+		export := b.export(-1)
+		if st, err := os.Stat(export); err != nil || st.Size() < 3*64<<10 {
+			t.Fatalf("the export is %v bytes (%v), want at least three reads of the 64 KiB scanner buffer", st, err)
+		}
+		code, out, errOut := verify(export)
+		if code != 0 || lineAfter(out, "checkpoint signed by: ") != lineOf(2, doc2) {
+			t.Fatalf("exit %d, want %q right after the checkpoint line:\n%s%s", code, lineOf(2, doc2), out, errOut)
+		}
+	})
+	t.Run("ok_line_unchanged", func(t *testing.T) {
+		code, out, errOut := verify(twoInstalls(t).export(-1))
+		lines := strings.Split(out, "\n")
+		okLine := regexp.MustCompile(`^OK: \d+ entries, root \S+, issued 1 \(user 1, host 0, machine 0\), login certificates 0, directory installs 2, refusals 0, trust bundle v1, policy v1, log key SHA256:\S+$`)
+		if code != 0 || len(lines) < 2 || !okLine.MatchString(lines[0]) || !strings.HasPrefix(lines[1], "anchored: ") {
+			t.Fatalf("exit %d, want the OK line as before and the anchored line after it:\n%s%s", code, out, errOut)
 		}
 	})
 }

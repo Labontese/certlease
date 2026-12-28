@@ -235,6 +235,9 @@ func newServer(cfg Config, sg signerAPI) (*Server, error) {
 	// the only route that names its own body limit.
 	mux.Handle("GET "+serverclient.AdminUsersPath, s.rateLimited(s.adminLimit, false, s.requireAdmin(http.HandlerFunc(s.handleListUsers))))
 	mux.Handle("GET "+serverclient.AdminDirectoryPath, s.rateLimited(s.adminLimit, false, s.requireAdmin(http.HandlerFunc(s.handleGetDirectory))))
+	// An installed trust bundle by version (04-07): what the CLI walks back
+	// over to name the policy that signed a served directory.
+	mux.Handle("GET "+serverclient.AdminTrustPath+"/{version}", s.rateLimited(s.adminLimit, false, s.requireAdmin(http.HandlerFunc(s.handleAdminTrustVersion))))
 	mux.Handle("POST "+serverclient.AdminDirectoryPath, s.rateLimited(s.adminLimit, false, s.requireAdminLimit(maxDirectoryInstallBody, http.HandlerFunc(s.handleInstallDirectory))))
 	// Revocation (03-01): the admin route forwards the admin-signed
 	// request to the signer, which alone decides; the KRL route serves what
