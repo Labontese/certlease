@@ -45,6 +45,7 @@ var otherRoutes = map[string]string{ //nolint:gosec // G101: route patterns and 
 	"GET /api/v1/admin/users":                "lists the users; requireAdmin",
 	"GET /api/v1/admin/directory":            "reads the installed directory; requireAdmin",
 	"POST /api/v1/admin/directory":           "installs an admin-signed directory; requireAdmin",
+	"GET /api/v1/admin/trust/{version}":      "an installed trust bundle by version, public documents; requireAdmin (04-07)",
 	"POST /api/v1/admin/revoke":              "an admin-signed revocation; requireAdmin",
 	"GET /api/v1/krl":                        "the published KRL, public",
 	"POST /api/v1/machine/renew":             "issues a machine certificate (an OpenSSH user certificate from the machine CA with only the machine's role principals) to the holder of a key that an admin-signed directory lists, decided by the signer on proof of possession (03-11b); it creates no session and no login code and issues nothing under the user CA",

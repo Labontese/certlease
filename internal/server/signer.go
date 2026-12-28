@@ -202,12 +202,13 @@ const (
 // method: GetBundle and GetDirectoryVersion take it wherever they are
 // called. Today GetDirectoryVersion has three callers: the state route
 // (directoryItems), the heartbeat route through confirmRemoval, and the
-// admin pending-hosts route through reconcileRemoval; GetBundle has one,
-// the state route (bundleItems). The route half of the rule: every agent
-// route that relays such a call takes the agent's in-flight slot
-// (agentSlot) after requireAgent, as the state and heartbeat routes do.
-// The admin pending-hosts route is an admin route and takes the share by
-// method only.
+// admin pending-hosts route through reconcileRemoval; GetBundle has three,
+// the state route (bundleItems), the KRL refresh (previousOpsFloor) and the
+// admin trust-by-version route (handleAdminTrustVersion, 04-07). The route
+// half of the rule: every agent route that relays such a call takes the
+// agent's in-flight slot (agentSlot) after requireAgent, as the state and
+// heartbeat routes do. The admin pending-hosts and trust-by-version routes
+// are admin routes and take the share by method only.
 //
 // The one exemption is GetKRL (Q-G5, owner decision 2026-10-30): it takes
 // no lock on the signer, and refreshKRL, its only caller, coalesces it to
