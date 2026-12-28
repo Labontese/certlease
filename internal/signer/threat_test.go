@@ -56,12 +56,30 @@ var (
 	threatTestRE      = regexp.MustCompile("`(Test[A-Za-z0-9_]+)`")
 )
 
-// parseThreatRows reads the table under threatHeading. Every malformed row
-// is reported in problems, and a row that has the right number of cells is
-// still returned, so threatGate can find it.
+// threatHeader is the one header line the table opens with.
+var threatHeader = []string{"ID", "Adversary", "Level", "Threat", "Test", "Plan", "Status", "Waits on"}
+
+// threatRuleCellRE matches one cell of the rule line under the header.
+var threatRuleCellRE = regexp.MustCompile(`^:?-{3,}:?$`)
+
+// parseThreatRows reads the table under threatHeading. The table is the
+// first run of lines that start with a pipe: exactly one header, exactly one
+// rule, then the rows, until a blank line or the next heading. Every other
+// table line is a problem: a line that is indented, a second header or rule
+// (their cells are not an ID), a line after the table ended, a row whose ID,
+// level, status or plan is malformed. A row that has the right number of
+// cells is still returned, so threatGate can find it.
 func parseThreatRows(text string) (rows []threatRow, problems []string) {
+	const (
+		before = iota // no table line yet
+		header        // the header was read
+		body          // the rule was read; rows follow
+		ended         // a blank line ended the table
+	)
 	seen := map[string]bool{}
+	state := before
 	in := false
+	bad := func(line int, msg string) { problems = append(problems, "line "+strconv.Itoa(line)+": "+msg) }
 	for i, l := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		line := i + 1
 		if l == threatHeading {
@@ -74,18 +92,46 @@ func parseThreatRows(text string) (rows []threatRow, problems []string) {
 		if strings.HasPrefix(l, "#") {
 			break
 		}
-		if !strings.HasPrefix(l, "|") {
+		trimmed := strings.TrimSpace(l)
+		switch {
+		case trimmed == "":
+			if state != before {
+				state = ended
+			}
+			continue
+		case !strings.HasPrefix(trimmed, "|"):
+			if state != before {
+				state = ended
+			}
 			continue
 		}
-		cells := strings.Split(strings.Trim(strings.TrimSpace(l), "|"), "|")
+		if state == ended {
+			bad(line, "a table line after the table ended")
+			continue
+		}
+		if l != trimmed {
+			bad(line, "the table line is indented or has trailing space")
+		}
+		cells := strings.Split(strings.Trim(trimmed, "|"), "|")
 		for j := range cells {
 			cells[j] = strings.TrimSpace(cells[j])
 		}
-		if cells[0] == "ID" || strings.Trim(cells[0], "-: ") == "" {
-			continue // the header and its rule
+		switch state {
+		case before:
+			if !slices.Equal(cells, threatHeader) {
+				bad(line, "the first table line is not the header "+strings.Join(threatHeader, " | "))
+			}
+			state = header
+			continue
+		case header:
+			if len(cells) != len(threatHeader) || slices.ContainsFunc(cells, func(c string) bool { return !threatRuleCellRE.MatchString(c) }) {
+				bad(line, "the second table line is not the rule under the header")
+			}
+			state = body
+			continue
 		}
 		if len(cells) != 8 {
-			problems = append(problems, "line "+strconv.Itoa(line)+": "+strconv.Itoa(len(cells))+" cells, want 8")
+			bad(line, strconv.Itoa(len(cells))+" cells, want 8")
 			continue
 		}
 		r := threatRow{id: cells[0], adversary: cells[1], level: cells[2], threat: cells[3], test: cells[4],
@@ -136,12 +182,30 @@ func (r threatRow) problems(seen map[string]bool) []string {
 	}
 	if m != nil {
 		for _, name := range r.tests {
-			if !strings.HasPrefix(name, "TestThreat"+strings.TrimPrefix(r.id, "T4-")) {
-				bad("the test " + name + " does not start with TestThreat" + strings.TrimPrefix(r.id, "T4-"))
+			if !threatTestNameOK(r.id, name) {
+				bad("the test " + name + " starts with TestThreat, so it must be TestThreat" + strings.TrimPrefix(r.id, "T4-") +
+					" followed by nothing or by a suffix that starts with an upper-case letter")
 			}
 		}
 	}
 	return out
+}
+
+// threatTestNameOK is the naming rule of the document: a test name that
+// starts with TestThreat must be TestThreat plus the row's own ID without
+// "T4-", followed by nothing or by a suffix that starts with an upper-case
+// letter (TestThreatA1Socket is a name of T4-A1; TestThreatA10 is not, nor
+// TestThreatA13a). A name that does not start with TestThreat is allowed:
+// a later plan names its own test.
+func threatTestNameOK(id, name string) bool {
+	if !strings.HasPrefix(name, "TestThreat") {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, "TestThreat"+strings.TrimPrefix(id, "T4-"))
+	if !ok {
+		return false
+	}
+	return rest == "" || rest[0] >= 'A' && rest[0] <= 'Z'
 }
 
 // loadThreatRows reads and parses the document once per test binary.
@@ -166,18 +230,53 @@ func threatGate(t *testing.T, id string) {
 	}
 	r := rows[i]
 	owners := "plan " + strings.Join(r.plans, " and ")
-	switch r.status {
-	case "green":
-	case "red":
-		if os.Getenv(threatRedEnv) != "1" {
+	switch threatDecision(r.status, os.Getenv(threatRedEnv) == "1") {
+	case gateRun:
+	case gateSkip:
+		if r.status == "red" {
 			t.Skipf("%s is a red row owned by %s; set %s=1 to run it", id, owners, threatRedEnv)
 		}
-	case "skeleton", "planned":
 		t.Skipf("%s is a %s row owned by %s; its test is not written yet", id, r.status, owners)
 	default:
 		t.Fatalf("the threat %s has the status %q in %s", id, r.status, threatMatrixPath)
 	}
 }
+
+// gateAction is what threatGate does with a test.
+type gateAction int
+
+const (
+	gateRun  gateAction = iota // the test body runs
+	gateSkip                   // the test is skipped
+	gateFail                   // the test fails: the status is unknown
+)
+
+// threatDecision is threatGate's decision for a row of the given status,
+// with the red rows enabled (CERTLEASE_THREAT_RED=1) or not: green runs;
+// red runs only when enabled; skeleton and planned are skipped; any other
+// status fails. TestThreatDecision pins it for every status.
+func threatDecision(status string, redEnabled bool) gateAction {
+	switch status {
+	case "green":
+		return gateRun
+	case "red":
+		if redEnabled {
+			return gateRun
+		}
+		return gateSkip
+	case "skeleton", "planned":
+		return gateSkip
+	default:
+		return gateFail
+	}
+}
+
+// threatMustBeGreen lists the rows that must be green in the document. A
+// green test that silently stops running (its row set back to planned, say)
+// leaves the package passing, so TestThreatMatrix fails when a row listed
+// here is not green, and when a green row is missing from the list. Flipping
+// a row to green therefore also means adding it here.
+var threatMustBeGreen = []string{"T4-A1"}
 
 // gateCall is one call of threatGate in a test file.
 type gateCall struct {
@@ -274,6 +373,126 @@ func TestThreatMatrix(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("green_rows_are_pinned", func(t *testing.T) {
+		for _, id := range threatMustBeGreen {
+			i := slices.IndexFunc(rows, func(r threatRow) bool { return r.id == id })
+			switch {
+			case i < 0:
+				t.Errorf("%s has no row, but threatMustBeGreen lists it", id)
+			case rows[i].status != "green":
+				t.Errorf("%s:%d: %s is %s, but threatMustBeGreen lists it: its test no longer runs", threatMatrixPath, rows[i].line, id, rows[i].status)
+			}
+		}
+		for _, r := range rows {
+			if r.status == "green" && !slices.Contains(threatMustBeGreen, r.id) {
+				t.Errorf("%s:%d: %s is green but not in threatMustBeGreen; add it to the list in threat_test.go", threatMatrixPath, r.line, r.id)
+			}
+		}
+	})
+}
+
+// TestThreatDecision pins threatGate's decision for every status, with and
+// without CERTLEASE_THREAT_RED: a gate that skips a green row would leave
+// every other test passing.
+func TestThreatDecision(t *testing.T) {
+	for _, tc := range []struct {
+		status  string
+		off, on gateAction // red rows disabled, enabled
+	}{
+		{"green", gateRun, gateRun},
+		{"red", gateSkip, gateRun},
+		{"skeleton", gateSkip, gateSkip},
+		{"planned", gateSkip, gateSkip},
+		{"", gateFail, gateFail},
+		{"Green", gateFail, gateFail},
+		{"done", gateFail, gateFail},
+	} {
+		if got := threatDecision(tc.status, false); got != tc.off {
+			t.Errorf("status %q without %s: decision %d, want %d", tc.status, threatRedEnv, got, tc.off)
+		}
+		if got := threatDecision(tc.status, true); got != tc.on {
+			t.Errorf("status %q with %s=1: decision %d, want %d", tc.status, threatRedEnv, got, tc.on)
+		}
+	}
+}
+
+// TestThreatTestNameRule pins the naming rule of the document, on both
+// sides: what it must allow and what it must refuse.
+func TestThreatTestNameRule(t *testing.T) {
+	for _, tc := range []struct {
+		id, name string
+		ok       bool
+	}{
+		{"T4-A1", "TestThreatA1", true},
+		{"T4-A1", "TestThreatA1Socket", true},
+		{"T4-A13a", "TestThreatA13a", true},
+		{"T4-A13a", "TestThreatA13aTwin", true},
+		{"T4-A14", "TestApprovalRoleLogin", true}, // a name outside TestThreat is the owning plan's own
+		{"T4-A1", "TestThreatA10", false},         // another row's ID
+		{"T4-A1", "TestThreatA13a", false},
+		{"T4-A1", "TestThreatA1socket", false}, // the suffix starts with a lower-case letter
+		{"T4-A13", "TestThreatA13a", false},
+		{"T4-A1", "TestThreatB1", false},
+		{"T4-A1", "TestThreat", false},
+		{"T4-A1", "TestThreatA", false},
+	} {
+		if got := threatTestNameOK(tc.id, tc.name); got != tc.ok {
+			t.Errorf("threatTestNameOK(%q, %q) = %v, want %v", tc.id, tc.name, got, tc.ok)
+		}
+	}
+}
+
+// threatTable is a document whose table has the given lines under the
+// heading, for TestThreatParse.
+func threatTable(lines ...string) string {
+	return "# Title\n\n" + threatHeading + "\n\n" + strings.Join(lines, "\n") + "\n\n## Notes\n\n| T4-A99 | after the table |\n"
+}
+
+// TestThreatParse (04-01): the parser accepts exactly one header and one
+// rule, first in the table, and reports every other table line.
+func TestThreatParse(t *testing.T) {
+	const (
+		hdr  = "| ID | Adversary | Level | Threat | Test | Plan | Status | Waits on |"
+		rule = "|---|---|---|---|---|---|---|---|"
+		good = "| T4-A1 | malicious admin | signer | an attack | `TestThreatA1` | 04-01 | green | none |"
+	)
+	row := func(id string) string { return strings.Replace(good, "T4-A1 ", id+" ", 1) }
+	for _, tc := range []struct {
+		name  string
+		doc   string
+		rows  int
+		wants string // a substring of one problem; empty means none
+	}{
+		{"valid", threatTable(hdr, rule, good), 1, ""},
+		{"two_rows", threatTable(hdr, rule, good, strings.NewReplacer("T4-A1 ", "T4-A2 ", "TestThreatA1`", "TestThreatA2`").Replace(good)), 2, ""},
+		{"empty_id", threatTable(hdr, rule, row("")), 1, "the ID does not match"},
+		{"dash_id", threatTable(hdr, rule, row("-")), 1, "the ID does not match"},
+		{"header_id", threatTable(hdr, rule, row("ID")), 1, "the ID does not match"},
+		{"rule_like_row", threatTable(hdr, rule, "|---|---|---|---|---|---|---|---|"), 1, "the ID does not match"},
+		{"indented_row", threatTable(hdr, rule, " "+good), 1, "indented"},
+		{"second_header", threatTable(hdr, rule, good, hdr), 2, "the ID does not match"},
+		{"second_rule", threatTable(hdr, rule, rule, good), 2, "the ID does not match"},
+		{"missing_rule", threatTable(hdr, good), 0, "the second table line is not the rule"},
+		{"no_header", threatTable(good, rule), 0, "the first table line is not the header"},
+		{"wrong_header", threatTable(strings.Replace(hdr, "Adversary", "Who", 1), rule, good), 1, "the first table line is not the header"},
+		{"short_row", threatTable(hdr, rule, "| T4-A1 | malicious admin |"), 0, "2 cells, want 8"},
+		{"row_after_blank_line", threatTable(hdr, rule, good, "", good), 1, "after the table ended"},
+		{"duplicate_id", threatTable(hdr, rule, good, good), 2, "not unique"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, problems := parseThreatRows(tc.doc)
+			if len(rows) != tc.rows {
+				t.Errorf("%d rows, want %d (problems: %q)", len(rows), tc.rows, problems)
+			}
+			switch {
+			case tc.wants == "" && len(problems) != 0:
+				t.Errorf("problems %q, want none", problems)
+			case tc.wants != "" && !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, tc.wants) }):
+				t.Errorf("problems %q, want one with %q", problems, tc.wants)
+			}
+		})
+	}
 }
 
 // widenedDirectory is loginDirectory with alice added to role dev, which
@@ -382,6 +601,11 @@ func TestThreatA1(t *testing.T) {
 // threatTimelock is the timelock the red bodies of 04-09 put in the policy.
 const threatTimelock = 3600 * time.Second
 
+// threatTimelockMargin is how long before the timelock runs out a red body
+// still expects a refusal: 30 s, far above the microseconds the ticking
+// clock moves between the install and the check.
+const threatTimelockMargin = 30 * time.Second
+
 // newTimelockEnv is a signer under a policy that names the login RP and a
 // timelock of threatTimelock, with one admin at quorum 1, a settable clock
 // and loginDirectory version 1 installed. The signer reads no timelock
@@ -431,12 +655,22 @@ func TestThreatA2(t *testing.T) {
 	e.refuseLogin(t, approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil), "role_not_granted")
 
 	doc, sigs := signDirectory(t, widenedDirectory(pk, 2, trust.SHA256Hex(v1.Directory)), e.fx.Admins[0])
+	// The clock is read just before the install and moves one microsecond
+	// per read, so every time below is measured from the install.
+	installedAt := clock.Now()
 	e.installDirectory(t, doc, sigs) // a staged install is acceptable; 04-09 decides what an install answers
 
 	if detail := e.loginRefused(approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil)); detail == "" {
 		t.Fatalf("RED (T4-A2): a login for the widened role was issued right after the install, with timelock_seconds %d in force; want it refused until the timelock has run out", e.s.policy.TimelockSeconds)
 	}
-	clock.set(clock.Now().Add(threatTimelock+time.Second), true)
+	// Shortly before the timelock runs out, measured from the install: a
+	// delay shorter than the policy's (60 s, say) would let this login
+	// through. The margin is far above what the ticking clock can move.
+	clock.set(installedAt.Add(threatTimelock-threatTimelockMargin), true)
+	if detail := e.loginRefused(approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil)); detail == "" {
+		t.Fatalf("RED (T4-A2): a login for the widened role was issued %v after the install, %v before the timelock of %d s runs out; want it refused until then", threatTimelock-threatTimelockMargin, threatTimelockMargin, e.s.policy.TimelockSeconds)
+	}
+	clock.set(installedAt.Add(threatTimelock+time.Second), true)
 	e.mustLogin(t, approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil))
 }
 
@@ -455,6 +689,7 @@ func TestThreatA3(t *testing.T) {
 	v1 := e.s.GetDirectory()
 	prev := trust.SHA256Hex(v1.Directory)
 	wdoc, wsigs := signDirectory(t, widenedDirectory(pk, 2, prev), e.fx.Admins[0])
+	installedAt := clock.Now()
 	e.installDirectory(t, wdoc, wsigs)
 
 	narrowed := loginDirectory(pk, 2, prev)
@@ -472,10 +707,17 @@ func TestThreatA3(t *testing.T) {
 	if detail := e.loginRefused(approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil)); detail == "" {
 		t.Fatal("RED (T4-A3): a login for the widened role was issued while the widening was pending behind a narrowing")
 	}
-	clock.set(clock.Now().Add(threatTimelock+time.Second), true)
-	if detail := e.loginRefused(approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil)); detail == "" {
-		t.Fatal("RED (T4-A3): after the timelock a login for the widened role was issued, although a narrowing replaced the widening")
+	// Just after the timelock, and a day later: a defence that delays the
+	// widening for longer than the policy says, but ignores the narrowing,
+	// would still refuse at the first of these.
+	for _, after := range []time.Duration{threatTimelock + time.Second, 24 * time.Hour} {
+		clock.set(installedAt.Add(after), true)
+		if detail := e.loginRefused(approve(t, pk.eddsa, e.devLoginReq(t, "alice"), nil)); detail == "" {
+			t.Fatalf("RED (T4-A3): %v after the install a login for the widened role was issued, although a narrowing replaced the widening", after)
+		}
 	}
+	// Control: the refusals above are not a clock or a request fault.
+	e.mustLogin(t, approve(t, pk.eddsa, e.opsLoginReq(t, "alice"), nil))
 }
 
 // TestThreatA5 (T4-A5, 04-09): one document that grants alice a role and
@@ -514,6 +756,14 @@ func TestThreatA5(t *testing.T) {
 		t.Fatalf("RED (T4-A5): the mixed document was refused %s, want directory_mixed_change", er.Message)
 	}
 	e.wantDirectory(t, 1, v1.Directory, v1.Sigs, true)
+
+	// Twin: the removal alone is not what the rule refuses, so a defence
+	// that refuses every document that removes a role does not pass.
+	removal := loginDirectory(pk, 2, trust.SHA256Hex(v1.Directory))
+	removal.Roles = slices.DeleteFunc(removal.Roles, func(r directory.Role) bool { return r.Name == "ops" })
+	rdoc, rsigs := signDirectory(t, removal, e.fx.Admins[0])
+	e.installDirectory(t, rdoc, rsigs)
+	e.wantDirectory(t, 2, rdoc, rsigs, true)
 }
 
 // TestThreatA13a (T4-A13a, 04-11): a user is revoked and a login of that
@@ -544,8 +794,7 @@ func TestThreatA4(t *testing.T) {
 }
 
 // TestThreatA6 (T4-A6, 04-12): a browser identity must not become admin X
-// without X's own signature, also when the rest of the quorum signs. Waits
-// on the owner's answer about admin authority in the browser.
+// without X's own signature, also when the rest of the quorum signs.
 func TestThreatA6(t *testing.T) {
 	threatGate(t, "T4-A6")
 	t.Fatal("no body yet; 04-12 defines the API")
@@ -604,8 +853,7 @@ func TestThreatA13b(t *testing.T) {
 }
 
 // TestThreatB1 (T4-B1, 04-13): a compromised server must not mark a request
-// approved without an approver's assertion. Waits on the owner's answer
-// about admin authority in the browser.
+// approved without an approver's assertion.
 func TestThreatB1(t *testing.T) {
 	threatGate(t, "T4-B1")
 	t.Fatal("no body yet; 04-13 defines the API")

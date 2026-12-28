@@ -15,7 +15,7 @@ tests drive those paths directly and never go through the server or the CLI.
 
 | Letter | Adversary | What they can do |
 |---|---|---|
-| A | One malicious admin | Holds one admin key and can sign any directory, policy edit, revocation or approval request with it. The quorum and, later, the timelock are what stop a single admin. |
+| A | One malicious admin | Holds one admin key. What that key can do alone depends on the policy's admin quorum. A directory installs only with a quorum of admin signatures. A quorum of admin signatures on an issue request mints a certificate directly (`verifyAdminEvidence` in `internal/signer/evidence.go`; the principals come from the admin-signed request and are checked against the CA profile's rules only), which at quorum 1 is one admin alone and involves no directory change that a timelock could delay. One admin signature suffices for a revocation, whatever the quorum says. An admin key cannot authorize a policy edit or a bundle: the roots sign those. T4-A13a and T4-A14 name the letter A but are attacked by an ordinary user with a passkey; see the notes under the table. |
 | B | A compromised `certlease-server` or browser session | Sends any request a well-formed client can send to the signer's socket, and replays or edits anything the browser holds. It holds no admin or CA key. |
 | D | A writer of `signer.db` | Can change, delete or roll back the signer's state file between runs, but cannot sign. |
 | L | An operator who forks or shrinks the log | Serves an older or a divergent copy of the audit log to a client or a host agent. |
@@ -41,13 +41,28 @@ test passes only when the attack fails.
 | planned | The test lives in a later plan and is named by it. No test exists yet. |
 
 The status column decides what CI does: `threatGate` in
-`internal/signer/threat_test.go` reads it at test time. A row that is deleted
-fails its test, and `TestThreatMatrix` fails when a gated test names an ID
-this table lacks, when a green row names a test that does not exist, or when
-a row's ID, level, status or plan is malformed. Red, skeleton and planned
-rows may lag behind main: a later plan that makes a row pass does not have to
-edit this document in the same pull request, and the status changes in a
-tracking edit afterwards.
+`internal/signer/threat_test.go` reads it at test time. A deleted row fails
+its test, except a planned row, which has no test yet. `TestThreatMatrix`
+fails when a gated test names an ID this table lacks, when a green row names
+a test that does not exist in `internal/signer`, or when the table is
+malformed: it must be one header, one rule and then the rows, with no
+indented or stray table line, and each row's ID, level, status and plan must
+be well formed. Red, skeleton and planned rows may lag behind main: a later
+plan that makes a row pass does not have to edit this document in the same
+pull request, and the status changes in a tracking edit afterwards.
+
+A green test that stops running would leave the package passing, so
+`threat_test.go` also keeps a short list of the rows that must be green
+(`threatMustBeGreen`), and `TestThreatMatrix` fails when a listed row is not
+green here or a green row is not listed. Flipping a row to green therefore
+also means adding it to that list.
+
+**Test names.** A test name that starts with `TestThreat` must be
+`TestThreat` followed by the row's own ID without `T4-`, and then by nothing
+or by a suffix that starts with an upper-case letter. `TestThreatA1Socket`
+is a name of T4-A1; `TestThreatA10` and `TestThreatA13a` are not. A name that
+does not start with `TestThreat` is allowed: the plan that owns a row may name
+its own test.
 
 To see the red rows fail:
 
@@ -67,7 +82,7 @@ answer to one.
 | T4-A3 | malicious admin | signer | a pending widening still takes effect after the admins have installed a narrowing built on the version in force | `TestThreatA3` | 04-09 | red | none |
 | T4-A4 | malicious admin | signer | a pending change survives a cancel by one admin, or is cancelled by someone who is not an admin | `TestThreatA4` | 04-09 | skeleton | none |
 | T4-A5 | malicious admin | signer | one document that grants and removes at once slips its widening past the timelock (refusal `directory_mixed_change`) | `TestThreatA5` | 04-09 | red | none |
-| T4-A6 | malicious admin | signer | a browser identity becomes admin X without X's own signature, even with the rest of the quorum | `TestThreatA6` | 04-12 | skeleton | admin authority in the browser |
+| T4-A6 | malicious admin | signer | a browser identity becomes admin X without X's own signature, even with the rest of the quorum | `TestThreatA6` | 04-12 | skeleton | none |
 | T4-A7 | malicious admin | signer | a requester approves their own JIT request, directly or through a second account | `TestThreatA7` | 04-13 | skeleton | none |
 | T4-A8 | malicious admin | signer | one approval yields two certificates, even after the record of its use is deleted | `TestThreatA8` | 04-13 | skeleton | none |
 | T4-A9 | malicious admin | signer | a request edited after approval (principals, lifetime, roles or subject) is still honoured | `TestThreatA9` | 04-13 | skeleton | JIT key binding |
@@ -77,7 +92,7 @@ answer to one.
 | T4-A13a | malicious admin | signer | a revoked user logs in again before the directory that disables them is installed | `TestThreatA13a` | 04-11 | red | none |
 | T4-A13b | malicious admin | signer | a directory that keeps a revoked subject active takes effect without the timelock | `TestThreatA13b` | 04-11 | skeleton | none |
 | T4-A14 | malicious admin | signer | a plain login reaches a role that requires approvals | named by 04-08 | 04-08 | planned | none |
-| T4-B1 | compromised server | signer | a compromised server marks a request approved with no approver assertion | `TestThreatB1` | 04-13 | skeleton | admin authority in the browser |
+| T4-B1 | compromised server | signer | a compromised server marks a request approved with no approver assertion | `TestThreatB1` | 04-13 | skeleton | none |
 | T4-B2 | compromised server | signer | an assertion given for a login is accepted as an approval | `TestThreatB2` | 04-13 | skeleton | none |
 | T4-D1 | signer.db writer | signer | a signer.db set back to an earlier signed state starts without an anchor at least as new (while a legitimate restore with a valid anchor must still start) | `TestThreatD1` | 04-06 | skeleton | witnessed start |
 | T4-D2 | signer.db writer | signer | a writer of signer.db deletes pending changes or subject barriers, and the start does not rebuild them from the log | `TestThreatD2` | 04-09, 04-11 | skeleton | none |
@@ -88,9 +103,15 @@ answer to one.
 ## Notes on single rows
 
 - **T4-A1** is the one row that is green today. It is pinned at the signer
-  and over its Unix socket, with the audit export verified after each step.
-  The requirement behind it is AUTHZ-03; the rows below track AUTH-05, AUTHZ-04
+  and over its Unix socket. The signer test verifies the audit export before
+  the attack and after each step; the socket test checks the installed
+  directory through `GetDirectory` and does not verify the export. The
+  requirement behind it is AUTHZ-03; the rows below track AUTH-05, AUTHZ-04
   to AUTHZ-07 and VIS-02 without satisfying them.
+- **T4-A13a and T4-A14** keep the letter A, but the attacker is an ordinary
+  user with a passkey, not an admin: T4-A13a is a revoked user logging in
+  again, and T4-A14 is a user reaching a role that requires approvals with a
+  plain login.
 - **T4-A3** assumes a narrowing that reuses the staged widening's version
   number, with `prev` the SHA-256 of the version in force. The numbering is
   the owning plan's to decide; the test body may be rewritten with it.
