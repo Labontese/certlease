@@ -99,6 +99,10 @@ type signerOpts struct {
 	allowGIDs []uint32
 	// clock replaces time.Now as the signer clock.
 	clock func() time.Time
+	// admins and quorum replace the fixture's one admin at quorum 1 when
+	// they are set (04-01).
+	admins int
+	quorum uint32
 }
 
 // testSigner is a running signer on a real Unix socket, backed by an
@@ -167,11 +171,13 @@ func serveAgent(t *testing.T, path string, keyring sshagent.Agent) {
 
 // newTestSigner serves the fixture's five role keys from an in-memory
 // ssh-agent keyring, runs ca-init and installs a root-signed genesis
-// bundle (one admin, quorum 1), then starts the signer.
+// bundle (one admin, quorum 1 unless opts sets them), then starts the
+// signer.
 func newTestSigner(t *testing.T, opts signerOpts) *testSigner {
 	t.Helper()
 	dir := shortTempDir(t)
-	fx := signer.NewFixture(t, 1, 1)
+	admins, quorum := max(opts.admins, 1), max(opts.quorum, 1)
+	fx := signer.NewFixture(t, admins, quorum)
 	keyring := sshagent.NewKeyring()
 	for _, k := range fx.RolePriv {
 		if err := keyring.Add(sshagent.AddedKey{PrivateKey: k}); err != nil {
