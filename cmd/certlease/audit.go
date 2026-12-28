@@ -68,6 +68,12 @@ type verifyResult struct {
 	// log-key change, whose seal that checkpoint is (03-13b).
 	CheckpointKey string `json:"checkpoint_key"`
 	EndsAtChange  bool   `json:"ends_at_change"`
+	// LastDirectoryVersion and LastDirectorySHA256 are the version and the
+	// lowercase hex SHA-256 of the bytes of the last directory the log
+	// installs, "" and 0 when it installs none (04-07). The hash is what
+	// certlease directory resign takes as --base-sha256.
+	LastDirectoryVersion uint64 `json:"last_directory_version"`
+	LastDirectorySHA256  string `json:"last_directory_sha256"`
 }
 
 // auditClock is the clock of audit verify and revoke recover, which they
@@ -114,7 +120,10 @@ func runAuditVerify(_ context.Context, args []string, stdout, stderr io.Writer) 
 	}
 	defer func() { _ = f.Close() }()
 
-	rep, err := audit.Verify(f, opts)
+	// The export is read once: audit.Verify reads it through the tap, which
+	// notes the directory installs of the very lines it verifies (04-07).
+	var tap directoryTap
+	rep, err := audit.Verify(io.TeeReader(f, &tap), opts)
 	if err != nil {
 		return err
 	}
@@ -126,6 +135,7 @@ func runAuditVerify(_ context.Context, args []string, stdout, stderr io.Writer) 
 			rep.Bundle.Version, rep.Bundle.InstallationID)
 	}
 	res := verifyResultOf(rep)
+	res.LastDirectoryVersion, res.LastDirectorySHA256 = tap.version, tap.sha256
 	if *asJSON {
 		enc := json.NewEncoder(stdout)
 		return enc.Encode(res)
@@ -153,6 +163,9 @@ func runAuditVerify(_ context.Context, args []string, stdout, stderr io.Writer) 
 		return err
 	}
 	if err := printCheckpointSigner(stdout, res); err != nil {
+		return err
+	}
+	if err := printLastDirectory(stdout, res); err != nil {
 		return err
 	}
 	_, err = io.WriteString(stdout,
@@ -215,6 +228,73 @@ func printCheckpointSigner(w io.Writer, res verifyResult) error {
 		_, err = fmt.Fprintf(w, "checkpoint signed by: %s (the log key of the trust bundle in force)\n", res.CheckpointKey)
 	}
 	return err
+}
+
+// printLastDirectory prints the line naming the last directory the log
+// installs, or that it installs none (04-07). The SHA-256 is the one
+// certlease directory resign takes as --base-sha256.
+func printLastDirectory(w io.Writer, res verifyResult) error {
+	if res.LastDirectorySHA256 == "" {
+		_, err := io.WriteString(w, "last installed directory: none (this log installs no directory)\n")
+		return err
+	}
+	_, err := fmt.Fprintf(w, "last installed directory: v%d, sha256 %s\n", res.LastDirectoryVersion, res.LastDirectorySHA256)
+	return err
+}
+
+// directoryTap is the io.Writer an export is teed into while audit.Verify
+// reads it (04-07): it splits the stream into lines as audit.Verify's
+// scanner does and keeps, for the last directory_install entry in log
+// order, the entry's version and the SHA-256 of its directory bytes, taken
+// from the leaf itself (tlog.DecodeDirectoryInstallBody), the bytes the
+// checkpoint's Merkle root covers. So the line audit verify prints comes
+// from the same bytes that were verified, read once, and never from a
+// second read of the file.
+//
+// Only a verification that succeeds is followed by the tap's result. That
+// verification has read to the end of the file, has refused any line it
+// cannot parse, any entry out of order and any entry the checkpoint does
+// not cover, and requires the checkpoint line to be the last, which is
+// never an entry, so no line left in the tap's buffer at the end is one
+// that matters. A line the tap itself cannot read is therefore one
+// audit.Verify has refused, and it is skipped.
+type directoryTap struct {
+	pending []byte
+	version uint64
+	sha256  string
+}
+
+func (t *directoryTap) Write(p []byte) (int, error) {
+	t.pending = append(t.pending, p...)
+	for {
+		i := bytes.IndexByte(t.pending, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+		t.note(t.pending[:i])
+		t.pending = t.pending[i+1:]
+	}
+}
+
+// note takes one export line: a directory_install entry becomes the last.
+func (t *directoryTap) note(line []byte) {
+	var l audit.ExportLine
+	if json.Unmarshal(line, &l) != nil || l.Leaf == "" {
+		return
+	}
+	raw, err := base64.StdEncoding.DecodeString(l.Leaf)
+	if err != nil {
+		return
+	}
+	leaf, err := tlog.DecodeLeaf(raw)
+	if err != nil || leaf.Kind != tlog.KindDirectoryInstall {
+		return
+	}
+	body, err := tlog.DecodeDirectoryInstallBody(leaf.Body)
+	if err != nil {
+		return
+	}
+	t.version, t.sha256 = body.Version, trust.SHA256Hex(body.Directory)
 }
 
 // verifyResultOf is the summary of rep that the text and JSON outputs
