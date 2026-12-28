@@ -459,6 +459,58 @@ func TestAuditVerifyDirectoryLine(t *testing.T) {
 			}
 		}
 	})
+	// The tap sees the export in whatever pieces audit.Verify's scanner
+	// reads it in, so a line is split across calls: it must name the same
+	// directory as a whole read, whatever the piece size, 1 byte included.
+	t.Run("split_reads", func(t *testing.T) {
+		data, err := os.ReadFile(twoInstalls(t).export(-1)) //nolint:gosec // G304: a file the test just wrote
+		if err != nil {
+			t.Fatal(err)
+		}
+		feed := func(size int) directoryTap {
+			var tap directoryTap
+			for rest := data; len(rest) > 0; {
+				n := min(size, len(rest))
+				if _, err := tap.Write(rest[:n]); err != nil {
+					t.Fatal(err)
+				}
+				rest = rest[n:]
+			}
+			return tap
+		}
+		whole := feed(len(data))
+		if whole.version != 2 || whole.sha256 != hexOf(doc2) {
+			t.Fatalf("a whole read names v%d, sha256 %s; want v2, sha256 %s", whole.version, whole.sha256, hexOf(doc2))
+		}
+		for _, size := range []int{1, 2, 7, 100, 1000, 4096, len(data) - 1} {
+			if got := feed(size); got.version != whole.version || got.sha256 != whole.sha256 {
+				t.Errorf("reads of %d bytes name v%d, sha256 %s; want v%d, sha256 %s as a whole read",
+					size, got.version, got.sha256, whole.version, whole.sha256)
+			}
+		}
+	})
+	// An export of several reads of the scanner's buffer, through the
+	// command: the second install sits after hundreds of entries.
+	t.Run("large_export_names_last_installed_directory", func(t *testing.T) {
+		b := newLogBuilder(t, e, nil)
+		b.installDirectory(1, doc1, e.sign(t, doc1, 0))
+		for range 150 {
+			b.issue(trust.RoleUser)
+		}
+		b.installDirectory(2, doc2, e.sign(t, doc2, 0))
+		for range 150 {
+			b.issue(trust.RoleUser)
+		}
+		b.publish()
+		export := b.export(-1)
+		if st, err := os.Stat(export); err != nil || st.Size() < 3*64<<10 {
+			t.Fatalf("the export is %v bytes (%v), want at least three reads of the 64 KiB scanner buffer", st, err)
+		}
+		code, out, errOut := verify(export)
+		if code != 0 || lineAfter(out, "checkpoint signed by: ") != lineOf(2, doc2) {
+			t.Fatalf("exit %d, want %q right after the checkpoint line:\n%s%s", code, lineOf(2, doc2), out, errOut)
+		}
+	})
 	t.Run("ok_line_unchanged", func(t *testing.T) {
 		code, out, errOut := verify(twoInstalls(t).export(-1))
 		lines := strings.Split(out, "\n")

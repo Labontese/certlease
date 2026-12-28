@@ -10,9 +10,9 @@ affects: [04-07 R2, R3, R4]
 requirements-completed: []
 actuals:
   tasks: 2         # R1 and R0 of 5 (R2, R3 and R4 follow)
-  commits: 3       # MEASURED: git rev-list --count b541fc8..HEAD before this record's commit
+  commits: 5       # MEASURED: git rev-list --count b541fc8..HEAD with the fix round's commit
 plan_head_before: b541fc875ccc701ff377c038dc93ae47888b802a
-plan_head_after: af3eaacebe13d851259fb11377ac14bfb2381b09
+plan_head_after: 6af89c7840e71df7c4bbcb7704735a4983e7c45f   # the commit the fix round sits on
 ---
 
 # Phase 04 Plan 07: directory recovery after an admin-set change, Summary
@@ -46,13 +46,21 @@ Light slice: tests and change in one commit (c3dbfce).
   route, the KRL refresh (`previousOpsFloor`, 03-13c) and the new route. The plan said one caller; main
   has had the second since 03-13c.
 
-**Tests.** `TestAdminTrustVersion` (internal/server/trustversion_test.go), 8 leaves:
-`serves_installed_version` (versions 1 and 2 from the signer, each with its own documents, no current
-state in the answer, the custody header present), `serves_current_version` (version 3 from the status,
-no signer read), `version_above_installed_not_found`, `version_zero_or_malformed_refused` (ten
-spellings, no signer read), `signer_answers_other_version_503`, `signer_policy_not_parsing_503`,
-`signer_failure_503` (a bundle the signer does not have, and no status at all), `requires_admin` (no
-signature and a signature by a non-admin key, both the uniform 401, no signer read).
+**Tests.** `TestAdminTrustVersion` (internal/server/trustversion_test.go), 9 leaves. The fixture
+gives each of the three bundle versions a bundle, bundle signatures, policy and policy signatures of
+its own (the policy is the base policy with that version and a successor's prev), in this test's
+environment only; the shared fake is unchanged.
+`serves_installed_version` (versions 1 and 2 from the signer, each answered with exactly its own four
+documents, no current state in the answer, the custody header present),
+`serves_current_version` (version 3 from the status, exactly its own four documents, no signer read),
+`version_above_installed_not_found`, `version_zero_or_malformed_refused` (ten spellings, no signer
+read), `signer_answers_other_version_503`, `signer_policy_not_parsing_503`, `signer_failure_503` (a
+bundle the signer does not have, and no status at all), `requires_admin` (no signature and a signature
+by a non-admin key, both the uniform 401, no signer read), `admin_limiter_429` (the admin burst of 20
+answered, the 21st is 429 with Retry-After and costs no signer read). The three 503 leaves that follow
+a signer read also check the log line `admin trust bundle` (WARN, the version, the reason). The status
+failing is answered 503 without a log line, as `handleTrust` and `handleHostsStatus` answer it; the
+plan's "logged" is met for the signer-answer cases and no log was added there.
 `TestNoNonPasskeySignInRoute` lists the new route in `otherRoutes`. `TestAdminTrustVersion`
 (internal/serverclient/trustversion_test.go), 4 leaves: the path, the decoded answer over a signed GET,
 a body over the response limit refused (`ErrResponseTooLarge`), a 404 as an `*HTTPError` naming
@@ -62,6 +70,17 @@ a body over the response limit refused (`ErrResponseTooLarge`), a 404 as an `*HT
 `go test -race -count=1 -v -run '^(TestAdminTrustVersion|TestNoNonPasskeySignInRoute)$' ./internal/server/`
 exit 0; `go test -race -count=1 ./internal/server/ ./internal/serverclient/` exit 0 (server 132 s).
 CI runs the rest.
+
+**Mutants** (added in the fix round, single lines on c3dbfce's code, never committed; the sha256 of
+trustversion.go, `f6f44744ca2c2433768413b972730a453ddcd50f2752624d8a402a5ce8ca32cd`, and of server.go,
+`747fc2d6178af0313373f37f9467778e91a9751721a1ac6afa35a91251e00c3c`, equal before and after each restore):
+1. An earlier version answered with the current policy and policy signatures, `resp.Bundle,
+   resp.BundleSigs, resp.Policy, resp.PolicySigs = b.Bundle, b.BundleSigs, b.Policy, b.PolicySigs`
+   replaced by `resp.Bundle, resp.BundleSigs = b.Bundle, b.BundleSigs`:
+   `--- FAIL: TestAdminTrustVersion/serves_installed_version`.
+2. The admin rate limit removed from this route only, `s.rateLimited(s.adminLimit, false,
+   s.requireAdmin(...))` replaced by `s.requireAdmin(...)` in its `mux.Handle` line:
+   `--- FAIL: TestAdminTrustVersion/admin_limiter_429`.
 
 ## R0: audit verify names the installed directory
 
@@ -89,17 +108,23 @@ Base: the same. Full-care slice: RED first, then the change, then the mutants.
   as before.
 - The `OK:` line, `printVerifyOK` and every existing output line are untouched.
 
-**Tests.** `TestAuditVerifyDirectoryLine` (cmd/certlease/audit_test.go), 4 leaves over a log of two
+**Tests.** `TestAuditVerifyDirectoryLine` (cmd/certlease/audit_test.go), 6 leaves over a log of two
 directory installs built with `logBuilder`: `names_last_installed_directory` (version 2 and the SHA-256
 of the second document, the first document's hash absent, the line right after the checkpoint line and
 before the closing note, and the same two values in `--json`), `no_directory_installed` (text and
 `--json`), `failed_verify_prints_no_directory` (a control: an export of the first three entries names
 version 1; then the same file with the second install's entry line added before a checkpoint that does
-not cover it is refused, with no stdout in text and in `--json`), `ok_line_unchanged` (the `OK:` line
-matched whole, the `anchored:` line after it). No existing test or golden was edited; none pinned the
-whole output.
+not cover it is refused, with no stdout in text and in `--json`), `split_reads` (the export fed to
+`directoryTap` in pieces of 1, 2, 7, 100, 1000 and 4096 bytes and of the whole length less one, each
+naming the same version and hash as a whole read), `large_export_names_last_installed_directory` (a
+log of over 300 entries, at least three reads of the verifier's 64 KiB scanner buffer, with the
+second install in the middle, through the command), `ok_line_unchanged` (the `OK:` line matched
+whole, the `anchored:` line after it). The leaves that run the command call `dispatch` in process
+(through the `run` helper), not a built binary. No existing test or golden was edited; none pinned
+the whole output.
 
-**RED** (0a1d4e3, tests only; the tests drive the built CLI, so no stub was needed):
+**RED** (0a1d4e3, tests only; the tests call `dispatch` in process, so no stub was needed; the run
+below is of the first four leaves, the only ones the commit held):
 `go test -race -v -run '^TestAuditVerifyDirectoryLine$' ./cmd/certlease/` exited 1, every failure an
 assertion, no build failure. `names_last_installed_directory`, `no_directory_installed` and
 `failed_verify_prints_no_directory` (its control) failed; `ok_line_unchanged` already passed, as it
@@ -122,7 +147,30 @@ after each restore):
    replaced by `trust.SHA256Hex([]byte(base64.StdEncoding.EncodeToString(body.Directory)))`:
    `--- FAIL: TestAuditVerifyDirectoryLine/names_last_installed_directory`, and also
    `failed_verify_prints_no_directory` through its control.
+3. (fix round) `Write` dropping the unfinished line between calls, `t.pending = append(t.pending, p...)`
+   replaced by `t.pending = append([]byte(nil), p...)`: `--- FAIL: TestAuditVerifyDirectoryLine/split_reads`.
+   `large_export_names_last_installed_directory` does not kill it: the scanner's reads fall between
+   the entries that matter, so only the 1-byte to 4096-byte pieces of `split_reads` split a line.
    No mutant survived.
+
+## Fix round of pull request 198
+
+Tests and comments only; no product behaviour changed (audit.go, trustversion.go and server.go are
+byte for byte as before, by the hashes above).
+- R1: `serves_installed_version` and `serves_current_version` now compare each version's whole answer
+  with that version's own bundle, bundle signatures, policy and policy signatures (mutant 1 above);
+  `admin_limiter_429` is new (mutant 2); the three 503 leaves that follow a signer read check the log
+  line.
+- R0: `split_reads` and `large_export_names_last_installed_directory` are new (R0 mutant 3).
+- The comments on `GetBundle` at the signer interface and at `budgetSigner.GetBundle` no longer say it
+  serves only agents: they name the three callers. A comment in internal/signer/chain.go, outside this
+  plan's file list, still describes the 03-07 purpose only and is left as it is.
+- The commit-level claims of this record were checked against the tests as they stand: leaf counts (9
+  and 6), what each leaf asserts, and that the R0 tests call `dispatch` in process.
+- Runs after the round (the plan's verify without its final `./...`): gofmt and vet clean;
+  `go test -race -count=1` over `./internal/server/` (112 s), `./internal/serverclient/` and
+  `./cmd/certlease/` exit 0; `golangci-lint` v2 for linux, windows and darwin over the three
+  packages, 0 issues each.
 
 ## Deviations from the plan
 
