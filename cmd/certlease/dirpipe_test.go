@@ -184,6 +184,15 @@ type dirEnv struct {
 	// renewBodies is every body posted to MachineRenewPath, in order
 	// (03-11b).
 	renewBodies [][]byte
+	// chain is the trust bundle of each version the admin trust route
+	// answers (04-07); nil: none.
+	chain map[uint64]serverclient.TrustResponse
+	// walks is every version asked of the admin trust route, in order.
+	walks []uint64
+	// trustGets counts the reads of TrustPath; trustAgain, when set,
+	// answers every one after the first.
+	trustGets  int
+	trustAgain func(w http.ResponseWriter)
 }
 
 const agentCustody = "user=agent, host=agent, machine=agent, ops=agent, log=agent"
@@ -298,8 +307,16 @@ func (e *dirEnv) handle(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(serverclient.CustodyHeader, custody)
 	if r.URL.Path == serverclient.TrustPath {
 		e.mu.Lock()
-		doc := e.trustDoc
+		doc, again := e.trustDoc, e.trustAgain
+		e.trustGets++
+		if e.trustGets < 2 {
+			again = nil
+		}
 		e.mu.Unlock()
+		if again != nil {
+			again(w)
+			return
+		}
 		_, _ = w.Write(doc)
 		return
 	}
@@ -342,7 +359,10 @@ func (e *dirEnv) handle(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	_, _, digest, err := adminauth.Verify(r.Header, "https://"+r.Host, r.Method, r.RequestURI, time.Now(), e.pol.Admins)
+	e.mu.Lock()
+	admins := e.pol.Admins // a successor in the chain changes it (04-07)
+	e.mu.Unlock()
+	_, _, digest, err := adminauth.Verify(r.Header, "https://"+r.Host, r.Method, r.RequestURI, time.Now(), admins)
 	if err == nil {
 		err = adminauth.CheckBody(digest, body)
 	}
@@ -360,11 +380,25 @@ func (e *dirEnv) handle(w http.ResponseWriter, r *http.Request) {
 		e.calls = append(e.calls, r.Method+" "+r.URL.Path)
 		e.lastPost = body
 	}
+	walked, isWalk := strings.CutPrefix(r.URL.Path, serverclient.AdminTrustPath+"/")
+	var version uint64
+	if isWalk = isWalk && r.Method == http.MethodGet; isWalk {
+		version, _ = strconv.ParseUint(walked, 10, 64)
+		e.walks = append(e.walks, version)
+	}
 	if f := e.override[r.Method+" "+r.URL.Path]; f != nil {
 		f(w)
 		return
 	}
 	switch {
+	case isWalk:
+		tr, ok := e.chain[version]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"error":"`+serverclient.AdminErrNoSuchVersion+`"}`)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(tr)
 	case r.Method == http.MethodGet && r.URL.Path == serverclient.AdminDirectoryPath:
 		ans := serverclient.DirectoryAnswer{}
 		if e.doc != nil {
