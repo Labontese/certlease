@@ -325,7 +325,15 @@ Plans:
   4. Agents and the CLI verify signed checkpoints with consistency proofs and raise an alert if the log ever shrinks or forks (e.g. a DB admin rewriting history); the UI audit browser shows each entry with its inclusion proof.
   5. Admin can issue, revoke and manage roles and policy from the UI with CLI parity, and sees convergence for the current KRL, CA set and policy (e.g. "KRL applied on 47/48 hosts").
 
-**Plans**: TBD
+**Plans:** 1/4 wave-1 plans executed; the plans of the later waves are not written yet.
+
+Plans:
+
+- [x] 04-01-PLAN.md — The threat matrix and its signer-level test harness, written before anything is built (#199)
+- [ ] 04-02-PLAN.md — The proof core for VIS-02: inclusion and consistency proofs over the audit log, and one shared rule that picks the log key for a checkpoint (planned)
+- [ ] 04-07-PLAN.md — Recovery of the directory after an admin-set or quorum change: `certlease directory resign` (in five slices; R1 and R0 merged in #198, R2 with this entry; R3 and R4 follow)
+- [ ] 04-08-PLAN.md — The data model for two-person approval per role, and the classifier that tells a widening directory change from a narrowing one (planned)
+
 **UI hint**: yes
 **Research**: Standard patterns. Formalise the policy/quorum model and write threat-model tests (malicious admin, compromised server) before building.
 
@@ -375,6 +383,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Trust Core | 21/21 | In Progress|  |
 | 2. Passkey Login MVP | 14/14 | Complete    | 2026-10-23 |
 | 3. Linux Agent and Revocation | 46/48 | In Progress | - |
-| 4. Insider Resistance and Web UI | 0/TBD | Not started | - |
+| 4. Insider Resistance and Web UI | 1/TBD | In Progress | - |
 | 5. Visibility and Cross-Platform Agents | 0/TBD | Not started | - |
 | 6. Hardening and Release | 0/TBD | Not started | - |

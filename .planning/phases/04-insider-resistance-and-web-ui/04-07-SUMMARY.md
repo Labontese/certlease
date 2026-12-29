@@ -5,14 +5,14 @@ subsystem: directory-recovery
 tags: [directory, resign, admin-route, trust-bundle, audit-verify]
 status: partial
 requires: []
-provides: [GET /api/v1/admin/trust/{version} and Client.AdminTrustVersion, the last-installed-directory line and the last_directory_version and last_directory_sha256 JSON fields of certlease audit verify]
-affects: [04-07 R2, R3, R4]
+provides: [GET /api/v1/admin/trust/{version} and Client.AdminTrustVersion, the last-installed-directory line and the last_directory_version and last_directory_sha256 JSON fields of certlease audit verify, the walk back over the trust bundle chain that names the policy a served directory verifies under]
+affects: [04-07 R3, R4]
 requirements-completed: []
 actuals:
-  tasks: 2         # R1 and R0 of 5 (R2, R3 and R4 follow)
-  commits: 5       # MEASURED: git rev-list --count b541fc8..HEAD with the fix round's commit
-plan_head_before: b541fc875ccc701ff377c038dc93ae47888b802a
-plan_head_after: 6af89c7840e71df7c4bbcb7704735a4983e7c45f   # the commit the fix round sits on
+  tasks: 3         # R1, R0 and R2 of 5 (R3 and R4 follow)
+  commits: 8       # R2, MEASURED: git rev-list --count 3d4d204..HEAD with the last record commit (R1 and R0: 5 on b541fc8, squashed into #198)
+plan_head_before: 3d4d20498d253e49503fb58102a199770253a352   # R2's base
+plan_head_after: e421b5ee670a30f0e1c8a49d72077814dc19ce77    # the commit the last record commit sits on
 ---
 
 # Phase 04 Plan 07: directory recovery after an admin-set change, Summary
@@ -172,9 +172,154 @@ byte for byte as before, by the hashes above).
   `./cmd/certlease/` exit 0; `golangci-lint` v2 for linux, windows and darwin over the three
   packages, 0 issues each.
 
+## R2: which policy signed the base
+
+Base: `3d4d20498d253e49503fb58102a199770253a352` (R1 and R0 merged). Branch `p04/07-r2-base-walk`.
+RED first (6dcb021), then the change (e23630b), then the mutants; one more leaf after them (3a1017a).
+The fix round below changed the refusal texts.
+
+**What changed (cmd/certlease only).**
+- `fetchVerifiedDirectory` accepts exactly the bases it accepted before: the same signature check under
+  the policy in force, and the same parse, version and installation checks, now in `servedBase`. Where
+  that signature check fails it returns `refuseUnsignedBase`, which always returns an error, so no
+  command reads, renders or signs on such a base.
+- cmd/certlease/basewalk.go: `walkBase` walks back from the root-verified bundle in force. An earlier
+  bundle and its policy count only as the verified predecessor of the one after them
+  (`trust.VerifySuccessor`); a policy unchanged from the next version's is not tried again. The walk
+  stops at the first earlier policy whose admins and quorum verify the base, at bundle version 1, or
+  after 16 earlier versions (`maxBaseWalk`). At bundle version 1 it asks for nothing.
+- The first step needs the signatures on the bundle in force, which `serverclient.Client.Trust` does not
+  return. They are read again from the public route `GET /api/v1/trust` (not the admin limiter); the
+  answer counts only when its documents are the root-verified bundle's and policy's canonical bytes, so
+  it supplies signatures only. An answer with other documents stops the walk.
+- Three refusals. An earlier policy's admin quorum signed it: the directory version, that policy
+  version, the policy in force, the SHA-256 of the served bytes, what that can mean, the check against
+  the signer's log and `certlease directory resign` (a command R3 adds), after the checks of
+  `servedBase`, so a directory of another installation is still refused as that. No policy's quorum
+  signed it back to bundle 1: `errUnsignedBase`. The walk could not tell: both possible causes and what
+  stopped it (the signatures or an earlier version could not be read, a 404 that is not the route's own
+  with a hint at an older certlease-server, the rate limit's own message on a 429 with no retry, a
+  changed bundle, a step that does not verify, or 16 versions passed). The last two refusals keep the
+  words "not signed by the policy admins"; the first says which policy's admins signed it.
+- `directory sign` and `directory install` of a proposal on such a base are refused the same way.
+  knownhosts.go (the login refresh's own check and text) is unchanged.
+
+**Tests.** `TestBaseUnderEarlierPolicy` (cmd/certlease/basewalk_test.go), 20 leaves over `dirEnv` with a
+chain of root-signed successor bundles; the fake in dirpipe_test.go now serves the admin trust route and
+records the versions asked. Each bundle version has bytes of its own, each changed policy a version of
+its own, and some steps keep the policy, so a policy version is not its bundle's version. The plan's 11
+leaves: `base_in_force_unchanged` (no walk request; an edit installs),
+`base_under_earlier_policy_names_version_and_resign` (an edit refused under policy 1 and under policy 2
+with the policy in force 3, the versions asked, nothing signed; a raised quorum too),
+`user_list_refuses_with_resign_hint`, `directory_show_refuses_with_resign_hint`,
+`base_signed_by_no_policy_names_server` (walked back to version 1; no request at version 1),
+`older_server_without_route_names_both_causes`, `earlier_bundle_not_chained_refused`,
+`earlier_policy_not_bound_refused` (in both, the base verifies under the version 1 policy the server
+sends), `walk_stops_after_16_steps` (attributed at 16 steps, not at 17, 16 requests each),
+`walk_rate_limited_names_both_causes`, `base_of_other_installation_refused`. Four more:
+`proposal_commands_refuse_with_resign_hint`, `signatures_in_force_unreadable_names_both_causes`,
+`earlier_policy_base_of_other_installation_refused` and `second_trust_answer_supplies_signatures_only`
+(the second answer of the trust route is another root-signed chain whose version 1 policy names the
+base's signer: the walk takes none of its documents and says the bundle changed). Five more came with
+the fix round below. No test or assertion that main had was changed; the pinned refusal in
+`TestDirectoryPipeline/fake_base_refused` passes as it is.
+
+**RED** (6dcb021, tests and the fake only, the first 14 leaves): `go test -race -v -run '^TestBaseUnderEarlierPolicy$'
+./cmd/certlease/` exited 1 on assertions, no build failure. 12 leaves failed;
+`base_in_force_unchanged` and `base_of_other_installation_refused` already passed, as they hold what must
+not change.
+
+**GREEN** (e23630b, no test edit): the same run with `TestDirectoryPipeline` exited 0.
+
+**Verify** (the plan's command without its final `./...`): gofmt and vet clean;
+`go test -race -count=1 -timeout 15m ./cmd/certlease/` exit 0 (387 s). `golangci-lint` v2 over
+`./cmd/certlease/...` for linux, windows and darwin: 0 issues each. All of it was run again at 3a1017a:
+gofmt and vet clean, the package run exit 0 (385 s), 0 lint issues on each platform.
+
+**Mutants** (single lines on e23630b's code, never committed; the sha256 of basewalk.go,
+`4c48c0395aa9a218fa00516db1c7dc80aa983b2a0485f2e23989142e7d3aa407`, equal before the first mutant and
+after each restore):
+1. The predecessor check skipped, the `trust.VerifySuccessor(...)` line replaced by `_, _ = prev, tr`:
+   `--- FAIL: TestBaseUnderEarlierPolicy/earlier_bundle_not_chained_refused`, and also
+   `earlier_policy_not_bound_refused`.
+2. The step bound off by one, `bundle.Version-v > maxBaseWalk` replaced by
+   `bundle.Version-v > maxBaseWalk+1`: `--- FAIL: TestBaseUnderEarlierPolicy/walk_stops_after_16_steps`.
+3. The base checked under the policy in force, `directory.VerifySignatures(doc, sigs, earlier)` replaced
+   by `directory.VerifySignatures(doc, sigs, pol)`:
+   `--- FAIL: TestBaseUnderEarlierPolicy/base_under_earlier_policy_names_version_and_resign`, and also
+   five other leaves.
+4. The second answer's documents taken, the last return of `bundleInForce` replaced by
+   `_, _ = doc, polDoc; return &tr, nil` (run at 3a1017a, on code the fix round has since changed):
+   `--- FAIL: TestBaseUnderEarlierPolicy/second_trust_answer_supplies_signatures_only`. It was the only
+   leaf to fail then, so before that leaf this mutant survived.
+
+## Fix round of pull request 200
+
+Which bases are accepted and which refused is unchanged; the refusals now say only what was checked.
+Test first (07b8fb7), then the change (e421b5e).
+
+- The refusal of a base an earlier policy's admins signed, and the comment in basewalk.go, no longer say
+  that the policy changed after it was signed: the signatures show who signed, not when or why. The
+  refusal prints the SHA-256 of the served bytes, says they can be the directory left behind by the
+  policy change, an old one, or one signed with a removed admin's key, and has the operator compare the
+  SHA-256 with the last installed directory that `certlease audit verify` names on an export of the
+  signer's log before running `certlease directory resign`.
+- `errUnsignedBase` says that no admin quorum, under the policy in force or an earlier one, signed the
+  bytes: fewer admins than the quorum may have.
+- A second trust answer whose bundle or policy differs from the verified documents is reported as a
+  trust bundle that changed while it was read, with the advice to run the command again
+  (`errTrustChanged`), not as an earlier version that does not verify.
+- An earlier-policy base that does not validate here is reported under that policy's version, not as
+  the installed directory. The text for a base under the policy in force is unchanged.
+- .planning/STATE.md: 03-14's P11 merged as #191.
+
+**Tests.** Five new leaves: `fewer_than_the_quorum_names_no_quorum`,
+`earlier_policy_refusal_states_only_what_was_verified`,
+`earlier_policy_base_that_does_not_validate_names_the_policy`,
+`second_trust_answer_with_another_policy_says_changed` and `failed_step_escapes_the_servers_text`.
+`second_trust_answer_supplies_signatures_only` now expects the changed-bundle text and the shared
+`noPolicyText` the new wording; both came with this pull request.
+
+**RED** (07b8fb7): the `TestBaseUnderEarlierPolicy` run exited 1 on assertions, no build failure. 6 of 20
+leaves failed: the four new ones for the changed texts,
+`second_trust_answer_supplies_signatures_only` and `base_signed_by_no_policy_names_server`.
+`failed_step_escapes_the_servers_text` passed, as the escaping did not change; mutant 6 is its proof.
+
+**GREEN** (e421b5e, no test edit): the same run with `TestDirectoryPipeline` exited 0.
+
+**Verify** (at e421b5e, the plan's command without its final `./...`): gofmt and vet clean;
+`go test -race -count=1 -timeout 15m ./cmd/certlease/` exit 0 (339 s); `golangci-lint` v2 over
+`./cmd/certlease/...` for linux, windows and darwin, 0 issues each.
+
+**Mutants** (one line each on e421b5e's code, never committed; the sha256 of basewalk.go,
+`9a6bbee368a85561ba3b675cc4e8c4346474af75ae31dbc841d2b6f734b4bce2`, equal before the first mutant and
+after the last restore):
+1. `_, _ = prev, tr` for the `trust.VerifySuccessor(...)` line:
+   `--- FAIL: TestBaseUnderEarlierPolicy/earlier_bundle_not_chained_refused`, and also
+   `earlier_policy_not_bound_refused`.
+2. `maxBaseWalk+1` for `maxBaseWalk` in the bound:
+   `--- FAIL: TestBaseUnderEarlierPolicy/walk_stops_after_16_steps`.
+3. `directory.VerifySignatures(doc, sigs, pol)` for `(doc, sigs, earlier)`:
+   `--- FAIL: TestBaseUnderEarlierPolicy/base_under_earlier_policy_names_version_and_resign`, and also
+   seven other leaves.
+4. The second answer's documents taken, the comparison in `bundleInForce` turned off with `false &&`:
+   `--- FAIL: TestBaseUnderEarlierPolicy/second_trust_answer_supplies_signatures_only`, and also
+   `second_trust_answer_with_another_policy_says_changed`.
+5. The policy left out of that comparison, `|| (false && !bytes.Equal(tr.Policy, polDoc))`:
+   `--- FAIL: TestBaseUnderEarlierPolicy/second_trust_answer_with_another_policy_says_changed`.
+6. The server's text unescaped, `serverclient.PeerError(err)` replaced by `err` in the failed step's
+   message: `--- FAIL: TestBaseUnderEarlierPolicy/failed_step_escapes_the_servers_text`.
+   No mutant survived.
+
 ## Deviations from the plan
 
 - R1: the comment on `GetBundle`'s callers names three callers, not the plan's one (see above).
+- R2: the signatures on the bundle in force are read again from `GET /api/v1/trust`; the plan does not
+  say where the walk takes them from. The read is not an admin request, so the bound of 16 is unchanged.
+- R2: four leaves beyond the plan's list (see above), and `servedBase` taken out of
+  `fetchVerifiedDirectory` so that both paths run the same checks.
+- R2: one test commit and one record commit after the first record commit, for the fourth leaf: no
+  leaf pinned that the second trust answer supplies signatures only.
 - R0: the plan names the entry's "decoded directory bytes"; they are taken from the leaf body rather
   than the line's base64 `directory` field, so an export written before that field existed names its
   last install too. The verifier already requires the field, where present, to be the leaf's own bytes.
@@ -194,3 +339,13 @@ None. The one new network surface is the admin route of the plan's threat regist
   test changes the file between two reads.
 - The route against the real signer: tests use the fake signer. R4's end-to-end test is the first run
   through real binaries.
+- R2: the walk runs only against the fake server, over successor bundles the test builds itself; no
+  chain made by `certlease root sign --prev` is walked, and no step that rotates a root, a CA, the ops
+  or the log key.
+- R2: the 16 versions inside the admin burst of 20 is arithmetic; the 429 is faked, and so is an older
+  server's 404.
+- R2: no leaf reaches the route's own 404 during the walk (the answer without the older-server hint),
+  or an earlier-policy base whose version is not the answer's (a check `servedBase` shares with a base
+  in force).
+- R2: the comparison with the signer's log that the refusal asks for is left to the operator; no test
+  runs it against a real export.

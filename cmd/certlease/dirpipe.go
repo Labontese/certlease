@@ -108,9 +108,11 @@ type verifiedDirectory struct {
 	SHA256  string
 }
 
-// errUnsignedBase refuses a served directory that the policy admins did
-// not sign. It never repeats the server's text.
-var errUnsignedBase = errors.New("the server's directory is not signed by the policy admins; refusing to build on it")
+// errUnsignedBase refuses a served directory that no admin quorum of this
+// installation signed: neither that of the policy in force nor that of an
+// earlier one (refuseUnsignedBase). It never repeats the server's text.
+var errUnsignedBase = errors.New("the server's directory is not signed by the policy admins: " +
+	"no admin quorum of this installation, under the policy in force or an earlier one, signed these bytes; refusing to build on it")
 
 // errBadDirectoryAnswer refuses a directory answer whose parts disagree.
 var errBadDirectoryAnswer = errors.New("the server's directory answer does not check out (its version does not match its document); refusing to use it")
@@ -127,7 +129,10 @@ var errBadDirectoryAnswer = errors.New("the server's directory answer does not c
 // or to one while the bundle names none, is refused, so no command reads,
 // renders or builds on it; a directory without an installation ID is
 // accepted, as the signer accepts it until certlease directory rebind
-// binds it. Each caller decides what version 0 means for it.
+// binds it. Each caller decides what version 0 means for it. A directory
+// that the policy's admins did not sign is always refused; the refusal
+// says when an earlier policy's admins signed it (refuseUnsignedBase,
+// 04-07).
 func fetchVerifiedDirectory(ctx context.Context, s *adminSession) (*verifiedDirectory, error) {
 	bundle, pol, err := verifiedTrust(ctx, s.client, s.cfg, s.stderr)
 	if err != nil {
@@ -146,12 +151,26 @@ func fetchVerifiedDirectory(ctx context.Context, s *adminSession) (*verifiedDire
 	}
 	signers, err := directory.VerifySignatures(ans.Directory, ans.Sigs, pol)
 	if err != nil {
-		return nil, errUnsignedBase
+		return nil, refuseUnsignedBase(ctx, s, bundle, pol, ans)
 	}
+	d, err := servedBase(ans, bundle, "the installed directory is signed by the policy admins")
+	if err != nil {
+		return nil, err
+	}
+	out.Version, out.Doc, out.Sigs, out.Dir, out.Signers, out.SHA256 = d.Version, ans.Directory, ans.Sigs, d, signers, trust.SHA256Hex(ans.Directory)
+	return out, nil
+}
+
+// servedBase parses the admin-signed directory of ans and applies the
+// checks every base gets: it validates here, its version is the answer's,
+// and it is bound to no other installation than the root-verified bundle.
+// signed words which admins signed it, for the refusal of a document that
+// does not validate.
+func servedBase(ans serverclient.DirectoryAnswer, bundle *trust.Bundle, signed string) (*directory.Directory, error) {
 	d, err := directory.Parse(ans.Directory)
 	if err != nil {
 		// Admin-signed, but not a document this CLI accepts.
-		return nil, fmt.Errorf("the installed directory is signed by the policy admins but does not validate here: %w", serverclient.PeerError(err))
+		return nil, fmt.Errorf("%s but does not validate here: %w", signed, serverclient.PeerError(err))
 	}
 	if d.Version != ans.Version {
 		return nil, errBadDirectoryAnswer
@@ -161,8 +180,7 @@ func fetchVerifiedDirectory(ctx context.Context, s *adminSession) (*verifiedDire
 			"the signer never installs a directory for another installation, so this server serves another deployment's directory. Refusing to use it",
 			d.Version, d.InstallationID, installationText(bundle.InstallationID)), err: err}
 	}
-	out.Version, out.Doc, out.Sigs, out.Dir, out.Signers, out.SHA256 = d.Version, ans.Directory, ans.Sigs, d, signers, trust.SHA256Hex(ans.Directory)
-	return out, nil
+	return d, nil
 }
 
 // adminError adds adminOriginDiagnosis to an admin API failure when the
