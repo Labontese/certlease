@@ -128,8 +128,8 @@ func (e *dirEnv) keep(t *testing.T) {
 	e.rotate(t, 0)
 }
 
-// chainBase is directory version 5, a number no policy of these chains
-// has, with the user alice, bound to installation id.
+// chainBase is directory version 5, a number none of the asserted policy
+// versions has, with the user alice, bound to installation id.
 func chainBase(t *testing.T, id string) []byte {
 	t.Helper()
 	alice, _ := pendingEntry(t, webauthn.AlgES256)
@@ -375,6 +375,45 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 		}
 		forged.PolicySigs = e.rootSigned(t, forged.Policy, trust.NamespacePolicy)
 		e.chain[1] = forged
+		e.serveBase(e.doc, sigs)
+		requireRefusal(t, []string{"user", "disable", "alice", "--yes"},
+			append([]string{"does not verify as the predecessor of version 2"}, cannotTell...),
+			[]string{resignName, earlierText(5, 1, 2)})
+		requireNotSigned(t, e, 0)
+	})
+
+	t.Run("second_trust_answer_supplies_signatures_only", func(t *testing.T) {
+		e := adminChange(t)
+		// A whole root-signed chain of its own, whose version 1 policy
+		// names only the key that signed the base. Its version 2 is the
+		// server's second answer to the trust route: the walk may take
+		// its signatures, never its documents.
+		sigs, mallory := strangerSigned(t, e.doc)
+		forged := e.chain[1]
+		p, err := trust.ParsePolicy(forged.Policy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Admins = []trust.AdminKey{{Name: "mallory", Key: mallory}}
+		if forged.Policy, err = p.Canonical(); err != nil {
+			t.Fatal(err)
+		}
+		forged.PolicySigs = e.rootSigned(t, forged.Policy, trust.NamespacePolicy)
+		b, err := trust.ParseBundle(forged.Bundle)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.PolicySHA256 = trust.SHA256Hex(forged.Policy)
+		if forged.Bundle, err = b.Canonical(); err != nil {
+			t.Fatal(err)
+		}
+		forged.BundleSigs = e.rootSigned(t, forged.Bundle, trust.NamespaceBundle)
+		second, err := json.Marshal(e.successorOf(t, forged, 1, 2))
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.chain[1] = forged
+		e.trustAgain = func(w http.ResponseWriter) { _, _ = w.Write(second) }
 		e.serveBase(e.doc, sigs)
 		requireRefusal(t, []string{"user", "disable", "alice", "--yes"},
 			append([]string{"does not verify as the predecessor of version 2"}, cannotTell...),
