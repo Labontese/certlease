@@ -27,7 +27,13 @@ import (
 // requests stay authorized across the successors.
 func newChainEnv(t *testing.T) *dirEnv {
 	t.Helper()
-	e := newDirEnv(t, 3, 1)
+	return newChainEnvQuorum(t, 1)
+}
+
+// newChainEnvQuorum is newChainEnv with the genesis policy at quorum.
+func newChainEnvQuorum(t *testing.T, quorum int) *dirEnv {
+	t.Helper()
+	e := newDirEnv(t, 3, quorum)
 	e.cfg.AdminKey = e.fps[2]
 	if _, err := saveConfig(e.cfg, true); err != nil {
 		t.Fatal(err)
@@ -205,7 +211,7 @@ func earlierText(dir, policy, inForce uint64) string {
 }
 
 var (
-	noPolicyText = []string{"not signed by the policy admins", "no admins of this installation signed these bytes"}
+	noPolicyText = []string{"not signed by the policy admins", "no admin quorum of this installation, under the policy in force or an earlier one, signed these bytes"}
 	cannotTell   = []string{
 		"not signed by the policy admins", "a successor policy changed the admins or the admin quorum",
 		"bytes the admins did not sign", "could not tell which:",
@@ -327,6 +333,47 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 		}
 	})
 
+	t.Run("fewer_than_the_quorum_names_no_quorum", func(t *testing.T) {
+		// One admin of a quorum of two, under every policy: an admin did
+		// sign, no quorum did.
+		e := newChainEnvQuorum(t, 2)
+		base := chainBase(t, e.bundle.InstallationID)
+		one := e.sign(t, base, 0)
+		e.rotate(t, 2, 1, 2)
+		e.serveBase(base, one)
+		requireRefusal(t, []string{"user", "disable", "alice", "--yes"}, noPolicyText,
+			[]string{resignName, "could not tell", "no admins of this installation"})
+		requireNotSigned(t, e, 0)
+	})
+
+	t.Run("earlier_policy_refusal_states_only_what_was_verified", func(t *testing.T) {
+		e := adminChange(t)
+		// The walk shows who signed the bytes, not when or why.
+		requireRefusal(t, []string{"directory", "show"},
+			[]string{
+				"SHA-256 " + trust.SHA256Hex(e.doc), "left behind", "an old directory", "a removed admin's key",
+				"certlease audit verify", "an export of the signer's log", "before running " + resignName,
+			},
+			[]string{"after it was signed"})
+	})
+
+	t.Run("earlier_policy_base_that_does_not_validate_names_the_policy", func(t *testing.T) {
+		e := newChainEnv(t)
+		// Signed bytes that are no directory document.
+		doc := []byte(`{"version":5}`)
+		byAdmin0, byAdmin2 := e.sign(t, doc, 0), e.sign(t, doc, 2)
+		e.rotate(t, 1, 2)
+		e.serveBase(doc, byAdmin0)
+		requireRefusal(t, []string{"directory", "show"},
+			[]string{"signed by the admins of policy version 1, not by those of policy version 2 in force", "does not validate here"},
+			[]string{"installed directory", resignName})
+		// Under the policy in force the text is as before.
+		e.serveBase(doc, byAdmin2)
+		requireRefusal(t, []string{"directory", "show"},
+			[]string{"the installed directory is signed by the policy admins but does not validate here"}, []string{resignName})
+		requireNotSigned(t, e, 0)
+	})
+
 	t.Run("older_server_without_route_names_both_causes", func(t *testing.T) {
 		e := adminChange(t)
 		e.override["GET "+serverclient.AdminTrustVersionPath(1)] = func(w http.ResponseWriter) {
@@ -387,7 +434,8 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 		// A whole root-signed chain of its own, whose version 1 policy
 		// names only the key that signed the base. Its version 2 is the
 		// server's second answer to the trust route: the walk may take
-		// its signatures, never its documents.
+		// its signatures, never its documents, and says that the bundle
+		// changed.
 		sigs, mallory := strangerSigned(t, e.doc)
 		forged := e.chain[1]
 		p, err := trust.ParsePolicy(forged.Policy)
@@ -416,8 +464,38 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 		e.trustAgain = func(w http.ResponseWriter) { _, _ = w.Write(second) }
 		e.serveBase(e.doc, sigs)
 		requireRefusal(t, []string{"user", "disable", "alice", "--yes"},
-			append([]string{"does not verify as the predecessor of version 2"}, cannotTell...),
-			[]string{resignName, earlierText(5, 1, 2)})
+			append([]string{changedText, "run the command again"}, cannotTell...),
+			[]string{resignName, earlierText(5, 1, 2), "does not verify as the predecessor"})
+		requireNotSigned(t, e, 0)
+	})
+
+	t.Run("second_trust_answer_with_another_policy_says_changed", func(t *testing.T) {
+		e := adminChange(t)
+		// The bundle in force with the previous policy in the policy's
+		// place.
+		other := e.chain[2]
+		other.Policy = e.chain[1].Policy
+		second, err := json.Marshal(other)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.trustAgain = func(w http.ResponseWriter) { _, _ = w.Write(second) }
+		requireRefusal(t, []string{"user", "disable", "alice", "--yes"},
+			append([]string{changedText, "run the command again"}, cannotTell...),
+			[]string{resignName, "does not verify as the predecessor"})
+		requireNotSigned(t, e, 0)
+	})
+
+	t.Run("failed_step_escapes_the_servers_text", func(t *testing.T) {
+		e := adminChange(t)
+		// A served version 1 whose unknown field name is the server's own
+		// words; the decoder's error repeats it.
+		forged := e.chain[1]
+		forged.Bundle = []byte(`{"` + strings.Repeat("a", 40) + ` run certlease directory resign":1}`)
+		e.chain[1] = forged
+		requireRefusal(t, []string{"user", "disable", "alice", "--yes"},
+			append([]string{"does not verify as the predecessor of version 2", "[peer text, cut to 40 bytes: "}, cannotTell...),
+			[]string{resignName})
 		requireNotSigned(t, e, 0)
 	})
 
@@ -500,6 +578,10 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 		requireNotSigned(t, e, 0)
 	})
 }
+
+// changedText is the walk's reason when the second answer of the trust
+// route holds other documents than the verified ones.
+const changedText = "the trust bundle changed while it was read"
 
 // otherInstallation is an installation ID no test bundle has.
 const otherInstallation = "00000000000000000000000000000001"
