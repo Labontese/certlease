@@ -10,9 +10,9 @@ affects: [04-07 R3, R4]
 requirements-completed: []
 actuals:
   tasks: 3         # R1, R0 and R2 of 5 (R3 and R4 follow)
-  commits: 3       # R2, MEASURED: git rev-list --count 3d4d204..HEAD with the record commit (R1 and R0: 5 on b541fc8, squashed into #198)
+  commits: 5       # R2, MEASURED: git rev-list --count 3d4d204..HEAD with the last record commit (R1 and R0: 5 on b541fc8, squashed into #198)
 plan_head_before: 3d4d20498d253e49503fb58102a199770253a352   # R2's base
-plan_head_after: e23630b3a27946778fb70c290dbce27dd9868433    # the commit the record commit sits on
+plan_head_after: 3a1017abc119f81ac6b63439377e34522a29b6f8    # the commit the last record commit sits on
 ---
 
 # Phase 04 Plan 07: directory recovery after an admin-set change, Summary
@@ -175,7 +175,7 @@ byte for byte as before, by the hashes above).
 ## R2: which policy signed the base
 
 Base: `3d4d20498d253e49503fb58102a199770253a352` (R1 and R0 merged). Branch `p04/07-r2-base-walk`.
-RED first (6dcb021), then the change (e23630b), then the mutants.
+RED first (6dcb021), then the change (e23630b), then the mutants; one more leaf after them (3a1017a).
 
 **What changed (cmd/certlease only).**
 - `fetchVerifiedDirectory` accepts exactly the bases it accepted before: the same signature check under
@@ -197,12 +197,12 @@ RED first (6dcb021), then the change (e23630b), then the mutants.
   `errUnsignedBase`, reworded to say no admins of this installation signed these bytes. The walk could
   not tell: both possible causes and what stopped it (the signatures or an earlier version could not be
   read, a 404 that is not the route's own with a hint at an older certlease-server, the rate limit's own
-  message on a 429 with no retry, a step that does not verify, or 16 versions passed). All three keep
-  the words "not signed by the policy admins".
+  message on a 429 with no retry, a step that does not verify, or 16 versions passed). The last two
+  keep the words "not signed by the policy admins"; the first says which policy's admins signed it.
 - `directory sign` and `directory install` of a proposal on such a base are refused the same way.
   knownhosts.go (the login refresh's own check and text) is unchanged.
 
-**Tests.** `TestBaseUnderEarlierPolicy` (cmd/certlease/basewalk_test.go), 14 leaves over `dirEnv` with a
+**Tests.** `TestBaseUnderEarlierPolicy` (cmd/certlease/basewalk_test.go), 15 leaves over `dirEnv` with a
 chain of root-signed successor bundles; the fake in dirpipe_test.go now serves the admin trust route and
 records the versions asked. Each bundle version has bytes of its own, each changed policy a version of
 its own, and some steps keep the policy, so a policy version is not its bundle's version. The plan's 11
@@ -212,14 +212,16 @@ with the policy in force 3, the versions asked, nothing signed; a raised quorum 
 `user_list_refuses_with_resign_hint`, `directory_show_refuses_with_resign_hint`,
 `base_signed_by_no_policy_names_server` (walked back to version 1; no request at version 1),
 `older_server_without_route_names_both_causes`, `earlier_bundle_not_chained_refused`,
-`earlier_policy_not_bound_refused` (in both, the base verifies under the forged policy),
-`walk_stops_after_16_steps` (attributed at 16 steps, not at 17, 16 requests each),
-`walk_rate_limited_names_both_causes`, `base_of_other_installation_refused`. Three more:
-`proposal_commands_refuse_with_resign_hint`, `signatures_in_force_unreadable_names_both_causes` and
-`earlier_policy_base_of_other_installation_refused`. No existing test or assertion was changed; the
+`earlier_policy_not_bound_refused` (in both, the base verifies under the version 1 policy the server
+sends), `walk_stops_after_16_steps` (attributed at 16 steps, not at 17, 16 requests each),
+`walk_rate_limited_names_both_causes`, `base_of_other_installation_refused`. Four more:
+`proposal_commands_refuse_with_resign_hint`, `signatures_in_force_unreadable_names_both_causes`,
+`earlier_policy_base_of_other_installation_refused` and `second_trust_answer_supplies_signatures_only`
+(the second answer of the trust route is another root-signed chain whose version 1 policy names the
+base's signer: the walk takes its signatures only, so the step fails). No existing test or assertion was changed; the
 pinned refusal in `TestDirectoryPipeline/fake_base_refused` passes as it is.
 
-**RED** (6dcb021, tests and the fake only): `go test -race -v -run '^TestBaseUnderEarlierPolicy$'
+**RED** (6dcb021, tests and the fake only, the first 14 leaves): `go test -race -v -run '^TestBaseUnderEarlierPolicy$'
 ./cmd/certlease/` exited 1 on assertions, no build failure. 12 leaves failed;
 `base_in_force_unchanged` and `base_of_other_installation_refused` already passed, as they hold what must
 not change.
@@ -228,7 +230,8 @@ not change.
 
 **Verify** (the plan's command without its final `./...`): gofmt and vet clean;
 `go test -race -count=1 -timeout 15m ./cmd/certlease/` exit 0 (387 s). `golangci-lint` v2 over
-`./cmd/certlease/...` for linux, windows and darwin: 0 issues each.
+`./cmd/certlease/...` for linux, windows and darwin: 0 issues each. All of it was run again at 3a1017a:
+gofmt and vet clean, the package run exit 0 (385 s), 0 lint issues on each platform.
 
 **Mutants** (single lines on e23630b's code, never committed; the sha256 of basewalk.go,
 `4c48c0395aa9a218fa00516db1c7dc80aa983b2a0485f2e23989142e7d3aa407`, equal before the first mutant and
@@ -241,15 +244,21 @@ after each restore):
 3. The base checked under the policy in force, `directory.VerifySignatures(doc, sigs, earlier)` replaced
    by `directory.VerifySignatures(doc, sigs, pol)`:
    `--- FAIL: TestBaseUnderEarlierPolicy/base_under_earlier_policy_names_version_and_resign`, and also
-   five other leaves. No mutant survived.
+   five other leaves.
+4. The second answer's documents taken, the last return of `bundleInForce` replaced by
+   `_, _ = doc, polDoc; return &tr, nil` (run at 3a1017a):
+   `--- FAIL: TestBaseUnderEarlierPolicy/second_trust_answer_supplies_signatures_only`. It was the only
+   leaf to fail, so before that leaf this mutant survived. No mutant survives now.
 
 ## Deviations from the plan
 
 - R1: the comment on `GetBundle`'s callers names three callers, not the plan's one (see above).
 - R2: the signatures on the bundle in force are read again from `GET /api/v1/trust`; the plan does not
   say where the walk takes them from. The read is not an admin request, so the bound of 16 is unchanged.
-- R2: three leaves beyond the plan's list (see above), and `servedBase` taken out of
+- R2: four leaves beyond the plan's list (see above), and `servedBase` taken out of
   `fetchVerifiedDirectory` so that both paths run the same checks.
+- R2: one test commit and one record commit after the first record commit, for the fourth leaf: no
+  leaf pinned that the second trust answer supplies signatures only.
 - R0: the plan names the entry's "decoded directory bytes"; they are taken from the leaf body rather
   than the line's base64 `directory` field, so an export written before that field existed names its
   last install too. The verifier already requires the field, where present, to be the leaf's own bytes.
