@@ -1,11 +1,13 @@
 package main
 
 // A served directory that the admins of the policy in force did not sign
-// is either bytes no admins signed, or the installed directory left behind
-// by a root-signed successor policy that changed the admins or their
-// quorum (04-07). The CLI tells the two apart by walking back the trust
-// bundle chain from the root-verified bundle in force. It accepts no base
-// this way: the walk only words the refusal.
+// is never accepted as a base (04-07). The CLI words the refusal by walking
+// back the trust bundle chain from the root-verified bundle in force, which
+// shows whether the admin quorum of an earlier policy signed the bytes.
+// Such signatures show who signed, not when or why: the bytes can be the
+// directory left behind by a root-signed successor policy that changed the
+// admins or their quorum, an old directory served again, or one signed with
+// a removed admin's key.
 
 import (
 	"bytes"
@@ -39,13 +41,17 @@ func refuseUnsignedBase(ctx context.Context, s *adminSession, bundle *trust.Bund
 	if earlier == nil {
 		return errUnsignedBase
 	}
-	d, err := servedBase(ans, bundle)
+	d, err := servedBase(ans, bundle, fmt.Sprintf("the server's directory is signed by the admins of policy version %d, not by those of policy version %d in force,",
+		earlier.Version, pol.Version))
 	if err != nil {
 		return err
 	}
-	return fmt.Errorf("the server's directory version %d is signed by the admins of policy version %d, not by those of policy version %d in force: "+
-		"a successor policy changed the admins or the admin quorum after it was signed. Refusing to build on it; "+
-		"certlease directory resign has the admins in force sign it again", d.Version, earlier.Version, pol.Version)
+	return fmt.Errorf("the server's directory version %d is signed by the admins of policy version %d, not by those of policy version %d in force; "+
+		"refusing to build on it. Its bytes have SHA-256 %s. It can be the directory left behind when a successor policy changed the admins or "+
+		"the admin quorum, but also an old directory served again, or one signed with a removed admin's key. Check the SHA-256 before running "+
+		"certlease directory resign, which has the admins in force sign it again: certlease audit verify on an export of the signer's log "+
+		"(on the signer host: certlease-signer export-log) names the last installed directory, and the two SHA-256 must be equal",
+		d.Version, earlier.Version, pol.Version, trust.SHA256Hex(ans.Directory))
 }
 
 // walkBase returns the latest earlier policy of this installation whose
@@ -102,12 +108,17 @@ func walkBase(ctx context.Context, s *adminSession, bundle *trust.Bundle, pol *t
 	return nil, nil
 }
 
+// errTrustChanged stops the walk when the second answer of the trust route
+// does not hold the documents the root pins verified: the bundle was
+// rotated in between, or the server answers differently.
+var errTrustChanged = errors.New("the trust bundle changed while it was read (the server's second answer holds other documents than the verified ones); run the command again")
+
 // bundleInForce is the root-verified bundle and policy in force as
 // documents with their signatures, what the first step of the walk
-// verifies. The documents are the verified objects' canonical bytes; only
-// the signatures are read from the server again, so a second answer cannot
-// put another document in their place (and a bundle rotated in between
-// fails the step).
+// verifies. The signatures are read from the server again, and the answer
+// counts only when its documents are the verified objects' canonical bytes,
+// so it supplies signatures only: a second answer cannot put another
+// document in their place.
 func bundleInForce(ctx context.Context, s *adminSession, bundle *trust.Bundle, pol *trust.Policy) (*serverclient.TrustResponse, error) {
 	var tr serverclient.TrustResponse
 	if err := s.client.GetJSON(ctx, serverclient.TrustPath, &tr); err != nil {
@@ -121,5 +132,8 @@ func bundleInForce(ctx context.Context, s *adminSession, bundle *trust.Bundle, p
 	if err != nil {
 		return nil, err
 	}
-	return &serverclient.TrustResponse{Bundle: doc, BundleSigs: tr.BundleSigs, Policy: polDoc, PolicySigs: tr.PolicySigs}, nil
+	if !bytes.Equal(tr.Bundle, doc) || !bytes.Equal(tr.Policy, polDoc) {
+		return nil, errTrustChanged
+	}
+	return &tr, nil
 }

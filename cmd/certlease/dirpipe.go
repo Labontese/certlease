@@ -108,11 +108,11 @@ type verifiedDirectory struct {
 	SHA256  string
 }
 
-// errUnsignedBase refuses a served directory that no admins of this
-// installation signed: neither those of the policy in force nor those of
-// an earlier one (refuseUnsignedBase). It never repeats the server's text.
+// errUnsignedBase refuses a served directory that no admin quorum of this
+// installation signed: neither that of the policy in force nor that of an
+// earlier one (refuseUnsignedBase). It never repeats the server's text.
 var errUnsignedBase = errors.New("the server's directory is not signed by the policy admins: " +
-	"no admins of this installation signed these bytes, under the policy in force or an earlier one; refusing to build on it")
+	"no admin quorum of this installation, under the policy in force or an earlier one, signed these bytes; refusing to build on it")
 
 // errBadDirectoryAnswer refuses a directory answer whose parts disagree.
 var errBadDirectoryAnswer = errors.New("the server's directory answer does not check out (its version does not match its document); refusing to use it")
@@ -153,7 +153,7 @@ func fetchVerifiedDirectory(ctx context.Context, s *adminSession) (*verifiedDire
 	if err != nil {
 		return nil, refuseUnsignedBase(ctx, s, bundle, pol, ans)
 	}
-	d, err := servedBase(ans, bundle)
+	d, err := servedBase(ans, bundle, "the installed directory is signed by the policy admins")
 	if err != nil {
 		return nil, err
 	}
@@ -164,11 +164,13 @@ func fetchVerifiedDirectory(ctx context.Context, s *adminSession) (*verifiedDire
 // servedBase parses the admin-signed directory of ans and applies the
 // checks every base gets: it validates here, its version is the answer's,
 // and it is bound to no other installation than the root-verified bundle.
-func servedBase(ans serverclient.DirectoryAnswer, bundle *trust.Bundle) (*directory.Directory, error) {
+// signed words which admins signed it, for the refusal of a document that
+// does not validate.
+func servedBase(ans serverclient.DirectoryAnswer, bundle *trust.Bundle, signed string) (*directory.Directory, error) {
 	d, err := directory.Parse(ans.Directory)
 	if err != nil {
 		// Admin-signed, but not a document this CLI accepts.
-		return nil, fmt.Errorf("the installed directory is signed by the policy admins but does not validate here: %w", serverclient.PeerError(err))
+		return nil, fmt.Errorf("%s but does not validate here: %w", signed, serverclient.PeerError(err))
 	}
 	if d.Version != ans.Version {
 		return nil, errBadDirectoryAnswer
