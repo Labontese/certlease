@@ -37,6 +37,10 @@ const (
 	MaxRolePrincipals = 32
 	// MinRoleTTLSeconds is the shortest role max TTL.
 	MinRoleTTLSeconds = 60
+	// MaxRoleApprovals bounds the approvals a role may require (04-08):
+	// with the requester's own assertion, that many approvers' assertions
+	// fit the evidence of one request (wire.MaxEvidence).
+	MaxRoleApprovals = 3
 	// maxCredentialID is the longest credential ID (W3C WebAuthn: 1023).
 	maxCredentialID = 1023
 )
@@ -56,6 +60,10 @@ var (
 	ErrUnknownUser    = errors.New("directory: unknown user")
 	ErrUserDisabled   = errors.New("directory: user disabled")
 	ErrRoleNotGranted = errors.New("directory: role not granted to the user")
+	// ErrApprovalRequired refuses a role that requires approvals to a plain
+	// login (04-08). It wraps ErrRoleNotGranted: whoever handles that
+	// refusal handles this one.
+	ErrApprovalRequired = fmt.Errorf("%w: the role requires approval", ErrRoleNotGranted)
 )
 
 // Directory is one version of the directory document. Every list is
@@ -113,6 +121,12 @@ type Role struct {
 	Extensions    []string `json:"extensions"`
 	Users         []string `json:"users"`
 	Groups        []string `json:"groups"`
+	// Approvals is how many approvers must approve a use of the role
+	// (04-08): 0 (none) to MaxRoleApprovals. Approvers names the group they
+	// come from, set exactly when Approvals is above 0. Declared only: the
+	// encoding does not carry them yet.
+	Approvals uint32 `json:"-"`
+	Approvers string `json:"-"`
 }
 
 // HostGroup maps each local account of a set of hosts to the roles whose

@@ -14,7 +14,7 @@ import (
 func FuzzParseDirectory(f *testing.F) {
 	valid := mustCanonical(f, fixture(f))
 	f.Add(valid)
-	for _, name := range []string{"directory_v1.json", "directory_hosts_v1.json"} {
+	for _, name := range []string{"directory_v1.json", "directory_hosts_v1.json", "directory_approvals_v1.json"} {
 		if golden, err := os.ReadFile(filepath.Join(vectorDir, name)); err == nil { //nolint:gosec // G304: fixed test vector path
 			f.Add(golden)
 		}
