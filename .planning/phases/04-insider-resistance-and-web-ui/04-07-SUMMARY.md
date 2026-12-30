@@ -10,9 +10,9 @@ affects: [04-07 R4]
 requirements-completed: []
 actuals:
   tasks: 4         # R1, R0, R2 and R3 of 5 (R4 follows)
-  commits: 6       # R3, MEASURED: git rev-list --count 95cc0eb..HEAD with the record commit, the plan amendment included (R2: 8 on 3d4d204; R1 and R0: 5 on b541fc8)
+  commits: 9       # R3, MEASURED: git rev-list --count 95cc0eb..HEAD with the last record commit, the plan amendment included (R2: 8 on 3d4d204; R1 and R0: 5 on b541fc8)
 plan_head_before: 95cc0ebf2020ea5f6e2459809240157455680b5f   # R3's base
-plan_head_after: 6537cbb81132c30bb88e3b8aed993d669b113549    # the commit the record commit sits on
+plan_head_after: 95e6a36815aefdbebfe5a5efa6224eb943ec4277    # the commit the last record commit sits on
 ---
 
 # Phase 04 Plan 07: directory recovery after an admin-set change, Summary
@@ -317,7 +317,7 @@ Base: `95cc0ebf2020ea5f6e2459809240157455680b5f` (R2 merged in #200). Branch `p0
 amendment 6e3f93f (build the re-sign from the signer's log) is in the same pull request. Two pairs of RED
 and change: part (a), the shared check and `resign` (c613372, 9ff90b9), and part (b), sign, install and
 the host warning (465e0de, 6537cbb). Part (a) was about 990 changed lines without `.planning/`, under the
-split rule's 1,200; both parts together are 1,506.
+split rule's 1,200; both parts together were 1,506, and 1,645 with the fix round below.
 
 **What changed (cmd/certlease only).**
 - resign.go, new: `certlease directory resign --export FILE --bundle-sha256 HEX [--previous FILE] [--yes]
@@ -341,10 +341,11 @@ split rule's 1,200; both parts together are 1,506.
   and the two that co-sign or install take. The "could not tell" text no longer states a policy change
   after the signature as known.
 
-**Tests.** `TestDirectoryResign` (cmd/certlease/resign_test.go), 37 leaves, over a real log whose bundle
+**Tests.** `TestDirectoryResign` (cmd/certlease/resign_test.go), 43 leaves, over a real log whose bundle
 chain is the fake server's, written by `audit.Export` and read by `audit.Verify`. 33 are the plan's list;
 four more are `nothing_logged_refused`, `refusal_reads_no_host_status`,
-`install_short_of_quorum_names_the_flags` and `sign_and_install_run_the_checks`. Two assertions of R2's
+`install_short_of_quorum_names_the_flags` and `sign_and_install_run_the_checks`, and six came with the fix
+round below. Two assertions of R2's
 `TestBaseUnderEarlierPolicy` changed with the pinned texts, in the RED commit:
 `earlier_policy_refusal_states_only_what_was_verified` now expects the resign command and its sources in
 place of the comparison with `certlease audit verify`, and
@@ -381,18 +382,69 @@ after the last restore). Leaves are of `TestDirectoryResign`.
    `sign_refuses_any_other_field`, `install_refuses_any_other_field` and
    `sign_refuses_proposal_on_another_base`.
 10. The first `directory_install` entry kept in place of the last (audit.go):
-    `writes_next_version_from_the_log`, and 22 other leaves.
+    `writes_next_version_from_the_log`, and 21 other leaves.
 11. The host rule compared with the new version in place of the base:
     `host_at_the_base_version_with_other_bytes_warned`.
 12. `--previous` read and not passed on: `previous_not_extended_refused`.
     No mutant survived.
+
+## Fix round of pull request 201
+
+Which re-signs are accepted and which refused is unchanged; four refusals now say only what is known.
+Tests first (8c69289), then the change (95e6a36).
+
+- A served bundle of a newer version than the export's is reported as a newer installed bundle, with the
+  advice to export the log again and pass the SHA-256 of that ceremony. A served bundle at or below the
+  export's version keeps the text that the server is behind or withholds the newest bundle. Neither prints
+  a SHA-256.
+- The signer's version-chain refusal of a re-sign says that the version installed meanwhile can be this
+  same re-sign, and that `resign` with the new export then says there is nothing to re-sign.
+- An export that cannot be opened or read is reported with the file error, not as one that does not verify
+  on the trust pins.
+- A saved config that pins no installation ID gets the `certlease init --force` remedy, and the ID is said
+  to come from the export.
+- The comment on check 9 names the checks made there: the signer has further rules, on reserved names and
+  on what a host can render, that the command does not check.
+
+**Tests.** `server_ahead_of_the_export_asks_for_a_new_one`,
+`unreadable_export_is_not_a_verification_failure`, `config_that_pins_no_installation_names_the_export`,
+`lowered_limit_with_the_same_admins_is_not_nothing_to_resign`,
+`names_the_policy_the_base_was_installed_under` and `installation_id_comes_from_the_bundle`;
+`server_behind_the_bundle_refused` and `chain_refusal_asks_for_a_new_export` assert more, and
+`lowered_limit_refused_before_signing` shares the new `changeWith` helper.
+
+**RED** (8c69289): 4 leaves failed on assertions, no build failure: the server-ahead, unreadable-export,
+unpinned-config and version-chain leaves. The three cases of behaviour the code already had
+(`lowered_limit_with_the_same_admins...`, `names_the_policy...`, `installation_id...`) passed; mutants 13
+to 15 are their proof. The comment on check 9 has no test. **GREEN** (95e6a36, no test edit): the same run
+with `TestBaseUnderEarlierPolicy` and `TestAuditVerifyDirectoryLine` exited 0.
+
+**Verify** (at 95e6a36, the plan's command without its final `./...`): gofmt and vet clean; the three tests
+exit 0; `go test -race -count=1 -timeout 15m ./cmd/certlease/` exit 0 (355 s); `golangci-lint`
+2.14.0 over `./cmd/certlease/...` for linux, windows and darwin, 0 issues each.
+
+**Mutants** (one line each on 95e6a36, never committed; the sha256 of resign.go,
+`4d85ca4f725105638a7e028db7d04e6a5fc902df52aac64ed3b714be987b88f7`, and of audit.go,
+`f9a6f549972281a362b4db141c99c7fbcbc76875ea66f24ed838e4bec56170da`, equal before the first mutant and
+after the last restore).
+
+13. The tap keeps only the first bundle install's policy (audit.go):
+    `names_the_policy_the_base_was_installed_under`.
+14. The installation ID assignment of the next version dropped: `installation_id_comes_from_the_bundle`.
+15. `CheckPolicy` left out of check 7:
+    `lowered_limit_with_the_same_admins_is_not_nothing_to_resign`.
+
+Mutants 3 and 4 above were run again, as the code around the served bundle comparison changed:
+3 is killed by `server_behind_the_bundle_refused`, `server_ahead_of_the_export_asks_for_a_new_one` and
+`sign_and_install_run_the_checks`, 4 by `server_behind_the_bundle_refused`. The other mutated lines did not
+change and those mutants were not run again. No mutant survived.
 
 ## Deviations from the plan
 
 - R3: `directory sign` in re-sign mode runs the same path as without the flags after `checkResign`, with the
   export's base in place of the served one. A first version with a shared helper made gosec report a path
   from the arguments in root.go's `replaceFile`, which this slice does not change.
-- R3: four leaves beyond the plan's list (see above).
+- R3: ten leaves beyond the plan's list (see above).
 - R1: the comment on `GetBundle`'s callers names three callers, not the plan's one (see above).
 - R2: the signatures on the bundle in force are read again from `GET /api/v1/trust`; the plan does not
   say where the walk takes them from. The read is not an admin request, so the bound of 16 is unchanged.
@@ -427,8 +479,6 @@ None. The one new network surface is the admin route of the plan's threat regist
 - R2: no leaf reaches the route's own 404 during the walk (the answer without the older-server hint),
   or an earlier-policy base whose version is not the answer's (a check `servedBase` shares with a base
   in force).
-- R2: the comparison with the signer's log that the refusal asks for is left to the operator; no test
-  runs it against a real export.
 - R3: no run against the real signer or an export written by `certlease-signer export-log`; the tests'
   export comes from the test's log builder through `audit.Export`. R4's end-to-end test is the first run
   through real binaries.
