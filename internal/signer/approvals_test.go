@@ -6,6 +6,7 @@ import (
 
 	"github.com/Labontese/certlease/internal/cert"
 	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/tlog"
 	"github.com/Labontese/certlease/internal/trust"
 	"github.com/Labontese/certlease/internal/wire"
 )
@@ -60,8 +61,8 @@ func TestApprovalRoleLogin(t *testing.T) {
 	t.Run("implicit_login_omits_approval_role", implicit)
 	t.Run("audit_export_verifies", func(t *testing.T) {
 		implicit(t)
-		if rep := e.verifyExport(); rep.IssuedByCA[wire.CARoleUser.String()] < 1 {
-			t.Fatalf("the export verifies %d user certificates, want the implicit login", rep.IssuedByCA[wire.CARoleUser.String()])
+		if rep := e.verifyExport(); rep.Counts[tlog.KindLoginIssue] < 1 {
+			t.Fatalf("the export verifies %d login entries, want the implicit login", rep.Counts[tlog.KindLoginIssue])
 		}
 	})
 }
