@@ -20,6 +20,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
@@ -80,8 +81,9 @@ const resignNextFlags = " --export FILE --bundle-sha256 HEX"
 // errResignChain is the signer's version-chain refusal of a re-sign.
 // Running the same command again would build on the same export.
 var errResignChain = errors.New("the signer refused the re-sign: another version was installed after the export was made, " +
-	"so it does not follow the installed directory. Make a new export on the signer host (certlease-signer export-log) " +
-	"and run certlease directory resign with it; a proposal made from the old export is of no further use")
+	"so it does not follow the installed directory. That version can be this same re-sign, installed by another admin. " +
+	"Make a new export on the signer host (certlease-signer export-log) and run certlease directory resign with it, " +
+	"which says there is nothing to re-sign if the re-sign is installed; a proposal made from the old export is of no further use")
 
 // resignation is a re-sign that passed every check (checkResign).
 type resignation struct {
@@ -123,14 +125,28 @@ func checkResign(ctx context.Context, s *adminSession, f *resignFlags, signs boo
 		}
 	}
 	rep, tap, err := readExport(f.export, opts)
+	var fileErr *fs.PathError
+	if errors.As(err, &fileErr) {
+		return nil, fmt.Errorf("reading the export: %w. %s", err, nothing)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the export %s does not verify on your saved trust pins: %w. %s", f.export, err, nothing)
 	}
 	// 2. It is this installation's.
 	if err := serverclient.CheckInstallationPin(s.cfg.InstallationID, rep.Bundle.InstallationID, rep.Bundle.Version); err != nil {
-		return nil, &cliError{text: fmt.Sprintf("the export's trust bundle version %d names installation %s, but your saved config pins %s: "+
+		text := fmt.Sprintf("the export's trust bundle version %d names installation %s, but your saved config pins %s: "+
 			"it is the log of another installation, or your config is not this installation's. %s",
-			rep.Bundle.Version, installationText(rep.Bundle.InstallationID), installationText(s.cfg.InstallationID), nothing), err: err}
+			rep.Bundle.Version, installationText(rep.Bundle.InstallationID), installationText(s.cfg.InstallationID), nothing)
+		// The sentinel's own text says the server named the ID; here the
+		// export did.
+		if errors.Is(err, serverclient.ErrInstallationNotPinned) {
+			text = fmt.Sprintf("the export's trust bundle version %d names installation %s, and your saved config pins no installation ID. "+
+				"Compare the ID with the installation ID on record (the ceremony transcript's Installation ID line, or the one your admin gives you), then run "+
+				"`certlease init --force --server <URL> --tls-pin <pin> --root-pin <fp> [--root-pin ...] --threshold <n> --user <name> [--admin-key <your admin key>]` "+
+				"(--force replaces the whole config; a config with no user takes the same line without --user and --admin-key). %s",
+				rep.Bundle.Version, installationText(rep.Bundle.InstallationID), nothing)
+		}
+		return nil, &cliError{text: text, err: err}
 	}
 	// 3. A retired log key can sign a log up to the change that retired
 	// it, and no further.
@@ -160,8 +176,13 @@ func checkResign(ctx context.Context, s *adminSession, f *resignFlags, signs boo
 		return nil, err
 	}
 	if served != f.bundleSHA {
-		return nil, fmt.Errorf("the server serves trust bundle version %d, which is not the bundle you named with --bundle-sha256 (the export's version %d): "+
-			"the server is behind, or withholds the newest bundle. %s", bundle.Version, rep.Bundle.Version, nothing)
+		why := "the server is behind, or withholds the newest bundle"
+		if bundle.Version > rep.Bundle.Version {
+			why = "a newer trust bundle is installed than the one the export and --bundle-sha256 are from. " +
+				"Export the log again on the signer host and pass the SHA-256 from the transcript of that ceremony"
+		}
+		return nil, fmt.Errorf("the server serves trust bundle version %d, which is not the bundle you named with --bundle-sha256 (the export's version %d): %s. %s",
+			bundle.Version, rep.Bundle.Version, why, nothing)
 	}
 	// 6. The key that signs is an admin of it.
 	if signs && !isAdmin(pol, s.adminFP) {
@@ -204,7 +225,9 @@ func checkResign(ctx context.Context, s *adminSession, f *resignFlags, signs boo
 			"the server is behind or serves other bytes, or an install followed the export. Export the log again on the signer host. %s",
 			logged.Version, nothing)
 	}
-	// 9. The signer would accept it.
+	// 9. It passes the signer's checks that are made here: structure,
+	// installation and policy limits. The signer has further rules
+	// (reserved names, what a host can render) that are not checked here.
 	if err := next.Validate(); err != nil {
 		return nil, fmt.Errorf("directory version %d would not be valid: %w. %s", next.Version, err, nothing)
 	}
