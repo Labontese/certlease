@@ -1,0 +1,316 @@
+package main
+
+// certlease directory resign (04-07): after a root-signed successor policy
+// changed the admins or their quorum, the installed directory is not
+// authorized, and no edit may build on it. A re-sign is the next version
+// with every list unchanged, signed by the admins in force. While a host's
+// stored directory is unauthorized it takes, standalone, what the new
+// admins sign at its stored version or higher, so the base must be right
+// before anything is signed, and the server cannot say which one is: the
+// base is the last directory_install entry of an export of the signer's
+// own log, and the trust bundle SHA-256 from the ceremony says that the
+// export is new enough. The served directory is only compared with it.
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/Labontese/certlease/internal/audit"
+	"github.com/Labontese/certlease/internal/directory"
+	"github.com/Labontese/certlease/internal/serverclient"
+	"github.com/Labontese/certlease/internal/sshsig"
+	"github.com/Labontese/certlease/internal/trust"
+)
+
+// resignFlags are the flags of a re-sign: the signer's log to build on,
+// the trust bundle it must end under and, optionally, an earlier log it
+// must extend.
+type resignFlags struct{ export, bundleSHA, previous string }
+
+func addResignFlags(fset *flag.FlagSet) *resignFlags {
+	f := &resignFlags{}
+	fset.StringVar(&f.export, "export", "", "an export of the signer's log, written on the signer host (certlease-signer export-log) after install-bundle")
+	fset.StringVar(&f.bundleSHA, "bundle-sha256", "", "the SHA-256 of the trust bundle in force, which certlease-signer install-bundle printed and the ceremony transcript records; never from the server or the export")
+	fset.StringVar(&f.previous, "previous", "", "an earlier export, or signed checkpoint, that the export's log must extend, as in certlease audit verify")
+	return f
+}
+
+// checkSHA requires --bundle-sha256 to be a SHA-256, and lowercases it.
+func (f *resignFlags) checkSHA(command string, stderr io.Writer) error {
+	f.bundleSHA = strings.ToLower(f.bundleSHA)
+	if b, err := hex.DecodeString(f.bundleSHA); err != nil || len(b) != 32 {
+		_, _ = fmt.Fprintf(stderr, "%s: --bundle-sha256 wants the 64 hex digits of a SHA-256\n", command)
+		return errUsage
+	}
+	return nil
+}
+
+// resignation is a re-sign that passed every check (checkResign).
+type resignation struct {
+	// base is the last directory the export installs, with the signatures
+	// the log holds, under the served, root-verified bundle and policy in
+	// force. Its Signers are empty: those who signed it are signers.
+	base *verifiedDirectory
+	// earlier is the policy the log installed base under, and signers
+	// its admins whose logged signatures verify over base.
+	earlier *trust.Policy
+	signers []string
+	// next is the re-sign of base, and doc its canonical bytes.
+	next *directory.Directory
+	doc  []byte
+	// lastEntry is the time of the export's last entry.
+	lastEntry    time.Time
+	withPrevious bool
+	// installed: the server already serves doc.
+	installed bool
+}
+
+// checkResign makes the nine checks of a re-sign, in this order, for
+// directory resign and, with a re-sign proposal, directory sign and
+// install. No directory is signed, and the server is only read from, until
+// all pass. signs: the command signs, so the admin key must be one of the
+// policy in force.
+func checkResign(ctx context.Context, s *adminSession, f *resignFlags, signs bool) (*resignation, error) {
+	const nothing = "Nothing was signed or installed"
+	// 1. The export verifies on the saved pins, by this clock, and extends
+	// --previous.
+	if err := trust.CheckPins(s.cfg.TrustPins, s.cfg.TrustThreshold); err != nil {
+		return nil, fmt.Errorf("the saved config's trust pins: %w; run certlease init again", err)
+	}
+	opts := audit.Options{Pins: s.cfg.TrustPins, Threshold: s.cfg.TrustThreshold, Now: uint64(max(auditClock().UnixMicro(), 0))} //nolint:gosec // G115: >= 0
+	if f.previous != "" {
+		var err error
+		if opts.Previous, err = readPrevious(f.previous); err != nil {
+			return nil, err
+		}
+	}
+	rep, tap, err := readExport(f.export, opts)
+	if err != nil {
+		return nil, fmt.Errorf("the export %s does not verify on your saved trust pins: %w. %s", f.export, err, nothing)
+	}
+	// 2. It is this installation's.
+	if err := serverclient.CheckInstallationPin(s.cfg.InstallationID, rep.Bundle.InstallationID, rep.Bundle.Version); err != nil {
+		return nil, &cliError{text: fmt.Sprintf("the export's trust bundle version %d names installation %s, but your saved config pins %s: "+
+			"it is the log of another installation, or your config is not this installation's. %s",
+			rep.Bundle.Version, installationText(rep.Bundle.InstallationID), installationText(s.cfg.InstallationID), nothing), err: err}
+	}
+	// 3. A retired log key can sign a log up to the change that retired
+	// it, and no further.
+	if rep.EndsAtChange {
+		return nil, fmt.Errorf("the export ends at trust bundle version %d, which changes the log key, so only the retired key vouches for it; "+
+			"a genuine export does not end there, since install-bundle logs the new key's handover with the bundle. "+
+			"Export the log again on the signer host. %s", rep.Bundle.Version, nothing)
+	}
+	// 4. The export is as new as the ceremony. Neither this refusal nor
+	// the next prints a SHA-256: it could be copied into the flag.
+	sum, err := bundleSHA256(rep.Bundle)
+	if err != nil {
+		return nil, err
+	}
+	if sum != f.bundleSHA {
+		return nil, fmt.Errorf("the trust bundle in force at the end of the export (version %d) is not the one whose SHA-256 you gave with --bundle-sha256. "+
+			"Export the log again on the signer host after certlease-signer install-bundle; if the export is from after it, "+
+			"compare the value with the ceremony transcript. %s", rep.Bundle.Version, nothing)
+	}
+	// 5. So is the server, and its policy is the one in force.
+	bundle, pol, err := verifiedTrust(ctx, s.client, s.cfg, s.stderr)
+	if err != nil {
+		return nil, err
+	}
+	served, err := bundleSHA256(bundle)
+	if err != nil {
+		return nil, err
+	}
+	if served != f.bundleSHA {
+		return nil, fmt.Errorf("the server serves trust bundle version %d, which is not the bundle you named with --bundle-sha256 (the export's version %d): "+
+			"the server is behind, or withholds the newest bundle. %s", bundle.Version, rep.Bundle.Version, nothing)
+	}
+	// 6. The key that signs is an admin of it.
+	if signs && !isAdmin(pol, s.adminFP) {
+		return nil, fmt.Errorf("the admin key %s is not an admin of policy version %d in force; pass --admin-key with one that is. %s", s.adminFP, pol.Version, nothing)
+	}
+	// 7. The log's last directory, with the log's signatures, is not
+	// authorized. The served signatures are not read: a server can leave
+	// one out.
+	last := tap.last
+	if last.doc == nil {
+		return nil, fmt.Errorf("the export installs no directory, so there is nothing to re-sign. %s", nothing)
+	}
+	logged, err := directory.Parse(last.doc)
+	if err != nil {
+		return nil, fmt.Errorf("the last directory the export installs: %w", err)
+	}
+	if _, err := directory.VerifySignatures(last.doc, last.sigs, pol); err == nil && directory.CheckPolicy(logged, pol) == nil {
+		return nil, fmt.Errorf("the admin quorum of policy version %d in force signed the last directory the export installs, version %d, "+
+			"and it is within that policy: there is nothing to re-sign. %s", pol.Version, logged.Version, nothing)
+	}
+	// The re-sign: the next version, every list as logged.
+	next, err := directory.Parse(last.doc) // a copy of logged
+	if err != nil {
+		return nil, err
+	}
+	next.Version, next.Prev, next.InstallationID = logged.Version+1, trust.SHA256Hex(last.doc), bundle.InstallationID
+	next.Sort()
+	doc, err := next.Canonical()
+	if err != nil {
+		return nil, err
+	}
+	// 8. The server serves those bytes, or already the re-sign of them.
+	var ans serverclient.DirectoryAnswer
+	if err := s.client.AdminJSON(ctx, http.MethodGet, serverclient.AdminDirectoryPath, nil, &ans, s.signer); err != nil {
+		return nil, adminError(err, s, pol)
+	}
+	installed := bytes.Equal(ans.Directory, doc)
+	if !installed && !bytes.Equal(ans.Directory, last.doc) {
+		return nil, fmt.Errorf("the directory the server serves is not, byte for byte, version %d, the last the export installs: "+
+			"the server is behind or serves other bytes, or an install followed the export. Export the log again on the signer host. %s",
+			logged.Version, nothing)
+	}
+	// 9. The signer would accept it.
+	if err := next.Validate(); err != nil {
+		return nil, fmt.Errorf("directory version %d would not be valid: %w. %s", next.Version, err, nothing)
+	}
+	if err := directory.CheckInstallation(next, bundle.InstallationID); err != nil {
+		return nil, fmt.Errorf("directory version %d: %w. %s", next.Version, err, nothing)
+	}
+	if err := directory.CheckPolicy(next, pol); err != nil {
+		return nil, fmt.Errorf("directory version %d, the re-sign of version %d, exceeds the root-signed policy version %d in force, so the signer would refuse it: %w. "+
+			"A re-sign changes no list. If the admins in force signed version %d, an ordinary edit can bring it within the policy; "+
+			"otherwise another root-signed policy with a fitting limit is needed. %s",
+			next.Version, logged.Version, pol.Version, err, logged.Version, nothing)
+	}
+	// Who signed the base: under the policy the log installed it under.
+	earlier, err := trust.ParsePolicy(last.policy)
+	if err != nil {
+		return nil, fmt.Errorf("the policy version %d of the export: %w", last.policyVersion, err)
+	}
+	signers, err := directory.VerifySignatures(last.doc, last.sigs, earlier)
+	if err != nil {
+		return nil, fmt.Errorf("directory version %d under policy version %d of the export: %w", logged.Version, earlier.Version, err)
+	}
+	return &resignation{
+		base: &verifiedDirectory{Version: logged.Version, Doc: last.doc, Sigs: last.sigs, Dir: logged,
+			Bundle: bundle, Policy: pol, SHA256: trust.SHA256Hex(last.doc)},
+		earlier: earlier, signers: signers, next: next, doc: doc,
+		lastEntry:    time.UnixMicro(int64(rep.LastTimeMicros)).UTC(), //nolint:gosec // G115: for display only
+		withPrevious: f.previous != "", installed: installed,
+	}, nil
+}
+
+// bundleSHA256 is the SHA-256 of b's canonical bytes, the one
+// certlease-signer install-bundle prints.
+func bundleSHA256(b *trust.Bundle) (string, error) {
+	doc, err := b.Canonical()
+	if err != nil {
+		return "", err
+	}
+	return trust.SHA256Hex(doc), nil
+}
+
+// isAdmin says whether fp is the fingerprint of an admin key of pol.
+func isAdmin(pol *trust.Policy, fp string) bool {
+	return slices.ContainsFunc(pol.Admins, func(a trust.AdminKey) bool {
+		pub, err := trust.ParseKey(a.Key)
+		return err == nil && ssh.FingerprintSHA256(pub) == fp
+	})
+}
+
+// printExport prints how new the export is.
+func (r *resignation) printExport(stdout io.Writer) {
+	_, _ = fmt.Fprintf(stdout, "The export of the signer's log: last entry at %s.\n", r.lastEntry.Format(time.RFC3339Nano))
+	if !r.withPrevious {
+		_, _ = io.WriteString(stdout, "Without --previous, a signer restored from an older backup is not detected.\n")
+	}
+}
+
+// print prints what an admin is asked to sign, all of it, and where it
+// comes from.
+func (r *resignation) print(stdout io.Writer) {
+	r.printExport(stdout)
+	var b strings.Builder
+	fmt.Fprintf(&b, "Directory version %d, the last the export installs (SHA-256 %s), was installed under policy version %d and is signed by:\n",
+		r.base.Version, r.base.SHA256, r.earlier.Version)
+	for _, fp := range r.signers {
+		fmt.Fprintf(&b, "  %s %s\n", adminNameOf(r.earlier, fp), fp)
+	}
+	fmt.Fprintf(&b, "Directory version %d signs it again under policy version %d in force. Its whole content:\n", r.next.Version, r.base.Policy.Version)
+	for _, line := range directory.Diff(nil, r.next) {
+		b.WriteString("  " + line + "\n")
+	}
+	fmt.Fprintf(&b, "Only version, prev and installation_id may differ from version %d; every list is copied from the signer's log.\n", r.base.Version)
+	fmt.Fprintf(&b, "SHA-256 of directory version %d: %s\n", r.next.Version, trust.SHA256Hex(r.doc))
+	_, _ = io.WriteString(stdout, b.String())
+}
+
+// nothingToSign refuses to sign a re-sign the server already serves.
+func (r *resignation) nothingToSign() error {
+	return fmt.Errorf("there is nothing to sign: the server already serves directory version %d (SHA-256 %s), the re-sign of version %d. "+
+		"That the signer has installed it is the server's word; the signer's audit log is the proof",
+		r.next.Version, trust.SHA256Hex(r.doc), r.base.Version)
+}
+
+// runDirectoryResign is certlease directory resign --export FILE
+// --bundle-sha256 HEX [--previous FILE] [--yes] [--out DIR]
+// [--admin-key FP] (04-07): it checks (checkResign), prints the whole
+// version to be signed, asks, and installs it or, above quorum 1 or with
+// --out, writes a proposal for the other admins.
+func runDirectoryResign(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	fset := flag.NewFlagSet("directory resign", flag.ContinueOnError)
+	fset.SetOutput(stderr)
+	ef := addEditFlags(fset)
+	rf := addResignFlags(fset)
+	if pos, err := parseInterspersed(fset, args); err != nil || len(pos) != 0 {
+		return errUsage
+	}
+	if rf.export == "" || rf.bundleSHA == "" {
+		_, _ = fmt.Fprintln(stderr, "directory resign: --export and --bundle-sha256 are required. --export FILE is an export of the signer's log, "+
+			"written on the signer host with certlease-signer export-log after install-bundle; --bundle-sha256 HEX is the SHA-256 "+
+			"certlease-signer install-bundle printed, as the ceremony transcript records it, never from the server or the export")
+		return errUsage
+	}
+	if err := rf.checkSHA("directory resign", stderr); err != nil {
+		return err
+	}
+	s, err := openAdminSession(*ef.adminKey, stderr)
+	if err != nil {
+		return err
+	}
+	defer s.close()
+	r, err := checkResign(ctx, s, rf, true)
+	if err != nil {
+		return err
+	}
+	if r.installed {
+		return r.nothingToSign()
+	}
+	version := r.next.Version
+	proposal := ""
+	if r.base.Policy.AdminQuorum > 1 || *ef.out != "" {
+		if proposal, err = proposalTarget(*ef.out, version); err != nil {
+			return err
+		}
+	}
+	r.print(stdout)
+	if err := confirmSign(*ef.yes, version, stdout); err != nil {
+		return err
+	}
+	sig, err := sshsig.Sign(rand.Reader, s.signer, directory.Namespace, r.doc)
+	if err != nil {
+		return fmt.Errorf("sign directory version %d with %s: %w", version, s.adminFP, err)
+	}
+	if proposal != "" {
+		return writeProposal(stdout, proposal, r.base, version, r.doc, sig)
+	}
+	return installVersion(ctx, s, r.base, editOpts{}, stdout, version, r.doc, sig)
+}

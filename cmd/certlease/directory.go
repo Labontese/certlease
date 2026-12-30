@@ -27,14 +27,14 @@ import (
 func init() {
 	register(command{
 		Name:    "directory",
-		Summary: "the admin-signed directory (show: the version the server serves, its signatures verified; sign: co-sign a proposal; install: install a fully signed proposal; rebind: bind the installed directory to the installation)",
+		Summary: "the admin-signed directory (show: the version the server serves, its signatures verified; sign: co-sign a proposal; install: install a fully signed proposal; rebind: bind the installed directory to the installation; resign: have the admins in force sign the last logged version again)",
 		Run:     runDirectory,
 	})
 }
 
 func runDirectory(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "directory: want a subcommand: show, sign, install or rebind")
+		_, _ = fmt.Fprintln(stderr, "directory: want a subcommand: show, sign, install, rebind or resign")
 		return errUsage
 	}
 	switch args[0] {
@@ -46,8 +46,10 @@ func runDirectory(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return runDirectoryInstall(ctx, args[1:], stdout, stderr)
 	case "rebind":
 		return runDirectoryRebind(ctx, args[1:], stdout, stderr)
+	case "resign":
+		return runDirectoryResign(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "directory: unknown subcommand %q; want show, sign, install or rebind\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "directory: unknown subcommand %q; want show, sign, install, rebind or resign\n", args[0])
 		return errUsage
 	}
 }

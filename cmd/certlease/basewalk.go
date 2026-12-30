@@ -35,7 +35,7 @@ func refuseUnsignedBase(ctx context.Context, s *adminSession, bundle *trust.Bund
 	earlier, err := walkBase(ctx, s, bundle, pol, ans.Directory, ans.Sigs)
 	if err != nil {
 		return fmt.Errorf("the server's directory is not signed by the policy admins in force; refusing to build on it. "+
-			"Either a successor policy changed the admins or the admin quorum after it was signed, or the server serves bytes the admins did not sign. "+
+			"It can be that a successor policy changed the admins or the admin quorum, or that the server serves bytes the admins did not sign. "+
 			"The CLI could not tell which: %w", err)
 	}
 	if earlier == nil {
@@ -48,9 +48,10 @@ func refuseUnsignedBase(ctx context.Context, s *adminSession, bundle *trust.Bund
 	}
 	return fmt.Errorf("the server's directory version %d is signed by the admins of policy version %d, not by those of policy version %d in force; "+
 		"refusing to build on it. Its bytes have SHA-256 %s. It can be the directory left behind when a successor policy changed the admins or "+
-		"the admin quorum, but also an old directory served again, or one signed with a removed admin's key. Check the SHA-256 before running "+
-		"certlease directory resign, which has the admins in force sign it again: certlease audit verify on an export of the signer's log "+
-		"(on the signer host: certlease-signer export-log) names the last installed directory, and the two SHA-256 must be equal",
+		"the admin quorum, but also an old directory served again, or one signed with a removed admin's key. To have the admins in force sign "+
+		"the last directory the signer's log records, run certlease directory resign --export FILE --bundle-sha256 HEX: FILE is an export of "+
+		"that log (on the signer host: certlease-signer export-log) taken after install-bundle, and HEX the bundle SHA-256 in the ceremony "+
+		"transcript, never from the server or the export",
 		d.Version, earlier.Version, pol.Version, trust.SHA256Hex(ans.Directory))
 }
 

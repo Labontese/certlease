@@ -70,8 +70,8 @@ type verifyResult struct {
 	EndsAtChange  bool   `json:"ends_at_change"`
 	// LastDirectoryVersion and LastDirectorySHA256 are the version and the
 	// lowercase hex SHA-256 of the bytes of the last directory the log
-	// installs, "" and 0 when it installs none (04-07). The hash is what
-	// certlease directory resign takes as --base-sha256.
+	// installs, "" and 0 when it installs none (04-07), a reading aid:
+	// certlease directory resign reads the export itself.
 	LastDirectoryVersion uint64 `json:"last_directory_version"`
 	LastDirectorySHA256  string `json:"last_directory_sha256"`
 }
@@ -114,16 +114,7 @@ func runAuditVerify(_ context.Context, args []string, stdout, stderr io.Writer) 
 			return err
 		}
 	}
-	f, err := os.Open(fs.Arg(0))
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-
-	// The export is read once: audit.Verify reads it through the tap, which
-	// notes the directory installs of the very lines it verifies (04-07).
-	var tap directoryTap
-	rep, err := audit.Verify(io.TeeReader(f, &tap), opts)
+	rep, tap, err := readExport(fs.Arg(0), opts)
 	if err != nil {
 		return err
 	}
@@ -231,8 +222,8 @@ func printCheckpointSigner(w io.Writer, res verifyResult) error {
 }
 
 // printLastDirectory prints the line naming the last directory the log
-// installs, or that it installs none (04-07). The SHA-256 is the one
-// certlease directory resign takes as --base-sha256.
+// installs, or that it installs none (04-07). It is a reading aid:
+// certlease directory resign reads the export itself.
 func printLastDirectory(w io.Writer, res verifyResult) error {
 	if res.LastDirectorySHA256 == "" {
 		_, err := io.WriteString(w, "last installed directory: none (this log installs no directory)\n")
@@ -242,14 +233,32 @@ func printLastDirectory(w io.Writer, res verifyResult) error {
 	return err
 }
 
+// readExport verifies the export in path (audit.Verify under opts) and
+// returns its report with what the export installs last, noted by the tap
+// from the very lines that were verified: the file is read once (04-07).
+// audit verify and a re-sign (checkResign) read an export this way.
+func readExport(path string, opts audit.Options) (*audit.Report, *directoryTap, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: the operator names the file
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	tap := &directoryTap{}
+	rep, err := audit.Verify(io.TeeReader(f, tap), opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return rep, tap, nil
+}
+
 // directoryTap is the io.Writer an export is teed into while audit.Verify
 // reads it (04-07): it splits the stream into lines as audit.Verify's
 // scanner does and keeps, for the last directory_install entry in log
-// order, the entry's version and the SHA-256 of its directory bytes, taken
-// from the leaf itself (tlog.DecodeDirectoryInstallBody), the bytes the
-// checkpoint's Merkle root covers. So the line audit verify prints comes
-// from the same bytes that were verified, read once, and never from a
-// second read of the file.
+// order, what a re-sign builds on, with the entry's version and the SHA-256
+// of its directory bytes, all taken from the leaf itself
+// (tlog.DecodeDirectoryInstallBody), the bytes the checkpoint's Merkle
+// root covers. So they come from the same bytes that were verified, read
+// once, and never from a second read of the file.
 //
 // Only a verification that succeeds is followed by the tap's result. That
 // verification has read to the end of the file, has refused any line it
@@ -262,6 +271,20 @@ type directoryTap struct {
 	pending []byte
 	version uint64
 	sha256  string
+	// policy is the policy of the last bundle_install entry taken, and
+	// last the last directory_install entry.
+	policy []byte
+	last   loggedDirectory
+}
+
+// loggedDirectory is a directory_install entry as the log holds it (doc is
+// nil when the log holds none): the directory bytes, the signatures it was
+// installed with, the policy version the entry records and that policy's
+// bytes, from the bundle_install entry in force at that point.
+type loggedDirectory struct {
+	doc, sigs     []byte
+	policyVersion uint64
+	policy        []byte
 }
 
 func (t *directoryTap) Write(p []byte) (int, error) {
@@ -276,7 +299,8 @@ func (t *directoryTap) Write(p []byte) (int, error) {
 	}
 }
 
-// note takes one export line: a directory_install entry becomes the last.
+// note takes one export line: a bundle_install entry puts its policy in
+// force, a directory_install entry becomes the last.
 func (t *directoryTap) note(line []byte) {
 	var l audit.ExportLine
 	if json.Unmarshal(line, &l) != nil || l.Leaf == "" {
@@ -287,14 +311,20 @@ func (t *directoryTap) note(line []byte) {
 		return
 	}
 	leaf, err := tlog.DecodeLeaf(raw)
-	if err != nil || leaf.Kind != tlog.KindDirectoryInstall {
-		return
-	}
-	body, err := tlog.DecodeDirectoryInstallBody(leaf.Body)
 	if err != nil {
 		return
 	}
-	t.version, t.sha256 = body.Version, trust.SHA256Hex(body.Directory)
+	switch leaf.Kind {
+	case tlog.KindBundleInstall:
+		if body, err := tlog.DecodeBundleInstallBody(leaf.Body); err == nil {
+			t.policy = body.Policy
+		}
+	case tlog.KindDirectoryInstall:
+		if body, err := tlog.DecodeDirectoryInstallBody(leaf.Body); err == nil {
+			t.version, t.sha256 = body.Version, trust.SHA256Hex(body.Directory)
+			t.last = loggedDirectory{doc: body.Directory, sigs: body.Sigs, policyVersion: body.PolicyVersion, policy: t.policy}
+		}
+	}
 }
 
 // verifyResultOf is the summary of rep that the text and JSON outputs
