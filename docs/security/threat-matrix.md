@@ -91,7 +91,7 @@ answer to one.
 | T4-A12 | malicious admin | signer | one admin lifts a revocation at quorum 2, or anyone lifts the revocation of a CA, ops or log key | `TestThreatA12` | 04-11 | skeleton | un-revoke scope |
 | T4-A13a | malicious admin | signer | a revoked user logs in again before the directory that disables them is installed | `TestThreatA13a` | 04-11 | red | none |
 | T4-A13b | malicious admin | signer | a directory that keeps a revoked subject active takes effect without the timelock | `TestThreatA13b` | 04-11 | skeleton | none |
-| T4-A14 | malicious admin | signer | a plain login reaches a role that requires approvals | named by 04-08 | 04-08 | planned | none |
+| T4-A14 | malicious admin | signer | a plain login reaches a role that requires approvals | `TestApprovalRoleLogin` | 04-08 | green | none |
 | T4-B1 | compromised server | signer | a compromised server marks a request approved with no approver assertion | `TestThreatB1` | 04-13 | skeleton | none |
 | T4-B2 | compromised server | signer | an assertion given for a login is accepted as an approval | `TestThreatB2` | 04-13 | skeleton | none |
 | T4-D1 | signer.db writer | signer | a signer.db set back to an earlier signed state starts without an anchor at least as new (while a legitimate restore with a valid anchor must still start) | `TestThreatD1` | 04-06 | skeleton | witnessed start |
@@ -102,12 +102,12 @@ answer to one.
 
 ## Notes on single rows
 
-- **T4-A1** is the one row that is green today. It is pinned at the signer
-  and over its Unix socket. The signer test verifies the audit export before
-  the attack and after each step; the socket test checks the installed
-  directory through `GetDirectory` and does not verify the export. The
-  requirement behind it is AUTHZ-03; the rows below track AUTH-05, AUTHZ-04
-  to AUTHZ-07 and VIS-02 without satisfying them.
+- **T4-A1** and **T4-A14** are the rows that are green today. T4-A1 is
+  pinned at the signer and over its Unix socket. The signer test verifies
+  the audit export before the attack and after each step; the socket test
+  checks the installed directory through `GetDirectory` and does not verify
+  the export. The requirement behind it is AUTHZ-03; the rows below track
+  AUTH-05, AUTHZ-04 to AUTHZ-07 and VIS-02 without satisfying them.
 - **T4-A13a and T4-A14** keep the letter A, but the attacker is an ordinary
   user with a passkey, not an admin: T4-A13a is a revoked user logging in
   again, and T4-A14 is a user reaching a role that requires approvals with a
@@ -124,8 +124,10 @@ answer to one.
   two belongs to the plan that defines the anchor. That plan writes both
   bodies, each with a twin in which a legitimate restore with a valid anchor
   starts and publishes.
-- **T4-A14** is not one of the earlier research rows; the plan that adds the
-  approval gate also adds its test, in its own file.
+- **T4-A14** is not one of the earlier research rows; 04-08 added its test
+  in a file of its own. `TestApprovalRoleLogin` calls no `threatGate`, so it
+  runs whatever its row says. It covers the plain login; no approval flow
+  exists yet, so a role that requires approvals cannot be used at all.
 
 ## What is not verified
 

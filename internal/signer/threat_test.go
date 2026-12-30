@@ -276,7 +276,7 @@ func threatDecision(status string, redEnabled bool) gateAction {
 // leaves the package passing, so TestThreatMatrix fails when a row listed
 // here is not green, and when a green row is missing from the list. Flipping
 // a row to green therefore also means adding it here.
-var threatMustBeGreen = []string{"T4-A1"}
+var threatMustBeGreen = []string{"T4-A1", "T4-A14"}
 
 // gateCall is one call of threatGate in a test file.
 type gateCall struct {
