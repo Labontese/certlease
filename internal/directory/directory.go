@@ -113,7 +113,8 @@ type Group struct {
 }
 
 // Role maps users and groups to principals, with its own max TTL and the
-// extensions a certificate under it may request.
+// extensions a certificate under it may request, and says whether using it
+// takes other people's approval.
 type Role struct {
 	Name          string   `json:"name"`
 	Principals    []string `json:"principals"`
@@ -123,10 +124,12 @@ type Role struct {
 	Groups        []string `json:"groups"`
 	// Approvals is how many approvers must approve a use of the role
 	// (04-08): 0 (none) to MaxRoleApprovals. Approvers names the group they
-	// come from, set exactly when Approvals is above 0. Declared only: the
-	// encoding does not carry them yet.
-	Approvals uint32 `json:"-"`
-	Approvers string `json:"-"`
+	// come from, set exactly when Approvals is above 0. Both are the last
+	// fields and omitempty, so a role without approvals keeps its exact
+	// bytes. A role with approvals is refused to every plain login
+	// (Authorize) and to machines (Validate).
+	Approvals uint32 `json:"approvals,omitempty"`
+	Approvers string `json:"approvers,omitempty"`
 }
 
 // HostGroup maps each local account of a set of hosts to the roles whose
@@ -241,7 +244,10 @@ func sortedStrings(s []string) []string {
 // documentation and the 02-01 plan): version and chain fields, name
 // grammars, credentials (strict encodings, supported algorithm, a key that
 // parses for it, IDs unique across the document), role principals and
-// TTLs, sorted duplicate-free non-null lists, references that resolve, a
+// TTLs, at most MaxRoleApprovals approvals per role, set together with an
+// approver group and only so (04-08; the group's size is not checked, so
+// removing an approver always validates), sorted duplicate-free non-null
+// lists, references that resolve, a
 // credential for every active user, per-user role and principal bounds,
 // the installation ID's form, and the host and machine entries
 // (validateHosts, validateMachines).
@@ -340,6 +346,16 @@ func (d *Directory) Validate() error {
 		}
 		if err := checkRefs("role "+r.Name+" groups", r.Groups, func(n string) bool { return groups[n] != nil }); err != nil {
 			return err
+		}
+		switch {
+		case r.Approvals > MaxRoleApprovals:
+			return fmt.Errorf("%w: role %s: approvals %d is above %d", ErrInvalid, r.Name, r.Approvals, MaxRoleApprovals)
+		case r.Approvals == 0 && r.Approvers != "":
+			return fmt.Errorf("%w: role %s: approvers needs approvals of 1 or more", ErrInvalid, r.Name)
+		case r.Approvals > 0 && r.Approvers == "":
+			return fmt.Errorf("%w: role %s: approvals %d needs approvers, the name of a group", ErrInvalid, r.Name, r.Approvals)
+		case r.Approvers != "" && groups[r.Approvers] == nil:
+			return fmt.Errorf("%w: role %s: approvers: unknown group %q", ErrInvalid, r.Name, r.Approvers)
 		}
 		roles[r.Name] = r
 	}
