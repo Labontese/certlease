@@ -27,14 +27,14 @@ import (
 func init() {
 	register(command{
 		Name:    "directory",
-		Summary: "the admin-signed directory (show: the version the server serves, its signatures verified; sign: co-sign a proposal; install: install a fully signed proposal; rebind: bind the installed directory to the installation)",
+		Summary: "the admin-signed directory (show: the version the server serves, its signatures verified; sign: co-sign a proposal; install: install a fully signed proposal; rebind: bind the installed directory to the installation; resign: have the admins in force sign the last logged version again)",
 		Run:     runDirectory,
 	})
 }
 
 func runDirectory(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintln(stderr, "directory: want a subcommand: show, sign, install or rebind")
+		_, _ = fmt.Fprintln(stderr, "directory: want a subcommand: show, sign, install, rebind or resign")
 		return errUsage
 	}
 	switch args[0] {
@@ -46,8 +46,10 @@ func runDirectory(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		return runDirectoryInstall(ctx, args[1:], stdout, stderr)
 	case "rebind":
 		return runDirectoryRebind(ctx, args[1:], stdout, stderr)
+	case "resign":
+		return runDirectoryResign(ctx, args[1:], stdout, stderr)
 	default:
-		_, _ = fmt.Fprintf(stderr, "directory: unknown subcommand %q; want show, sign, install or rebind\n", args[0])
+		_, _ = fmt.Fprintf(stderr, "directory: unknown subcommand %q; want show, sign, install, rebind or resign\n", args[0])
 		return errUsage
 	}
 }
@@ -323,15 +325,25 @@ func checkProposalSigs(doc, sigs []byte, pol *trust.Policy) ([]string, error) {
 // (checkProposalSigs); then the diff against the installed base is shown
 // and confirmSign asks (02-09-R2-F10). An admin who already signed is
 // refused: a second signature by one admin counts once.
+//
+// With --export and --bundle-sha256 (and optionally --previous) the
+// proposal is a re-sign (04-07): the checks of directory resign take the
+// place of the ones above, the proposal must be the re-sign they compute,
+// and its whole content is shown.
 func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("directory sign", flag.ContinueOnError)
 	fset.SetOutput(stderr)
 	yes := fset.Bool("yes", false, "sign without asking (needed when stdin is not a terminal); check the printed diff first")
 	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
+	rf := addResignFlags(fset)
 	pos, err := parseInterspersed(fset, args)
 	if err != nil || len(pos) != 1 {
 		_, _ = fmt.Fprintln(stderr, "directory sign: want exactly one proposal directory")
 		return errUsage
+	}
+	resign, err := rf.chosen("directory sign", stderr)
+	if err != nil {
+		return err
 	}
 	p, err := loadProposal(pos[0])
 	if err != nil {
@@ -342,8 +354,23 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 		return err
 	}
 	defer s.close()
-	vd, err := fetchVerifiedDirectory(ctx, s)
-	if err != nil {
+	// vd is the base the proposal follows. For a re-sign it is the one the
+	// export gives, which the checks below hold for by construction
+	// (checkResign, checks 8 and 9).
+	var (
+		vd    *verifiedDirectory
+		r     *resignation
+		flags string // what the next command takes besides p's directory
+	)
+	if resign {
+		if r, err = checkResignProposal(ctx, s, p, rf, true); err != nil {
+			return err
+		}
+		if r.installed {
+			return r.nothingToSign()
+		}
+		vd, flags = r.base, resignNextFlags
+	} else if vd, err = fetchVerifiedDirectory(ctx, s); err != nil {
 		return err
 	}
 	if err := checkProposalBase(p, vd); errors.Is(err, errProposalServed) {
@@ -370,7 +397,11 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 	if slices.Contains(signed, s.adminFP) {
 		return fmt.Errorf("%s already holds a signature by %s; a second one would count once. Ask another admin to co-sign", filepath.Join(p.dir, proposalSigs), s.adminFP)
 	}
-	printChanges(stdout, vd, p.d.Version, p.doc, directory.Diff(vd.Dir, p.d))
+	if r != nil {
+		r.print(stdout)
+	} else {
+		printChanges(stdout, vd, p.d.Version, p.doc, directory.Diff(vd.Dir, p.d))
+	}
 	_, _ = fmt.Fprintf(stdout, "Signatures so far: %d of %d.\n", len(signed), vd.Policy.AdminQuorum)
 	// The losses are part of what is signed; directory install revokes
 	// them right before it installs (03-09b, QB-2).
@@ -386,9 +417,9 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 		return err
 	}
 	have := len(signed) + 1
-	next := "Next: certlease directory install " + p.dir
+	next := "Next: certlease directory install " + p.dir + flags
 	if have < int(vd.Policy.AdminQuorum) {
-		next = "Next: another admin runs certlease directory sign " + p.dir
+		next = "Next: another admin runs certlease directory sign " + p.dir + flags
 	}
 	_, err = fmt.Fprintf(stdout, "Signed proposal %s with %s: %d of %d admin signatures.\n%s\n", p.dir, s.adminFP, have, vd.Policy.AdminQuorum, next)
 	return err
@@ -406,15 +437,26 @@ func runDirectorySign(ctx context.Context, args []string, stdout, stderr io.Writ
 // host certificates, installs, and sweeps each removed entry once more.
 // Nothing is revoked or installed when the quorum is short or consent is
 // refused, and nothing is installed after a failed revoke.
+//
+// With --export and --bundle-sha256 (and optionally --previous) the
+// proposal is a re-sign (04-07): the checks of directory resign, without
+// the one on the admin key, take the place of the ones above, and the
+// proposal must be the re-sign they compute. It keeps every list, so it
+// has no host losses.
 func runDirectoryInstall(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fset := flag.NewFlagSet("directory install", flag.ContinueOnError)
 	fset.SetOutput(stderr)
 	yes := fset.Bool("yes", false, "revoke the host certificates the version's host losses name without asking (needed when stdin is not a terminal)")
 	adminKey := fset.String("admin-key", "", "SHA256 fingerprint of your admin key in ssh-agent (default: admin_key from certlease init)")
+	rf := addResignFlags(fset)
 	pos, err := parseInterspersed(fset, args)
 	if err != nil || len(pos) != 1 {
 		_, _ = fmt.Fprintln(stderr, "directory install: want exactly one proposal directory")
 		return errUsage
+	}
+	resign, err := rf.chosen("directory install", stderr)
+	if err != nil {
+		return err
 	}
 	p, err := loadProposal(pos[0])
 	if err != nil {
@@ -425,6 +467,17 @@ func runDirectoryInstall(ctx context.Context, args []string, stdout, stderr io.W
 		return err
 	}
 	defer s.close()
+	if resign {
+		r, err := checkResignProposal(ctx, s, p, rf, false)
+		if err != nil {
+			return err
+		}
+		if r.installed {
+			return reportServed(stdout, p)
+		}
+		r.printExport(stdout)
+		return installProposal(ctx, s, p, r.base, stdout, resignNextFlags)
+	}
 	vd, err := fetchVerifiedDirectory(ctx, s)
 	if err != nil {
 		return err
@@ -445,7 +498,7 @@ func runDirectoryInstall(ctx context.Context, args []string, stdout, stderr io.W
 	}
 	losses := hostLosses(vd.Dir, p.d)
 	if len(losses) == 0 {
-		return installProposal(ctx, s, p, vd, stdout)
+		return installProposal(ctx, s, p, vd, stdout, "")
 	}
 	signed, err := checkProposalSigs(p.doc, p.sigs, vd.Policy)
 	if err != nil {
@@ -464,7 +517,7 @@ func runDirectoryInstall(ctx context.Context, args []string, stdout, stderr io.W
 	if err := lr.before(ctx, losses); err != nil {
 		return err
 	}
-	if err := installProposal(ctx, s, p, vd, stdout); err != nil {
+	if err := installProposal(ctx, s, p, vd, stdout, ""); err != nil {
 		return lr.failed(losses, err)
 	}
 	lr.after(ctx, losses)
@@ -495,14 +548,18 @@ func confirmLossRevoke(yes bool, version uint64, losses []hostLoss, stdout io.Wr
 }
 
 // installProposal posts proposal p through the server and reports the
-// answer, or states the refusal.
-func installProposal(ctx context.Context, s *adminSession, p *proposal, vd *verifiedDirectory, stdout io.Writer) error {
+// answer, or states the refusal. flags is what directory sign needs besides
+// p's directory: "" for an edit, resignNextFlags for a re-sign.
+func installProposal(ctx context.Context, s *adminSession, p *proposal, vd *verifiedDirectory, stdout io.Writer, flags string) error {
 	var ans serverclient.InstallDirectoryAnswer
 	err := s.client.AdminJSON(ctx, http.MethodPost, serverclient.AdminDirectoryPath, serverclient.InstallDirectoryRequest{Directory: p.doc, Sigs: p.sigs}, &ans, s.signer)
 	if err != nil {
 		var he *serverclient.HTTPError
 		switch {
 		case errors.As(err, &he) && he.Code == http.StatusConflict && he.APIErrorIs(serverclient.AdminErrVersionChain):
+			if flags != "" {
+				return errResignChain
+			}
 			return afterChainRefusal(ctx, s, p, stdout)
 		case errors.As(err, &he) && he.Code == http.StatusConflict && he.APIErrorIs(serverclient.AdminErrNotPendingCredential):
 			// 409 credential_not_pending: the server's check, the one place
@@ -512,8 +569,8 @@ func installProposal(ctx context.Context, s *adminSession, p *proposal, vd *veri
 				"Discard %s, list the user's current passkey with certlease user pending NAME, and run certlease user approve NAME --fingerprint FP again",
 				p.dir, p.dir, p.dir)
 		case errors.As(err, &he) && he.APIErrorIs(serverclient.AdminErrQuorum):
-			return fmt.Errorf("the signer refused proposal %s: it does not carry signatures by %d distinct policy admins. Another admin runs certlease directory sign %s first",
-				p.dir, vd.Policy.AdminQuorum, p.dir)
+			return fmt.Errorf("the signer refused proposal %s: it does not carry signatures by %d distinct policy admins. Another admin runs certlease directory sign %s%s first",
+				p.dir, vd.Policy.AdminQuorum, p.dir, flags)
 		}
 		if refusal := installRefusal(err); refusal != nil {
 			return refusal

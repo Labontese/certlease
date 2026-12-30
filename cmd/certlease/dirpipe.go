@@ -205,6 +205,10 @@ type editOpts struct {
 	// built on it (directory rebind's refusals); an error is returned
 	// unchanged and nothing is signed.
 	CheckBase func(base *verifiedDirectory) error
+	// Chain, when set, is the answer to the signer's version-chain refusal
+	// of the install, instead of advice to re-run the command (a re-sign,
+	// 04-07).
+	Chain error
 }
 
 // editDirectory is the one pipeline of every directory edit (user approve,
@@ -310,7 +314,7 @@ func editDirectoryOutcome(ctx context.Context, s *adminSession, opts editOpts, s
 	if proposal != "" {
 		// Nothing is revoked at propose time: directory install revokes
 		// right before it installs.
-		return editProposed, writeProposal(stdout, proposal, base, next.Version, doc, sig)
+		return editProposed, writeProposal(stdout, proposal, base, next.Version, doc, sig, "")
 	}
 	if len(losses) == 0 {
 		return editInstalled, installVersion(ctx, s, base, opts, stdout, next.Version, doc, sig)
@@ -371,8 +375,10 @@ func proposalTarget(out string, version uint64) (string, error) {
 }
 
 // writeProposal writes the proposal directory dir: the version's canonical
-// bytes, its first signature and a note of the base it was built on.
-func writeProposal(stdout io.Writer, dir string, base *verifiedDirectory, version uint64, doc, sig []byte) error {
+// bytes, its first signature and a note of the base it was built on. flags
+// is what directory sign and install need besides dir: "" for an edit,
+// resignNextFlags for a re-sign.
+func writeProposal(stdout io.Writer, dir string, base *verifiedDirectory, version uint64, doc, sig []byte, flags string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // G301: a proposal holds public data for other admins
 		return err
 	}
@@ -390,8 +396,12 @@ func writeProposal(stdout io.Writer, dir string, base *verifiedDirectory, versio
 		return err
 	}
 	_, err := fmt.Fprintf(stdout, "Wrote proposal %s for directory version %d: 1 of %d admin signatures.\n"+
-		"Next: other admins run certlease directory sign %s, then one of you runs certlease directory install %s.\n",
-		dir, version, base.Policy.AdminQuorum, dir, dir)
+		"Next: other admins run certlease directory sign %s%s, then one of you runs certlease directory install %s%s.\n",
+		dir, version, base.Policy.AdminQuorum, dir, flags, dir, flags)
+	if err == nil && flags != "" {
+		_, err = io.WriteString(stdout, "Each of them passes an export of the signer's log they were given, "+
+			"and the bundle SHA-256 from the ceremony transcript, not from this screen.\n")
+	}
 	return err
 }
 
@@ -404,6 +414,9 @@ func installVersion(ctx context.Context, s *adminSession, base *verifiedDirector
 		var he *serverclient.HTTPError
 		switch {
 		case errors.As(err, &he) && he.Code == http.StatusConflict && he.APIErrorIs(serverclient.AdminErrVersionChain):
+			if opts.Chain != nil {
+				return opts.Chain
+			}
 			return errors.New("the directory changed since it was read (another admin installed a version); re-run this command")
 		case errors.As(err, &he) && he.Code == http.StatusConflict && he.APIErrorIs(serverclient.AdminErrNotPendingCredential):
 			// 409 credential_not_pending: a reinvite completed between this

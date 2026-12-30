@@ -348,13 +348,16 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 
 	t.Run("earlier_policy_refusal_states_only_what_was_verified", func(t *testing.T) {
 		e := adminChange(t)
-		// The walk shows who signed the bytes, not when or why.
+		// The walk shows who signed the bytes, not when or why. The way on
+		// is the re-sign, which builds on the signer's log and not on
+		// these bytes (R3).
 		requireRefusal(t, []string{"directory", "show"},
 			[]string{
 				"SHA-256 " + trust.SHA256Hex(e.doc), "left behind", "an old directory", "a removed admin's key",
-				"certlease audit verify", "an export of the signer's log", "before running " + resignName,
+				resignName + " --export FILE --bundle-sha256 HEX", "certlease-signer export-log", "after install-bundle",
+				"ceremony transcript", "never from the server",
 			},
-			[]string{"after it was signed"})
+			[]string{"after it was signed", "certlease audit verify", "before running"})
 	})
 
 	t.Run("earlier_policy_base_that_does_not_validate_names_the_policy", func(t *testing.T) {
@@ -381,7 +384,8 @@ func TestBaseUnderEarlierPolicy(t *testing.T) {
 			_, _ = io.WriteString(w, "404 page not found\n")
 		}
 		requireRefusal(t, []string{"user", "disable", "alice", "--yes"},
-			append([]string{"reading trust bundle version 1", "older certlease-server"}, cannotTell...), []string{resignName})
+			append([]string{"reading trust bundle version 1", "older certlease-server"}, cannotTell...),
+			[]string{resignName, "after it was signed"})
 		requireNotSigned(t, e, 0)
 	})
 
