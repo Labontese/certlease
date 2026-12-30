@@ -16,6 +16,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/Labontese/certlease/internal/agent/heartbeat"
 	"github.com/Labontese/certlease/internal/audit"
 	"github.com/Labontese/certlease/internal/directory"
 	"github.com/Labontese/certlease/internal/serverclient"
@@ -55,6 +57,31 @@ func (f *resignFlags) checkSHA(command string, stderr io.Writer) error {
 	}
 	return nil
 }
+
+// chosen says whether directory sign or install runs in re-sign mode, which
+// the operator's flags choose and never the server's answer: --export and
+// --bundle-sha256 go together, and --previous only with them.
+func (f *resignFlags) chosen(command string, stderr io.Writer) (bool, error) {
+	if f.export == "" && f.bundleSHA == "" && f.previous == "" {
+		return false, nil
+	}
+	if f.export == "" || f.bundleSHA == "" {
+		_, _ = fmt.Fprintf(stderr, "%s: --export and --bundle-sha256 go together, for a re-sign proposal (--previous only with them)\n", command)
+		return false, errUsage
+	}
+	return true, f.checkSHA(command, stderr)
+}
+
+// resignNextFlags is how the printed next steps of a re-sign proposal name
+// the flags: each admin passes their own export and the SHA-256 from the
+// ceremony.
+const resignNextFlags = " --export FILE --bundle-sha256 HEX"
+
+// errResignChain is the signer's version-chain refusal of a re-sign.
+// Running the same command again would build on the same export.
+var errResignChain = errors.New("the signer refused the re-sign: another version was installed after the export was made, " +
+	"so it does not follow the installed directory. Make a new export on the signer host (certlease-signer export-log) " +
+	"and run certlease directory resign with it; a proposal made from the old export is of no further use")
 
 // resignation is a re-sign that passed every check (checkResign).
 type resignation struct {
@@ -208,6 +235,51 @@ func checkResign(ctx context.Context, s *adminSession, f *resignFlags, signs boo
 	}, nil
 }
 
+// checkResignProposal is checkResign for directory sign and install: the
+// proposal's bytes must also be the re-sign computed here. That one
+// comparison covers version, prev and every other field.
+func checkResignProposal(ctx context.Context, s *adminSession, p *proposal, f *resignFlags, signs bool) (*resignation, error) {
+	r, err := checkResign(ctx, s, f, signs)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(p.doc, r.doc) {
+		return nil, fmt.Errorf("proposal %s is not, byte for byte, the re-sign of version %d computed from your export "+
+			"(directory version %d, every list unchanged). Nothing was signed or installed. If the proposal was made from another export, "+
+			"find out which of the two logs is right before using either", p.dir, r.base.Version, r.next.Version)
+	}
+	return r, nil
+}
+
+// warnHostsAboveBase warns of each host whose status reports a directory
+// above the base of the re-sign, or the base's version with other bytes
+// (04-07, Q-F03b): the re-sign, one above the base, may not reach it. A
+// host that reports the re-sign itself is not named. The status comes
+// through the server, so this helps an operator of an honest server and is
+// no control against another; it refuses nothing.
+func warnHostsAboveBase(ctx context.Context, s *adminSession, r *resignation, stdout io.Writer) {
+	ans, err := fetchHostsStatus(ctx, s, r.base.Policy)
+	if err != nil {
+		_, _ = fmt.Fprintf(stdout, "The hosts' status could not be read, so the check for hosts above directory version %d did not run: %s\n",
+			r.base.Version, safe(err.Error()))
+		return
+	}
+	next := heartbeat.Doc{Version: r.next.Version, SHA256: trust.SHA256Hex(r.doc)}
+	for _, row := range ans.Hosts {
+		if row.Heartbeat == nil {
+			continue
+		}
+		d := row.Heartbeat.Status.Directory
+		if d == next || d.Version < r.base.Version || d.Version == r.base.Version && d.SHA256 == r.base.SHA256 {
+			continue
+		}
+		_, _ = fmt.Fprintf(stdout, "Warning: host %s reports directory version %d (SHA-256 %s): above version %d, the base of this re-sign, "+
+			"or other bytes at that version. Stop and find out why before you go on: the signer may have been restored from an older backup "+
+			"and have lost an install (run this again with --previous and an earlier export), or the host was given a directory the signer never installed.\n",
+			safe(row.Name), d.Version, safe(d.SHA256), r.base.Version)
+	}
+}
+
 // bundleSHA256 is the SHA-256 of b's canonical bytes, the one
 // certlease-signer install-bundle prints.
 func bundleSHA256(b *trust.Bundle) (string, error) {
@@ -302,6 +374,7 @@ func runDirectoryResign(ctx context.Context, args []string, stdout, stderr io.Wr
 		}
 	}
 	r.print(stdout)
+	warnHostsAboveBase(ctx, s, r, stdout)
 	if err := confirmSign(*ef.yes, version, stdout); err != nil {
 		return err
 	}
@@ -310,7 +383,7 @@ func runDirectoryResign(ctx context.Context, args []string, stdout, stderr io.Wr
 		return fmt.Errorf("sign directory version %d with %s: %w", version, s.adminFP, err)
 	}
 	if proposal != "" {
-		return writeProposal(stdout, proposal, r.base, version, r.doc, sig)
+		return writeProposal(stdout, proposal, r.base, version, r.doc, sig, resignNextFlags)
 	}
-	return installVersion(ctx, s, r.base, editOpts{}, stdout, version, r.doc, sig)
+	return installVersion(ctx, s, r.base, editOpts{Chain: errResignChain}, stdout, version, r.doc, sig)
 }

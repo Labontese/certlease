@@ -51,7 +51,8 @@ func refuseUnsignedBase(ctx context.Context, s *adminSession, bundle *trust.Bund
 		"the admin quorum, but also an old directory served again, or one signed with a removed admin's key. To have the admins in force sign "+
 		"the last directory the signer's log records, run certlease directory resign --export FILE --bundle-sha256 HEX: FILE is an export of "+
 		"that log (on the signer host: certlease-signer export-log) taken after install-bundle, and HEX the bundle SHA-256 in the ceremony "+
-		"transcript, never from the server or the export",
+		"transcript, never from the server or the export. To co-sign or install a re-sign, pass the same two flags to certlease directory sign "+
+		"or certlease directory install",
 		d.Version, earlier.Version, pol.Version, trust.SHA256Hex(ans.Directory))
 }
 
