@@ -5,14 +5,14 @@ subsystem: directory-recovery
 tags: [directory, resign, admin-route, trust-bundle, audit-verify]
 status: partial
 requires: []
-provides: [GET /api/v1/admin/trust/{version} and Client.AdminTrustVersion, the last-installed-directory line and the last_directory_version and last_directory_sha256 JSON fields of certlease audit verify, the walk back over the trust bundle chain that names the policy a served directory verifies under]
-affects: [04-07 R3, R4]
+provides: [GET /api/v1/admin/trust/{version} and Client.AdminTrustVersion, the last-installed-directory line and the last_directory_version and last_directory_sha256 JSON fields of certlease audit verify, the walk back over the trust bundle chain that names the policy a served directory verifies under, certlease directory resign and the re-sign mode of directory sign and install]
+affects: [04-07 R4]
 requirements-completed: []
 actuals:
-  tasks: 3         # R1, R0 and R2 of 5 (R3 and R4 follow)
-  commits: 8       # R2, MEASURED: git rev-list --count 3d4d204..HEAD with the last record commit (R1 and R0: 5 on b541fc8, squashed into #198)
-plan_head_before: 3d4d20498d253e49503fb58102a199770253a352   # R2's base
-plan_head_after: e421b5ee670a30f0e1c8a49d72077814dc19ce77    # the commit the last record commit sits on
+  tasks: 4         # R1, R0, R2 and R3 of 5 (R4 follows)
+  commits: 6       # R3, MEASURED: git rev-list --count 95cc0eb..HEAD with the record commit, the plan amendment included (R2: 8 on 3d4d204; R1 and R0: 5 on b541fc8)
+plan_head_before: 95cc0ebf2020ea5f6e2459809240157455680b5f   # R3's base
+plan_head_after: 6537cbb81132c30bb88e3b8aed993d669b113549    # the commit the record commit sits on
 ---
 
 # Phase 04 Plan 07: directory recovery after an admin-set change, Summary
@@ -311,8 +311,88 @@ after the last restore):
    message: `--- FAIL: TestBaseUnderEarlierPolicy/failed_step_escapes_the_servers_text`.
    No mutant survived.
 
+## R3: certlease directory resign
+
+Base: `95cc0ebf2020ea5f6e2459809240157455680b5f` (R2 merged in #200). Branch `p04/07-r3-resign`. The plan
+amendment 6e3f93f (build the re-sign from the signer's log) is in the same pull request. Two pairs of RED
+and change: part (a), the shared check and `resign` (c613372, 9ff90b9), and part (b), sign, install and
+the host warning (465e0de, 6537cbb). Part (a) was about 990 changed lines without `.planning/`, under the
+split rule's 1,200; both parts together are 1,506.
+
+**What changed (cmd/certlease only).**
+- resign.go, new: `certlease directory resign --export FILE --bundle-sha256 HEX [--previous FILE] [--yes]
+  [--out DIR] [--admin-key FP]`. `checkResign` runs the nine checks of the planner decision in its order.
+  The base is the last `directory_install` entry of the export; the server's directory is only compared
+  with it. The next version, prev and installation ID are set, every list is the logged one. It prints the
+  time of the export's last entry, that without `--previous` a restored signer is not detected, who signed
+  the base under the policy it was installed under, and the whole content of the next version.
+- `directory sign` and `directory install` take `--export`, `--bundle-sha256` and `--previous`. The flags
+  choose re-sign mode. The proposal must equal, byte for byte, the re-sign computed from the export;
+  `checkResignProposal` is the one comparison both use. Without the flags they accept and refuse what they
+  did before. The printed next steps of a re-sign proposal name the flags.
+- Before it asks, `resign` reads the hosts' status and warns of each host that reports a directory version
+  above the base, or other bytes at the base's version. A status read that fails prints one line and
+  refuses nothing.
+- The signer's version-chain refusal of a re-sign asks for a new export, not for the same command again.
+- audit.go: `readExport` is what `audit verify` and `resign` share, and `directoryTap` also keeps the last
+  installed directory with its log signatures and the policy of the bundle install in force then. The two
+  comments that named `--base-sha256` now call the line a reading aid: R3 takes no such flag.
+- basewalk.go: the refusal of a base under an earlier policy names `resign` with its two required flags,
+  and the two that co-sign or install take. The "could not tell" text no longer states a policy change
+  after the signature as known.
+
+**Tests.** `TestDirectoryResign` (cmd/certlease/resign_test.go), 37 leaves, over a real log whose bundle
+chain is the fake server's, written by `audit.Export` and read by `audit.Verify`. 33 are the plan's list;
+four more are `nothing_logged_refused`, `refusal_reads_no_host_status`,
+`install_short_of_quorum_names_the_flags` and `sign_and_install_run_the_checks`. Two assertions of R2's
+`TestBaseUnderEarlierPolicy` changed with the pinned texts, in the RED commit:
+`earlier_policy_refusal_states_only_what_was_verified` now expects the resign command and its sources in
+place of the comparison with `certlease audit verify`, and
+`older_server_without_route_names_both_causes` also refuses the old "after it was signed".
+
+**RED** (c613372): the 20 part (a) leaves and the two `TestBaseUnderEarlierPolicy` leaves above failed on
+assertions, no build failure. **GREEN** (9ff90b9, no test edit): the same run with
+`TestAuditVerifyDirectoryLine` exited 0. **RED** (465e0de): 15 of the 17 part (b) leaves failed on
+assertions; `ordinary_proposal_unchanged` and `no_op_refusal_kept_for_edits` passed, as they hold what must
+not change. **GREEN** (6537cbb, no test edit): exit 0.
+
+**Verify** (at 6537cbb, the plan's command without its final `./...`, which CI runs): gofmt and vet clean;
+the three tests exit 0; `go test -race -count=1 -timeout 15m ./cmd/certlease/` exit 0 (347 s).
+`golangci-lint` 2.14.0 over `./cmd/certlease/...` for linux, windows and darwin: 0 issues each.
+
+**Mutants** (one line each on 6537cbb, never committed; the sha256 of resign.go,
+`61107a3ad3ba208242316d3770a2d578943492aae26722698942bd9c3bab3b12`, and of audit.go,
+`f9a6f549972281a362b4db141c99c7fbcbc76875ea66f24ed838e4bec56170da`, equal before the first mutant and
+after the last restore). Leaves are of `TestDirectoryResign`.
+1. `false &&` before `rep.EndsAtChange`: `export_ending_at_log_key_change_refused`.
+2. `false &&` before the export's bundle comparison: `export_before_the_ceremony_refused`, and also
+   `export_of_an_earlier_period_with_the_same_admins_refused` and `sign_and_install_run_the_checks`.
+3. `false &&` before the served bundle comparison: `server_behind_the_bundle_refused`, and also
+   `sign_and_install_run_the_checks`.
+4. The export's and the served policy VERSION compared in place of the served bundle's SHA-256:
+   `server_behind_the_bundle_refused`.
+5. Step 7 on the served signatures: `authorized_by_the_log_refused_when_the_server_drops_a_signature`.
+6. `false &&` before step 8: `served_directory_not_the_logged_one_refused`.
+7. The next version built from the served bytes: `already_installed_says_nothing_to_sign`, and also
+   `install_accepts_the_computed_resign`.
+8. `false &&` before the admin check: `key_not_an_admin_refused`, and also
+   `sign_and_install_run_the_checks`.
+9. `false &&` before the proposal comparison in `checkResignProposal`, which sign and install share:
+   `sign_refuses_any_other_field`, `install_refuses_any_other_field` and
+   `sign_refuses_proposal_on_another_base`.
+10. The first `directory_install` entry kept in place of the last (audit.go):
+    `writes_next_version_from_the_log`, and 22 other leaves.
+11. The host rule compared with the new version in place of the base:
+    `host_at_the_base_version_with_other_bytes_warned`.
+12. `--previous` read and not passed on: `previous_not_extended_refused`.
+    No mutant survived.
+
 ## Deviations from the plan
 
+- R3: `directory sign` in re-sign mode runs the same path as without the flags after `checkResign`, with the
+  export's base in place of the served one. A first version with a shared helper made gosec report a path
+  from the arguments in root.go's `replaceFile`, which this slice does not change.
+- R3: four leaves beyond the plan's list (see above).
 - R1: the comment on `GetBundle`'s callers names three callers, not the plan's one (see above).
 - R2: the signatures on the bundle in force are read again from `GET /api/v1/trust`; the plan does not
   say where the walk takes them from. The read is not an admin request, so the bound of 16 is unchanged.
@@ -349,3 +429,12 @@ None. The one new network surface is the admin route of the plan's threat regist
   in force).
 - R2: the comparison with the signer's log that the refusal asks for is left to the operator; no test
   runs it against a real export.
+- R3: no run against the real signer or an export written by `certlease-signer export-log`; the tests'
+  export comes from the test's log builder through `audit.Export`. R4's end-to-end test is the first run
+  through real binaries.
+- R3: the hosts' status, the version-chain refusal and the server are faked.
+- R3: the host warning compares the directory a host reports in force. A higher version that a host
+  verified but could not apply (the status's `unapplied` field) is not named.
+- R3: with `--yes` the warning is printed and the command goes on to sign.
+- R3: that the SHA-256 given to `--bundle-sha256` comes from the ceremony transcript is the operator's to
+  keep; no command can check where the value came from.
