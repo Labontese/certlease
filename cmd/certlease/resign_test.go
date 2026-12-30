@@ -61,6 +61,66 @@ func (s *resignScene) change(t *testing.T, quorum uint32, admins ...int) {
 	s.b.install(s.body(s.e.bundle.Version))
 }
 
+// changeWith is change with edit applied to the successor bundle and its
+// policy before the root signs them.
+func (s *resignScene) changeWith(t *testing.T, edit func(b *trust.Bundle, p *trust.Policy), quorum uint32, admins ...int) {
+	t.Helper()
+	next := s.e.successorOf(t, s.e.chain[s.e.bundle.Version], quorum, admins...)
+	b, err := trust.ParseBundle(next.Bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := trust.ParsePolicy(next.Policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit(b, p)
+	if next.Policy, err = p.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	b.PolicySHA256 = trust.SHA256Hex(next.Policy)
+	if next.Bundle, err = b.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	next.PolicySigs = s.e.rootSigned(t, next.Policy, trust.NamespacePolicy)
+	next.BundleSigs = s.e.rootSigned(t, next.Bundle, trust.NamespaceBundle)
+	s.e.chain[b.Version] = next
+	s.serveVersion(t, b.Version)
+	s.b.install(s.body(b.Version))
+}
+
+// lowerUserTTL lowers the user CA's max TTL below what the test
+// directory's roles use.
+func lowerUserTTL(_ *trust.Bundle, p *trust.Policy) {
+	for i := range p.CAProfiles {
+		if p.CAProfiles[i].Role == trust.RoleUser {
+			p.CAProfiles[i].MaxTTLSeconds = 1800
+		}
+	}
+}
+
+// newIDlessScene is newResignScene with a genesis bundle that names no
+// installation, as one from before installations had an ID. The config
+// pins the ID a successor will name.
+func newIDlessScene(t *testing.T) *resignScene {
+	t.Helper()
+	s := &resignScene{e: newChainEnv(t)}
+	tr := s.e.chain[1]
+	b, err := trust.ParseBundle(tr.Bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.InstallationID = ""
+	if tr.Bundle, err = b.Canonical(); err != nil {
+		t.Fatal(err)
+	}
+	tr.BundleSigs = s.e.rootSigned(t, tr.Bundle, trust.NamespaceBundle)
+	s.e.chain[1] = tr
+	s.serveVersion(t, 1)
+	s.b = newLogBuilderAt(t, s.e, s.body(1), time.Now().Add(-30*time.Minute))
+	return s
+}
+
 // install logs the next directory version, signed by signers, and serves
 // it.
 func (s *resignScene) install(t *testing.T, mutate func(d *directory.Directory), signers ...int) {
@@ -475,7 +535,49 @@ func TestDirectoryResign(t *testing.T) {
 		s.change(t, 0)
 		export, ceremony := s.export(t), s.inForce()
 		s.serveVersion(t, 3) // the same admins and policy as version 4
-		s.refuses(t, resignArgs(export, ceremony), "the server serves trust bundle version 3", "behind, or withholds")
+		stderr := s.refuses(t, resignArgs(export, ceremony), "the server serves trust bundle version 3", "behind, or withholds")
+		if hex64RE.MatchString(stderr) {
+			t.Errorf("the refusal prints a SHA-256: %s", stderr)
+		}
+	})
+
+	t.Run("server_ahead_of_the_export_asks_for_a_new_one", func(t *testing.T) {
+		s := changedScene(t, 1)
+		export, ceremony := s.export(t), s.inForce()
+		s.change(t, 1, 1, 2) // a later ceremony, bundle version 4
+		stderr := s.refuses(t, resignArgs(export, ceremony), "the server serves trust bundle version 4", "the export's version 3",
+			"a newer trust bundle is installed", "Export the log again", "SHA-256 from the transcript of that ceremony")
+		if strings.Contains(stderr, "withholds") || hex64RE.MatchString(stderr) {
+			t.Errorf("the refusal blames the server or prints a SHA-256: %s", stderr)
+		}
+	})
+
+	t.Run("unreadable_export_is_not_a_verification_failure", func(t *testing.T) {
+		s := changedScene(t, 1)
+		// A file that is not there, and a directory, which opens and
+		// cannot be read.
+		for _, path := range []string{filepath.Join(t.TempDir(), "none.jsonl"), t.TempDir()} {
+			stderr := s.refuses(t, resignArgs(path, s.inForce()), "reading the export", path, "Nothing was signed or installed")
+			if strings.Contains(stderr, "does not verify") {
+				t.Errorf("%s: %s", path, stderr)
+			}
+		}
+	})
+
+	t.Run("config_that_pins_no_installation_names_the_export", func(t *testing.T) {
+		s := changedScene(t, 1)
+		id := s.e.cfg.InstallationID
+		s.e.cfg.InstallationID = ""
+		if _, err := saveConfig(s.e.cfg, true); err != nil {
+			t.Fatal(err)
+		}
+		stderr := s.refuses(t, resignArgs(s.export(t), s.inForce()), "the export's trust bundle version 3 names installation "+id,
+			"your saved config pins no installation ID", "certlease init --force")
+		for _, not := range []string{"another installation", "server's"} {
+			if strings.Contains(stderr, not) {
+				t.Errorf("stderr holds %q: %s", not, stderr)
+			}
+		}
 	})
 
 	t.Run("key_not_an_admin_refused", func(t *testing.T) {
@@ -522,35 +624,48 @@ func TestDirectoryResign(t *testing.T) {
 
 	t.Run("lowered_limit_refused_before_signing", func(t *testing.T) {
 		s := changedScene(t, 1)
-		// The successor of the bundle in force also lowers the user CA's
-		// max TTL below what role dev2 uses.
-		next := s.e.successorOf(t, s.e.chain[3], 1, 2)
-		p, err := trust.ParsePolicy(next.Policy)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for i := range p.CAProfiles {
-			if p.CAProfiles[i].Role == trust.RoleUser {
-				p.CAProfiles[i].MaxTTLSeconds = 1800
-			}
-		}
-		if next.Policy, err = p.Canonical(); err != nil {
-			t.Fatal(err)
-		}
-		next.PolicySigs = s.e.rootSigned(t, next.Policy, trust.NamespacePolicy)
-		b, err := trust.ParseBundle(next.Bundle)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b.PolicySHA256 = trust.SHA256Hex(next.Policy)
-		if next.Bundle, err = b.Canonical(); err != nil {
-			t.Fatal(err)
-		}
-		next.BundleSigs = s.e.rootSigned(t, next.Bundle, trust.NamespaceBundle)
-		s.e.chain[b.Version] = next
-		s.serveVersion(t, b.Version)
-		s.b.install(s.body(b.Version))
+		// The successor also lowers the limit below what role dev2 uses.
+		s.changeWith(t, lowerUserTTL, 1, 2)
 		s.refuses(t, resignArgs(s.export(t), s.inForce()), "exceeds the root-signed policy", "role dev2", "1800")
+	})
+
+	t.Run("lowered_limit_with_the_same_admins_is_not_nothing_to_resign", func(t *testing.T) {
+		// The base is signed by the quorum in force and exceeds its policy.
+		s := newResignScene(t)
+		s.install(t, versions(t)[0], 2)
+		s.changeWith(t, lowerUserTTL, 1, 0, 1, 2)
+		s.refuses(t, resignArgs(s.export(t), s.inForce()), "exceeds the root-signed policy", "an ordinary edit can bring it within", "1800")
+	})
+
+	t.Run("names_the_policy_the_base_was_installed_under", func(t *testing.T) {
+		// Version 2 was installed under policy 2, and policy 3 followed.
+		s := newResignScene(t)
+		v := versions(t)
+		s.install(t, v[0], 0)
+		s.change(t, 1, 1)
+		s.install(t, v[1], 1)
+		s.change(t, 1, 2)
+		out := accepts(t, resignArgs(s.export(t), s.inForce()))
+		requireHolds(t, out, "Directory version 2", "installed under policy version 2", "admin1 "+s.e.fps[1], "policy version 3 in force")
+		if doc, posts := s.e.installed(); posts != 1 || string(doc) != string(s.next(t)) {
+			t.Fatalf("%d posts, installed:\n%s", posts, doc)
+		}
+	})
+
+	t.Run("installation_id_comes_from_the_bundle", func(t *testing.T) {
+		s := newIDlessScene(t)
+		s.install(t, versions(t)[0], 0)
+		base, err := directory.Parse(s.last())
+		if err != nil || base.InstallationID != "" {
+			t.Fatalf("base: %v, %s", err, s.last())
+		}
+		s.changeWith(t, func(b *trust.Bundle, _ *trust.Policy) { b.InstallationID = s.e.cfg.InstallationID }, 1, 1, 2)
+		accepts(t, resignArgs(s.export(t), s.inForce()))
+		// next is the base with the bundle's ID and every list unchanged.
+		doc, posts := s.e.installed()
+		if d, err := directory.Parse(doc); err != nil || posts != 1 || d.InstallationID != s.e.cfg.InstallationID || string(doc) != string(s.next(t)) {
+			t.Fatalf("%v, %d posts, installed:\n%s", err, posts, doc)
+		}
 	})
 
 	t.Run("refusal_reads_no_host_status", func(t *testing.T) {
@@ -775,7 +890,8 @@ func TestDirectoryResign(t *testing.T) {
 			if code != 1 {
 				t.Fatalf("%v: exit %d, stderr %q", args, code, stderr)
 			}
-			requireHolds(t, stderr, "Make a new export", "certlease-signer export-log")
+			requireHolds(t, stderr, "Make a new export", "certlease-signer export-log",
+				"can be this same re-sign, installed by another admin", "there is nothing to re-sign")
 			for _, not := range []string{"re-run this command", "re-run the command that produced it"} {
 				if strings.Contains(stderr, not) {
 					t.Errorf("%v: stderr holds %q: %s", args, not, stderr)
