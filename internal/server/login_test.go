@@ -422,6 +422,28 @@ func TestLoginOptionsApprovalRole(t *testing.T) {
 	})
 }
 
+// TestAccountApprovalRole (04-08): the account page lists the roles a plain
+// login can use, and a role that needs approvals is not one.
+func TestAccountApprovalRole(t *testing.T) {
+	e := newSignInEnv(t, highSignInLimits)
+	e.install(t, func(d *directory.Directory) {
+		// alice holds dev (7200 s) and prod (3600 s), which needs one
+		// approval.
+		d.Groups = append(d.Groups, directory.Group{Name: "approvers", Members: []string{"bob"}})
+		grantRole("prod", "alice", 3600)(d)
+		for i := range d.Roles {
+			if d.Roles[i].Name == "prod" {
+				d.Roles[i].Approvals, d.Roles[i].Approvers = 1, "approvers"
+			}
+		}
+	})
+	cookie := e.signIn(t, "alice", e.alice)
+	text := e.requireAccount(t, "alice", cookie, "<td>dev</td><td><code>role:dev</code></td><td>7200 s (2h0m0s)</td>")
+	if strings.Contains(text, "<td>prod</td>") || strings.Contains(text, "role:prod") {
+		t.Fatalf("the account page lists the role that needs approvals:\n%s", text)
+	}
+}
+
 // TestLoginBegin: begin stores a pending login only for a well-formed
 // request without evidence, of an active user, within ±120 s of the
 // server's clock, with PKCE S256, a 43-character challenge and state and

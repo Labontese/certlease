@@ -273,6 +273,17 @@ func TestValidate(t *testing.T) {
 		roleProd(d).Approvals = 4
 		refused(t, d, "approvals 4 is above")
 	})
+	t.Run("approvals_max_is_three", func(t *testing.T) {
+		// The numbers themselves: a request has room for the requester's
+		// assertion and three more.
+		d := approvalsFixture(t)
+		roleProd(d).Approvals = 3
+		if err := d.Validate(); err != nil {
+			t.Fatalf("Validate with 3 approvals = %v, want nil", err)
+		}
+		roleProd(d).Approvals = 4
+		refused(t, d, "approvals 4 is above 3")
+	})
 	t.Run("approvers_without_approvals_refused", func(t *testing.T) {
 		d := approvalsFixture(t)
 		roundTrip(t, d)
@@ -561,14 +572,26 @@ func TestAuthorize(t *testing.T) {
 			t.Fatalf("Authorize(%s, %q) = %+v, %v; want %+v", user, roles, g, err, want)
 		}
 	}
+	// One approval is already approval: both gate leaves run with 1 as well
+	// as with the fixture's 2, and put the fixture's number back.
+	counts := []uint32{1, 2}
+	fixed := prod.Approvals
 	t.Run("approval_role_not_implicit", func(t *testing.T) {
-		requireGrant(t, ad, "alice", nil, opsOnly)
+		defer func() { prod.Approvals = fixed }()
+		for _, n := range counts {
+			prod.Approvals = n
+			requireGrant(t, ad, "alice", nil, opsOnly)
+		}
 	})
 	t.Run("approval_role_explicit_refused", func(t *testing.T) {
-		for _, roles := range [][]string{{"prod"}, {"ops", "prod"}, {"prod", "ops"}} {
-			g, err := ad.Authorize("alice", roles)
-			if !errors.Is(err, ErrApprovalRequired) || !errors.Is(err, ErrRoleNotGranted) || len(g.Roles) != 0 || len(g.Principals) != 0 {
-				t.Fatalf("Authorize(alice, %q) = %+v, %v; want ErrApprovalRequired and nothing granted", roles, g, err)
+		defer func() { prod.Approvals = fixed }()
+		for _, n := range counts {
+			prod.Approvals = n
+			for _, roles := range [][]string{{"prod"}, {"ops", "prod"}, {"prod", "ops"}} {
+				g, err := ad.Authorize("alice", roles)
+				if !errors.Is(err, ErrApprovalRequired) || !errors.Is(err, ErrRoleNotGranted) || len(g.Roles) != 0 || len(g.Principals) != 0 {
+					t.Fatalf("%d approvals: Authorize(alice, %q) = %+v, %v; want ErrApprovalRequired and nothing granted", n, roles, g, err)
+				}
 			}
 		}
 		// A role the user does not hold is only that, approvals or not.
