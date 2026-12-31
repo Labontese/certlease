@@ -325,7 +325,7 @@ Plans:
   4. Agents and the CLI verify signed checkpoints with consistency proofs and raise an alert if the log ever shrinks or forks (e.g. a DB admin rewriting history); the UI audit browser shows each entry with its inclusion proof.
   5. Admin can issue, revoke and manage roles and policy from the UI with CLI parity, and sees convergence for the current KRL, CA set and policy (e.g. "KRL applied on 47/48 hosts").
 
-**Plans:** 1/5 wave-1 plans executed; the plans of the later waves are not written yet.
+**Plans:** 2/5 wave-1 plans executed; the plans of the later waves are not written yet.
 
 Plans:
 
@@ -384,6 +384,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Trust Core | 21/21 | In Progress|  |
 | 2. Passkey Login MVP | 14/14 | Complete    | 2026-10-23 |
 | 3. Linux Agent and Revocation | 46/48 | In Progress | - |
-| 4. Insider Resistance and Web UI | 1/TBD | In Progress | - |
+| 4. Insider Resistance and Web UI | 2/TBD | In Progress | - |
 | 5. Visibility and Cross-Platform Agents | 0/TBD | Not started | - |
 | 6. Hardening and Release | 0/TBD | Not started | - |
