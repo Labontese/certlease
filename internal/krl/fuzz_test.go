@@ -19,11 +19,12 @@ const maxFuzzSerials = 1 << 16
 // FuzzParseKRL (T-03-15, T-03-204): Parse never panics; every error wraps
 // ErrMalformed or ErrTooLarge; and whatever parses and holds only the
 // types Encode writes (no fingerprint section, at most maxFuzzSerials
-// serials) re-encodes to bytes that parse to the same content. Seeds: both
-// golden vectors, and (from testdata/fuzz/FuzzParseKRL) the bitmap-bearing
-// KRL that TestOracleReverse has ssh-keygen -k write.
+// serials) re-encodes to bytes that parse to the same content. Seeds: the
+// golden vectors, the one with a statement included (04-07b), and (from
+// testdata/fuzz/FuzzParseKRL) the bitmap-bearing KRL that TestOracleReverse
+// has ssh-keygen -k write.
 func FuzzParseKRL(f *testing.F) {
-	for _, name := range []string{"krl_serials_v1.hex", "krl_full_v1.hex"} {
+	for _, name := range []string{"krl_serials_v1.hex", "krl_full_v1.hex", "krl_installed_v1.hex"} {
 		raw, err := os.ReadFile(vectorPath(name)) //nolint:gosec // G304: fixed test vector path
 		if err != nil {
 			f.Fatal(err)

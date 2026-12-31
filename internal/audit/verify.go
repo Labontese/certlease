@@ -163,6 +163,12 @@ type Report struct {
 	// LastKRL is the last krl_publish entry's KRL version, nil when the
 	// log has none.
 	LastKRL *PublishedKRL
+	// LastKRLStatement is what the last KRL states is installed (04-07b),
+	// nil when it states nothing or the log publishes none.
+	// LastKRLStatesInstalled is whether it names the directory installed at
+	// the end of the log, version 0 when none is.
+	LastKRLStatement       *krl.Installed
+	LastKRLStatesInstalled bool
 	// Bundle is the trust bundle in force at the end of the log.
 	Bundle *trust.Bundle
 	// LastTimeMicros is the last entry's leaf time (03-14c, F10).
@@ -1537,6 +1543,9 @@ func claimed(msg []byte) (tlog.Checkpoint, bool) {
 //     put between the serial and the entry time). The entry time itself
 //     is not compared with CreatedAt: the signer raises it to the previous
 //     leaf's time after a clock step back
+//   - the KRL of every krl_publish entry states nothing, or the trust
+//     bundle of the last bundle_install entry and the directory of the last
+//     directory_install entry before it (04-07b, verifyKRLPublish)
 //   - the RFC 6962 root recomputed from the leaf bytes alone equals the
 //     root of the checkpoint, the checkpoint covers exactly n entries, and
 //     it is signed by the log key the size rule picks (03-13b): the key of
@@ -1843,7 +1852,7 @@ func Verify(r io.Reader, opts Options) (*Report, error) {
 			if err != nil {
 				return nil, fmt.Errorf("audit: entry %d (%s): %w", want, leaf.Kind, err)
 			}
-			if err := verifyKRLPublish(want, body, leaf.TimeMicros, &trustState, revs); err != nil {
+			if err := verifyKRLPublish(want, body, leaf.TimeMicros, &trustState, &dirState, revs); err != nil {
 				return nil, fmt.Errorf("audit: entry %d (%s): %w", want, leaf.Kind, err)
 			}
 			pendingNegatives = 0
@@ -2043,6 +2052,10 @@ func Verify(r io.Reader, opts Options) (*Report, error) {
 	rep.Revocations, rep.RevokedEntries, rep.KRLPublishes, rep.KRLVersion = revs.revokes, revs.revokedEntries, revs.publishes, revs.krlVersion
 	rep.PendingNegativeProbes = pendingNegatives
 	rep.Recoveries, rep.LastKRL, rep.Bundle = revs.recoveries, revs.lastKRL, trustState.bundle
+	rep.LastKRLStatement = revs.lastStated
+	installed := krl.NewInstalled(trustState.canonical, dirState.version, dirState.raw)
+	rep.LastKRLStatesInstalled = revs.lastStated != nil && revs.lastStated.DirectoryVersion == installed.DirectoryVersion &&
+		revs.lastStated.DirectorySHA256 == installed.DirectorySHA256
 	rep.LastTimeMicros = lastTime
 	return rep, nil
 }

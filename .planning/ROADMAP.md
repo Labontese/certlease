@@ -325,13 +325,14 @@ Plans:
   4. Agents and the CLI verify signed checkpoints with consistency proofs and raise an alert if the log ever shrinks or forks (e.g. a DB admin rewriting history); the UI audit browser shows each entry with its inclusion proof.
   5. Admin can issue, revoke and manage roles and policy from the UI with CLI parity, and sees convergence for the current KRL, CA set and policy (e.g. "KRL applied on 47/48 hosts").
 
-**Plans:** 1/4 wave-1 plans executed; the plans of the later waves are not written yet.
+**Plans:** 1/5 wave-1 plans executed; the plans of the later waves are not written yet.
 
 Plans:
 
 - [x] 04-01-PLAN.md — The threat matrix and its signer-level test harness, written before anything is built (#199)
 - [ ] 04-02-PLAN.md — The proof core for VIS-02: inclusion and consistency proofs over the audit log, and one shared rule that picks the log key for a checkpoint (planned)
 - [ ] 04-07-PLAN.md — Recovery of the directory after an admin-set or quorum change: `certlease directory resign` (in five slices; R1 and R0 merged in #198, R2 in #200, R3 with this entry; R4 follows)
+- [ ] 04-07b-PLAN.md — Hosts take exactly the directory the signer states is installed: the statement in the signed KRL, checked by audit verify, used by hosts and by the CLI (in five slices; S1 with this entry; S2, S3a, S3b and S4 follow)
 - [x] 04-08-PLAN.md — The data model for two-person approval per role, and the classifier that tells a widening directory change from a narrowing one (in two slices; both slices, C2 with this entry)
 
 **UI hint**: yes

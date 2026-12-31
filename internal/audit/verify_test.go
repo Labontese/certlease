@@ -3009,7 +3009,7 @@ func TestVerifyKRLPublishBeyondRowRange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := verifyKRLPublish(l.Index, pb, l.TimeMicros, &a, rs); err != nil {
+		if err := verifyKRLPublish(l.Index, pb, l.TimeMicros, &a, &directoryInForce{}, rs); err != nil {
 			t.Fatalf("%d years on: verifyKRLPublish of the signer's KRL: %v", years, err)
 		}
 	}
