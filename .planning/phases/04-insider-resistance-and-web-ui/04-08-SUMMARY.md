@@ -3,22 +3,21 @@ phase: 04-insider-resistance-and-web-ui
 plan: 08
 subsystem: directory-approvals
 tags: [directory, roles, approvals, authorize, signer, audit-verify, threat-matrix]
-status: partial
+status: complete
 requires: []
-provides: [Role.Approvals and Role.Approvers in the directory, directory.MaxRoleApprovals, directory.ErrApprovalRequired, the fail-closed Authorize, test/vectors/directory_approvals_v1.json]
-affects: [04-08 C2, 04-09, 04-13]
+provides: [Role.Approvals and Role.Approvers in the directory, directory.MaxRoleApprovals, directory.ErrApprovalRequired, the fail-closed Authorize, test/vectors/directory_approvals_v1.json, directory.Classify]
+affects: [04-09, 04-13]
 requirements-completed: []
 actuals:
-  tasks: 1         # C1 of 2 (C2 follows)
-  commits: 6       # 5 measured by git rev-list --count 4666925..HEAD before the last record commit, plus it
-plan_head_before: 4666925f1c69c6dc3cc9298856fbc8153cfdad87
-plan_head_after: 8bcf622267317f898772b470e510164b14c32ffd    # the commit the last record commit sits on
+  tasks: 2         # C1 and C2
+  commits: 6       # C2, MEASURED: git rev-list --count e72438e..HEAD with the record commit, the plan correction included (C1: 6 on 4666925, squashed by #202)
+plan_head_before: e72438e7f6a23637a1cec988b2f9df97f8d44626   # C2's base
+plan_head_after: 1d54886794ac21bc294c56ea708805d38d74db0b    # the commit the last record commit sits on
 ---
 
 # Phase 04 Plan 08: approvals per role and the change classifier, Summary
 
-The plan runs in two slices, C1 then C2. This file holds C1; C2 (`Classify`) follows, so the plan stays
-`partial`. `requirements-completed` stays empty.
+The plan ran in two slices, C1 then C2, with one section each below. `requirements-completed` stays empty.
 
 ## C1: role approvals and approvers
 
@@ -111,3 +110,102 @@ internal/server, and the same lint over those three, 0 issues. The full `./...` 
 
 **UNVERIFIED.** How a directory that sets the fields behaves across older binaries (they refuse unknown
 fields when parsing; none exists yet, and no command writes the fields).
+
+## C2: the change classifier
+
+Base: `e72438e7f6a23637a1cec988b2f9df97f8d44626`. Branch `p04/08-c2-classify`.
+
+**What changed.** internal/directory/classify.go is new. Nothing calls it yet; 04-09 is its first caller.
+No existing test, golden or vector changed; fuzz_test.go gains `FuzzClassify`.
+
+**Signature.**
+
+```go
+func Classify(old, next *Directory) (widening, narrowing []string)
+```
+
+Both lists are sorted. `old` nil means genesis. It writes neither directory. An empty widening list means
+`next` grants nothing that `old` did not.
+
+**Reason format**, one line per changed object and field (`X`, `A`, `P`, `E`, `U`, `G`, `R` are names,
+`a` and `b` values, `D` a credential ID's SHA-256, `K` a key as `type SHA256:fingerprint`):
+
+| Object | Reasons |
+|---|---|
+| user | `user X: added`, `removed`, `status a -> b`, `credential id-sha256=D added`, `removed`, `changed` |
+| group | `group X: member U added`, `removed` |
+| role | `role X: added`, `removed`, `principal P added`, `removed`, `extension E added`, `removed`, `user U added`, `removed`, `group G added`, `removed`, `max_ttl_seconds raised a -> b`, `lowered a -> b`, `approvals raised a -> b`, `lowered a -> b`, `approvers changed a -> b` |
+| host group | `host_group X account A: added`, `removed`, `role R added`, `removed` |
+| host | `host X: added`, `removed`, `status a -> b`, `host_group a -> b`, `key K added`, `removed`, `principal P added`, `removed` |
+| machine | `machine X: added`, `removed`, `status a -> b`, `key changed K -> K`, `role R added`, `removed`, `max_ttl_seconds raised a -> b`, `lowered a -> b`, `resulting max TTL raised a -> b` |
+| installation ID | `installation_id: changed a -> b`, `installation_id: cleared a` |
+
+The lists are the verdict; the texts are for people. A caller should test whether `widening` is empty (a
+mixed change fills both lists) and not parse the lines.
+
+**Rules as built**, beyond the plan's list:
+- An empty group, or a host group without accounts, added or removed is neutral: neither grants anything.
+- A machine's resulting TTL going down has no reason of its own; the change that lowered it has one.
+- The verdict is conservative: a member added to a group that no role names is a widening, and so is a
+  short role added to a machine, whose certificate may gain principals while its lifetime gets shorter.
+
+**Tests** (internal/directory/classify_test.go): `TestClassify` (44 leaves, each rule with its reverse),
+`TestClassifySound` (62 mutations), `TestClassifyNarrowingOnly` (25), `TestClassifyCompound` (6,000
+fixed-seed sequences: 3,887 pass `Validate`, 1,201 of those change something with an empty widening list),
+`TestClassifyFieldCoverage` (every directory type; it also changes each field and checks the verdict) and
+`FuzzClassify`.
+
+The oracle in the test asks `Authorize` (one role at a time; a role with approvals on a copy with its
+approvals cleared), `Credential`, `MachineGrant`, `AccountPrincipals` and `HostPrincipals`. `Classify`
+calls none of them.
+
+**RED and GREEN.** RED (9c72faf, a stub that answers `unclassified` in both lists) failed on assertions
+in all five tests: every `TestClassify` and `TestClassifyNarrowingOnly` leaf, the unchanged-directory
+control of `TestClassifySound` (its mutations pass against a stub that always reports a widening),
+`TestClassifyCompound` on its floor, and `TestClassifyFieldCoverage` for every type but `Credential`. GREEN
+on ff09a2e, which edits no test. ee62c90 adds two leaves for behaviour ff09a2e already has, so they pass
+on it; mutant 6 shows they fail without it. 1d54886 changes a doc comment.
+
+**Verify.** vet and gofmt clean; the five tests with `-race` exit 0; `FuzzClassify` 60 s, no failure and
+no corpus file; golangci-lint v2.14.0 for linux, windows and darwin on internal/directory, 0 issues.
+`go test -race -count=1` also passes on internal/directory and on every package that imports it: wire, audit,
+the six under internal/agent, signer, server, cmd/certlease and cmd/certlease-agent. The full `./...` suite
+is left to CI.
+
+**Mutants** (single lines in classify.go, never committed; its sha256 equal before and after; each of the
+six also failed `TestClassifySound` and `TestClassifyCompound`):
+1. Added role principals not reported: `--- FAIL: TestClassify/role_principal_added_widens`.
+2. The role TTL comparison inverted: `--- FAIL: TestClassify/role_ttl_raised_widens`.
+3. A changed credential reported as narrowing only: `--- FAIL: TestClassify/credential_changed_both`.
+4. Lowered approvals not reported: `--- FAIL: TestClassify/approvals_lowered_widens`.
+5. A host-group move reported as narrowing only: `--- FAIL: TestClassify/host_group_move_both`.
+6. The machine's resulting TTL not compared:
+   `--- FAIL: TestClassify/machine_role_removed_raises_ttl_both`; with ee62c90 also
+   `--- FAIL: TestClassify/machine_role_deleted_raises_ttl_both` and
+   `--- FAIL: TestClassify/approvals_set_off_machine_raises_ttl_both`.
+
+**Deviations from the plan.**
+- The plan's first rules called a role removed from a machine a narrowing only. That was unsound: a machine
+  gets all its roles at once and the smallest TTL among them and itself, so removing a short role can raise
+  the TTL it has for the roles it keeps (3600 s own, roles of 3600 and 60: from 60 to 3600). It was found before
+  the build, the plan was corrected on 2026-12-31 (f98e6f6), and the slice is built to the corrected rules.
+- About 250 lines of code and 1,300 of tests, above the plan's estimate of 650 to 1,000 changed lines. The
+  tests were not trimmed.
+- More leaves and mutations than the plan names.
+
+**Notes for 04-09.**
+- The verdict is about what the two documents grant. It says nothing about state the signer or a host keeps
+  from earlier versions, nor about a grant an earlier version already states that the signer or a host was
+  holding back.
+- A reduction, or a change of version only, can end such a holding back. Examples: a machine or host key held
+  after a certificate revoke (`cert.MachineCertHeld` and the hold in internal/cert/hostrecent.go); an
+  installed directory that the policy in force no longer authorizes; two host entries that match one host;
+  the break-glass block withheld while the account is mapped. The grants themselves were stated by an earlier
+  version. 04-09 decides whether any of these must wait.
+- When removing a role would raise a machine's resulting TTL (as in an urgent removal of a short role), the
+  change is a narrowing only if the machine's own TTL is lowered enough in the same change, or the machine
+  is disabled.
+
+**UNVERIFIED.** Compound changes that need a shape the built directory lacks (`TestClassifyCompound` and
+`FuzzClassify` edit that one directory). How often the verdict calls a harmless change a widening on real
+directories: seen only once 04-09 uses it.

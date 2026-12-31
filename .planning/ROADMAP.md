@@ -332,7 +332,7 @@ Plans:
 - [x] 04-01-PLAN.md — The threat matrix and its signer-level test harness, written before anything is built (#199)
 - [ ] 04-02-PLAN.md — The proof core for VIS-02: inclusion and consistency proofs over the audit log, and one shared rule that picks the log key for a checkpoint (planned)
 - [ ] 04-07-PLAN.md — Recovery of the directory after an admin-set or quorum change: `certlease directory resign` (in five slices; R1 and R0 merged in #198, R2 in #200, R3 with this entry; R4 follows)
-- [ ] 04-08-PLAN.md — The data model for two-person approval per role, and the classifier that tells a widening directory change from a narrowing one (in two slices; C1 with this entry, C2 follows)
+- [x] 04-08-PLAN.md — The data model for two-person approval per role, and the classifier that tells a widening directory change from a narrowing one (in two slices; both slices, C2 with this entry)
 
 **UI hint**: yes
 **Research**: Standard patterns. Formalise the policy/quorum model and write threat-model tests (malicious admin, compromised server) before building.
