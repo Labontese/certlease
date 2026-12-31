@@ -25,8 +25,10 @@ import (
 // whatever raised it: removing a short role can do that. The version, prev
 // and a first installation ID are neither.
 //
-// The verdict is about content. It says nothing about state the signer or a
-// host keeps from earlier versions.
+// The verdict is about what the two documents grant. It says nothing about
+// state the signer or a host keeps from earlier versions, nor about a grant
+// an earlier version already states that the signer or a host was holding
+// back.
 func Classify(old, next *Directory) (widening, narrowing []string) {
 	if old == nil {
 		old = &Directory{}
