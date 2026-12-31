@@ -464,7 +464,9 @@ func removeMachineRole(d *Directory, lower bool, ok func(m *Machine) bool) []fun
 // classifyMutations is the mutation set: every rule of Classify, both ways.
 func classifyMutations(t testing.TB) []mutation {
 	t.Helper()
-	newUser := User{Name: "eve", Status: StatusActive, Credentials: []Credential{credential(t, 0xc0, 0xc1)}}
+	// Values only: each use of a mutation builds its own slices, so that no
+	// later edit of one directory reaches another.
+	eveCredential := credential(t, 0xc0, 0xc1)
 	newCredential := credential(t, 0xc8, 0xc9)
 	otherSPKI := credential(t, 0xd0, 0xd1).SPKI
 	hostKey, newHostKey, machineKey := entryKey(t, 0xe0), entryKey(t, 0xe1), entryKey(t, 0xe2)
@@ -528,7 +530,9 @@ func classifyMutations(t testing.TB) []mutation {
 
 	return []mutation{
 		gain("user_added", func(d *Directory) []func() {
-			return once(slices.Contains(userNames(d), newUser.Name), func() { d.Users = append(d.Users, newUser) })
+			return once(slices.Contains(userNames(d), "eve"), func() {
+				d.Users = append(d.Users, User{Name: "eve", Status: StatusActive, Credentials: []Credential{eveCredential}})
+			})
 		}),
 		narrow("user_removed", func(d *Directory) []func() {
 			return where(ptrs(d.Users), every, func(u *User) {
