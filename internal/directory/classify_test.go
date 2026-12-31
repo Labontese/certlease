@@ -1,6 +1,10 @@
 package directory
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +19,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/webauthn"
 )
 
 const otherInstallationID = "0f0e0d0c0b0a09080706050403020100"
@@ -403,6 +408,12 @@ func userCredentials(d *Directory) []*Credential {
 	return out
 }
 
+// objects counts what d holds by name or ID.
+func objects(d *Directory) int {
+	return len(d.Users) + len(userCredentials(d)) + len(d.Groups) + len(d.Roles) +
+		len(d.HostGroups) + len(accountMaps(d)) + len(d.Hosts) + len(d.Machines)
+}
+
 // ownTTL is what a machine's own max TTL has to be for a change of its roles
 // not to lengthen its certificates.
 func ownTTL(d *Directory, m *Machine) uint64 {
@@ -786,6 +797,62 @@ func everyApplication(t *testing.T, bases map[string]*Directory, m mutation, f f
 	}
 }
 
+// TestClassifyMutationSet (04-08): using the mutation set does not change
+// what it inserts. Every edit that adds an object is applied, then every edit
+// of every mutation to the result, and the first edit must yield what it did
+// before. A shared slice would let one sequence spoil the next.
+func TestClassifyMutationSet(t *testing.T) {
+	base := classifyBase(t)
+	all := classifyMutations(t)
+	made := func(m mutation, i int) *Directory {
+		d := cloneDirectory(t, base)
+		m.apply(d, i)
+		return d
+	}
+	text := func(d *Directory) string {
+		data, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	type insert struct {
+		m    mutation
+		i    int
+		want string
+	}
+	var inserts []insert
+	var inserting []string
+	for _, m := range all {
+		for i := range len(m.edits(cloneDirectory(t, base))) {
+			if d := made(m, i); objects(d) > objects(base) {
+				inserts = append(inserts, insert{m, i, text(d)})
+				inserting = append(inserting, m.name)
+			}
+		}
+	}
+	wantInserting := []string{"user_added", "credential_added", "group_added", "role_added", "host_group_added",
+		"empty_host_group_added", "account_added", "host_added", "machine_added"}
+	if got := slices.Compact(inserting); !slices.Equal(got, wantInserting) {
+		t.Fatalf("control: mutations that add an object = %q, want %q", got, wantInserting)
+	}
+	for _, in := range inserts {
+		for _, m := range all {
+			for j := range len(m.edits(made(in.m, in.i))) {
+				m.apply(made(in.m, in.i), j)
+				if text(made(in.m, in.i)) != in.want {
+					t.Fatalf("%s edit %d yields another directory after %s edit %d was applied to it", in.m.name, in.i, m.name, j)
+				}
+			}
+		}
+	}
+	for _, in := range inserts {
+		if text(made(in.m, in.i)) != in.want {
+			t.Errorf("%s edit %d yields another directory after the set was used", in.m.name, in.i)
+		}
+	}
+}
+
 // TestClassifySound (04-08): every single mutation of the set, everywhere it
 // applies to the three vectors and classifyBase, is either reported as a
 // widening or grants nothing new by the oracle.
@@ -914,6 +981,14 @@ func TestClassify(t *testing.T) {
 	alice := userNamed(base, "alice")
 	credA, credB := idDigest(alice.Credentials[0].ID), idDigest(alice.Credentials[1].ID)
 	newKey, backupKey := entryKey(t, 0xe0), base.Machines[0].Key
+	p256, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p256SPKI, err := x509.MarshalPKIXPublicKey(&p256.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
 	machine := func(d *Directory, name string) *Machine {
 		m, ok := d.MachineByName(name)
 		if !ok {
@@ -953,8 +1028,20 @@ func TestClassify(t *testing.T) {
 			reverse: widen("user alice: credential id-sha256=" + credB + " added")},
 		{name: "credential_changed_both",
 			edit:    func(d *Directory) { userNamed(d, "alice").Credentials[0].SPKI = added.SPKI },
-			forward: both("user alice: credential id-sha256=" + credA + " changed"),
-			reverse: both("user alice: credential id-sha256=" + credA + " changed")},
+			forward: both("user alice: credential id-sha256=" + credA + " changed spki"),
+			reverse: both("user alice: credential id-sha256=" + credA + " changed spki")},
+		{name: "credential_flag_alone_both",
+			edit:    func(d *Directory) { userNamed(d, "alice").Credentials[0].BackedUp = true },
+			forward: both("user alice: credential id-sha256=" + credA + " changed backed_up"),
+			reverse: both("user alice: credential id-sha256=" + credA + " changed backed_up")},
+		{name: "credential_fields_named_in_order_both",
+			edit: func(d *Directory) {
+				c := &userNamed(d, "alice").Credentials[0]
+				c.Alg, c.SPKI = webauthn.AlgES256, base64.StdEncoding.EncodeToString(p256SPKI)
+				c.BackupEligible, c.BackedUp = true, true
+			},
+			forward: both("user alice: credential id-sha256=" + credA + " changed alg, spki, backup_eligible, backed_up"),
+			reverse: both("user alice: credential id-sha256=" + credA + " changed alg, spki, backup_eligible, backed_up")},
 		{name: "group_member_added_widens",
 			edit:    func(d *Directory) { d.Groups[0].Members = []string{"alice", "bob", "carol"} },
 			forward: widen("group approvers: member alice added"), reverse: narrows("group approvers: member alice removed")},
