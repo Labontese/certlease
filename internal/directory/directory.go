@@ -37,6 +37,10 @@ const (
 	MaxRolePrincipals = 32
 	// MinRoleTTLSeconds is the shortest role max TTL.
 	MinRoleTTLSeconds = 60
+	// MaxRoleApprovals bounds the approvals a role may require (04-08):
+	// with the requester's own assertion, that many approvers' assertions
+	// fit the evidence of one request (wire.MaxEvidence).
+	MaxRoleApprovals = 3
 	// maxCredentialID is the longest credential ID (W3C WebAuthn: 1023).
 	maxCredentialID = 1023
 )
@@ -56,6 +60,10 @@ var (
 	ErrUnknownUser    = errors.New("directory: unknown user")
 	ErrUserDisabled   = errors.New("directory: user disabled")
 	ErrRoleNotGranted = errors.New("directory: role not granted to the user")
+	// ErrApprovalRequired refuses a role that requires approvals to a plain
+	// login (04-08). It wraps ErrRoleNotGranted: whoever handles that
+	// refusal handles this one.
+	ErrApprovalRequired = fmt.Errorf("%w: the role requires approval", ErrRoleNotGranted)
 )
 
 // Directory is one version of the directory document. Every list is
@@ -105,7 +113,8 @@ type Group struct {
 }
 
 // Role maps users and groups to principals, with its own max TTL and the
-// extensions a certificate under it may request.
+// extensions a certificate under it may request, and says whether using it
+// takes other people's approval.
 type Role struct {
 	Name          string   `json:"name"`
 	Principals    []string `json:"principals"`
@@ -113,6 +122,14 @@ type Role struct {
 	Extensions    []string `json:"extensions"`
 	Users         []string `json:"users"`
 	Groups        []string `json:"groups"`
+	// Approvals is how many approvers must approve a use of the role
+	// (04-08): 0 (none) to MaxRoleApprovals. Approvers names the group they
+	// come from, set exactly when Approvals is above 0. Both are the last
+	// fields and omitempty, so a role without approvals keeps its exact
+	// bytes. A role with approvals is refused to every plain login
+	// (Authorize) and to machines (Validate).
+	Approvals uint32 `json:"approvals,omitempty"`
+	Approvers string `json:"approvers,omitempty"`
 }
 
 // HostGroup maps each local account of a set of hosts to the roles whose
@@ -227,7 +244,10 @@ func sortedStrings(s []string) []string {
 // documentation and the 02-01 plan): version and chain fields, name
 // grammars, credentials (strict encodings, supported algorithm, a key that
 // parses for it, IDs unique across the document), role principals and
-// TTLs, sorted duplicate-free non-null lists, references that resolve, a
+// TTLs, at most MaxRoleApprovals approvals per role, set together with an
+// approver group and only so (04-08; the group's size is not checked, so
+// removing an approver always validates), sorted duplicate-free non-null
+// lists, references that resolve, a
 // credential for every active user, per-user role and principal bounds,
 // the installation ID's form, and the host and machine entries
 // (validateHosts, validateMachines).
@@ -326,6 +346,16 @@ func (d *Directory) Validate() error {
 		}
 		if err := checkRefs("role "+r.Name+" groups", r.Groups, func(n string) bool { return groups[n] != nil }); err != nil {
 			return err
+		}
+		switch {
+		case r.Approvals > MaxRoleApprovals:
+			return fmt.Errorf("%w: role %s: approvals %d is above %d", ErrInvalid, r.Name, r.Approvals, MaxRoleApprovals)
+		case r.Approvals == 0 && r.Approvers != "":
+			return fmt.Errorf("%w: role %s: approvers needs approvals of 1 or more", ErrInvalid, r.Name)
+		case r.Approvals > 0 && r.Approvers == "":
+			return fmt.Errorf("%w: role %s: approvals %d needs approvers, the name of a group", ErrInvalid, r.Name, r.Approvals)
+		case r.Approvers != "" && groups[r.Approvers] == nil:
+			return fmt.Errorf("%w: role %s: approvers: unknown group %q", ErrInvalid, r.Name, r.Approvers)
 		}
 		roles[r.Name] = r
 	}

@@ -147,14 +147,21 @@ func groupText(g Group) string {
 	return fmt.Sprintf("%s members=[%s]", g.Name, strings.Join(g.Members, " "))
 }
 
+// roleText is a role as Diff shows it. The approval fields are shown only
+// when the role requires approvals (04-08), so the line of any other role
+// is what it was before they existed.
 func roleText(r Role) string {
 	exts := make([]string, len(r.Extensions))
 	for i, e := range r.Extensions {
 		exts[i] = displayText(e)
 	}
-	return fmt.Sprintf("%s principals=[%s] max_ttl_seconds=%d extensions=[%s] users=[%s] groups=[%s]",
+	text := fmt.Sprintf("%s principals=[%s] max_ttl_seconds=%d extensions=[%s] users=[%s] groups=[%s]",
 		r.Name, strings.Join(r.Principals, " "), r.MaxTTLSeconds, strings.Join(exts, " "),
 		strings.Join(r.Users, " "), strings.Join(r.Groups, " "))
+	if r.Approvals > 0 {
+		text += fmt.Sprintf(" approvals=%d approvers=%s", r.Approvals, r.Approvers)
+	}
+	return text
 }
 
 // displayText is s as Diff prints free text (a role's extensions, the one

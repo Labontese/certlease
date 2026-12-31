@@ -23,6 +23,12 @@ type Grant struct {
 // or all of them when roles is empty. An unknown user is ErrUnknownUser, a
 // disabled one ErrUserDisabled, a requested role the user does not hold
 // (or a user holding no role) ErrRoleNotGranted.
+//
+// It is the grant of a plain login, so it fails closed on a role that
+// requires approvals (04-08): all roles leaves it out, and asking for it is
+// ErrApprovalRequired, which wraps ErrRoleNotGranted. A user whose roles
+// all require approvals holds no role here. The signer and audit verify
+// both use this function.
 func (d *Directory) Authorize(user string, roles []string) (Grant, error) {
 	idx := slices.IndexFunc(d.Users, func(u User) bool { return u.Name == user })
 	if idx < 0 {
@@ -35,18 +41,23 @@ func (d *Directory) Authorize(user string, roles []string) (Grant, error) {
 	if err != nil {
 		return Grant{}, err
 	}
-	selected := effective
+	var selected []string
 	if len(roles) > 0 {
 		selected = make([]string, 0, len(roles))
 		for _, r := range roles {
 			if !slices.Contains(effective, r) {
 				return Grant{}, fmt.Errorf("%w: %q", ErrRoleNotGranted, r)
 			}
+			if d.needsApproval(r) {
+				return Grant{}, fmt.Errorf("%w: %q", ErrApprovalRequired, r)
+			}
 			if !slices.Contains(selected, r) {
 				selected = append(selected, r)
 			}
 		}
 		slices.Sort(selected)
+	} else {
+		selected = slices.DeleteFunc(effective, d.needsApproval) // effective is ours
 	}
 	if len(selected) == 0 {
 		return Grant{}, fmt.Errorf("%w: the user holds no role", ErrRoleNotGranted)
@@ -68,6 +79,11 @@ func (d *Directory) Authorize(user string, roles []string) (Grant, error) {
 	g.Principals = sortedKeys(principals)
 	g.Extensions = sortedKeys(extensions)
 	return g, nil
+}
+
+// needsApproval reports whether the role name requires approvals.
+func (d *Directory) needsApproval(name string) bool {
+	return slices.ContainsFunc(d.Roles, func(r Role) bool { return r.Name == name && r.Approvals > 0 })
 }
 
 // MachineGrant computes the grant of machine entry m (03-11, D-15): its

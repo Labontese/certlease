@@ -107,6 +107,63 @@ func TestDirectoryGoldenVector(t *testing.T) {
 	t.Logf("directory_v1.json sha256 %s", trust.SHA256Hex(got))
 }
 
+// approvalsFixture is the directory of
+// test/vectors/directory_approvals_v1.json (04-08): fixture plus bob and
+// carol (one credential each) in group approvers, and role prod (role:prod,
+// 900 s, users [alice]), which needs two approvals from that group. The one
+// account of host group lab is deploy, which accepts ops and prod.
+func approvalsFixture(t testing.TB) *Directory {
+	t.Helper()
+	d := fixture(t)
+	d.Users = append(d.Users,
+		User{Name: "bob", Status: StatusActive, Credentials: []Credential{credential(t, 0x40, 0x41)}},
+		User{Name: "carol", Status: StatusActive, Credentials: []Credential{credential(t, 0x60, 0x61)}},
+	)
+	d.Groups = append(d.Groups, Group{Name: "approvers", Members: []string{"bob", "carol"}})
+	d.Roles = append(d.Roles, Role{Name: "prod", Principals: []string{"role:prod"}, MaxTTLSeconds: 900,
+		Extensions: []string{}, Users: []string{"alice"}, Groups: []string{}, Approvals: 2, Approvers: "approvers"})
+	d.HostGroups[0].Accounts = []AccountMap{{Account: "deploy", Roles: []string{"ops", "prod"}}}
+	d.Sort()
+	return d
+}
+
+// TestDirectoryApprovalsVector (04-08) pins the approval fields byte for
+// byte: approvalsFixture's canonical bytes equal
+// test/vectors/directory_approvals_v1.json, and the file parses, keeps both
+// fields and re-encodes to itself. Host rendering does not look at
+// approvals: account deploy still accepts role:prod.
+func TestDirectoryApprovalsVector(t *testing.T) {
+	built := mustCanonical(t, approvalsFixture(t))
+	path := filepath.Join(vectorDir, "directory_approvals_v1.json")
+	if *updateVectors {
+		if err := os.WriteFile(path, built, 0o644); err != nil { //nolint:gosec // G306: public test vector
+			t.Fatal(err)
+		}
+	}
+	got, err := os.ReadFile(path) //nolint:gosec // G304: fixed test vector path
+	if err != nil {
+		t.Fatalf("%v (create it with -update only for a deliberate format change)", err)
+	}
+	if !bytes.Equal(got, built) {
+		t.Fatalf("%s differs from the fixture's canonical encoding\ngot:  %s\nwant: %s", path, got, built)
+	}
+	d, err := Parse(got)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	if re := mustCanonical(t, d); !bytes.Equal(re, got) {
+		t.Fatalf("%s does not re-encode to itself", path)
+	}
+	if !bytes.Contains(got, []byte(`"groups":[],"approvals":2,"approvers":"approvers"}`)) || bytes.Count(got, []byte(`"approvals":`)) != 1 {
+		t.Fatalf("approvals and approvers are not the last two fields of role prod only:\n%s", got)
+	}
+	p, err := AccountPrincipals(d, "lab", "deploy")
+	if err != nil || !slices.Equal(p, []string{"role:ops", "role:prod"}) {
+		t.Fatalf("AccountPrincipals(lab, deploy) = %q, %v; want role:ops and role:prod", p, err)
+	}
+	t.Logf("directory_approvals_v1.json sha256 %s", trust.SHA256Hex(got))
+}
+
 // TestValidate covers the structural rules, each refusal against the valid
 // fixture as control.
 func TestValidate(t *testing.T) {
@@ -173,6 +230,104 @@ func TestValidate(t *testing.T) {
 			t.Logf("refused: %v", err)
 		})
 	}
+
+	// The approval fields (04-08). Each refusal breaks one thing in a
+	// directory that validates, and names it.
+	roleProd := func(d *Directory) *Role {
+		return &d.Roles[slices.IndexFunc(d.Roles, func(r Role) bool { return r.Name == "prod" })]
+	}
+	roundTrip := func(t *testing.T, d *Directory) *Directory {
+		t.Helper()
+		got, err := Parse(mustCanonical(t, d))
+		if err != nil {
+			t.Fatalf("control: %v", err)
+		}
+		return got
+	}
+	refused := func(t *testing.T, d *Directory, why string) {
+		t.Helper()
+		err := d.Validate()
+		if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), why) {
+			t.Fatalf("Validate = %v, want ErrInvalid naming %q", err, why)
+		}
+	}
+	t.Run("approvals_zero_omitted", func(t *testing.T) {
+		zero := mustCanonical(t, fixture(t))
+		if bytes.Contains(zero, []byte(`"approvals"`)) || bytes.Contains(zero, []byte(`"approvers"`)) {
+			t.Fatalf("a role without approvals encodes the fields:\n%s", zero)
+		}
+		set := mustCanonical(t, approvalsFixture(t))
+		if !bytes.Contains(set, []byte(`"approvals":2,"approvers":"approvers"`)) {
+			t.Fatalf("a role with approvals does not encode the fields:\n%s", set)
+		}
+		for _, explicit := range []string{`"approvals":0`, `"approvers":""`} {
+			doc := bytes.Replace(zero, []byte(`"groups":[]}`), []byte(`"groups":[],`+explicit+`}`), 1)
+			if _, err := Parse(doc); bytes.Equal(doc, zero) || !errors.Is(err, ErrInvalid) {
+				t.Fatalf("Parse with %s = %v, want ErrInvalid", explicit, err)
+			}
+		}
+	})
+	t.Run("approvals_above_max_refused", func(t *testing.T) {
+		d := approvalsFixture(t)
+		roundTrip(t, d)
+		roleProd(d).Approvals = 4
+		refused(t, d, "approvals 4 is above")
+	})
+	t.Run("approvals_max_is_three", func(t *testing.T) {
+		// The numbers themselves: a request has room for the requester's
+		// assertion and three more.
+		d := approvalsFixture(t)
+		roleProd(d).Approvals = 3
+		if err := d.Validate(); err != nil {
+			t.Fatalf("Validate with 3 approvals = %v, want nil", err)
+		}
+		roleProd(d).Approvals = 4
+		refused(t, d, "approvals 4 is above 3")
+	})
+	t.Run("approvers_without_approvals_refused", func(t *testing.T) {
+		d := approvalsFixture(t)
+		roundTrip(t, d)
+		roleProd(d).Approvals = 0
+		refused(t, d, "approvers needs approvals")
+	})
+	t.Run("approvals_without_approvers_refused", func(t *testing.T) {
+		d := approvalsFixture(t)
+		roundTrip(t, d)
+		roleProd(d).Approvers = ""
+		refused(t, d, "needs approvers")
+	})
+	t.Run("approvers_unknown_group_refused", func(t *testing.T) {
+		d := approvalsFixture(t)
+		roundTrip(t, d)
+		roleProd(d).Approvers = "nope"
+		refused(t, d, `unknown group "nope"`)
+	})
+	t.Run("approvers_group_smaller_than_approvals_ok", func(t *testing.T) {
+		// Removing an approver must always validate, so no rule looks at
+		// the group's size: here the largest count with one member, and
+		// with none.
+		for _, members := range [][]string{{"bob"}, {}} {
+			d := approvalsFixture(t)
+			d.Groups[0].Members = members
+			roleProd(d).Approvals = MaxRoleApprovals
+			got := roundTrip(t, d)
+			if r := roleProd(got); r.Approvals != MaxRoleApprovals || r.Approvers != "approvers" || got.Groups[0].Name != "approvers" || len(got.Groups[0].Members) != len(members) {
+				t.Fatalf("role prod after a round trip = %+v, group %+v", r, got.Groups[0])
+			}
+		}
+	})
+	t.Run("machine_names_approval_role_refused", func(t *testing.T) {
+		for _, status := range []string{StatusActive, StatusDisabled} {
+			d := hostsFixture(t)
+			d.Roles = append(d.Roles, Role{Name: "prod", Principals: []string{"role:prod"}, MaxTTLSeconds: 900,
+				Extensions: []string{}, Users: []string{"alice"}, Groups: []string{}, Approvals: 1, Approvers: "ops-team"})
+			d.Sort()
+			d.Machines[0].Status = status
+			roundTrip(t, d) // an approval role no machine names is fine
+			d.Machines[0].Roles = []string{"ops", "prod"}
+			refused(t, d, "role prod requires approvals")
+		}
+	})
 }
 
 // TestCanonicalOrder (AUTH-01 edge: ordering): the same content built in
@@ -400,6 +555,61 @@ func TestAuthorize(t *testing.T) {
 			}
 		})
 	}
+	// Approval roles (04-08): a plain login never gets one. alice holds ops
+	// and prod, bob prod only, carol neither.
+	ad := approvalsFixture(t)
+	prod := &ad.Roles[1]
+	prod.Users, prod.Extensions = []string{"alice", "bob"}, []string{"permit-agent-forwarding"}
+	if err := ad.Validate(); err != nil || prod.Name != "prod" {
+		t.Fatalf("approval fixture: %v (role %s)", err, prod.Name)
+	}
+	opsOnly := Grant{Roles: []string{"ops"}, Principals: []string{"role:ops"}, MaxTTLSeconds: 3600, Extensions: []string{}}
+	requireGrant := func(t *testing.T, dir *Directory, user string, roles []string, want Grant) {
+		t.Helper()
+		g, err := dir.Authorize(user, roles)
+		if err != nil || !slices.Equal(g.Roles, want.Roles) || !slices.Equal(g.Principals, want.Principals) ||
+			g.MaxTTLSeconds != want.MaxTTLSeconds || !slices.Equal(g.Extensions, want.Extensions) {
+			t.Fatalf("Authorize(%s, %q) = %+v, %v; want %+v", user, roles, g, err, want)
+		}
+	}
+	// One approval is already approval: both gate leaves run with 1 as well
+	// as with the fixture's 2, and put the fixture's number back.
+	counts := []uint32{1, 2}
+	fixed := prod.Approvals
+	t.Run("approval_role_not_implicit", func(t *testing.T) {
+		defer func() { prod.Approvals = fixed }()
+		for _, n := range counts {
+			prod.Approvals = n
+			requireGrant(t, ad, "alice", nil, opsOnly)
+		}
+	})
+	t.Run("approval_role_explicit_refused", func(t *testing.T) {
+		defer func() { prod.Approvals = fixed }()
+		for _, n := range counts {
+			prod.Approvals = n
+			for _, roles := range [][]string{{"prod"}, {"ops", "prod"}, {"prod", "ops"}} {
+				g, err := ad.Authorize("alice", roles)
+				if !errors.Is(err, ErrApprovalRequired) || !errors.Is(err, ErrRoleNotGranted) || len(g.Roles) != 0 || len(g.Principals) != 0 {
+					t.Fatalf("%d approvals: Authorize(alice, %q) = %+v, %v; want ErrApprovalRequired and nothing granted", n, roles, g, err)
+				}
+			}
+		}
+		// A role the user does not hold is only that, approvals or not.
+		if _, err := ad.Authorize("carol", []string{"prod"}); !errors.Is(err, ErrRoleNotGranted) || errors.Is(err, ErrApprovalRequired) {
+			t.Fatalf("Authorize(carol, prod) = %v, want ErrRoleNotGranted alone", err)
+		}
+		requireGrant(t, ad, "alice", []string{"ops"}, opsOnly)
+	})
+	t.Run("only_approval_roles_holds_no_role", func(t *testing.T) {
+		g, err := ad.Authorize("bob", nil)
+		if !errors.Is(err, ErrRoleNotGranted) || errors.Is(err, ErrApprovalRequired) || len(g.Roles) != 0 {
+			t.Fatalf("Authorize(bob) = %+v, %v; want ErrRoleNotGranted alone", g, err)
+		}
+	})
+	t.Run("approvals_zero_unchanged", func(t *testing.T) {
+		requireGrant(t, fixture(t), "alice", nil, opsOnly)
+		requireGrant(t, fixture(t), "alice", []string{"ops"}, opsOnly)
+	})
 	id, _ := base64.RawURLEncoding.DecodeString(d.Users[0].Credentials[0].ID)
 	if c, ok := d.Credential("alice", id); !ok || c.Alg != webauthn.AlgEdDSA {
 		t.Fatalf("Credential(alice, her id) = %+v, %v", c, ok)

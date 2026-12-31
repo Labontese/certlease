@@ -98,6 +98,42 @@ func TestDiff(t *testing.T) {
 			t.Fatalf("Diff =\n%q\nwant\n%q", got, want)
 		}
 	})
+	t.Run("approvals_shown_when_set", func(t *testing.T) {
+		old := vectorV1(t)
+		next := vectorV1(t)
+		next.Roles = append(next.Roles, Role{Name: "prod", Principals: []string{"role:prod"}, MaxTTLSeconds: 900,
+			Extensions: []string{}, Users: []string{"alice"}, Groups: []string{}, Approvals: 2, Approvers: "ops-team"})
+		next.Sort()
+		got := Diff(old, next)
+		want := []string{"+ role prod principals=[role:prod] max_ttl_seconds=900 extensions=[] users=[alice] groups=[] approvals=2 approvers=ops-team"}
+		if !slices.Equal(got, want) {
+			t.Fatalf("Diff =\n%q\nwant\n%q", got, want)
+		}
+	})
+	t.Run("approvals_change_shown", func(t *testing.T) {
+		const role = "role ops principals=[role:ops] max_ttl_seconds=3600 extensions=[] users=[alice] groups=[]"
+		with := func(n uint32, group string) *Directory {
+			d := vectorV1(t)
+			d.Groups = append(d.Groups, Group{Name: "sec", Members: []string{"alice"}})
+			d.Roles[0].Approvals, d.Roles[0].Approvers = n, group
+			d.Sort()
+			return d
+		}
+		for _, tc := range []struct {
+			name      string
+			old, next *Directory
+			want      []string
+		}{
+			{"added", with(0, ""), with(2, "ops-team"), []string{"- " + role, "+ " + role + " approvals=2 approvers=ops-team"}},
+			{"lowered", with(2, "ops-team"), with(1, "ops-team"), []string{"- " + role + " approvals=2 approvers=ops-team", "+ " + role + " approvals=1 approvers=ops-team"}},
+			{"group_changed", with(1, "ops-team"), with(1, "sec"), []string{"- " + role + " approvals=1 approvers=ops-team", "+ " + role + " approvals=1 approvers=sec"}},
+			{"removed", with(1, "sec"), with(0, ""), []string{"- " + role + " approvals=1 approvers=sec", "+ " + role}},
+		} {
+			if got := Diff(tc.old, tc.next); !slices.Equal(got, tc.want) {
+				t.Fatalf("%s: Diff =\n%q\nwant\n%q", tc.name, got, tc.want)
+			}
+		}
+	})
 	t.Run("removed_and_unchanged", func(t *testing.T) {
 		old := vectorV1(t)
 		next := vectorV1(t)

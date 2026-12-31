@@ -257,8 +257,9 @@ func (d *Directory) validateHosts() (map[string]string, error) {
 // validateMachines checks the machine entries: names in the user name
 // grammar, sorted and unique; status active or disabled; a key of a
 // machine key type in trust.FormatKey form, unique across machines and
-// not a host key; 1 to MaxMachineRoles sorted unique existing roles; and
-// max_ttl_seconds at least MinMachineTTLSeconds.
+// not a host key; 1 to MaxMachineRoles sorted unique existing roles, none
+// of which requires approvals (04-08: a machine has nobody to approve its
+// renewals); and max_ttl_seconds at least MinMachineTTLSeconds.
 func (d *Directory) validateMachines(hostKeys map[string]string, roles map[string]*Role) error {
 	if d.Machines != nil && len(d.Machines) == 0 {
 		return fmt.Errorf("%w: machines must be omitted, not an empty array", ErrInvalid)
@@ -293,6 +294,11 @@ func (d *Directory) validateMachines(hostKeys map[string]string, roles map[strin
 		}
 		if err := checkRefs("machine "+m.Name+" roles", m.Roles, func(n string) bool { return roles[n] != nil }); err != nil {
 			return err
+		}
+		for _, rn := range m.Roles {
+			if roles[rn].Approvals > 0 {
+				return fmt.Errorf("%w: machine %s: role %s requires approvals, which a machine cannot get", ErrInvalid, m.Name, rn)
+			}
 		}
 		if m.MaxTTLSeconds < MinMachineTTLSeconds {
 			return fmt.Errorf("%w: machine %s: max_ttl_seconds must be >= %d", ErrInvalid, m.Name, MinMachineTTLSeconds)

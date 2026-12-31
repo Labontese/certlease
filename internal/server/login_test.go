@@ -22,6 +22,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/Labontese/certlease/internal/custodytext"
+	"github.com/Labontese/certlease/internal/directory"
 	"github.com/Labontese/certlease/internal/serverdb"
 	"github.com/Labontese/certlease/internal/webauthn"
 	"github.com/Labontese/certlease/internal/webauthn/webauthntest"
@@ -377,6 +378,69 @@ func TestLoginOptions(t *testing.T) {
 	rec = e.request(http.MethodGet, loginOptionsPath+"?user=bob", "", "", "", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"roles":[]`) {
 		t.Fatalf("options bob = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// TestLoginOptionsApprovalRole (04-08): the login options list only the
+// roles a plain login can use.
+func TestLoginOptionsApprovalRole(t *testing.T) {
+	e := newLoginEnv(t, highSignInLimits)
+	e.install(t, func(d *directory.Directory) {
+		// alice holds dev and prod, bob holds breakfix alone; the last two
+		// need one approval.
+		d.Groups = append(d.Groups, directory.Group{Name: "approvers", Members: []string{"alice", "bob"}})
+		grantRole("prod", "alice", 3600)(d)
+		grantRole("breakfix", "bob", 3600)(d)
+		for i := range d.Roles {
+			if d.Roles[i].Name != "dev" {
+				d.Roles[i].Approvals, d.Roles[i].Approvers = 1, "approvers"
+			}
+		}
+	})
+	options := func(t *testing.T, user string) (string, loginOptionsResponse) {
+		t.Helper()
+		rec := e.request(http.MethodGet, loginOptionsPath+"?user="+user, "", "", "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("options %s = %d %s, want 200", user, rec.Code, rec.Body)
+		}
+		var o loginOptionsResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil {
+			t.Fatal(err)
+		}
+		return rec.Body.String(), o
+	}
+	t.Run("approval_role_not_offered", func(t *testing.T) {
+		body, o := options(t, "alice")
+		if len(o.Roles) != 1 || o.Roles[0].Name != "dev" {
+			t.Fatalf("options alice = %s, want role dev alone", body)
+		}
+	})
+	t.Run("only_approval_role_offers_none", func(t *testing.T) {
+		if body, _ := options(t, "bob"); !strings.Contains(body, `"roles":[]`) {
+			t.Fatalf(`options bob = %s, want "roles":[]`, body)
+		}
+	})
+}
+
+// TestAccountApprovalRole (04-08): the account page lists the roles a plain
+// login can use, and a role that needs approvals is not one.
+func TestAccountApprovalRole(t *testing.T) {
+	e := newSignInEnv(t, highSignInLimits)
+	e.install(t, func(d *directory.Directory) {
+		// alice holds dev (7200 s) and prod (3600 s), which needs one
+		// approval.
+		d.Groups = append(d.Groups, directory.Group{Name: "approvers", Members: []string{"bob"}})
+		grantRole("prod", "alice", 3600)(d)
+		for i := range d.Roles {
+			if d.Roles[i].Name == "prod" {
+				d.Roles[i].Approvals, d.Roles[i].Approvers = 1, "approvers"
+			}
+		}
+	})
+	cookie := e.signIn(t, "alice", e.alice)
+	text := e.requireAccount(t, "alice", cookie, "<td>dev</td><td><code>role:dev</code></td><td>7200 s (2h0m0s)</td>")
+	if strings.Contains(text, "<td>prod</td>") || strings.Contains(text, "role:prod") {
+		t.Fatalf("the account page lists the role that needs approvals:\n%s", text)
 	}
 }
 
