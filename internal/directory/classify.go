@@ -3,6 +3,7 @@ package directory
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Classify compares two versions of a directory and lists, with a reason
@@ -26,9 +27,11 @@ import (
 // and a first installation ID are neither.
 //
 // The verdict is about what the two documents grant. It says nothing about
-// state the signer or a host keeps from earlier versions, nor about a grant
-// an earlier version already states that the signer or a host was holding
-// back.
+// state the signer or a host keeps from earlier versions, nor about access
+// the signer or a host was holding back, which a change reported as a
+// narrowing, or as neither, can let through: a grant an earlier version
+// already states, or one no version states, as with the break-glass block,
+// whose key comes from the trust bundle.
 func Classify(old, next *Directory) (widening, narrowing []string) {
 	if old == nil {
 		old = &Directory{}
@@ -148,10 +151,30 @@ func (c *classification) users(old, next []User) {
 		label := func(id string) string { return what + " credential id-sha256=" + credentialIDDigest(id) }
 		eachEntry(c, o.Credentials, n.Credentials, func(cr Credential) string { return cr.ID }, label, func(what string, o, n Credential) {
 			if o != n {
-				c.both(what + " changed")
+				c.both(what + " changed " + changedCredentialFields(o, n))
 			}
 		})
 	})
+}
+
+// changedCredentialFields names, in the order of Credential, the fields in
+// which two credentials of one ID differ.
+func changedCredentialFields(o, n Credential) string {
+	var names []string
+	for _, f := range []struct {
+		name    string
+		differs bool
+	}{
+		{"alg", o.Alg != n.Alg},
+		{"spki", o.SPKI != n.SPKI},
+		{"backup_eligible", o.BackupEligible != n.BackupEligible},
+		{"backed_up", o.BackedUp != n.BackedUp},
+	} {
+		if f.differs {
+			names = append(names, f.name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // groups compares members by group name: a group itself grants nothing, so
