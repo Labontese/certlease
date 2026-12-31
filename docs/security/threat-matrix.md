@@ -126,8 +126,11 @@ answer to one.
   starts and publishes.
 - **T4-A14** is not one of the earlier research rows; 04-08 added its test
   in a file of its own. `TestApprovalRoleLogin` calls no `threatGate`, so it
-  runs whatever its row says. It covers the plain login; no approval flow
-  exists yet, so a role that requires approvals cannot be used at all.
+  runs whatever its row says. It covers the plain login: no new plain login
+  can use a role that requires approvals, and no approval flow exists yet.
+  An issue signed by the admin quorum takes its principals from the request,
+  and a certificate issued before the role gained approvals stays valid until
+  it expires or is revoked, as when a role is taken from a user.
 
 ## What is not verified
 
