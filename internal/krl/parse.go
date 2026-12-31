@@ -121,6 +121,7 @@ func Parse(data []byte) (*Parsed, error) {
 	if _, err := cString(comment, "the header comment"); err != nil {
 		return nil, err
 	}
+	out.Comment = string(comment)
 	p := &parser{certs: map[string]*ParsedSection{}}
 	for !s.Empty() {
 		var (

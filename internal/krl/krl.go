@@ -4,7 +4,8 @@
 //
 // The encoder is deterministic and deliberately small. It writes the
 // header (magic, format version, krl_version, generated_date, flags 0, an
-// empty reserved string and an empty comment), one certificate section
+// empty reserved string and a comment, empty or the statement of what the
+// signer has installed, installed.go), one certificate section
 // (type 1) per CA key that has revoked serials or key IDs, ordered by the
 // CA key's SSH wire encoding, and one explicit-key section (type 2) after
 // them when keys are revoked. Inside a certificate section, the serials
@@ -145,12 +146,17 @@ type CertSection struct {
 
 // Encode returns the KRL for s with the given krl_version and
 // generated_date (generated, in whole seconds since the epoch; 0 before
-// it). It refuses a nil CA key, a serial 0, an empty key ID or one with a
-// NUL byte, and a nil or
+// it) and an empty comment. It refuses a nil CA key, a serial 0, an empty
+// key ID or one with a NUL byte, and a nil or
 // certificate explicit key (ErrMalformed), and an encoding above MaxKRL
 // (ErrTooLarge). An empty set encodes to the header alone, which revokes
 // nothing.
 func Encode(s Set, version uint64, generated time.Time) ([]byte, error) {
+	return encode(s, version, generated, "")
+}
+
+// encode is Encode with comment in the header.
+func encode(s Set, version uint64, generated time.Time, comment string) ([]byte, error) {
 	type section struct {
 		serials []uint64
 		keyIDs  []string
@@ -215,7 +221,7 @@ func Encode(s Set, version uint64, generated time.Time) ([]byte, error) {
 	b.AddUint64(gen)
 	b.AddUint64(0)                                          // flags
 	b.AddUint32LengthPrefixed(func(*cryptobyte.Builder) {}) // reserved
-	b.AddUint32LengthPrefixed(func(*cryptobyte.Builder) {}) // comment
+	b.AddUint32LengthPrefixed(func(b *cryptobyte.Builder) { b.AddBytes([]byte(comment)) })
 	for _, ca := range cas {
 		sec := byCA[ca]
 		single, ranges := split(sec.serials)

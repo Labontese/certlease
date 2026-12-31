@@ -170,6 +170,7 @@ Evidence types and other prefixes:
 | `host-pop/v1` | evidence type, a host key's SSHSIG over a host issue request; also the first evidence item of a probe issue request, under the probe namespace | `wire.EvidenceHostPoP` |
 | `probe-pop/v1` | evidence type, the probe key's SSHSIG over a probe issue request, under the probe namespace | `wire.EvidenceProbePoP` |
 | `machine-pop/v1` | evidence type, the machine key's SSHSIG over a machine issue request, under the machine namespace | `wire.EvidenceMachinePoP` |
+| `certlease-installed/v1` | KRL header comment stating the installed trust bundle and directory; the KRL manifest (`certlease/krl/v1`) binds it to the installation | `krl.installedPrefix`, written by `krl.EncodeInstalled` |
 | `kr-join-v1:` | join string prefix | `join.Prefix` |
 | `kr1/`, `kr2/`, `kr3/` | key ID versions (see the key ID budget below) | `cert` (`keyIDPrefix`, `keyIDPrefixKr2`, `keyIDPrefixKr3`) |
 

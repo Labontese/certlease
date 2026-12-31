@@ -1543,6 +1543,9 @@ func claimed(msg []byte) (tlog.Checkpoint, bool) {
 //     put between the serial and the entry time). The entry time itself
 //     is not compared with CreatedAt: the signer raises it to the previous
 //     leaf's time after a clock step back
+//   - the KRL of every krl_publish entry states nothing, or the trust
+//     bundle of the last bundle_install entry and the directory of the last
+//     directory_install entry before it (04-07b, verifyKRLPublish)
 //   - the RFC 6962 root recomputed from the leaf bytes alone equals the
 //     root of the checkpoint, the checkpoint covers exactly n entries, and
 //     it is signed by the log key the size rule picks (03-13b): the key of
@@ -2049,6 +2052,10 @@ func Verify(r io.Reader, opts Options) (*Report, error) {
 	rep.Revocations, rep.RevokedEntries, rep.KRLPublishes, rep.KRLVersion = revs.revokes, revs.revokedEntries, revs.publishes, revs.krlVersion
 	rep.PendingNegativeProbes = pendingNegatives
 	rep.Recoveries, rep.LastKRL, rep.Bundle = revs.recoveries, revs.lastKRL, trustState.bundle
+	rep.LastKRLStatement = revs.lastStated
+	installed := krl.NewInstalled(trustState.canonical, dirState.version, dirState.raw)
+	rep.LastKRLStatesInstalled = revs.lastStated != nil && revs.lastStated.DirectoryVersion == installed.DirectoryVersion &&
+		revs.lastStated.DirectorySHA256 == installed.DirectorySHA256
 	rep.LastTimeMicros = lastTime
 	return rep, nil
 }
