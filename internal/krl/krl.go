@@ -16,8 +16,8 @@
 // It never writes a signature section (type 4: sshd ignores KRL
 // signatures, the manifest's SSHSIG is the integrity check), a fingerprint
 // section, an extension section or subsection, or a bitmap subsection. The
-// same set always encodes to the same bytes, whatever the insertion order
-// and however often an entry is listed.
+// same set, version, time and statement always encode to the same bytes,
+// whatever the insertion order and however often an entry is listed.
 //
 // Parse (parse.go) reads every section and subsection type ssh-keygen may
 // write, strictly and with memory bounded by its input.

@@ -13,8 +13,8 @@ import (
 // object with the keys bundle_sha256, directory_version and
 // directory_sha256, in that order and without spaces. The KRL manifest binds
 // the KRL's bytes, and so the statement, to the installation and the KRL
-// version under the ops key's signature. sshd and ssh-keygen revoke the same
-// with and without it.
+// version under the ops key's signature. ssh-keygen -Q answers the same with
+// and without it; sshd has not been run with one.
 //
 // A statement is built from the stored documents (NewInstalled), so that the
 // signer and certlease audit verify cannot disagree on what is hashed.
@@ -79,9 +79,10 @@ func isSHA256Hex(s string) bool {
 }
 
 // ParseInstalled reads a KRL comment (Parsed.Comment). It accepts exactly
-// what Comment returns; for anything else the error wraps ErrNoStatement. A
-// comment that states nothing does not make its KRL unusable: the
-// revocations do not depend on it.
+// what Comment returns; for anything else the error matches ErrNoStatement,
+// and never ErrMalformed, which says that a KRL or a set is unusable. A
+// comment that Parse accepts and that is no statement leaves the KRL usable:
+// the revocations do not depend on it.
 func ParseInstalled(comment string) (Installed, error) {
 	none := func(format string, args ...any) (Installed, error) {
 		return Installed{}, fmt.Errorf("%w: "+format, append([]any{ErrNoStatement}, args...)...)
@@ -101,7 +102,8 @@ func ParseInstalled(comment string) (Installed, error) {
 	}
 	canonical, err := in.Comment()
 	if err != nil {
-		return none("%w", err)
+		// Comment's ErrMalformed is not passed on, only its text.
+		return none("%s", err.Error())
 	}
 	// Another key order or case, spaces, a key twice and trailing bytes all
 	// decode, and none of them encodes back to the same bytes.
