@@ -39,6 +39,10 @@ type Parsed struct {
 	Keys          [][]byte
 	SHA1          [][]byte
 	SHA256        [][]byte
+	// Comment is the header comment, byte for byte (04-07b). It revokes
+	// nothing: SameContent ignores it, and ParseInstalled reads a statement
+	// in it.
+	Comment string
 }
 
 // ParsedSection is one CA key's revoked serials and key IDs.

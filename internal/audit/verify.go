@@ -163,6 +163,12 @@ type Report struct {
 	// LastKRL is the last krl_publish entry's KRL version, nil when the
 	// log has none.
 	LastKRL *PublishedKRL
+	// LastKRLStatement is what the last KRL states is installed (04-07b),
+	// nil when it states nothing or the log publishes none.
+	// LastKRLStatesInstalled is whether it names the directory installed at
+	// the end of the log, version 0 when none is.
+	LastKRLStatement       *krl.Installed
+	LastKRLStatesInstalled bool
 	// Bundle is the trust bundle in force at the end of the log.
 	Bundle *trust.Bundle
 	// LastTimeMicros is the last entry's leaf time (03-14c, F10).
@@ -1843,7 +1849,7 @@ func Verify(r io.Reader, opts Options) (*Report, error) {
 			if err != nil {
 				return nil, fmt.Errorf("audit: entry %d (%s): %w", want, leaf.Kind, err)
 			}
-			if err := verifyKRLPublish(want, body, leaf.TimeMicros, &trustState, revs); err != nil {
+			if err := verifyKRLPublish(want, body, leaf.TimeMicros, &trustState, &dirState, revs); err != nil {
 				return nil, fmt.Errorf("audit: entry %d (%s): %w", want, leaf.Kind, err)
 			}
 			pendingNegatives = 0

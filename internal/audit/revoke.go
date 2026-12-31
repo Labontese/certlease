@@ -61,8 +61,10 @@ type revocations struct {
 	// above: the highest version a revocation_recovery entry right before
 	// it imported (03-06b), 0 otherwise. before sets it as it clears due.
 	floor uint64
-	// lastKRL is the last published KRL version, re-derived.
-	lastKRL *PublishedKRL
+	// lastKRL is the last published KRL version, re-derived, and
+	// lastStated what it states is installed, nil for nothing (04-07b).
+	lastKRL    *PublishedKRL
+	lastStated *krl.Installed
 
 	revokes, revokedEntries, publishes, recoveries int
 }
@@ -464,7 +466,7 @@ func verifyRevokeAdmins(evidence []wire.Evidence, msg []byte, namespace string, 
 // an entry early, fails. Pruning early is judged at issued_at, which is
 // bounded only by the leaf time, so the claim holds for entry times
 // bounded by the verifier's clock (Options.Now; 03-14c, F10).
-func verifyKRLPublish(index uint64, body *tlog.KRLPublishBody, leafMicros uint64, a *anchor, rs *revocations) error {
+func verifyKRLPublish(index uint64, body *tlog.KRLPublishBody, leafMicros uint64, a *anchor, ds *directoryInForce, rs *revocations) error {
 	if a.bundle == nil {
 		return errors.New("krl_publish entry before the first bundle_install: no root-signed ops key is in force")
 	}

@@ -230,6 +230,29 @@ func TestEncode(t *testing.T) {
 			t.Fatalf("a generated date before the epoch: %v", err)
 		}
 	})
+	// The statement (04-07b) is the header comment, at bytes 40..44 of the
+	// encoding without one; nothing else differs.
+	t.Run("statement_in_comment", func(t *testing.T) {
+		s := one(caA, 5, 6, 9)
+		plain := enc(t, s)
+		got, err := EncodeInstalled(s, 7, testTime, installedFixed())
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := append(bytes.Clone(plain[:40]), strings32([]byte(fixedComment()))...)
+		want = append(want, plain[44:]...)
+		if !bytes.Equal(got, want) {
+			t.Fatalf("EncodeInstalled =\n%x\nwant\n%x", got, want)
+		}
+	})
+	t.Run("no_statement_bytes_unchanged", func(t *testing.T) {
+		out := enc(t, Set{})
+		want, err := hex.DecodeString("5353484b524c0a00" + "00000001" + "0000000000000007" + "000000006553f100" +
+			"0000000000000000" + "00000000" + "00000000")
+		if err != nil || !bytes.Equal(out, want) {
+			t.Fatalf("the empty KRL without a statement is %x, want %x (%v)", out, want, err)
+		}
+	})
 }
 
 // TestEncodeSizeBound: the largest set of non-adjacent serials under one
@@ -258,6 +281,24 @@ func TestEncodeSizeBound(t *testing.T) {
 	t.Run("encode_over_max_refused", func(t *testing.T) {
 		if _, err := Encode(Set{Certs: []CertSection{{CAKey: ca, Serials: serials}}}, 1, testTime); !errors.Is(err, ErrTooLarge) {
 			t.Fatalf("%d serials: %v, want ErrTooLarge", n+1, err)
+		}
+	})
+	// The statement counts towards MaxKRL (04-07b): the largest set that
+	// fits without one does not fit with it, and the set that fits with it
+	// is shorter by the serials the comment's bytes would hold.
+	t.Run("statement_counts", func(t *testing.T) {
+		in := installedFixed()
+		set := func(k int) Set { return Set{Certs: []CertSection{{CAKey: ca, Serials: serials[:k]}}} }
+		if data, err := EncodeInstalled(set(n), 1, testTime, in); !errors.Is(err, ErrTooLarge) || data != nil {
+			t.Fatalf("%d serials with a statement: %d bytes, %v; want ErrTooLarge", n, len(data), err)
+		}
+		m := (MaxKRL - fixed - len(fixedComment())) / 8
+		out, err := EncodeInstalled(set(m), 1, testTime, in)
+		if err != nil || len(out) != fixed+len(fixedComment())+8*m || len(out) > MaxKRL {
+			t.Fatalf("%d serials with a statement: %d bytes, %v", m, len(out), err)
+		}
+		if _, err := EncodeInstalled(set(m+1), 1, testTime, in); !errors.Is(err, ErrTooLarge) {
+			t.Fatalf("%d serials with a statement: %v, want ErrTooLarge", m+1, err)
 		}
 	})
 }
@@ -673,6 +714,30 @@ func TestParse(t *testing.T) {
 			t.Logf("refused: %v", err)
 		})
 	}
+	// The header comment is returned byte for byte, a final NUL included,
+	// so that ParseInstalled sees what was written (04-07b).
+	t.Run("comment_returned", func(t *testing.T) {
+		for _, c := range []string{fixedComment(), fixedComment() + "\x00", ""} {
+			p, err := Parse(rawKRLComment([]byte(c)))
+			if err != nil || p.Comment != c {
+				t.Fatalf("Parse with comment %q: %+v, %v", c, p, err)
+			}
+		}
+	})
+	// A comment that is no statement never makes a KRL unusable (04-07b,
+	// T-04-33): the revocations are read as without it.
+	t.Run("foreign_comment_still_parses", func(t *testing.T) {
+		sec := rawSection{sectionCertificates, certBody(caKey, rawSection{subSerialList, u64s(5)})}
+		for _, c := range []string{"certlease-installed/v1 {", strings.Repeat("x", 4096), "made by ssh-keygen"} {
+			p, err := Parse(rawKRLComment([]byte(c), sec))
+			if err != nil || !p.RevokesSerial(caKey, 5) || p.RevokesSerial(caKey, 6) {
+				t.Fatalf("Parse with a %d-byte foreign comment: %+v, %v", len(c), p, err)
+			}
+			if _, err := ParseInstalled(c); err == nil {
+				t.Fatalf("%d bytes of a foreign comment read as a statement", len(c))
+			}
+		}
+	})
 	t.Run("entry_cap", func(t *testing.T) {
 		// 128 bitmaps of 2048 bytes (OpenSSH's largest) of alternating
 		// bits are 128 × 8192 = MaxParsedEntries runs, at disjoint offsets:
