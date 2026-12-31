@@ -10,7 +10,7 @@ Revocation reaches sshd as an OpenSSH Key Revocation List (`RevokedKeys`). If th
 ## Decision
 
 - `internal/krl` writes and reads KRLs itself, following `PROTOCOL.krl`. The format is small: the stack research estimated 400 to 600 lines.
-- The encoder is deterministic: the same set always gives the same bytes. It writes certificate sections (serials, ranges, key IDs) and explicit keys. It never writes a signature, fingerprint, extension or bitmap section.
+- The encoder is deterministic: the same set, version, time and statement (the header comment, when there is one) always give the same bytes. It writes certificate sections (serials, ranges, key IDs) and explicit keys. It never writes a signature, fingerprint, extension or bitmap section.
 - The parser reads every section type `ssh-keygen` may write, strictly, with memory bounded by its input. A KRL is capped at 4 MiB.
 - `ssh-keygen -Q` is the test oracle, in both directions, and the parser and the encoder each have a native fuzz target (`FuzzParseKRL`, `FuzzEncodeKRL`). CI runs each fuzz target for 30 seconds.
 - The signer and `audit verify` share one liveness rule, one pruning rule and one set builder, so they cannot disagree on what a KRL must list.

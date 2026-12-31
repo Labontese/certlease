@@ -192,7 +192,7 @@ Runbooks: signer-install.md gets the upgrade order of this plan (audit machines,
 | T-04-26 | Spoofing | a statement in a KRL that the ops key did not sign | high | mitigate | the statement lies in the bytes the manifest's hash binds, and every reader verifies the manifest first |
 | T-04-27 | Repudiation | the ops key signs a statement that differs from the log | high | mitigate | audit verify derives each statement from the log and refuses any other (S1, mutants 2 to 4); residual: a host that is shown a KRL outside the log learns it only when checkpoints are witnessed (04-02 and later) |
 | T-04-28 | Denial of service | the statement holds back a revocation: a size limit or a failed publish | high | mitigate | a KRL that is too large only with the statement is published without it; a failed publish is retried by the loop (S2, mutants 4 and 5) |
-| T-04-33 | Denial of service | malformed or oversized comments | low | mitigate | a 512-byte strict reader, fuzzed; any other comment means no statement and never an unusable KRL (S1) |
+| T-04-33 | Denial of service | malformed or oversized comments | low | mitigate | a 512-byte strict reader, fuzzed; a comment `Parse` accepts and that is no statement leaves the KRL usable (S1) |
 | T-04-SC | Tampering | dependencies | low | mitigate | no module added; go.mod and go.sum unchanged in every slice |
 
 The rows of S3a, S3b and S4 (T-04-24, T-04-25 and T-04-29 to T-04-32) land with those slices.

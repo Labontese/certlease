@@ -10,9 +10,9 @@ affects: [04-07b S2, 04-07b S3a, 04-07b S3b, 04-07b S4]
 requirements-completed: []
 actuals:
   tasks: 1         # S1 of 5 (S2, S3a, S3b and S4 follow)
-  commits: 4       # 3 measured by git rev-list --count e72438e..HEAD before this record commit, plus it
+  commits: 7       # 6 measured by git rev-list --count e72438e..HEAD before this record commit, plus it
 plan_head_before: e72438e7f6a23637a1cec988b2f9df97f8d44626
-plan_head_after: cd69d495915c7c9abc5e777f56e77c6cce5e822e    # the commit the record commit sits on
+plan_head_after: 93fa8112ce50a42b18289628acda44cf84d45676    # the commit the record commit sits on
 ---
 
 # Phase 04 Plan 07b: the KRL states what is installed, Summary
@@ -75,12 +75,26 @@ golangci-lint for linux, windows and darwin over the three changed packages: 0 i
 6. The stated bytes not carried to the manifest check: `states_installed_ok`.
 7. The report answers yes for any statement: `report_says_whether_stated` and `last_krl_states_it`.
 
+**One fix round on pull request 203.** No verified log changes its verdict or its report.
+- New leaf `TestVerifyInstalledStatement/states_installed_with_live_revocations`: a log with a live
+  revocation, the KRL that lists it and states what is installed (accepted), and a correctly signed KRL with
+  the same statement that leaves it out (refused, entry index and cause asserted). The earlier leaves all had
+  an empty revocation set. It passed on the code as it was; re-encoding with `krl.Set{}` in place of the set
+  in `verifyKRLPublish` fails it, and only it, among that test's leaves.
+- `ParseInstalled`'s errors match `ErrNoStatement` only. For JSON that decodes to no valid statement they
+  also matched `ErrMalformed`; the new assertions failed on that before the change.
+- Comments, ADR 0010 and T-04-33 now say what holds: a comment `Parse` accepts and that is no statement
+  leaves the KRL usable (`Parse` refuses an interior NUL, as before), and the encoder gives the same bytes
+  for the same set, version, time and statement. installed.go no longer names sshd among what has been run.
+- After the change: `go test -race` over internal/krl and internal/audit exit 0, golangci-lint for linux,
+  windows and darwin 0 issues, `FuzzParseInstalled` 60 s passed.
+
 **Deviations.**
 - The plan words mutant 2 as "compares the directory's version only" and mutant 4 as "accepts any
   well-formed statement". Audit never sees a published statement, so neither can be written; mutants 2 to 4
   above are the nearest, and the leaves' wrong values are chosen so that 2 and 3 accept them.
-- 935 changed lines without `.planning/`, above the plan's estimate of 550 to 750; more than two thirds
-  are tests.
+- 981 changed lines without `.planning/` (935 before the fix round), above the plan's estimate of 550 to
+  750; more than two thirds are tests.
 
 **Not verified.**
 - sshd with a KRL that carries a comment: only `ssh-keygen -Q` and `-Q -l` are run.

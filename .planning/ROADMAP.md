@@ -325,7 +325,7 @@ Plans:
   4. Agents and the CLI verify signed checkpoints with consistency proofs and raise an alert if the log ever shrinks or forks (e.g. a DB admin rewriting history); the UI audit browser shows each entry with its inclusion proof.
   5. Admin can issue, revoke and manage roles and policy from the UI with CLI parity, and sees convergence for the current KRL, CA set and policy (e.g. "KRL applied on 47/48 hosts").
 
-**Plans:** 1/4 wave-1 plans executed; the plans of the later waves are not written yet.
+**Plans:** 1/5 wave-1 plans executed; the plans of the later waves are not written yet.
 
 Plans:
 
