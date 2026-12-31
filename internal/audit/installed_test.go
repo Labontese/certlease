@@ -10,6 +10,7 @@ import (
 	"github.com/Labontese/certlease/internal/krl"
 	"github.com/Labontese/certlease/internal/tlog"
 	"github.com/Labontese/certlease/internal/trust"
+	"github.com/Labontese/certlease/internal/wire"
 )
 
 // statedFixture is a hostFixture (directory v1 installed) with the
@@ -158,6 +159,34 @@ func TestVerifyInstalledStatement(t *testing.T) {
 		in := krl.NewInstalled(body.Bundle, 0, nil)
 		publishStating(rf, 1, &in)
 		requireStated(t, rf, &in, true)
+	})
+	// The KRL with a statement is re-derived from the log's revocations
+	// too: the other cases revoke nothing, so only this one tells a KRL
+	// that lists them from one that leaves them out.
+	t.Run("states_installed_with_live_revocations", func(t *testing.T) {
+		sf := newStatedFixture(t)
+		c := sf.krls.issue()
+		sf.krls.revoke(&wire.RevokeRequest{Target: wire.TargetSerial, CARole: wire.CARoleUser, Serial: c.Serial},
+			[]tlog.RevokedEntry{serialEntry(c)}, nil)
+		in := sf.installed()
+		sf.publishStating(&in)
+		sf.accepted(t, &in, true)
+		rep, err := sf.krls.verifyAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := krl.Parse(rep.LastKRL.KRL)
+		if err != nil || !p.RevokesSerial(c.SignatureKey.Marshal(), c.Serial) {
+			t.Fatalf("the accepted KRL does not revoke serial %d: %+v, %v", c.Serial, p, err)
+		}
+		// The same statement over a KRL that leaves the revocation out,
+		// with its manifest signed by the ops key.
+		sf.krls.publish(func(o *publishOpts) {
+			if o.data, err = krl.EncodeInstalled(krl.Set{}, o.version, time.Unix(int64(o.issuedAt), 0), in); err != nil { //nolint:gosec // G115: a test time
+				t.Fatal(err)
+			}
+		})
+		sf.refused(t, len(sf.leaves)-1, in)
 	})
 	t.Run("no_statement_ok", func(t *testing.T) {
 		sf := newStatedFixture(t)

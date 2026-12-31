@@ -41,12 +41,13 @@ func TestInstalledStatement(t *testing.T) {
 		}
 		return c
 	}
-	// refused asserts that the reader says c states nothing, for cause.
+	// refused asserts that the reader says c states nothing, for cause. It
+	// never says ErrMalformed, which is a KRL or a set that is unusable.
 	refused := func(t *testing.T, c, cause string) {
 		t.Helper()
 		got, err := ParseInstalled(c)
-		if !errors.Is(err, ErrNoStatement) || !strings.Contains(err.Error(), cause) || got != (Installed{}) {
-			t.Fatalf("ParseInstalled(%q) = %+v, %v; want ErrNoStatement for %q", c, got, err, cause)
+		if !errors.Is(err, ErrNoStatement) || errors.Is(err, ErrMalformed) || !strings.Contains(err.Error(), cause) || got != (Installed{}) {
+			t.Fatalf("ParseInstalled(%q) = %+v, %v; want ErrNoStatement alone for %q", c, got, err, cause)
 		}
 	}
 	// notEncoded asserts that in has no comment and no KRL.
@@ -99,6 +100,12 @@ func TestInstalledStatement(t *testing.T) {
 		notEncoded(t, NewInstalled(nil, 0, nil), "bundle_sha256")
 		refused(t, strings.Replace(fixedComment(), dir, dir[:62], 1), "directory_sha256")
 		refused(t, strings.Replace(fixedComment(), bundle, strings.Repeat("g", 64), 1), "bundle_sha256")
+	})
+	// JSON that decodes and is no statement: the fields are checked by the
+	// rules of Comment, whose ErrMalformed the reader does not pass on.
+	t.Run("invalid_fields_are_no_statement_only", func(t *testing.T) {
+		refused(t, "certlease-installed/v1 {}", "bundle_sha256")
+		refused(t, "certlease-installed/v1 null", "bundle_sha256")
 	})
 	t.Run("unknown_key_refused", func(t *testing.T) {
 		refused(t, strings.TrimSuffix(fixedComment(), "}")+`,"x":1}`, `unknown field "x"`)
@@ -204,11 +211,12 @@ func FuzzParseInstalled(f *testing.F) {
 	f.Add(`certlease-installed/v1 {"bundle_sha256":"` + hexSum("bundle") + `","directory_version":0,"directory_sha256":""}`)
 	f.Add("certlease-installed/v1 ")
 	f.Add("certlease-installed/v1 null")
+	f.Add("certlease-installed/v1 {}")
 	f.Add("")
 	f.Fuzz(func(t *testing.T, comment string) {
 		in, err := ParseInstalled(comment)
 		if err != nil {
-			if !errors.Is(err, ErrNoStatement) || in != (Installed{}) {
+			if !errors.Is(err, ErrNoStatement) || errors.Is(err, ErrMalformed) || in != (Installed{}) {
 				t.Fatalf("ParseInstalled(%q) = %+v, %v", comment, in, err)
 			}
 			return

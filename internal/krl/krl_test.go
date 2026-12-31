@@ -724,8 +724,9 @@ func TestParse(t *testing.T) {
 			}
 		}
 	})
-	// A comment that is no statement never makes a KRL unusable (04-07b,
-	// T-04-33): the revocations are read as without it.
+	// A comment that Parse accepts and that is no statement leaves the KRL
+	// usable (04-07b, T-04-33): the revocations are read as without it. One
+	// with an inner NUL is refused with the KRL (comment_inner_nul).
 	t.Run("foreign_comment_still_parses", func(t *testing.T) {
 		sec := rawSection{sectionCertificates, certBody(caKey, rawSection{subSerialList, u64s(5)})}
 		for _, c := range []string{"certlease-installed/v1 {", strings.Repeat("x", 4096), "made by ssh-keygen"} {
