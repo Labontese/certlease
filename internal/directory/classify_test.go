@@ -903,14 +903,20 @@ func TestClassifyNarrowingOnly(t *testing.T) {
 // TestClassifyCompound (04-08): sequences of 2 to 6 mutations, chosen by a
 // fixed-seed generator, hold the same property. Half are drawn from the
 // mutations that can leave the widening list empty, and the test fails
-// unless enough pairs change something and have it empty.
+// unless enough pairs change something and have it empty. Then sequences of
+// narrowing mutations alone, which never report a widening and report a
+// narrowing whenever they change something.
 func TestClassifyCompound(t *testing.T) {
 	const sequences, wantQuiet = 6000, 1000
+	const narrowingSequences, wantNarrowing = 2000, 1000
 	all := classifyMutations(t)
-	var quiet []mutation
+	var quiet, narrowing []mutation
 	for _, m := range all {
 		if !m.gains || m.name == "machine_role_removed" {
 			quiet = append(quiet, m)
+		}
+		if m.narrows {
+			narrowing = append(narrowing, m)
 		}
 	}
 	state := uint64(0x9e3779b97f4a7c15)
@@ -947,6 +953,28 @@ func TestClassifyCompound(t *testing.T) {
 	t.Logf("%d sequences, %d valid, %d changed with no widening", sequences, valid, checked)
 	if checked < wantQuiet {
 		t.Fatalf("%d pairs change something and report no widening, want at least %d", checked, wantQuiet)
+	}
+
+	narrowed := 0
+	for i := range narrowingSequences {
+		next := cloneDirectory(t, base)
+		for range 2 + random(5) {
+			narrowing[random(len(narrowing))].apply(next, random(1<<16))
+		}
+		if next.Validate() != nil || string(mustCanonical(t, next)) == string(unchanged) {
+			continue
+		}
+		narrowed++
+		if w, n, _ := unsound(t, base, next); len(w) != 0 || len(n) == 0 {
+			t.Fatalf("narrowing sequence %d: widening %q, narrowing %q; want only narrowing\nchange: %q", i, w, n, Diff(base, next))
+		}
+		if t.Failed() {
+			t.Fatalf("narrowing sequence %d", i)
+		}
+	}
+	t.Logf("%d narrowing sequences, %d valid and changed", narrowingSequences, narrowed)
+	if narrowed < wantNarrowing {
+		t.Fatalf("%d narrowing sequences checked, want at least %d", narrowed, wantNarrowing)
 	}
 }
 
@@ -1173,6 +1201,15 @@ func TestClassify(t *testing.T) {
 		{name: "machine_role_removed_while_disabled_narrows_only",
 			edit:    func(d *Directory) { machine(d, "idle").Roles = []string{"deploy"} },
 			forward: narrows("machine idle: role short removed"), reverse: widen("machine idle: role short added")},
+		// A machine disabled in the same change gets no certificate, so its
+		// longer TTL is no widening.
+		{name: "machine_disabled_and_role_removed_narrows_only",
+			edit: func(d *Directory) {
+				m := machine(d, "ci")
+				m.Roles, m.Status = []string{"deploy"}, StatusDisabled
+			},
+			forward: narrows("machine ci: role short removed", "machine ci: status active -> disabled"),
+			reverse: widen("machine ci: role short added", "machine ci: status disabled -> active")},
 		// The other two ways a short role can leave a machine: the role is
 		// deleted, or it starts to take approvals, which no machine can get.
 		{name: "machine_role_deleted_raises_ttl_both",
