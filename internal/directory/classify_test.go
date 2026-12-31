@@ -1082,6 +1082,22 @@ func TestClassify(t *testing.T) {
 		{name: "machine_role_removed_while_disabled_narrows_only",
 			edit:    func(d *Directory) { machine(d, "idle").Roles = []string{"deploy"} },
 			forward: narrows("machine idle: role short removed"), reverse: widen("machine idle: role short added")},
+		// The other two ways a short role can leave a machine: the role is
+		// deleted, or it starts to take approvals, which no machine can get.
+		{name: "machine_role_deleted_raises_ttl_both",
+			edit: func(d *Directory) { removeRole(d, "short", false) },
+			forward: lists{widening: []string{"machine ci: resulting max TTL raised 60 -> 3600"},
+				narrowing: []string{"machine ci: role short removed", "machine idle: role short removed", "role short: removed"}},
+			reverse: widen("machine ci: role short added", "machine idle: role short added", "role short: added")},
+		{name: "approvals_set_off_machine_raises_ttl_both",
+			edit: func(d *Directory) {
+				machine(d, "ci").Roles, machine(d, "idle").Roles = []string{"deploy"}, []string{"deploy"}
+				r := roleNamed(d, "short")
+				r.Approvals, r.Approvers = 1, "approvers"
+			},
+			forward: lists{widening: []string{"machine ci: resulting max TTL raised 60 -> 3600"},
+				narrowing: []string{"machine ci: role short removed", "machine idle: role short removed", "role short: approvals raised 0 -> 1"}},
+			reverse: widen("machine ci: role short added", "machine idle: role short added", "role short: approvals lowered 1 -> 0")},
 		{name: "installation_id_changed_widens",
 			edit:    func(d *Directory) { d.InstallationID = otherInstallationID },
 			forward: widen("installation_id: changed " + testInstallationID + " -> " + otherInstallationID),
