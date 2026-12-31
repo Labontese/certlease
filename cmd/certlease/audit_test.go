@@ -519,4 +519,60 @@ func TestAuditVerifyDirectoryLine(t *testing.T) {
 			t.Fatalf("exit %d, want the OK line as before and the anchored line after it:\n%s%s", code, out, errOut)
 		}
 	})
+	// Whether the last KRL states the installed directory (04-07b), the
+	// last line of the text and a field of the JSON output.
+	states := func(t *testing.T, file, want string, ok bool) {
+		t.Helper()
+		code, out, errOut := verify(file)
+		lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+		if code != 0 || lines[len(lines)-1] != "last KRL states the installed directory: "+want {
+			t.Fatalf("exit %d, want the last line to end in %q:\n%s%s", code, want, out, errOut)
+		}
+		code, out, errOut = verify(file, "--json")
+		var res map[string]any
+		if code != 0 || json.Unmarshal([]byte(out), &res) != nil || res["last_krl_states_installed_directory"] != ok {
+			t.Fatalf("--json: exit %d, want last_krl_states_installed_directory %v:\n%s%s", code, ok, out, errOut)
+		}
+	}
+	bundle := bundleDocs(t, e).Bundle
+	t.Run("last_krl_states_it", func(t *testing.T) {
+		b := newLogBuilder(t, e, nil)
+		b.publishStating(krl.NewInstalled(bundle, 0, nil))
+		states(t, b.export(-1), "yes (that none is installed)", true)
+		b.installDirectory(1, doc1, e.sign(t, doc1, 0))
+		states(t, b.export(-1), "no (it states that none is installed)", false)
+		b.publishStating(krl.NewInstalled(bundle, 1, doc1))
+		states(t, b.export(-1), "yes (v1)", true)
+		b.installDirectory(2, doc2, e.sign(t, doc2, 0))
+		states(t, b.export(-1), "no (it states directory v1)", false)
+	})
+	t.Run("last_krl_states_nothing", func(t *testing.T) {
+		states(t, twoInstalls(t).export(-1), "no (it states nothing)", false)
+		b := newLogBuilder(t, e, nil)
+		states(t, b.export(-1), "no (this log publishes no KRL)", false)
+	})
+}
+
+// publishStating logs a krl_publish entry whose KRL states in, as the
+// signer writes one (04-07b).
+func (b *logBuilder) publishStating(in krl.Installed) {
+	b.t.Helper()
+	issuedAt := b.secs()
+	version := max(b.krlVersion+1, issuedAt)
+	set, err := krl.PublishSet(b.entries, issuedAt)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	data, err := krl.EncodeInstalled(set, version, time.Unix(int64(issuedAt), 0), in) //nolint:gosec // G115: a test time
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	manifest, sig := b.manifest(data, version, issuedAt, uint64(len(b.leaves)), b.bundle.InstallationID, b.ops) //nolint:gosec // G115: test size
+	body, err := (&tlog.KRLPublishBody{KRLVersion: version, BundleVersion: b.bundle.Version, IssuedAtSeconds: issuedAt,
+		SHA256: sha256.Sum256(data), Manifest: manifest, Sig: sig}).Encode()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.add(tlog.KindKRLPublish, body)
+	b.krlVersion = version
 }

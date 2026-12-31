@@ -74,6 +74,9 @@ type verifyResult struct {
 	// certlease directory resign reads the export itself.
 	LastDirectoryVersion uint64 `json:"last_directory_version"`
 	LastDirectorySHA256  string `json:"last_directory_sha256"`
+	// LastKRLStatesInstalled says that the last KRL of the log states the
+	// directory installed at its end (04-07b).
+	LastKRLStatesInstalled bool `json:"last_krl_states_installed_directory"`
 }
 
 // auditClock is the clock of audit verify and revoke recover, which they
@@ -159,8 +162,34 @@ func runAuditVerify(_ context.Context, args []string, stdout, stderr io.Writer) 
 	if err := printLastDirectory(stdout, res); err != nil {
 		return err
 	}
-	_, err = io.WriteString(stdout,
-		"not checked: that each issuance was authorized by the policy's admins (the log keeps their evidence, not the signed request it covers)\n")
+	if _, err := io.WriteString(stdout,
+		"not checked: that each issuance was authorized by the policy's admins (the log keeps their evidence, not the signed request it covers)\n"); err != nil {
+		return err
+	}
+	return printKRLStates(stdout, rep)
+}
+
+// printKRLStates prints the line saying whether the last KRL of the log
+// states the directory installed at its end, and if not, what it states
+// instead (04-07b).
+func printKRLStates(w io.Writer, rep *audit.Report) error {
+	st := rep.LastKRLStatement
+	var says string
+	switch {
+	case rep.LastKRL == nil:
+		says = "no (this log publishes no KRL)"
+	case st == nil:
+		says = "no (it states nothing)"
+	case rep.LastKRLStatesInstalled && st.DirectoryVersion == 0:
+		says = "yes (that none is installed)"
+	case rep.LastKRLStatesInstalled:
+		says = fmt.Sprintf("yes (v%d)", st.DirectoryVersion)
+	case st.DirectoryVersion == 0:
+		says = "no (it states that none is installed)"
+	default:
+		says = fmt.Sprintf("no (it states directory v%d)", st.DirectoryVersion)
+	}
+	_, err := fmt.Fprintf(w, "last KRL states the installed directory: %s\n", says)
 	return err
 }
 
@@ -345,6 +374,8 @@ func verifyResultOf(rep *audit.Report) verifyResult {
 		Anchor:   rep.AnchorVersion,
 
 		PendingNegativeProbes: rep.PendingNegativeProbes,
+
+		LastKRLStatesInstalled: rep.LastKRLStatesInstalled,
 	}
 	if rep.LogKey != nil {
 		res.LogKey = ssh.FingerprintSHA256(rep.LogKey)

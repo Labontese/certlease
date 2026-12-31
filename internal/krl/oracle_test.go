@@ -672,6 +672,82 @@ func TestOracleCStringBignum(t *testing.T) {
 	}
 }
 
+// TestOracleInstalledStatement (04-07b): ssh-keygen -Q answers the same for
+// a KRL with and without a statement, for revoked and unrevoked
+// certificates (by serial and by key ID) and keys, and -Q -l lists the same
+// revocations and prints the statement.
+func TestOracleInstalledStatement(t *testing.T) {
+	keygen := oracleKeygen(t)
+	dir := t.TempDir()
+	caFile, caPub := oracleCA(t, dir, 0x50)
+	newKey := func(name string) (string, ssh.PublicKey) {
+		path := filepath.Join(dir, name)
+		run(t, keygen, "-q", "-t", "ed25519", "-N", "", "-f", path)
+		raw, err := os.ReadFile(path + ".pub") //nolint:gosec // G304: a file the test just wrote
+		if err != nil {
+			t.Fatal(err)
+		}
+		pub, _, _, _, err := ssh.ParseAuthorizedKey(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return path + ".pub", pub
+	}
+	revokedKeyFile, revokedKey := newKey("revoked-key")
+	otherKeyFile, _ := newKey("other-key")
+	byID, _ := newKey("by-id")
+	run(t, keygen, "-q", "-s", caFile, "-I", "revoked-id", "-n", "u", "-z", "40", "-V", "-5m:+1h", byID)
+
+	set := Set{Certs: []CertSection{{CAKey: caPub, Serials: []uint64{2, 3, 4, 8}, KeyIDs: []string{"revoked-id"}}}, Keys: []ssh.PublicKey{revokedKey}}
+	plain, err := Encode(set, 1, testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stated, err := EncodeInstalled(set, 1, testTime, installedFixed())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, data []byte) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	plainFile, statedFile := write("plain.krl", plain), write("stated.krl", stated)
+
+	queries := map[string]bool{ // file -> revoked
+		revokedKeyFile: true,
+		otherKeyFile:   false,
+		strings.TrimSuffix(byID, ".pub") + "-cert.pub": true,
+	}
+	for i, serial := range []uint64{1, 2, 4, 5, 8, 9} {
+		queries[issueOracleCert(t, keygen, dir, caFile, serial, i)] = serial == 2 || serial == 4 || serial == 8
+	}
+	for file, want := range queries {
+		without, with := queryRevoked(t, keygen, plainFile, file), queryRevoked(t, keygen, statedFile, file)
+		if without != want || with != want {
+			t.Errorf("%s: ssh-keygen -Q says revoked=%v without and %v with the statement, want %v", filepath.Base(file), without, with, want)
+		}
+	}
+
+	listPlain := run(t, keygen, "-Q", "-l", "-f", plainFile)
+	listStated := run(t, keygen, "-Q", "-l", "-f", statedFile)
+	if !strings.Contains(listStated, fixedComment()) || strings.Contains(listPlain, "certlease-installed") {
+		t.Fatalf("ssh-keygen -Q -l does not print the statement, or prints one without it:\n%s\n---\n%s", listPlain, listStated)
+	}
+	// Apart from the comment's own line, the two listings are the same.
+	var kept []string
+	for _, line := range strings.Split(listStated, "\n") {
+		if !strings.Contains(line, fixedComment()) {
+			kept = append(kept, line)
+		}
+	}
+	if strings.Join(kept, "\n") != listPlain || !strings.Contains(listPlain, "serial: 2-4") {
+		t.Fatalf("ssh-keygen -Q -l lists differ:\n%s\n---\n%s", listPlain, listStated)
+	}
+}
+
 // readFuzzSeed reads the []byte of a one-value Go fuzz corpus file.
 func readFuzzSeed(path string) ([]byte, error) {
 	raw, err := os.ReadFile(path) //nolint:gosec // G304: fixed seed path

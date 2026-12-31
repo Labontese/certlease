@@ -61,8 +61,10 @@ type revocations struct {
 	// above: the highest version a revocation_recovery entry right before
 	// it imported (03-06b), 0 otherwise. before sets it as it clears due.
 	floor uint64
-	// lastKRL is the last published KRL version, re-derived.
-	lastKRL *PublishedKRL
+	// lastKRL is the last published KRL version, re-derived, and
+	// lastStated what it states is installed, nil for nothing (04-07b).
+	lastKRL    *PublishedKRL
+	lastStated *krl.Installed
 
 	revokes, revokedEntries, publishes, recoveries int
 }
@@ -464,7 +466,15 @@ func verifyRevokeAdmins(evidence []wire.Evidence, msg []byte, namespace string, 
 // an entry early, fails. Pruning early is judged at issued_at, which is
 // bounded only by the leaf time, so the claim holds for entry times
 // bounded by the verifier's clock (Options.Now; 03-14c, F10).
-func verifyKRLPublish(index uint64, body *tlog.KRLPublishBody, leafMicros uint64, a *anchor, rs *revocations) error {
+//
+// The KRL may state what is installed (04-07b): the bundle in force, a, and
+// the directory in force, ds, whether or not the policy still authorizes it.
+// The entry holds the KRL's SHA-256 and not its bytes, so the KRL is
+// re-encoded without a statement and then with exactly that one; a KRL that
+// states anything else matches neither. A KRL without a statement is
+// accepted also after one that had it: a signer of an earlier release, or a
+// revocation set at the size limit, publishes none.
+func verifyKRLPublish(index uint64, body *tlog.KRLPublishBody, leafMicros uint64, a *anchor, ds *directoryInForce, rs *revocations) error {
 	if a.bundle == nil {
 		return errors.New("krl_publish entry before the first bundle_install: no root-signed ops key is in force")
 	}
@@ -498,12 +508,26 @@ func verifyKRLPublish(index uint64, body *tlog.KRLPublishBody, leafMicros uint64
 	if err != nil {
 		return fmt.Errorf("the log's revocations: %w", err)
 	}
-	data, err := krl.Encode(set, v, time.Unix(int64(issuedAt), 0)) //nolint:gosec // G115: issuedAt <= MaxUint64/10^6, checked above
+	generated := time.Unix(int64(issuedAt), 0) //nolint:gosec // G115: issuedAt <= MaxUint64/10^6, checked above
+	data, err := krl.Encode(set, v, generated)
 	if err != nil {
 		return fmt.Errorf("re-encoding the KRL from the log's revocations: %w", err)
 	}
+	var stated *krl.Installed
 	if sha256.Sum256(data) != body.SHA256 {
-		return errors.New("its KRL SHA-256 is not that of the KRL re-derived from the log's revocations (an entry omitted, added or pruned early?)")
+		in := krl.NewInstalled(a.canonical, ds.version, ds.raw)
+		// A set that fits MaxKRL only without the statement cannot have
+		// been published with it, so ErrTooLarge is no match.
+		with, err := krl.EncodeInstalled(set, v, generated, in)
+		if err != nil && !errors.Is(err, krl.ErrTooLarge) {
+			return fmt.Errorf("re-encoding the KRL with what is installed: %w", err)
+		}
+		if err != nil || sha256.Sum256(with) != body.SHA256 {
+			return fmt.Errorf("its KRL SHA-256 is not that of the KRL re-derived from the log's revocations, "+
+				"neither stating nothing nor stating what is installed here (trust bundle sha256 %s, directory v%d sha256 %q): "+
+				"an entry omitted, added or pruned early, or another statement?", in.BundleSHA256, in.DirectoryVersion, in.DirectorySHA256)
+		}
+		data, stated = with, &in
 	}
 	m, err := krl.VerifyManifest(body.Manifest, body.Sig, data, a.bundle, a.bundle.InstallationID, prev)
 	if err != nil {
@@ -522,5 +546,6 @@ func verifyKRLPublish(index uint64, body *tlog.KRLPublishBody, leafMicros uint64
 	rs.krlVersion = v
 	rs.publishes++
 	rs.lastKRL = &PublishedKRL{KRL: data, Manifest: body.Manifest, Sig: body.Sig}
+	rs.lastStated = stated
 	return nil
 }
