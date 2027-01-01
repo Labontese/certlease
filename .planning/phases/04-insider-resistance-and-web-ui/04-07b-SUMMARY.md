@@ -5,19 +5,19 @@ subsystem: krl-statement
 tags: [krl, audit-verify, directory, trust-bundle, format]
 status: partial
 requires: []
-provides: [the certlease-installed/v1 KRL comment, krl.Installed and NewInstalled, krl.EncodeInstalled, krl.ParseInstalled, Parsed.Comment, audit verify's check of the statement, test/vectors/krl_installed_v1.hex]
+provides: [the certlease-installed/v1 KRL comment, krl.Installed and NewInstalled, krl.EncodeInstalled, krl.ParseInstalled, Parsed.Comment, audit verify's check of the statement, test/vectors/krl_installed_v1.hex, spool.State.StatedDirectory and spool.VersionedDoc]
 affects: [04-07b S2, 04-07b S3a, 04-07b S3b, 04-07b S4]
 requirements-completed: []
 actuals:
-  tasks: 1         # S1 of 5 (S2, S3a, S3b and S4 follow)
-  commits: 7       # 6 measured by git rev-list --count e72438e..HEAD before this record commit, plus it
-plan_head_before: e72438e7f6a23637a1cec988b2f9df97f8d44626
-plan_head_after: 93fa8112ce50a42b18289628acda44cf84d45676    # the commit the record commit sits on
+  tasks: 2         # S1 and S3a of 5 (S2, S3b and S4 follow)
+  commits: 6       # S3a, MEASURED: git rev-list --count 903542c..HEAD with the record commit, the plan commit included (S1: 7 on e72438e)
+plan_head_before: 903542ca2b2688c4d50a515b461c0243f080f42e   # S3a's base
+plan_head_after: 04a29ce93016499818b0c43f474874a527585951    # the commit the record commit sits on
 ---
 
 # Phase 04 Plan 07b: the KRL states what is installed, Summary
 
-The plan runs in five slices. This file holds S1; S2, S3a, S3b and S4 follow, so the plan stays `partial`.
+The plan runs in five slices. This file holds S1 and S3a; S2, S3b and S4 follow, so the plan stays `partial`.
 `requirements-completed` stays empty: AUTHZ-03 completes with 04-09.
 
 ## S1: the statement in the KRL, and audit verify
@@ -103,4 +103,67 @@ golangci-lint for linux, windows and darwin over the three changed packages: 0 i
 - Windows OpenSSH's reading of a KRL with a comment: the ssh-keygen comparison runs on Linux. The Windows
   CI job does not run internal/krl, so it does not read the vector; it runs cmd/certlease, whose tests
   build and verify KRLs with a statement.
+- Nothing is run on a real installation.
+
+## S3a: the spool reads the stated version
+
+Base: `903542ca2b2688c4d50a515b461c0243f080f42e`. Branch `p04/07b-s3a-spool-stated`.
+
+**What changed.**
+- `spool.State` has `StatedDirectory`, a `spool.VersionedDoc` (version, body, signatures): the directory
+  version that the statement in the newest complete KRL names (`krl.ParseInstalled`), when the spool holds
+  that version complete. It is read also when it lies outside the window of `MaxVersionsPerKind` versions or
+  below the floor, and taken from `Directories` when it is already there. Version 0 means none.
+- The reader verifies neither the KRL nor the document. The field's comment says so, and that the applier's
+  verify step (S3b) is to verify both before it uses the document.
+- Everything `Read` returned before is the same. A KRL that does not parse, a comment that is no statement,
+  a statement of no directory, a version that is not complete in the spool and a file that cannot be read
+  leave the field empty and do not fail the capture or cause its second attempt.
+- `Read` now parses the newest complete KRL once per capture.
+- Nothing outside internal/agent/spool reads the field, so no host behaves differently. No non-test file in
+  internal/agent/apply, internal/agent/state or internal/agent/fetch changed.
+
+**Tests.** New leaves of `TestSpool`: `stated_version_read_outside_the_window`,
+`stated_version_inside_the_window_read_once`, `stated_version_below_the_floor_read`,
+`newest_complete_krl_decides`, `broken_krl_gives_no_hint`, `no_statement_gives_no_hint`,
+`none_installed_gives_no_hint`, `stated_version_missing_or_incomplete`,
+`stated_file_refused_keeps_the_capture` and `statement_changes_nothing_else`. No expectation changed.
+
+Fixtures of the applier suite:
+- The harness's KRL states the newest bundle and directory the fixture has signed when the KRL is
+  published; `states` gives another statement or none. `TestHarnessKRLStates` checks this.
+- `testHost.publishDir` then publishes the next KRL with the offered KRL's revocations. `dirsAlone` turns
+  that off for tests that need the directory alone.
+- KRLs that tests build for functions below the spool are unchanged.
+- The KRL that test/e2e/agent_status_test.go builds keeps the statement of the current one when that has
+  one.
+
+**RED, then GREEN.** The test commit `8e0ea08` holds the declarations and the tests: the ten new leaves
+fail on assertions and every older leaf passes. The change `2fd9dd9` edits no test. The fixtures follow in
+`a55374d` and `04a29ce`.
+
+**Mutants**, each one line in spool.go; the file's hash was equal before the first and after the last:
+1. The stated document added to `Directories`: `statement_changes_nothing_else`.
+2. Only a version that the window already holds: `stated_version_read_outside_the_window`.
+3. An error for the stated file returned from the capture: `stated_file_refused_keeps_the_capture`.
+4. The oldest KRL's statement used: `newest_complete_krl_decides`.
+5. A KRL parse error returned from the capture: `broken_krl_gives_no_hint`.
+6. A stated file that is gone returned as the capture's error: `stated_version_missing_or_incomplete`.
+
+**Runs on the final code.** `go vet` over internal/agent and test/e2e (and test/e2e with the e2e tag) and
+gofmt: clean. `go test -race` over internal/agent/spool, internal/agent/fetch and, in six groups by test
+name, internal/agent/apply: exit 0. golangci-lint for linux over the touched packages and for windows and
+darwin over the module: 0 issues.
+
+**Deviations.**
+- `publishDir` publishes the next KRL itself instead of each test doing it.
+- `TestHarnessKRLStates` is a test beside those the plan names.
+- 559 changed lines without `.planning/`, above the plan's estimate of 250 to 450; more than two thirds are
+  tests and fixtures.
+
+**Not verified.**
+- The branch of the e2e test that keeps a statement: the signer of this base states none. The e2e suite was
+  not run locally, only vetted with its build tag.
+- `TestSelfTestIPv6DisabledHost` and `TestProbeStateIO/foreign_owner_resets` skip in the local
+  environment.
 - Nothing is run on a real installation.
