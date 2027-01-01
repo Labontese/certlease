@@ -73,6 +73,12 @@ type KRLFiles struct {
 	KRL, Manifest, Sig []byte
 }
 
+// VersionedDoc is one signed document and the version its file name gives.
+type VersionedDoc struct {
+	Version uint64
+	Doc
+}
+
 // State is what one spool capture holds, by version. Only complete sets
 // are listed (a document with its signatures, a KRL with its manifest and
 // signature), and of the KRLs only the newest complete one: the applier
@@ -96,6 +102,14 @@ type State struct {
 	// behind): another capture after this one is accepted reads them (PR
 	// #71 review F9).
 	More bool
+	// StatedDirectory is the directory document that the statement in the
+	// newest complete KRL names (krl.ParseInstalled; 04-07b), when the
+	// spool holds that version complete: also one that Floor's rule left out
+	// of Directories. Version 0: none. It is a hint for which file to read
+	// and nothing more: Read verifies neither the KRL nor the document. The
+	// applier's verify step (04-07b S3b) is to read it, and verifies both
+	// before it uses the document. Write ignores it.
+	StatedDirectory VersionedDoc
 }
 
 var (

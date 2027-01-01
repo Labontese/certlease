@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -320,6 +321,7 @@ func TestSpool(t *testing.T) {
 			t.Fatalf("bundles %d, per-bundle policy signatures %d (%v); want 2, 0", len(st.Bundles), len(st.BundlePolicySigs), err)
 		}
 	})
+	testStatedDirectory(t)
 	t.Run("bad_names_refused", func(t *testing.T) {
 		fd := openDir(t, t.TempDir())
 		for _, n := range []string{"", ".", "..", "a/b"} {
@@ -331,6 +333,325 @@ func TestSpool(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The stated directory (04-07b): the leaves of TestSpool below read the
+// spool statedSpool writes with a floor of 10, whose window is the
+// versions 10 to 74.
+var statedFloor = Floor{Directory: 10}
+
+const statedWindow = MaxVersionsPerKind + 1
+
+// testDirectory is the signed directory document of version v in these
+// tests.
+func testDirectory(v uint64) Doc {
+	n := strconv.FormatUint(v, 10)
+	return Doc{Body: []byte("d" + n), Sigs: []byte("s" + n)}
+}
+
+// statedKRL is a complete KRL set of version v whose KRL states directory
+// version dir (0: none installed). Read verifies neither the manifest nor
+// the signature, so both are filler.
+func statedKRL(t *testing.T, v, dir uint64) KRLFiles {
+	t.Helper()
+	var body []byte
+	if dir != 0 {
+		body = testDirectory(dir).Body
+	}
+	b, err := krl.EncodeInstalled(krl.Set{}, v, time.Unix(int64(v), 0), krl.NewInstalled([]byte("bundle"), dir, body)) //nolint:gosec // G115: a test version
+	if err != nil {
+		t.Fatal(err)
+	}
+	return KRLFiles{KRL: b, Manifest: []byte("m"), Sig: []byte("g")}
+}
+
+// unstatedKRL is statedKRL with no statement.
+func unstatedKRL(t *testing.T, v uint64) KRLFiles {
+	t.Helper()
+	b, err := krl.Encode(krl.Set{}, v, time.Unix(int64(v), 0)) //nolint:gosec // G115: a test version
+	if err != nil {
+		t.Fatal(err)
+	}
+	return KRLFiles{KRL: b, Manifest: []byte("m"), Sig: []byte("g")}
+}
+
+// statedSpool is a spool with bundle 1, policy 1, the directories 1 to 100
+// and files as KRL version 5.
+func statedSpool(t *testing.T, files KRLFiles) string {
+	t.Helper()
+	dir := t.TempDir()
+	in := State{
+		Bundles:     map[uint64]Doc{1: testDirectory(1)},
+		Policies:    map[uint64]Doc{1: testDirectory(1)},
+		Directories: map[uint64]Doc{},
+		KRLs:        map[uint64]KRLFiles{5: files},
+	}
+	for v := uint64(1); v <= 100; v++ {
+		in.Directories[v] = testDirectory(v)
+	}
+	if err := Write(dir, in); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// readStated is Read of a spool that must succeed.
+func readStated(t *testing.T, dir string) State {
+	t.Helper()
+	st, _, err := Read(dir, statedFloor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// wantStated fails unless st holds directory version v as the stated one;
+// v 0 wants none.
+func wantStated(t *testing.T, what string, st State, v uint64) {
+	t.Helper()
+	var want VersionedDoc
+	if v != 0 {
+		want = VersionedDoc{Version: v, Doc: testDirectory(v)}
+	}
+	if !reflect.DeepEqual(st.StatedDirectory, want) {
+		t.Fatalf("%s: stated directory %d %q %q, want version %d", what, st.StatedDirectory.Version, st.StatedDirectory.Body, st.StatedDirectory.Sigs, v)
+	}
+}
+
+// wantCapture fails unless st holds what statedSpool offers through
+// statedFloor.
+func wantCapture(t *testing.T, what string, st State) {
+	t.Helper()
+	if len(st.Bundles) != 1 || len(st.Policies) != 1 || len(st.Directories) != statedWindow || len(st.KRLs) != 1 || !st.More {
+		t.Fatalf("%s: %d bundles, %d policies, %d directories, %d KRLs, more %t; want 1, 1, %d, 1, true",
+			what, len(st.Bundles), len(st.Policies), len(st.Directories), len(st.KRLs), st.More, statedWindow)
+	}
+}
+
+func testStatedDirectory(t *testing.T) {
+	// Each leaf that wants no stated directory first reads one from the same
+	// spool, and then breaks one thing.
+	control := func(t *testing.T) string {
+		t.Helper()
+		dir := statedSpool(t, statedKRL(t, 5, 90))
+		wantStated(t, "control", readStated(t, dir), 90)
+		return dir
+	}
+	setKRL := func(t *testing.T, dir string, b []byte) {
+		t.Helper()
+		writeTestFile(t, filepath.Join(dir, "krl-5.krl"), b)
+	}
+	t.Run("stated_version_read_outside_the_window", func(t *testing.T) {
+		st := readStated(t, statedSpool(t, statedKRL(t, 5, 90)))
+		wantStated(t, "version 90, above the window", st, 90)
+		wantCapture(t, "version 90, above the window", st)
+		if _, ok := st.Directories[90]; ok {
+			t.Fatal("the stated version joined the versions read")
+		}
+	})
+	t.Run("stated_version_inside_the_window_read_once", func(t *testing.T) {
+		st := readStated(t, statedSpool(t, statedKRL(t, 5, 20)))
+		wantStated(t, "version 20, inside the window", st, 20)
+		wantCapture(t, "version 20, inside the window", st)
+		if &st.StatedDirectory.Body[0] != &st.Directories[20].Body[0] || &st.StatedDirectory.Sigs[0] != &st.Directories[20].Sigs[0] {
+			t.Fatal("version 20 was read a second time")
+		}
+	})
+	t.Run("stated_version_below_the_floor_read", func(t *testing.T) {
+		st := readStated(t, statedSpool(t, statedKRL(t, 5, 3)))
+		wantStated(t, "version 3, below the floor", st, 3)
+		wantCapture(t, "version 3, below the floor", st)
+		if _, ok := st.Directories[3]; ok {
+			t.Fatal("the stated version joined the versions read")
+		}
+	})
+	t.Run("newest_complete_krl_decides", func(t *testing.T) {
+		dir := statedSpool(t, statedKRL(t, 5, 80))
+		if err := Write(dir, State{KRLs: map[uint64]KRLFiles{6: statedKRL(t, 6, 90)}}); err != nil {
+			t.Fatal(err)
+		}
+		// KRL 7 has no signature: it is not complete.
+		torn := statedKRL(t, 7, 95)
+		writeTestFile(t, filepath.Join(dir, "krl-7.krl"), torn.KRL)
+		writeTestFile(t, filepath.Join(dir, "krl-7.manifest.json"), torn.Manifest)
+		wantStated(t, "KRLs 5, 6 and an incomplete 7", readStated(t, dir), 90)
+		// A newest complete KRL without a statement decides too: no older
+		// one is asked.
+		if err := Write(dir, State{KRLs: map[uint64]KRLFiles{8: unstatedKRL(t, 8)}}); err != nil {
+			t.Fatal(err)
+		}
+		wantStated(t, "KRL 8 states nothing", readStated(t, dir), 0)
+	})
+	t.Run("broken_krl_gives_no_hint", func(t *testing.T) {
+		good := statedKRL(t, 5, 90).KRL
+		for what, b := range map[string][]byte{
+			"empty":                             {},
+			"not a KRL":                         []byte("x"),
+			"a good header, then a bad section": append(bytes.Clone(good), 0xff),
+		} {
+			dir := control(t)
+			setKRL(t, dir, b)
+			st := readStated(t, dir)
+			wantStated(t, what, st, 0)
+			wantCapture(t, what, st)
+		}
+	})
+	t.Run("no_statement_gives_no_hint", func(t *testing.T) {
+		good := statedKRL(t, 5, 90).KRL
+		other := bytes.Replace(good, []byte("certlease-installed/v1"), []byte("certlease-installed/v9"), 1)
+		spaced := bytes.Replace(good, []byte(`"directory_version":90`), []byte(`"directory_version": 9`), 1)
+		for what, b := range map[string][]byte{"no comment": unstatedKRL(t, 5).KRL, "another format": other, "not canonical": spaced} {
+			if bytes.Equal(b, good) {
+				t.Fatalf("%s: the KRL is unchanged", what)
+			}
+			if _, err := krl.Parse(b); err != nil {
+				t.Fatalf("%s: the KRL must parse: %v", what, err)
+			}
+			dir := control(t)
+			setKRL(t, dir, b)
+			st := readStated(t, dir)
+			wantStated(t, what, st, 0)
+			wantCapture(t, what, st)
+		}
+	})
+	t.Run("none_installed_gives_no_hint", func(t *testing.T) {
+		dir := control(t)
+		writeTestFile(t, filepath.Join(dir, "directory-0.json"), []byte("d0"))
+		writeTestFile(t, filepath.Join(dir, "directory-0.json.sigs"), []byte("s0"))
+		setKRL(t, dir, statedKRL(t, 5, 0).KRL)
+		st := readStated(t, dir)
+		wantStated(t, "version 0", st, 0)
+		wantCapture(t, "version 0", st)
+	})
+	t.Run("stated_version_missing_or_incomplete", func(t *testing.T) {
+		for what, breakIt := range map[string]func(t *testing.T, dir string){
+			"not in the spool": func(t *testing.T, dir string) { setKRL(t, dir, statedKRL(t, 5, 200).KRL) },
+			"no body":          func(t *testing.T, dir string) { removeTestFile(t, filepath.Join(dir, "directory-90.json")) },
+			"no signatures":    func(t *testing.T, dir string) { removeTestFile(t, filepath.Join(dir, "directory-90.json.sigs")) },
+		} {
+			dir := control(t)
+			breakIt(t, dir)
+			st := readStated(t, dir)
+			wantStated(t, what, st, 0)
+			wantCapture(t, what, st)
+		}
+		// Gone between the listing and its read, as when the fetcher's prune
+		// removes it: no second capture, which only a file the versions
+		// depend on is worth.
+		for _, name := range []string{"directory-90.json", "directory-90.json.sigs"} {
+			dir := control(t)
+			listings := 0
+			st, _, err := readSpool(dir, statedFloor, func() {
+				listings++
+				removeTestFile(t, filepath.Join(dir, name))
+			})
+			if err != nil || listings != 1 {
+				t.Fatalf("%s gone after the listing: %v after %d listings, want no error after 1", name, err, listings)
+			}
+			wantStated(t, name+" gone", st, 0)
+			wantCapture(t, name+" gone", st)
+		}
+	})
+	t.Run("stated_file_refused_keeps_the_capture", func(t *testing.T) {
+		symlink := func(t *testing.T, path string, _ int64) {
+			if err := os.Symlink("directory-1.json", path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		oversize := func(t *testing.T, path string, limit int64) {
+			writeTestFile(t, path, bytes.Repeat([]byte{'a'}, int(limit)+1))
+		}
+		fifo := func(t *testing.T, path string, _ int64) {
+			if err := unix.Mkfifo(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, name := range []string{"directory-90.json", "directory-90.json.sigs"} {
+			for what, plant := range map[string]func(t *testing.T, path string, limit int64){"symlink": symlink, "oversize": oversize, "FIFO": fifo} {
+				dir := control(t)
+				limit, ok := Cap(name)
+				if !ok {
+					t.Fatalf("no cap for %s", name)
+				}
+				removeTestFile(t, filepath.Join(dir, name))
+				plant(t, filepath.Join(dir, name), limit)
+				type result struct {
+					st  State
+					err error
+				}
+				done := make(chan result, 1)
+				go func() {
+					st, _, err := Read(dir, statedFloor)
+					done <- result{st, err}
+				}()
+				select {
+				case r := <-done:
+					if r.err != nil {
+						t.Fatalf("%s is a %s: %v, want the capture", name, what, r.err)
+					}
+					wantStated(t, name+" "+what, r.st, 0)
+					wantCapture(t, name+" "+what, r.st)
+				case <-time.After(5 * time.Second):
+					t.Fatalf("%s is a %s: Read blocked", name, what)
+				}
+			}
+		}
+	})
+	t.Run("statement_changes_nothing_else", func(t *testing.T) {
+		stated, unstated := statedKRL(t, 5, 90), unstatedKRL(t, 5)
+		a, b := statedSpool(t, unstated), statedSpool(t, stated)
+		// A file no name matches, so that the ignored names hold more than
+		// versions.
+		for _, dir := range []string{a, b} {
+			writeTestFile(t, filepath.Join(dir, "notes.txt"), []byte("x"))
+		}
+		sa, ia, ea := Read(a, statedFloor)
+		sb, ib, eb := Read(b, statedFloor)
+		if ea != nil || eb != nil {
+			t.Fatal(ea, eb)
+		}
+		wantStated(t, "without a statement", sa, 0)
+		wantStated(t, "with a statement", sb, 90)
+		if !slices.Equal(ia, ib) || !slices.Contains(ib, "directory-90.json (outside the versions read this time)") {
+			t.Fatalf("ignored names without and with a statement:\n%q\n%q", ia, ib)
+		}
+		if !bytes.Equal(sa.KRLs[5].KRL, unstated.KRL) || !bytes.Equal(sb.KRLs[5].KRL, stated.KRL) {
+			t.Fatal("a KRL was not returned as it is in the spool")
+		}
+		for _, st := range []*State{&sa, &sb} {
+			st.StatedDirectory = VersionedDoc{}
+			files := st.KRLs[5]
+			files.KRL = nil
+			st.KRLs[5] = files
+		}
+		if !reflect.DeepEqual(sa, sb) {
+			t.Fatalf("the captures differ beyond the stated directory:\n%+v\n%+v", sa, sb)
+		}
+		// The error too: a refused file refuses both alike.
+		var errs []string
+		for _, files := range []KRLFiles{unstated, stated} {
+			dir := statedSpool(t, files)
+			removeTestFile(t, filepath.Join(dir, "directory-20.json"))
+			if err := os.Symlink("directory-1.json", filepath.Join(dir, "directory-20.json")); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err := Read(dir, statedFloor)
+			if !errors.Is(err, ErrSymlink) {
+				t.Fatalf("a symlink inside the window: %v, want spool_symlink", err)
+			}
+			errs = append(errs, err.Error())
+		}
+		if errs[0] != errs[1] {
+			t.Fatalf("errors without and with a statement: %q, %q", errs[0], errs[1])
+		}
+	})
+}
+
+func removeTestFile(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // TestReadRecapture (F01 (03-08e), 03-08j): a name Read's listing returned
