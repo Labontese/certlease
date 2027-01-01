@@ -81,6 +81,25 @@ type fixture struct {
 	// manifestBundle is the bundle version every later KRL manifest names
 	// (03-12c); zero means 1.
 	manifestBundle uint64
+	// newestBundle and newestDirectory are the highest versions signed by
+	// withBundle and directory: what statement says the signer has
+	// installed (04-07b).
+	newestBundle, newestDirectory spool.VersionedDoc
+	// states, when set, decides what every later KRL states: it gets
+	// statement and returns the statement to make instead, nil for none
+	// (04-07b).
+	states func(krl.Installed) *krl.Installed
+}
+
+// statement is what a KRL published now states: the newest bundle and
+// directory the fixture has signed, as a signer that had installed them
+// would (04-07b).
+func (f *fixture) statement() krl.Installed {
+	bundle := f.bundleDoc
+	if f.newestBundle.Version > f.bundle.Version {
+		bundle = f.newestBundle.Body
+	}
+	return krl.NewInstalled(bundle, f.newestDirectory.Version, f.newestDirectory.Body)
 }
 
 func newFixture(t testing.TB) *fixture {
@@ -117,6 +136,48 @@ func newFixture(t testing.TB) *fixture {
 	}
 	f.bundleSigs = f.rootSign(trust.NamespaceBundle, f.bundleDoc)
 	return f
+}
+
+// TestHarnessKRLStates (04-07b): what the fixture's KRLs state. No host
+// behaviour depends on it yet, so the fixture is checked here.
+func TestHarnessKRLStates(t *testing.T) {
+	f := newFixture(t)
+	published := func() string {
+		_, files := f.krl(nil, nil, "")
+		p, err := krl.Parse(files.KRL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Comment
+	}
+	want := func(what string, in krl.Installed) {
+		t.Helper()
+		c, err := in.Comment()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := published(); got != c {
+			t.Fatalf("%s: the KRL states %q, want %q", what, got, c)
+		}
+	}
+	want("the genesis", krl.NewInstalled(f.bundleDoc, 0, nil))
+	s := dirSpec{principals: []string{"role:ops"}, accounts: []string{"deploy"}, hostKeys: []ssh.PublicKey{seedKey(t, 8).PublicKey()}}
+	d1 := f.directory(nil, s)
+	d2 := f.directory(d1.Body, s)
+	b3 := f.withBundle(3, nil)
+	// Signed last, with a lower version: not the newest.
+	f.directory(nil, s)
+	f.withBundle(2, nil)
+	want("the newest signed", krl.NewInstalled(b3.Body, 2, d2.Body))
+	f.states = func(in krl.Installed) *krl.Installed {
+		in.DirectoryVersion, in.DirectorySHA256 = 1, krl.SHA256Hex(d1.Body)
+		return &in
+	}
+	want("something else", krl.NewInstalled(b3.Body, 1, d1.Body))
+	f.states = func(krl.Installed) *krl.Installed { return nil }
+	if got := published(); got != "" {
+		t.Fatalf("nothing: the KRL states %q", got)
+	}
 }
 
 func mustCanonical(t testing.TB, v any) []byte {
@@ -229,7 +290,11 @@ func (f *fixture) directory(prev []byte, s dirSpec) spool.Doc {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return spool.Doc{Body: doc, Sigs: sig}
+	signed := spool.Doc{Body: doc, Sigs: sig}
+	if d.Version >= f.newestDirectory.Version {
+		f.newestDirectory = spool.VersionedDoc{Version: d.Version, Doc: signed}
+	}
+	return signed
 }
 
 // krl publishes the next KRL version revoking serials of the user CA and
@@ -261,7 +326,19 @@ func (f *fixture) krlWithHeader(serials []uint64, keys []ssh.PublicKey, id strin
 	if len(f.krlMachSerials) > 0 {
 		set.Certs = append(set.Certs, krl.CertSection{CAKey: f.mach.PublicKey(), Serials: f.krlMachSerials})
 	}
-	b, err := krl.Encode(set, header, time.Unix(int64(f.krlVersion), 0)) //nolint:gosec // G115: a test version
+	statement := f.statement()
+	said := &statement
+	if f.states != nil {
+		said = f.states(statement)
+	}
+	generated := time.Unix(int64(f.krlVersion), 0) //nolint:gosec // G115: a test version
+	var b []byte
+	var err error
+	if said == nil {
+		b, err = krl.Encode(set, header, generated)
+	} else {
+		b, err = krl.EncodeInstalled(set, header, generated, *said)
+	}
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -294,7 +371,11 @@ func (f *fixture) withBundle(version uint64, edit func(b *trust.Bundle)) spool.D
 	if _, err := trust.ParseBundle(doc); err != nil {
 		f.t.Fatalf("test bundle version %d: %v", version, err)
 	}
-	return spool.Doc{Body: doc, Sigs: f.rootSign(trust.NamespaceBundle, doc)}
+	signed := spool.Doc{Body: doc, Sigs: f.rootSign(trust.NamespaceBundle, doc)}
+	if version >= f.newestBundle.Version {
+		f.newestBundle = spool.VersionedDoc{Version: version, Doc: signed}
+	}
+	return signed
 }
 
 // drainingCA is a withBundle edit (03-12c): role's one entry becomes

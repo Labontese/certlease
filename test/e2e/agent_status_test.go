@@ -120,7 +120,9 @@ func waitStatus(t *testing.T, what string, eh *enrolledHost, kr func(args ...str
 // with a manifest copied from the KRL the host holds now (its
 // installation, bundle version and log index) whose issued_at is
 // issuedAt, signed by the bundle's ops key: a KRL the server never
-// published, as a frozen or late server's would look.
+// published, as a frozen or late server's would look. It states what the
+// current one states about the installed bundle and directory, if anything
+// (04-07b).
 func staleKRL(t *testing.T, env *signerEnv, h *agentHost, cur, v uint64, issuedAt time.Time, serials []uint64) {
 	t.Helper()
 	mb, err := os.ReadFile(filepath.Join(h.state, "spool", fmt.Sprintf("krl-%d.manifest.json", cur))) //nolint:gosec // test fixture
@@ -139,7 +141,21 @@ func staleKRL(t *testing.T, env *signerEnv, h *agentHost, cur, v uint64, issuedA
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := krl.Encode(krl.Set{Certs: []krl.CertSection{{CAKey: userCA, Serials: serials}}}, v, issuedAt)
+	set := krl.Set{Certs: []krl.CertSection{{CAKey: userCA, Serials: serials}}}
+	cb, err := os.ReadFile(filepath.Join(h.state, "spool", fmt.Sprintf("krl-%d.krl", cur))) //nolint:gosec // test fixture
+	if err != nil {
+		t.Fatalf("the current KRL in the spool: %v", err)
+	}
+	current, err := krl.Parse(cb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var k []byte
+	if installed, none := krl.ParseInstalled(current.Comment); none == nil {
+		k, err = krl.EncodeInstalled(set, v, issuedAt, installed)
+	} else {
+		k, err = krl.Encode(set, v, issuedAt)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
