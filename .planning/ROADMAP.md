@@ -332,7 +332,7 @@ Plans:
 - [x] 04-01-PLAN.md — The threat matrix and its signer-level test harness, written before anything is built (#199)
 - [ ] 04-02-PLAN.md — The proof core for VIS-02: inclusion and consistency proofs over the audit log, and one shared rule that picks the log key for a checkpoint (planned)
 - [ ] 04-07-PLAN.md — Recovery of the directory after an admin-set or quorum change: `certlease directory resign` (in five slices; R1 and R0 merged in #198, R2 in #200, R3 with this entry; R4 follows)
-- [ ] 04-07b-PLAN.md — Hosts take exactly the directory the signer states is installed: the statement in the signed KRL, checked by audit verify, used by hosts and by the CLI (in five slices; S1 with this entry; S2, S3a, S3b and S4 follow)
+- [ ] 04-07b-PLAN.md — Hosts take exactly the directory the signer states is installed: the statement in the signed KRL, checked by audit verify, used by hosts and by the CLI (in five slices; S1 in #203; S2 with this entry; S3a, S3b and S4 follow)
 - [ ] 04-08-PLAN.md — The data model for two-person approval per role, and the classifier that tells a widening directory change from a narrowing one (in two slices; C1 with this entry, C2 follows)
 
 **UI hint**: yes

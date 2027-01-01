@@ -5,19 +5,19 @@ subsystem: krl-statement
 tags: [krl, audit-verify, directory, trust-bundle, format]
 status: partial
 requires: []
-provides: [the certlease-installed/v1 KRL comment, krl.Installed and NewInstalled, krl.EncodeInstalled, krl.ParseInstalled, Parsed.Comment, audit verify's check of the statement, test/vectors/krl_installed_v1.hex]
-affects: [04-07b S2, 04-07b S3a, 04-07b S3b, 04-07b S4]
+provides: [the certlease-installed/v1 KRL comment, krl.Installed and NewInstalled, krl.EncodeInstalled, krl.ParseInstalled, Parsed.Comment, audit verify's check of the statement, test/vectors/krl_installed_v1.hex, the statement in every KRL the signer publishes, a KRL publish after each directory install]
+affects: [04-07b S3a, 04-07b S3b, 04-07b S4]
 requirements-completed: []
 actuals:
-  tasks: 1         # S1 of 5 (S2, S3a, S3b and S4 follow)
-  commits: 7       # 6 measured by git rev-list --count e72438e..HEAD before this record commit, plus it
+  tasks: 2         # S1 and S2 of 5 (S3a, S3b and S4 follow)
+  commits: 7       # S1: 6 measured by git rev-list --count e72438e..HEAD before its record commit, plus it; S2's are in its section
 plan_head_before: e72438e7f6a23637a1cec988b2f9df97f8d44626
 plan_head_after: 93fa8112ce50a42b18289628acda44cf84d45676    # the commit the record commit sits on
 ---
 
 # Phase 04 Plan 07b: the KRL states what is installed, Summary
 
-The plan runs in five slices. This file holds S1; S2, S3a, S3b and S4 follow, so the plan stays `partial`.
+The plan runs in five slices. This file holds S1 and S2; S3a, S3b and S4 follow, so the plan stays `partial`.
 `requirements-completed` stays empty: AUTHZ-03 completes with 04-09.
 
 ## S1: the statement in the KRL, and audit verify
@@ -104,3 +104,91 @@ golangci-lint for linux, windows and darwin over the three changed packages: 0 i
   CI job does not run internal/krl, so it does not read the vector; it runs cmd/certlease, whose tests
   build and verify KRLs with a statement.
 - Nothing is run on a real installation.
+
+## S2: the signer states what is installed
+
+Base: `a58a6c0c01c9bcfd7d7e6b23918ec4403c2f06fa` (the merge of #203). Branch `p04/07b-s2-signer-states`, which
+starts from `00734a9`, a correction of the plan's S2 text. Commits after it: 3 measured by
+`git rev-list --count 00734a9..HEAD` before this record commit, plus it.
+
+**What changed.**
+- Every KRL the signer publishes states the SHA-256 of the bundle in force and the version and SHA-256 of
+  the installed directory, also of one the policy in force does not authorize.
+- `InstallDirectory` publishes a KRL after its transaction has committed and before it answers, under the
+  lock it holds. A failed publish is logged and does not fail the install. Cancelling the caller's context
+  does not cancel that publish.
+- A KRL in force that answers for another installed pair than the one installed is due at once, in the
+  minute loop and at start. A failed publish at start is logged and retried; only the ops-key case refuses
+  the start.
+- A KRL above `krl.MaxKRL` only with the statement is published without it and logged, and is then due
+  after an hour or when the installed pair changes. A negative probe issuance needs room for the
+  statement, whether its row publishes at once, rides or waits.
+- When the stored directory version is not the loaded one (a COMMIT that reached the disk although it
+  failed), the KRL states nothing until a restart.
+- The start order is unchanged; signer.go changes for the new fields.
+- signer-install.md has the upgrade order, revoke.md section 7 the statement, and enroll-user.md's
+  signer-host section audit verify's new line.
+
+**A crash between an install's commit and its publish** leaves the directory and its `directory_install`
+entry committed and the previous KRL in force, which states the previous directory or nothing. audit verify
+accepts that log and says that the last KRL does not state the installed directory. The next start
+publishes: `TestKRLStatesInstalled/start_after_a_failed_publish_states_the_new_directory`, which produces
+that state with a failing ops key and not with a crash.
+
+**Tests.** New: `TestKRLStatesInstalled` in installed_test.go, with the plan's sixteen leaves and two more,
+`start_after_a_failed_publish_states_the_new_directory` and
+`loaded_directory_behind_the_stored_one_states_nothing`. Changed:
+- `TestStartPublishUnderOpsKey/unchanged_ops_key_after_ca_install_publishes_nothing` is now
+  `ca_install_with_unchanged_ops_key_publishes_the_new_bundle`. Old: the same KRL and no new
+  `krl_publish` entry. New: one entry, and the KRL states the new bundle.
+- `TestKRLStartupAndRepublish`: the first KRL was the empty KRL, and is now the empty KRL that states no
+  directory.
+- `TestProbeIssue/krl_too_large_refuses_issuance/edge_exact_fits`: the fixture was tuned to `MaxKRL`
+  without a statement, and is tuned smaller by the statement's length. Both assertions are unchanged.
+- e2e `TestRevokeUserEndToEnd`: 3 `krl_publish` entries, now 8 (five directory installs).
+
+**RED, then GREEN.** `5e81e87` holds the tests and only the unused field `statementLimit`. It fails on
+assertions at the four changed tests and at every new leaf except
+`loaded_directory_behind_the_stored_one_states_nothing` and `no_installation_id_publishes_nothing`, which
+state what already held. `c380d73` edits no test. `7b0336b` adds one assertion, a revocation right after a
+refused probe issuance, which passed at once. GREEN: `go test -race` over internal/signer, internal/audit,
+internal/server, cmd/certlease-signer, cmd/certlease, internal/rootceremony and internal/signerclient exit
+0. The e2e tests, run on the change: 52 pass; `TestHostCertNoTOFU` and `TestHostTrustLongLines` fail at their
+start outside CI, by design, since they write in the real `~/.ssh`, and CI runs them. The probe tests behind
+the `e2eprobe` and `e2emachine` tags pass. golangci-lint for linux, windows and darwin over internal/signer: 0 issues.
+
+**Mutants**, each restored:
+1. No publish after an install: `install_publishes_the_new_directory`.
+2. The publish moved before the directory is set in memory: the same leaf (the KRL then states nothing,
+   not the old directory).
+3. A failed publish returned as the install's failure: `publish_failure_keeps_the_install`.
+4. The loop looks at the KRL's age only: `loop_retries_after_failure`.
+5. The size fallback removed: `too_large_with_statement_published_without`.
+6. The start failure returned: `start_publish_failure_logged_not_returned`.
+7. The probe size check without the statement: `probe_needs_room_for_the_statement/ride` and `/coalesced`.
+8. The same for a probe that publishes at once: `probe_needs_room_for_the_statement/immediate`.
+9. Without the check of the stored directory version:
+   `loaded_directory_behind_the_stored_one_states_nothing`.
+10. Every publish needs room for the statement: `too_large_with_statement_published_without` and
+    `probe_needs_room_for_the_statement/immediate`.
+
+**Deviations.**
+- The plan names one place for the probe size check, `checkKRLFitsLocked`. A negative probe that publishes
+  at once does not pass it, so `publishKRLLocked` applies the same rule in that transaction.
+- The check of the stored directory version is not in the plan. Without it the signer would state a
+  directory the log has replaced, and audit verify would refuse the log.
+- Two files or tests changed that the plan does not name: the edge fixture above, and
+  test/e2e/revoke_test.go.
+- 926 changed lines without `.planning/`, above the plan's estimate of 550 to 750; more than two thirds are
+  tests and fixtures.
+
+**Not verified.**
+- The upgrade order on a real installation, and what earlier releases of `certlease` and of the signer do
+  (read from their code, not run).
+- The COMMIT that reaches the disk although it fails: the leaf sets the loaded directory back.
+- The size limit on a grown database: a lowered limit, and a set built in a transaction that is rolled
+  back.
+- No test cancels the caller's context during an install.
+- A directory whose version gains a digit after an edge-exact probe set was accepted makes the statement
+  one byte longer; that KRL would be published without it. Not run.
+- Windows OpenSSH's reading of a KRL with a comment, and real hosts.
