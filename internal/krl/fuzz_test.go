@@ -23,6 +23,10 @@ const maxFuzzSerials = 1 << 16
 // golden vectors, the one with a statement included (04-07b), and (from
 // testdata/fuzz/FuzzParseKRL) the bitmap-bearing KRL that TestOracleReverse
 // has ssh-keygen -k write.
+//
+// HeaderComment (04-07b) runs on every input too: it never panics, and for
+// whatever Parse accepts with a comment of at most MaxInstalled bytes it
+// returns that comment, and for a longer one none.
 func FuzzParseKRL(f *testing.F) {
 	for _, name := range []string{"krl_serials_v1.hex", "krl_full_v1.hex", "krl_installed_v1.hex"} {
 		raw, err := os.ReadFile(vectorPath(name)) //nolint:gosec // G304: fixed test vector path
@@ -42,12 +46,24 @@ func FuzzParseKRL(f *testing.F) {
 		f.Add(tc.data)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
+		comment, headerErr := HeaderComment(data)
+		if headerErr != nil && (comment != "" || !errors.Is(headerErr, ErrMalformed) && !errors.Is(headerErr, ErrTooLarge) && !errors.Is(headerErr, ErrNoStatement)) {
+			t.Fatalf("HeaderComment = %q, %v; want ErrMalformed, ErrTooLarge or ErrNoStatement and no comment", comment, headerErr)
+		}
 		p, err := Parse(data)
 		if err != nil {
 			if !errors.Is(err, ErrMalformed) && !errors.Is(err, ErrTooLarge) {
 				t.Fatalf("Parse error %v wraps neither ErrMalformed nor ErrTooLarge", err)
 			}
 			return
+		}
+		switch {
+		case len(p.Comment) > MaxInstalled:
+			if !errors.Is(headerErr, ErrNoStatement) {
+				t.Fatalf("a comment of %d bytes: HeaderComment %v, want ErrNoStatement", len(p.Comment), headerErr)
+			}
+		case headerErr != nil || comment != p.Comment:
+			t.Fatalf("HeaderComment = %q, %v; Parse has %q", comment, headerErr, p.Comment)
 		}
 		if len(p.SHA1) > 0 || len(p.SHA256) > 0 {
 			return // Encode writes no fingerprint section

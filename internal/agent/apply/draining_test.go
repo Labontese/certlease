@@ -454,6 +454,7 @@ func TestDrainingDropRefusedGeneration(t *testing.T) {
 	}
 	t.Run("krl_rejected_by_keygen", func(t *testing.T) {
 		h, old := newDrainingHost(t)
+		h.dirsAlone = true
 		h.installed("role:ops")
 		if h.file(KRLFile) != "" {
 			t.Fatal("REFUSED: the first install holds a KRL; want none, so the drop's own check queries none")

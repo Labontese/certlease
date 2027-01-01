@@ -94,34 +94,11 @@ func (p *parser) count() error {
 // sections. Parse(Encode(s)) equals s.Normalize() for every set Encode
 // accepts.
 func Parse(data []byte) (*Parsed, error) {
-	if len(data) > MaxKRL {
-		return nil, fmt.Errorf("%w: %d bytes, above %d", ErrTooLarge, len(data), MaxKRL)
-	}
-	s := cryptobyte.String(data)
-	var (
-		out               Parsed
-		magic             []byte
-		format            uint32
-		flags             uint64
-		reserved, comment cryptobyte.String
-	)
-	if !s.ReadBytes(&magic, len(Magic)) || string(magic) != Magic {
-		return nil, parseErr("bad magic")
-	}
-	if !s.ReadUint32(&format) || format != FormatVersion {
-		return nil, parseErr("bad format version")
-	}
-	if !s.ReadUint64(&out.Version) || !s.ReadUint64(&out.GeneratedDate) || !s.ReadUint64(&flags) ||
-		!readString32(&s, &reserved) || !readString32(&s, &comment) {
-		return nil, parseErr("truncated header (a length beyond the input)")
-	}
-	if flags != 0 {
-		return nil, parseErr("flags %#x (none are defined)", flags)
-	}
-	if _, err := cString(comment, "the header comment"); err != nil {
+	h, s, err := readHeader(data)
+	if err != nil {
 		return nil, err
 	}
-	out.Comment = string(comment)
+	out := Parsed{Version: h.version, GeneratedDate: h.generated, Comment: string(h.comment)}
 	p := &parser{certs: map[string]*ParsedSection{}}
 	for !s.Empty() {
 		var (
@@ -164,6 +141,65 @@ func Parse(data []byte) (*Parsed, error) {
 	out.Keys = sortedUnique(p.keys)
 	out.SHA1, out.SHA256 = p.sha1, p.sha256
 	return &out, nil
+}
+
+// HeaderComment returns the header comment of a KRL, byte for byte as
+// Parsed.Comment has it, and reads nothing behind it (04-07b, T-04-34), so
+// the sections may be broken. It is for a caller that has not verified the
+// KRL and wants its statement alone. It refuses what Parse refuses in a
+// header, and a comment above MaxInstalled, which states nothing
+// (ErrNoStatement), before it copies it.
+func HeaderComment(data []byte) (string, error) {
+	h, _, err := readHeader(data)
+	if err != nil {
+		return "", err
+	}
+	if len(h.comment) > MaxInstalled {
+		return "", fmt.Errorf("%w: a header comment of %d bytes, above %d", ErrNoStatement, len(h.comment), MaxInstalled)
+	}
+	return string(h.comment), nil
+}
+
+// header is what Parse and HeaderComment take from a KRL's header. comment
+// is a part of the input, not a copy.
+type header struct {
+	version, generated uint64
+	comment            []byte
+}
+
+// readHeader reads and checks the header for both, so that they cannot
+// differ (04-07b), the size of the input included, and returns what follows
+// it. It allocates nothing in proportion to the input.
+func readHeader(data []byte) (header, cryptobyte.String, error) {
+	var h header
+	if len(data) > MaxKRL {
+		return h, nil, fmt.Errorf("%w: %d bytes, above %d", ErrTooLarge, len(data), MaxKRL)
+	}
+	s := cryptobyte.String(data)
+	var (
+		magic             []byte
+		format            uint32
+		flags             uint64
+		reserved, comment cryptobyte.String
+	)
+	if !s.ReadBytes(&magic, len(Magic)) || string(magic) != Magic {
+		return h, nil, parseErr("bad magic")
+	}
+	if !s.ReadUint32(&format) || format != FormatVersion {
+		return h, nil, parseErr("bad format version")
+	}
+	if !s.ReadUint64(&h.version) || !s.ReadUint64(&h.generated) || !s.ReadUint64(&flags) ||
+		!readString32(&s, &reserved) || !readString32(&s, &comment) {
+		return h, nil, parseErr("truncated header (a length beyond the input)")
+	}
+	if flags != 0 {
+		return h, nil, parseErr("flags %#x (none are defined)", flags)
+	}
+	if err := checkNUL(comment, "the header comment"); err != nil {
+		return h, nil, err
+	}
+	h.comment = comment
+	return h, s, nil
 }
 
 // certSection reads one certificate section (type 1).
@@ -308,13 +344,18 @@ func (p *parser) serialBitmap(sub cryptobyte.String, sec *ParsedSection) error {
 // ssh-keygen -Q revoke as "X" (they compare key IDs with strcmp). A NUL
 // anywhere else is refused, as OpenSSH refuses the whole KRL.
 func cString(b []byte, what string) (string, error) {
-	if i := bytes.IndexByte(b, 0); i >= 0 {
-		if i != len(b)-1 {
-			return "", parseErr("%s with a NUL byte inside it (OpenSSH refuses the KRL)", what)
-		}
-		b = b[:i]
+	if err := checkNUL(b, what); err != nil {
+		return "", err
 	}
-	return string(b), nil
+	return string(bytes.TrimSuffix(b, []byte{0})), nil
+}
+
+// checkNUL refuses a NUL in b anywhere but as its last byte (cString).
+func checkNUL(b []byte, what string) error {
+	if i := bytes.IndexByte(b, 0); i >= 0 && i != len(b)-1 {
+		return parseErr("%s with a NUL byte inside it (OpenSSH refuses the KRL)", what)
+	}
+	return nil
 }
 
 func (p *parser) keyIDs(sub cryptobyte.String, sec *ParsedSection) error {

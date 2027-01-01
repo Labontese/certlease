@@ -706,6 +706,7 @@ func TestRenderProbeFile(t *testing.T) {
 	})
 	t.Run("bytes_identical_with_probes_off", func(t *testing.T) {
 		on, off := newProbeHost(t), newTestHost(t, newFixture(t))
+		on.dirsAlone, off.dirsAlone = true, true
 		off.installed("role:ops")
 		if _, err := os.Stat(filepath.Join(off.l.Current(), probeFile)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("probes off: a probe file: %v", err)
@@ -913,6 +914,7 @@ func TestForwardServedCerts(t *testing.T) {
 	t.Run("fail_widening_rolls_back_addition_only", func(t *testing.T) {
 		t.Parallel()
 		h := served(t, true)
+		h.dirsAlone = true
 		h.publishDir(spec(h, "role:ops", "role:x", "role:y"))
 		r, err := h.apply()
 		if !errors.Is(err, ErrServedCertMismatch) || !r.Rollback || r.ServedCerts != "fail:"+DetailServedCertMismatch {

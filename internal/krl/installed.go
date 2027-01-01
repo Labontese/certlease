@@ -26,7 +26,8 @@ const installedPrefix = "certlease-installed/v1 "
 // MaxInstalled is the longest comment ParseInstalled reads.
 const MaxInstalled = 512
 
-// ErrNoStatement reports a comment that states nothing (ParseInstalled).
+// ErrNoStatement reports a comment that states nothing (ParseInstalled,
+// HeaderComment).
 var ErrNoStatement = errors.New("krl: no installed statement")
 
 // Installed is what a statement says: the SHA-256 of the installed trust

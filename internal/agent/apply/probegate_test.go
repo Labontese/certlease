@@ -607,6 +607,7 @@ func TestProbeGate(t *testing.T) {
 	t.Run("pure_addition_held_changes_nothing_on_disk", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
+		h.dirsAlone = true
 		cur := h.current()
 		h.publishDir(h.spec("role:a", "role:b"))
 		r, err := h.apply()
@@ -796,6 +797,7 @@ func TestProbeGate(t *testing.T) {
 	t.Run("probe_file_only_after_a_hold", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:a", "role:b") // probes off: current has no probe file
 		h.gateOn()
 		h.publishDir(h.spec("role:a", "role:c"))
@@ -816,6 +818,7 @@ func TestProbeGate(t *testing.T) {
 	t.Run("probe_file_only_widening_exempt", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:a")
 		h.gateOn()
 		h.publishDir(h.spec("role:a"))
@@ -891,6 +894,7 @@ func TestProbeGate(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
 		h.ready()
+		h.dirsAlone = true
 		h.writeRootFile("bin/sh", []byte("#!/bin/false\n"), 0o755)
 		h.publishDir(h.spec("role:a", "role:b"))
 		for _, c := range []struct{ passwd, reason string }{
@@ -915,6 +919,7 @@ func TestProbeGate(t *testing.T) {
 		h.publishDir(s)
 		h.mustApply()
 		h.ready()
+		h.dirsAlone = true
 		s = h.spec("role:a", "role:b")
 		s.accounts = accounts
 		h.publishDir(s)
@@ -942,6 +947,7 @@ func TestProbeGate(t *testing.T) {
 		t.Helper()
 		h := gateHost(t, "role:a")
 		set(h)
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:a", "role:b"))
 		r, err := h.apply()
 		mustHeld(t, h, r, err, reason)
@@ -1013,6 +1019,7 @@ func TestProbeGate(t *testing.T) {
 		st := newProbeState()
 		set(st, now)
 		h.setProbeState(st)
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:a", "role:b"))
 		r, err := h.apply()
 		if held {
@@ -1060,6 +1067,7 @@ func TestProbeGate(t *testing.T) {
 			// NUL byte and the password class), no longer the bare line.
 			st.Failure = &probeFailure{Code: ErrProbePositiveRefused.Error(), Key: failureKey(cur, p, lockedEngine(h).accountKeyInput(probeAcct)), At: lockedEngine(h).probeNow(), Count: 1}
 			h.setProbeState(st)
+			h.dirsAlone = true
 			h.publishDir(h.spec("role:a", "role:b"))
 			r, err := h.apply()
 			mustHeld(t, h, r, err, "failure_backoff")
@@ -1123,6 +1131,7 @@ func TestProbeGate(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
 		h.ready() // a swap just now: the widening waits
+		h.dirsAlone = true
 		h.writeRootFile("bin/sh", []byte("#!/bin/false\n"), 0o755)
 		h.publishDir(h.spec("role:a", "role:b"))
 		fired := false
@@ -1520,6 +1529,7 @@ func probeGateRuns(t *testing.T) {
 	t.Run("widening_positive_refused_rolls_back", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
+		h.dirsAlone = true
 		h.ready()
 		cur := h.current()
 		h.scriptProbes(ProbeRefused)
@@ -1598,6 +1608,7 @@ func probeGateRuns(t *testing.T) {
 	supersede := func(t *testing.T, with, first, then []string, krl uint64, outs ...ProbeOutcome) (*testHost, *Report, []uint64, error) {
 		t.Helper()
 		h := gateHost(t, with...)
+		h.dirsAlone = true
 		h.ready()
 		h.scriptProbes(outs...)
 		var swaps []uint64
@@ -1776,6 +1787,7 @@ func probeGateRuns(t *testing.T) {
 		t.Run("pure_addition", func(t *testing.T) {
 			t.Parallel()
 			h := gateHost(t, "role:a")
+			h.dirsAlone = true
 			h.ready()
 			h.scriptProbes(ProbeAccepted, ProbeAccepted)
 			h.publishDir(h.spec("role:a", "role:b"))
@@ -1942,6 +1954,7 @@ func probeGateRuns(t *testing.T) {
 	t.Run("probe_sleeps_for_spacing", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
+		h.dirsAlone = true
 		h.readyFor(time.Hour)
 		h.clock.advance(10 * time.Minute) // no widening wait: the probes run at once
 		now := lockedEngine(h).probeNow()

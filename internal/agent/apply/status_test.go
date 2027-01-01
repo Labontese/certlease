@@ -491,6 +491,7 @@ func TestStatusHostStatus(t *testing.T) {
 		// generation is made. Its status is the new render's, also after a
 		// no-op.
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		withOutbox(t, h)
 		h.installed("role:ops")
 		s := h.spec("role:ops")
