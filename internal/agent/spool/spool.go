@@ -107,9 +107,11 @@ type State struct {
 	// newest complete KRL names (krl.ParseInstalled; 04-07b), when the
 	// spool holds that version complete: also one that Floor's rule left out
 	// of Directories. Version 0: none. It is a hint for which file to read
-	// and nothing more: Read verifies neither the KRL nor the document. The
-	// applier's verify step (04-07b S3b) is to read it, and verifies both
-	// before it uses the document. Write ignores it.
+	// and nothing more: Read verifies neither the KRL nor the document, and
+	// matches the version alone. Whether the document is the stated one (its
+	// SHA-256) is for the reader that verifies: the applier's verify step
+	// (04-07b S3b) is to read this field, and to verify the KRL and the
+	// document before it uses the document. Write ignores it.
 	StatedDirectory VersionedDoc
 }
 
@@ -368,10 +370,11 @@ func ListDir(dirfd int) ([]string, error) {
 //
 // One read is apart from those rules (04-07b): the directory that the KRL's
 // statement names (State.StatedDirectory). Its version may be one Floor left
-// out, which stays listed as ignored. The KRL is parsed for this before
-// anything has verified it, and nothing about that read refuses the capture
-// or takes the second one below: a KRL, a comment or a file that does not do
-// leaves the field empty.
+// out, which stays listed as ignored. The KRL's header comment alone is read
+// for this (krl.HeaderComment), since nothing has verified the KRL and the
+// applier runs as root: no section of it is parsed here. Nothing about that
+// read refuses the capture or takes the second one below: a header, a comment
+// or a file that does not do leaves the field empty.
 //
 // A name the listing returned that is gone at its open (the fetcher's
 // prune, between the two) makes Read capture once more from a fresh
@@ -527,14 +530,14 @@ func readOnce(dir string, floor Floor, listed func()) (State, []string, error) {
 // that none is installed). read are the directories the capture has read
 // already; one outside them is read here, by the name its number gives and
 // under the cap Cap gives that name. An error says why there is none: a KRL
-// that does not parse, a comment that is no statement or a file ReadFileAt
-// refuses or does not find.
+// whose header does not read, a comment that is no statement or a file
+// ReadFileAt refuses or does not find.
 func statedDirectory(dirfd int, krlFile []byte, complete []uint64, read map[uint64]Doc) (VersionedDoc, error) {
-	parsed, err := krl.Parse(krlFile)
+	comment, err := krl.HeaderComment(krlFile)
 	if err != nil {
 		return VersionedDoc{}, err
 	}
-	in, err := krl.ParseInstalled(parsed.Comment)
+	in, err := krl.ParseInstalled(comment)
 	if err != nil || !slices.Contains(complete, in.DirectoryVersion) {
 		return VersionedDoc{}, err
 	}
