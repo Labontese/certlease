@@ -59,6 +59,9 @@ func TestRunCatchUp(t *testing.T) {
 // passed on the clock, each time writing a status with the new last_check.
 func TestRunChecks(t *testing.T) {
 	h := newTestHost(t, newFixture(t))
+	// The running loop reads the spool as it is written: a KRL written
+	// after its directory would be a second apply (04-07b).
+	h.dirsAlone = true
 	withOutbox(t, h)
 	statuses := make(chan *heartbeat.Status, 64)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -506,6 +509,7 @@ func TestRunHeldTrigger(t *testing.T) {
 		h.gateOn()
 		h.installed("role:ops")
 		pairInSpool(t, h)
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:ops", "role:new"))
 		r, err := h.apply()
 		// The pair's requests are live: the gate names them.
@@ -550,6 +554,7 @@ func TestRunHeldTrigger(t *testing.T) {
 		// account_missing comes first in the gate, so the reason stays the
 		// same while ProbeCerts requests a pair.
 		h.writePasswd("root:x:0:0:root:/root:/bin/bash\n")
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:ops", "role:new"))
 		h.write()
 		// Every apply runs sshd -T: a round whose runner count moved applied.
@@ -581,6 +586,7 @@ func TestRunHeldTrigger(t *testing.T) {
 		h.gateOn()
 		h.installed("role:ops")
 		h.writePasswd("root:x:0:0:root:/root:/bin/bash\n")
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:ops", "role:new"))
 		h.write()
 		cr := &countRunner{Runner: h.run}
@@ -614,6 +620,7 @@ func TestRunHeldTrigger(t *testing.T) {
 		h.gateOn()
 		h.installed("role:ops")
 		h.writePasswd("root:x:0:0:root:/root:/bin/bash\n")
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:ops", "role:new"))
 		h.write()
 		cr := &countRunner{Runner: h.run}

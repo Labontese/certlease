@@ -1047,6 +1047,7 @@ func TestApply(t *testing.T) {
 		// A record of the old shape is unreadable, so the last swap counts
 		// as just made: the full LoginGraceTime + 30 s, never no wait.
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		old := mustCanonical(t, map[string]any{"boot_id": "boot-1", "boottime_ns": 1, "generation": h.current(), "login_grace_s": 120})
@@ -1079,6 +1080,7 @@ func TestApply(t *testing.T) {
 	t.Run("pending_marker_means_full_wait", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		cur := uint64(h.current())

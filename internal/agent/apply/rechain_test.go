@@ -304,6 +304,7 @@ func TestKRLAlone(t *testing.T) {
 		// to apply; a later poll in the same wait reads a newer KRL with
 		// the same directory, and that capture gets its own pass.
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true // the first poll reads no newer KRL
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		h.publishKRL(7)
