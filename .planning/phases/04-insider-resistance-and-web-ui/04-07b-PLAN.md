@@ -106,7 +106,7 @@ Merge order **S1, S2, S3a, S3b, S4**. S3a may be open beside S2, and S4 beside S
 | S3b | The host rule, its codes, the fetcher and the runbook | full | S2, S3a | 900-1,200 |
 | S4 | The CLI's base, receipt and lists | light, full-strength pass | S1, S2 | 650-850 |
 
-**Deploying a partly merged plan.** S1: certlease accepts statements that nobody makes yet. S2: agents of earlier releases ignore the comment; audit machines need S1 first. S3b and S4 need a signer with S2. Every merged state applies revocations and bundles as main does.
+**Deploying a partly merged plan.** S1: certlease accepts statements that nobody makes yet. S2: agents of earlier releases ignore the comment; audit machines need S1 first. S3b and S4 need a signer with S2. Every merged state applies revocations and removals as main did before this plan. From S2 on an addition normally waits LoginGraceTime plus 30 s, also with unchanged agents: a directory install or a new bundle brings a new KRL, and the agent adds no access in the swap that changes it.
 
 <tasks>
 

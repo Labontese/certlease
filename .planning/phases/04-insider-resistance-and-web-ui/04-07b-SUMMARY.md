@@ -10,9 +10,9 @@ affects: [04-07b S3a, 04-07b S3b, 04-07b S4]
 requirements-completed: []
 actuals:
   tasks: 2         # S1 and S2 of 5 (S3a, S3b and S4 follow)
-  commits: 11      # 10 measured by git rev-list --count e72438e..8afe3d9, plus the record commit on it. S1 is one squash commit (a58a6c0) there; on its own branch it had 7
+  commits: 15      # 14 measured by git rev-list --count --first-parent --no-merges e72438e..0c0500b, plus the record commit on it; the merge of main is not counted. S1 is one squash commit (a58a6c0) there; on its own branch it had 7
 plan_head_before: e72438e7f6a23637a1cec988b2f9df97f8d44626
-plan_head_after: 8afe3d92cc7f60b8efb67962346f4588053d46ca    # the commit S2's record commit sits on
+plan_head_after: 0c0500be8903db3b1881859f0c8631562b53fe6b    # the commit S2's last record commit sits on
 ---
 
 # Phase 04 Plan 07b: the KRL states what is installed, Summary
@@ -108,9 +108,9 @@ golangci-lint for linux, windows and darwin over the three changed packages: 0 i
 ## S2: the signer states what is installed
 
 Base: `a58a6c0c01c9bcfd7d7e6b23918ec4403c2f06fa` (the merge of #203). Branch `p04/07b-s2-signer-states`, which
-starts from `00734a9`, a correction of the plan's S2 text. Commits after it: 8 measured by
-`git rev-list --count 00734a9..8afe3d9`, plus the record commit on top of them (the first record, `93ef3a5`,
-is one of the 8).
+starts from `00734a9`, a correction of the plan's S2 text. Commits after it: 12 measured by
+`git rev-list --count --first-parent --no-merges 00734a9..0c0500b`, plus the record commit on top of them
+(the earlier records, `93ef3a5` and `8c3978a`, are among the 12). Main was merged in once (`45e0b6c`).
 
 **What changed.**
 - Every KRL the signer publishes states the SHA-256 of the bundle in force and the version and SHA-256 of
@@ -135,6 +135,13 @@ is one of the 8).
   counts it (two `revoke` and three `krl_publish` entries for a `revoke user` that disables the user).
   enroll-user.md says what each `no` of audit verify's last line means. signer-install.md names the line of an
   installation without an installation ID, and what a slow ops key does to an install.
+
+**What a host does now** (owner decision 2027-01-01). Every directory install and every new bundle brings a
+KRL with other bytes, and the agent, which this slice does not change, never adds access in the swap that
+changes the KRL. An addition therefore normally takes two swaps: an intermediate generation with the new KRL
+and only what both versions allow, then the addition LoginGraceTime + 30 s later (150 s at the default).
+Revocations, removals and an emergency that makes an installed next CA key the active one are still
+immediate. host-setup.md, "How fast changes arrive", says this.
 
 **Known limit.** The publish after an install signs with the ops key under the signer's lock, before the
 install is answered. With an ops key that needs longer than `connDeadline` (10 s) the caller gets a timeout
@@ -161,13 +168,23 @@ expectations in existing tests:
 - e2e `TestRevokeUserEndToEnd`: 3 `krl_publish` entries, now 8 (five directory installs).
 - e2e `TestTPMCARotation`: audit verify counts 8 entries, now 9 (the start after the bundle installs
   publishes a KRL that states the new bundle).
+- e2e `TestEmergencyCARotation`, step 8, adding the next user CA key: one wait and no intermediate, now an
+  intermediate and the wait, with no sshd reload. While `current` names the intermediate the live KRL is the
+  signer's new one and not the one from before the apply, the only user CA key listed is generation 2, and
+  its certificate logs in; after the final swap generations 2 and 3 are listed, as before. The wait for the
+  intermediate is one helper for steps 4 and 8. The promotion after it is unchanged: no intermediate and no
+  wait.
 
 **RED, then GREEN.** `5e81e87` holds the tests and only the unused field `statementLimit`. It fails on
 assertions at the first four changed tests above and at every new leaf except
 `loaded_directory_behind_the_stored_one_states_nothing` and `no_installation_id_publishes_nothing`, which
 state what already held. `c380d73` edits no test. `7b0336b` adds one assertion, a revocation right after a
 refused probe issuance, which passed at once. The fifth changed test, `TestTPMCARotation`, got its new
-count in `145dbc7`. The additions of `e301380` passed at once too, since they need no change of behaviour:
+count in `145dbc7`. The sixth, `TestEmergencyCARotation`, got its new expectation in `704722a`; with the old
+one step 8 fails on the change. Each new check of step 8 was made to fail once, by a temporary change to the
+test alone: the KRL unchanged, another KRL, another CA line, the retired key's certificate for the login,
+`current` moved, no intermediate, the wait, a reload, and another step in pending.json.
+The additions of `e301380` passed at once too, since they need no change of behaviour:
 the leaf `cancelled_caller_keeps_the_publish`, the revoked-serial assertion, and
 `loaded_directory_behind_the_stored_one_states_nothing` with its steps in the order of a failed install (no
 publish for the second install, no publish within the hour, then one that states nothing).
@@ -189,9 +206,15 @@ lanes, run locally on OpenSSH 10.5p1:
 - TPM (`e2e_tpm`, against swtpm): 6 pass.
 - Key rotation (`e2e e2ekeyrotation e2ebreakglass e2eceremony`): `TestLogKeyRotation`,
   `TestOpsKeyRotation`, `TestBreakglassSSHDFacts`, `TestBreakglassMatch` and
-  `TestSuccessorCeremonyRehearsal` pass. Step 8 of `TestEmergencyCARotation` fails; it is decided
-  separately.
+  `TestSuccessorCeremonyRehearsal` pass. Step 8 of `TestEmergencyCARotation` failed here on its old
+  expectation (above).
 - Not run: the pkcs11, systemd and distribution lanes, and OpenSSH 9.5p1.
+
+After main was merged in, on OpenSSH 10.5p1: the key-rotation lane passes, all six tests, on `704722a`
+(`TestEmergencyCARotation` alone in 73 s, the five others beside it in 134 s), and `TestCANextAndAbort`
+passes. The other lanes were not run again after the merge. gofmt and go vet, with the tags of the
+key-rotation and rotation lanes, report nothing on test/e2e; golangci-lint for linux with those tags reports
+nothing in the two test files changed here, and issues in other e2e files that this slice does not touch.
 
 **Mutants**, each restored:
 1. No publish after an install: `install_publishes_the_new_directory`.
@@ -215,10 +238,13 @@ lanes, run locally on OpenSSH 10.5p1:
   at once does not pass it, so `publishKRLLocked` applies the same rule in that transaction.
 - The check of the stored directory version is not in the plan. Without it the signer would state a
   directory the log has replaced, and audit verify would refuse the log.
-- Three files or tests changed that the plan does not name: the edge fixture above,
-  test/e2e/revoke_test.go and test/e2e/tpm_rotation_test.go.
-- 1059 changed lines without `.planning/`, above the plan's estimate of 550 to 750; about two thirds are
-  tests and fixtures.
+- Four files or tests changed that the plan does not name: the edge fixture above,
+  test/e2e/revoke_test.go, test/e2e/tpm_rotation_test.go and test/e2e/key_rotation_test.go.
+  test/e2e/ca_rotation_test.go has a corrected comment only.
+- The plan expected no change in how hosts apply bundles. Additions now wait (above), and the plan's text on
+  a partly merged plan is corrected.
+- 1197 changed lines without `.planning/` (`git diff --numstat 903542c 0c0500b`), above the plan's estimate
+  of 550 to 750; about two thirds are tests and fixtures.
 
 **Not verified.**
 - The upgrade order on a real installation, and what earlier releases of `certlease` and of the signer do
@@ -234,3 +260,13 @@ lanes, run locally on OpenSSH 10.5p1:
 - A directory whose version gains a digit after an edge-exact probe set was accepted makes the statement
   one byte longer; that KRL would be published without it. Not run.
 - Windows OpenSSH's reading of a KRL with a comment, and real hosts.
+- The wait is asserted end to end for a next CA key that arrives with a new bundle. No e2e test asserts it
+  for an addition that only a directory install brings, such as a principal.
+- certlease-server drops its directory cache at an install and not its KRL cache, so for up to 5 s a poll
+  can bring the new directory with the KRL from before it. That addition gets no intermediate and waits only
+  for what is left since the previous swap (read from the code, not run).
+- The e2e-systemd lane adds a role, which now takes the wait; its 420 s deadline is not checked by a run
+  here.
+
+**Follow-up, not planned in this plan.** The agent compares the bytes of two KRLs. It could compare what
+they revoke, which would remove the wait when only the statement changed.
