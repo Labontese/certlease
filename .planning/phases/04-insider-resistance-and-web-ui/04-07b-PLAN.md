@@ -53,7 +53,7 @@ Out of scope: any change to certlease-server, internal/trust, internal/signerdb/
 @internal/signer/krl.go
 
 03-13-PLAN.md's "Delivery protocol" holds with this plan's names. What differs or matters most:
-- **One pull request per slice**, branched from origin/main once the slices it depends on have merged: `p04/07b-s1-krl-states-directory`, `p04/07b-s2-signer-states`, and one branch for each later slice. The plan file lands with S1; the tasks, rules and threat rows of S3a, S3b and S4 are added to it by those slices. `04-07b-SUMMARY.md` gains one section per slice and is the one file beyond `files_modified`. ROADMAP.md and STATE.md take the protocol's tracking edits and are left out of `files_modified`, because the orchestrator serializes them.
+- **One pull request per slice**, branched from origin/main once the slices it depends on have merged: `p04/07b-s1-krl-states-directory`, `p04/07b-s2-signer-states`, and one branch for each later slice. The plan file lands with S1; the tasks and rules of S3a, S3b and S4 are added to it by those slices. S3a brings the threat row T-04-34, the other rows land with S3b and S4. `04-07b-SUMMARY.md` gains one section per slice and is the one file beyond `files_modified`. ROADMAP.md and STATE.md take the protocol's tracking edits and are left out of `files_modified`, because the orchestrator serializes them.
 - **Goals, not dictation.** Names in backticks are fixed: `certlease-installed/v1`, its three keys, and the test and leaf names. Go names and messages are the executor's, within what the behaviour lists require them to say.
 - **RED first** in every slice: tests marked (red) are committed first with declarations only, so they fail on assertions, never on a build; the next commit changes no test. A changed existing test counts as red when it fails before the change.
 - **Mutants** per slice as the mutant rule states.
@@ -95,7 +95,9 @@ Earlier decisions kept: D-R2 (a refused bundle or directory step never stops the
 **The spool.**
 - The applier's spool reader also returns the directory version that the spool's newest complete KRL states, apart from the versions it reads today. That version is read also when it lies outside the window of `MaxVersionsPerKind` versions.
 - The KRL is only a hint here for which file to read: nothing in the spool is verified at this point, and the spool reader says so. Whoever uses the document verifies the KRL and the document first.
-- The hint never costs the capture anything: a KRL that does not parse, a comment that is no statement, a stated version that is not in the spool and a file that cannot be read all leave the field empty, and everything else is returned as before.
+- **The KRL's header alone is read** (`krl.HeaderComment`, which `krl.Parse` shares its header code with, so the two cannot differ). Nothing in the spool is verified at this point and the reader is the applier, which runs as root and otherwise verifies the signed manifest before it parses a KRL. The hint needs only the header comment, so no section is read, and a comment above 512 bytes is refused before it is copied. A KRL that is broken behind its header can therefore give a hint, which is right, since the hint is unverified either way.
+- The reader matches the stated version only. Whether the document is the stated one (its SHA-256) is for the reader that verifies.
+- The hint never costs the capture anything: a KRL whose header does not read, a comment that is no statement, a stated version that is not in the spool and a file that cannot be read all leave the field empty, and everything else is returned as before.
 - No decision on a host changes with S3a: the versions read today, what is ignored, `More` and the order of steps stay, and nothing reads the new field until S3b.
 - The applier's test fixtures publish KRLs that state what the fixture's signer has installed, as the signer does since S2.
 
@@ -184,12 +186,13 @@ Runbooks: signer-install.md gets the upgrade order of this plan (audit machines,
 
 <task type="auto" tdd="true">
   <name>S3a: The spool reads the stated version</name>
-  <files>internal/agent/spool/spool.go, internal/agent/spool/spool_test.go, internal/agent/apply/*_test.go, test/e2e/agent_status_test.go</files>
+  <files>internal/krl/parse.go, internal/krl/installed.go, internal/krl/krl_test.go, internal/krl/fuzz_test.go, internal/agent/spool/spool.go, internal/agent/spool/spool_test.go, internal/agent/apply/*_test.go, test/e2e/agent_status_test.go</files>
   <read_first>internal/agent/spool/spool.go (`State`, `Read`, `readOnce`, `pick`, `pickAbove`, `readCapped`); internal/agent/spool/spool_test.go; internal/krl/installed.go (`ParseInstalled`, `NewInstalled`, `EncodeInstalled`); internal/krl/parse.go (`Parse`); internal/agent/apply/apply.go (the call of `spool.Read`) and preflight.go (its call); internal/agent/apply/harness_test.go (`krlWithHeader`, `publishKRL`, `publishKRLNaming`); internal/agent/apply/rollbackkeep_test.go, breakglass_test.go and interleave_test.go (their own KRLs); test/e2e/agent_status_test.go (its KRL).</read_first>
   <behavior>
     - `Read` returns the directory document that the newest complete KRL states, in a field of its own, when the spool holds that version complete: inside the window, above it and below the floor.
     - Everything `Read` returned before is the same with and without a statement: the three version maps, the KRL, the ignored names, `More` and the error.
-    - A KRL that does not parse, a comment that is no statement, a statement of no directory, a version that is not complete in the spool, and a file that is a symlink, too large or gone leave the field empty and never fail the capture.
+    - A KRL whose header does not read, a comment that is no statement, a statement of no directory, a version that is not complete in the spool, and a file that is a symlink, too large or gone leave the field empty and never fail the capture.
+    - Only the KRL's header is read for the hint: nothing in the spool is verified at this point and the applier runs as root. What `Parse` accepts, refuses and returns is what it was.
     - The applier's tests run with KRLs that state the fixture's installed bundle and directory.
   </behavior>
   <action>
@@ -197,12 +200,14 @@ Tests first, in spool_test.go, as leaves of `TestSpool` (red): `stated_version_r
 
 The stated file is opened only through the spool's own capped reader, and only by a name built from the parsed number.
 
+The KRL is read by `krl.HeaderComment` alone: nothing in the spool is verified at this point, so no section of the KRL is parsed by the reader. `Parse` reads its header with the same code. `TestHeaderComment` (red) in internal/krl leaves `vectors_have_parse_s_comment`, `longest_comment_returned`, `one_byte_too_long_refused`, `reads_nothing_behind_the_comment`, `header_refused` and `long_comment_not_copied`, and `FuzzParseKRL` gains the invariant that both return the same comment. `broken_krl_gives_no_hint` covers both sides: broken in the header, no hint; broken only behind it, the hint.
+
 Fixtures: the harness's KRL states by default the newest bundle and directory the fixture has signed when the KRL is published, with a way to state something else or nothing. Tests that offer a new directory alone then publish the next KRL after it, as the signer does, unless the lone directory is what the test is about. A KRL published with a directory can bring an intermediate generation where there was none; every expectation that changes for that reason is named in the pull request, old and new. No other expectation changes.
 
-Mutants (each killed by the named leaf): (1) The stated version added to the versions read before: `statement_changes_nothing_else`. (2) The window applied to the stated version: `stated_version_read_outside_the_window`. (3) An error for the stated file returned: `stated_file_refused_keeps_the_capture`. (4) An older KRL's statement used: `newest_complete_krl_decides`. (5) A parse error returned: `broken_krl_gives_no_hint`.
+Mutants (each killed by the named leaf): (1) The stated version added to the versions read before: `statement_changes_nothing_else`. (2) The window applied to the stated version: `stated_version_read_outside_the_window`. (3) An error for the stated file returned: `stated_file_refused_keeps_the_capture`. (4) An older KRL's statement used: `newest_complete_krl_decides`. (5) A header error returned: `broken_krl_gives_no_hint`.
   </action>
   <verify>
-    <automated>bash scripts/linux.sh 'exec 2>&1; go vet ./internal/agent/... ./test/e2e/ && test -z "$(gofmt -l internal/agent test/e2e)" && go test -race -count=1 -timeout 15m ./internal/agent/spool/ ./internal/agent/fetch/ && go test -race -count=1 -timeout 30m ./internal/agent/apply/' && git diff --quiet "$BASE" -- internal/agent/apply/apply.go internal/agent/state internal/agent/fetch internal/server internal/trust go.mod go.sum</automated>
+    <automated>bash scripts/linux.sh 'exec 2>&1; go vet ./internal/krl/ ./internal/agent/... ./test/e2e/ && test -z "$(gofmt -l internal/krl internal/agent test/e2e)" && go test -race -count=1 -timeout 15m ./internal/krl/ && go test -run "^$" -fuzz "^FuzzParseKRL$" -fuzztime 60s -fuzzminimizetime 10x ./internal/krl/ && go test -race -count=1 -timeout 15m ./internal/agent/spool/ ./internal/agent/fetch/ && go test -race -count=1 -timeout 30m ./internal/agent/apply/' && git diff --quiet "$BASE" -- internal/agent/apply/apply.go internal/agent/state internal/agent/fetch internal/server internal/trust go.mod go.sum</automated>
     <fails_when>non-zero exit: a test fails, or a file this slice leaves alone changed.</fails_when>
   </verify>
   <done>The spool reader returns the stated directory beside what it returned before, no host behaves differently, and the applier's tests run with KRLs that state what is installed.</done>
@@ -222,13 +227,14 @@ Mutants (each killed by the named leaf): (1) The stated version added to the ver
 
 | Threat ID | Category | Component | Severity | Disposition | Mitigation Plan |
 |-----------|----------|-----------|----------|-------------|-----------------|
-| T-04-26 | Spoofing | a statement in a KRL that the ops key did not sign | high | mitigate | the statement lies in the bytes the manifest's hash binds, and every reader verifies the manifest first |
+| T-04-26 | Spoofing | a statement in a KRL that the ops key did not sign | high | mitigate | the statement lies in the bytes the manifest's hash binds, and every reader that acts on the statement verifies the manifest first; the spool reader uses it only to choose which file to read |
 | T-04-27 | Repudiation | the ops key signs a statement that differs from the log | high | mitigate | audit verify derives each statement from the log and refuses any other (S1, mutants 2 to 4); residual: a host that is shown a KRL outside the log learns it only when checkpoints are witnessed (04-02 and later) |
 | T-04-28 | Denial of service | the statement holds back a revocation: a size limit or a failed publish | high | mitigate | a KRL that is too large only with the statement is published without it; a failed publish is retried by the loop (S2, mutants 4 and 5) |
 | T-04-33 | Denial of service | malformed or oversized comments | low | mitigate | a 512-byte strict reader, fuzzed; a comment `Parse` accepts and that is no statement leaves the KRL usable (S1) |
+| T-04-34 | Tampering / Denial of service | the root applier reads the header of an unverified KRL to pick a file | medium | mitigate | the header reader is bounded (it reads nothing behind the comment and refuses one above 512 bytes before copying it) and fuzzed, and the hint decides nothing (S3a) |
 | T-04-SC | Tampering | dependencies | low | mitigate | no module added; go.mod and go.sum unchanged in every slice |
 
-The rows of S3a, S3b and S4 (T-04-24, T-04-25 and T-04-29 to T-04-32) land with those slices.
+S3a brings T-04-34. The other rows (T-04-24, T-04-25 and T-04-29 to T-04-32) land with S3b and S4.
 </threat_model>
 
 <verification>

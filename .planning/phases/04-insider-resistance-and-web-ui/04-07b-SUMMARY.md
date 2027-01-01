@@ -5,14 +5,14 @@ subsystem: krl-statement
 tags: [krl, audit-verify, directory, trust-bundle, format]
 status: partial
 requires: []
-provides: [the certlease-installed/v1 KRL comment, krl.Installed and NewInstalled, krl.EncodeInstalled, krl.ParseInstalled, Parsed.Comment, audit verify's check of the statement, test/vectors/krl_installed_v1.hex, spool.State.StatedDirectory and spool.VersionedDoc]
+provides: [the certlease-installed/v1 KRL comment, krl.Installed and NewInstalled, krl.EncodeInstalled, krl.ParseInstalled, krl.HeaderComment, Parsed.Comment, audit verify's check of the statement, test/vectors/krl_installed_v1.hex, spool.State.StatedDirectory and spool.VersionedDoc]
 affects: [04-07b S2, 04-07b S3a, 04-07b S3b, 04-07b S4]
 requirements-completed: []
 actuals:
   tasks: 2         # S1 and S3a of 5 (S2, S3b and S4 follow)
-  commits: 6       # S3a, MEASURED: git rev-list --count 903542c..HEAD with the record commit, the plan commit included (S1: 7 on e72438e)
+  commits: 10      # S3a, MEASURED: git rev-list --count 903542c..HEAD with the record commit, the plan commit included (S1: 7 on e72438e)
 plan_head_before: 903542ca2b2688c4d50a515b461c0243f080f42e   # S3a's base
-plan_head_after: 04a29ce93016499818b0c43f474874a527585951    # the commit the record commit sits on
+plan_head_after: 9a56fe6969498c85dc8bc72032998094dd91f048    # the commit the record commit sits on
 ---
 
 # Phase 04 Plan 07b: the KRL states what is installed, Summary
@@ -114,12 +114,21 @@ Base: `903542ca2b2688c4d50a515b461c0243f080f42e`. Branch `p04/07b-s3a-spool-stat
   version that the statement in the newest complete KRL names (`krl.ParseInstalled`), when the spool holds
   that version complete. It is read also when it lies outside the window of `MaxVersionsPerKind` versions or
   below the floor, and taken from `Directories` when it is already there. Version 0 means none.
-- The reader verifies neither the KRL nor the document. The field's comment says so, and that the applier's
-  verify step (S3b) is to verify both before it uses the document.
-- Everything `Read` returned before is the same. A KRL that does not parse, a comment that is no statement,
-  a statement of no directory, a version that is not complete in the spool and a file that cannot be read
-  leave the field empty and do not fail the capture or cause its second attempt.
-- `Read` now parses the newest complete KRL once per capture.
+- The reader verifies neither the KRL nor the document. The field's comment says so, that only the version
+  is matched (whether the document is the stated one, by its SHA-256, is for the reader that verifies), and
+  that the applier's verify step (S3b) is to verify both before it uses the document.
+- Of the KRL, the header alone is read: `krl.HeaderComment` returns the comment, reads nothing behind it and
+  refuses a comment above `MaxInstalled` before it copies it. Nothing in the spool is verified at this point
+  and the reader is the applier, which runs as root and otherwise verifies the signed manifest before it
+  parses a KRL. `krl.Parse` reads its header with the same code; what it accepts, refuses and returns is
+  unchanged. A KRL that is broken behind its header can give a hint, which is right for a hint that is
+  unverified either way.
+- Cost, measured once: `HeaderComment` of a 4 MiB KRL of revocations takes about 100 ns and allocates 224
+  bytes, where `Parse` of the same takes about 30 ms and allocates 89 MB. Of a KRL whose comment fills the
+  4 MiB it takes about 70 µs, the search for a NUL, and copies nothing.
+- Everything `Read` returned before is the same. A KRL whose header does not read, a comment that is no
+  statement, a statement of no directory, a version that is not complete in the spool and a file that cannot
+  be read leave the field empty and do not fail the capture or cause its second attempt.
 - Nothing outside internal/agent/spool reads the field, so no host behaves differently. No non-test file in
   internal/agent/apply, internal/agent/state or internal/agent/fetch changed.
 
@@ -127,13 +136,32 @@ Base: `903542ca2b2688c4d50a515b461c0243f080f42e`. Branch `p04/07b-s3a-spool-stat
 `stated_version_inside_the_window_read_once`, `stated_version_below_the_floor_read`,
 `newest_complete_krl_decides`, `broken_krl_gives_no_hint`, `no_statement_gives_no_hint`,
 `none_installed_gives_no_hint`, `stated_version_missing_or_incomplete`,
-`stated_file_refused_keeps_the_capture` and `statement_changes_nothing_else`. No expectation changed.
+`stated_file_refused_keeps_the_capture` and `statement_changes_nothing_else`. In internal/krl,
+`TestHeaderComment` leaves `vectors_have_parse_s_comment`, `longest_comment_returned`,
+`one_byte_too_long_refused`, `reads_nothing_behind_the_comment`, `header_refused` and
+`long_comment_not_copied`, and `FuzzParseKRL` runs `HeaderComment` on every input and requires `Parse`'s
+comment for whatever `Parse` accepts with a comment that fits.
+
+One expectation changed, with the header reader: `TestSpool/broken_krl_gives_no_hint`. A KRL with a good
+header and a bad section behind it gave no hint and now gives the stated version. A KRL that is empty, is no
+KRL, has a wrong magic or is cut inside the header gives none. No expectation of the applier suite changed.
 
 Fixtures of the applier suite:
 - The harness's KRL states the newest bundle and directory the fixture has signed when the KRL is
   published; `states` gives another statement or none. `TestHarnessKRLStates` checks this.
 - `testHost.publishDir` then publishes the next KRL with the offered KRL's revocations. `dirsAlone` turns
   that off for tests that need the directory alone.
+- What runs how: by default a directory comes with its KRL. The directory comes alone (`dirsAlone`) where
+  the test is about the wait, a move that only adds or only changes the probe file, a held addition of that
+  kind (`TestProbeGate`'s pair, account and budget holds and `TestRunHeldTrigger`), a superseded widening,
+  the KRL sequence, or a loop that reads the spool while it is written (`TestRunChecks`). The last of these
+  tests got the lone directory in `9a56fe6`.
+- A pass with a KRL beside the directory makes an intermediate swap first, and with that three tests passed
+  without the rule they are for: `pending_marker_means_full_wait`,
+  `last_swap_old_format_means_full_wait` and `superseded_target_reclassified`. With the lone directory each
+  fails again without it (mutants 1, 2 and 11 below).
+- `TestRunChecks` failed now and then for the same reason: a KRL written after its directory could be a
+  second apply inside the quiet window the test waits for.
 - KRLs that tests build for functions below the spool are unchanged.
 - The KRL that test/e2e/agent_status_test.go builds keeps the statement of the current one when that has
   one.
@@ -147,19 +175,61 @@ fail on assertions and every older leaf passes. The change `2fd9dd9` edits no te
 2. Only a version that the window already holds: `stated_version_read_outside_the_window`.
 3. An error for the stated file returned from the capture: `stated_file_refused_keeps_the_capture`.
 4. The oldest KRL's statement used: `newest_complete_krl_decides`.
-5. A KRL parse error returned from the capture: `broken_krl_gives_no_hint`.
+5. A KRL header error returned from the capture: `broken_krl_gives_no_hint`.
 6. A stated file that is gone returned as the capture's error: `stated_version_missing_or_incomplete`.
 
-**Runs on the final code.** `go vet` over internal/agent and test/e2e (and test/e2e with the e2e tag) and
-gofmt: clean. `go test -race` over internal/agent/spool, internal/agent/fetch and, in six groups by test
-name, internal/agent/apply: exit 0. golangci-lint for linux over the touched packages and for windows and
-darwin over the module: 0 issues.
+The header reader, each one line in internal/krl or spool.go:
+7. `HeaderComment` without the length limit: `one_byte_too_long_refused` and `long_comment_not_copied`.
+8. The comment copied before it is refused: `long_comment_not_copied`.
+9. The spool back on `Parse`: `broken_krl_gives_no_hint`.
+
+The header reader's RED commit `284ac37` declares `HeaderComment` and changes no behaviour: its six leaves,
+`FuzzParseKRL`'s seeds and `broken_krl_gives_no_hint` fail on assertions. The change `dad3107` edits no
+test. `FuzzParseKRL` ran for 60 s with `-fuzzminimizetime 10x` (2800199 inputs) and passed.
+
+**The applier's rules, before and after the fixtures.** Fifteen one-line mutants of the conditions that
+decide waiting, widening, collapsing and recovery, each run with the applier suite of `903542c` and with the
+one here. For every mutant both fail the same tests and leaves.
+
+| mutant | fails, at both |
+|---|---|
+| no full wait for a pending marker | `TestApply/pending_marker_means_full_wait` |
+| no full wait for an unreadable record | `TestApply/last_swap_old_format_means_full_wait` |
+| another boot owes the wait too | `TestApply/other_boot_no_wait` |
+| only the bound in force counts | none |
+| only the recorded bound counts | none |
+| no grace margin | `TestApply/two_step_order_and_wait` and others |
+| a widening may change the KRL | `TestApply/widening_swap_with_other_krl_refused` |
+| the wait never reads the spool | `TestApply/revocation_during_widening_wait_applied_at_once` and others |
+| no wait | `TestApplyTracer` and others |
+| a swap that is not monotone is made | `TestApply/swap_adding_and_removing_refused` |
+| a superseded target that collapses is not held at its source | `TestProbeGate/superseded_target_reclassified` |
+| a superseded target is never gated | `TestProbeGate/superseded_mixed_failure_keeps_removal` and others |
+| recovery does not finish a commit | `TestApply/crash_anywhere_recovers` |
+| recovery ignores a changed drop-in | none |
+| recovery without the marker's generations | `TestRollbackSites/crash_at_settle_swap_on_kept_base_keeps_readd_out` |
+
+With no wait, `TestApply/concurrent_apply_serialised` hangs at both and was skipped for the comparison. The
+three mutants that no test fails are as uncovered at `903542c` as here.
+
+The block coverage of internal/agent/apply is the same as at `903542c`: 3958 of 4723 blocks, no block lost.
+
+**`TestRunChecks` under load**, 80 runs each while the signer's tests ran beside it: 10 failed before the
+change to the test, none after.
+
+**Runs on the final code.** `go vet` over internal/krl, internal/agent, internal/signer and internal/audit,
+test/e2e with its tag, and gofmt: clean. `go test -race` over internal/krl, internal/agent/spool,
+internal/agent/fetch, internal/agent/state, the KRL and revocation tests of internal/signer and
+internal/audit and, in six groups by test name, internal/agent/apply (1441 tests and leaves passed, none
+failed, 2 skipped): exit 0. golangci-lint for linux, windows and darwin over internal/krl,
+internal/agent/spool and internal/agent/apply: 0 issues.
 
 **Deviations.**
 - `publishDir` publishes the next KRL itself instead of each test doing it.
 - `TestHarnessKRLStates` is a test beside those the plan names.
-- 559 changed lines without `.planning/`, above the plan's estimate of 250 to 450; more than two thirds are
-  tests and fixtures.
+- The slice also changes internal/krl (the header reader), which the plan first did not name for it.
+- 836 changed lines without `.planning/`, above the plan's estimate of 250 to 450; more than three quarters
+  are tests and fixtures.
 
 **Not verified.**
 - The branch of the e2e test that keeps a statement: the signer of this base states none. The e2e suite was
