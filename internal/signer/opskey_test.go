@@ -484,6 +484,9 @@ func TestStartPublishUnderOpsKey(t *testing.T) {
 		if p.Comment != comment || string(got.KRL) == string(old.KRL) {
 			t.Fatalf("the signer serves a KRL with the comment %q, want one that states the new bundle: %q", p.Comment, comment)
 		}
+		if !p.RevokesSerial(o.fx.Roles[keystore.RoleUser].PublicKey().Marshal(), o.serial) {
+			t.Fatalf("the KRL of the start does not revoke serial %d", o.serial)
+		}
 		if n := o.krlPublishes(); n != before+1 {
 			t.Fatalf("%d krl_publish entries after the start, want %d", n, before+1)
 		}

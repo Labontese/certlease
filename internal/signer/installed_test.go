@@ -234,6 +234,34 @@ func TestKRLStatesInstalled(t *testing.T) {
 		}
 	})
 
+	t.Run("cancelled_caller_keeps_the_publish", func(t *testing.T) {
+		// The caller goes away after the install's commit and before its
+		// publish.
+		e := newStatedEnv(t)
+		e.revoke(t, e.serial)
+		cancelled, cancel := context.WithCancel(ctx)
+		defer cancel()
+		clock := e.s.clock
+		e.s.clock = func() time.Time {
+			// The install reads the clock again once the directory is set in
+			// memory, which is after COMMIT: for the publish.
+			if e.s.directoryVersion == 1 {
+				cancel()
+			}
+			return clock()
+		}
+		doc, sigs := e.next(t)
+		resp, err := e.s.InstallDirectory(cancelled, Peer{UID: 1000}, &wire.InstallDirectoryRequest{Directory: doc, Sigs: sigs})
+		if err != nil || resp == nil || resp.Version != 1 {
+			t.Fatalf("an install whose caller goes away after the commit: %+v, %v; want version 1 installed", resp, err)
+		}
+		if cancelled.Err() == nil {
+			t.Fatal("control: the caller's context was not canceled during the install")
+		}
+		e.s.clock = clock
+		e.wantKRL(t, e.statement(t, 1, doc), e.serial)
+	})
+
 	t.Run("loop_retries_after_failure", func(t *testing.T) {
 		e := newStatedEnv(t)
 		e.revoke(t, e.serial)
@@ -395,21 +423,40 @@ func TestKRLStatesInstalled(t *testing.T) {
 	t.Run("loaded_directory_behind_the_stored_one_states_nothing", func(t *testing.T) {
 		// A directory install whose COMMIT reached the disk although it
 		// failed leaves the database and the log ahead of the loaded
-		// directory. Stating the loaded one would make audit verify refuse
-		// the log.
+		// directory, and no KRL was published for it. The KRL in force goes
+		// on stating the loaded version until the next publish. Stating that
+		// version in a publish made after the failure would make audit verify
+		// refuse the log.
 		e := newStatedEnv(t)
-		e.install(t)
+		doc := e.install(t)
 		behind := e.s.directoryState
+		restore := e.breakOpsKey() // the failed install publishes nothing
 		e.tick(time.Second)
 		e.install(t)
 		e.s.mu.Lock()
 		e.s.setDirectoryLocked(behind)
 		e.s.mu.Unlock()
-		e.tick(time.Second)
+		restore()
+		before := len(publishes(e.logEnv))
+		for _, after := range []time.Duration{krlCheckInterval, krlRepublishAfter - krlCheckInterval - 2*time.Second} {
+			e.tick(after)
+			if e.s.republishIfDue(ctx) {
+				t.Fatal("a check within the hour of the last publish published")
+			}
+		}
+		if n := len(publishes(e.logEnv)); n != before {
+			t.Fatalf("%d krl_publish leaves, want %d", n, before)
+		}
+		e.wantKRL(t, e.statement(t, 1, doc))
+		e.tick(krlCheckInterval)
+		if !e.s.republishIfDue(ctx) {
+			t.Fatal("no publish an hour after the last one")
+		}
+		e.wantKRL(t, nil)
 		e.revoke(t, e.serial)
 		e.wantKRL(t, nil, e.serial)
 		if e.s.republishIfDue(ctx) {
-			t.Fatal("a check after the publish without a statement published again")
+			t.Fatal("a check after a publish without a statement published again")
 		}
 	})
 
