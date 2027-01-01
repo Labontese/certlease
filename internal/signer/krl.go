@@ -169,9 +169,13 @@ func (s *Signer) installedLocked() krl.Installed {
 // there is none (04-07b). The caller holds s.mu.
 func (s *Signer) encodeStatedLocked(ctx context.Context, tx *sql.Tx, set krl.Set, version uint64, now time.Time, installed krl.Installed) ([]byte, error) {
 	// The statement is what the log records. A directory install whose
-	// COMMIT reached the disk although it failed leaves the database and
-	// the log ahead of the directory this signer loaded; stating the
-	// loaded one would be false, so nothing is stated until a restart.
+	// COMMIT reached the disk although it returned an error leaves the
+	// database and the log ahead of the directory this signer loaded, which
+	// it goes on working with until a restart. The KRL in force was
+	// published before that install, so it goes on stating the loaded
+	// version until the next publish (at most an hour later, or at the next
+	// revocation). Stating that version in a publish made after the failure
+	// would be false, so such a publish states nothing, until a restart.
 	stored, err := s.db.LatestDirectoryVersionTx(ctx, tx)
 	if err != nil {
 		return nil, err
@@ -320,11 +324,11 @@ func (s *Signer) krlLoop(ctx context.Context) {
 // and retried at the next check; it never stops the signer. It reports
 // whether it published.
 //
-// It never asks which key signed the last publish: a KRL under an hour old
-// is not due even when another ops key than the one in force signed it.
-// That case is publishAtStart's, before Serve accepts a connection
-// (03-13c); every later check finds the KRL signed by the ops key in force,
-// because the bundle cannot change under a serving signer.
+// It never asks which key signed the last publish: that alone makes no KRL
+// due. A KRL that another ops key than the one in force signed is
+// publishAtStart's, before Serve accepts a connection (03-13c); every later
+// check finds the KRL signed by the ops key in force, because the bundle
+// cannot change under a serving signer.
 func (s *Signer) republishIfDue(ctx context.Context) bool {
 	// installationID is fixed for the life of the process, so a signer
 	// that publishes nothing never waits for s.mu here.
@@ -395,7 +399,10 @@ func (s *Signer) publishNowLocked(ctx context.Context, now time.Time) (*signerdb
 // and leaves the install in force: krlLoop publishes at its next check,
 // and so does the next start. Without an installation ID no KRL is
 // published. The install has committed, so the caller going away does not
-// cancel the publish. The caller holds s.mu.
+// cancel the publish. The publish signs with the ops key under the lock
+// before the install is answered: with an ops key that needs longer than
+// connDeadline the caller times out although the directory is installed,
+// and requests that need the lock wait as long. The caller holds s.mu.
 func (s *Signer) publishInstalledLocked(ctx context.Context) {
 	if s.installationID == "" {
 		return
