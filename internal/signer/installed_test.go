@@ -533,8 +533,16 @@ func probeNeedsRoom(t *testing.T, mode string) {
 	e := newHostEnv(t, 90)
 	ctx := context.Background()
 	key, host := e.ed, "web1"
+	var userSerial uint64
 	switch mode {
 	case "immediate":
+		// A user certificate to revoke after the refusal.
+		e.clock.set(e.clock.Now().Add(time.Millisecond))
+		user, err := e.issue()
+		if err != nil {
+			t.Fatal(err)
+		}
+		userSerial = user.Serial
 		if len(e.s.GetKRL().KRL) == 0 {
 			e.s.republishIfDue(ctx)
 		}
@@ -560,6 +568,12 @@ func probeNeedsRoom(t *testing.T, mode string) {
 	}
 	if p, k := e.leafCount(tlog.KindProbeIssue), e.leafCount(tlog.KindKRLPublish); p != issued || k != pubs || string(e.s.GetKRL().KRL) != string(served.KRL) {
 		t.Fatalf("the refusal wrote: probe leaves %d -> %d, publishes %d -> %d", issued, p, pubs, k)
+	}
+	if mode == "immediate" {
+		// The refused issuance leaves nothing behind: a revocation right
+		// after it, under the same limit, is published, without a statement.
+		e.revoked(e.revokeRequest(userSerial, wire.CARoleUser, wire.RevokeSSHSIGNamespace, e.fx.Admins...), 0)
+		e.wantKRL(t, nil, userSerial)
 	}
 	e.s.statementLimit = 0
 	e.clock.set(e.clock.Now().Add(time.Millisecond))
