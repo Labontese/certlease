@@ -266,28 +266,31 @@ it lists (at most 4096), the output says the rest are not checked and
 `--yes` is needed when stdin is not a terminal; without it the command
 refuses before it revokes anything.
 
-Expected output at admin quorum 1 (from CI, the SHA-256 values
+Expected output at admin quorum 1 (from a local run of the CI e2e test
+`TestRevokeUserEndToEnd` on OpenSSH 10.5p1, the SHA-256 values
 shortened):
 
 ```
-First revocation of alice: the server reports 2 certificate(s) revoked: KRL v1792991045 published (log entries 10, 11).
-Serials: 1792991036721938 1792991036724417
-Checked: the server serves KRL v1792991045, signed by the ops key of your root-pinned trust bundle (log entry 11), issued at 2026-10-26T05:04:05Z, at most 300 s before this request.
-Checked: KRL v1792991045 lists each of the 2 serial(s) the server's answer reports, under a user CA key of your trust bundle. The answer is unsigned, so a certificate it does not report is not checked here; certlease audit verify on an exported log checks every revocation.
-Directory version 5, based on version 4 (SHA-256 08ffd469...), the admin-signed version the server serves. Changes:
+First revocation of alice: the server reports 2 certificate(s) revoked: KRL v1798767829 published (log entries 14, 15).
+Serials: 1798767820325109 1798767820330859
+Checked: the server serves KRL v1798767829, signed by the ops key of your root-pinned trust bundle (log entry 15), issued at 2027-01-01T01:43:49Z, at most 300 s before this request.
+Checked: KRL v1798767829 lists each of the 2 serial(s) the server's answer reports, under a user CA key of your trust bundle. The answer is unsigned, so a certificate it does not report is not checked here; certlease audit verify on an exported log checks every revocation.
+Directory version 5, based on version 4 (SHA-256 7e075514...), the admin-signed version the server serves. Changes:
   ~ user alice active -> disabled
-SHA-256 of directory version 5: fab32ef9...
-The server reports directory version 5 installed (SHA-256 fab32ef9..., log leaf 12).
+SHA-256 of directory version 5: 92d62052...
+The server reports directory version 5 installed (SHA-256 92d62052..., log leaf 16).
 That is the server's word: the signer's audit log is the proof (certlease audit verify on a log exported on the signer host must print "directory installs 5").
-Second revocation (after the disable) of alice: the server reports 2 certificate(s) revoked: KRL v1792991046 published (log entries 13, 14).
-Serials: 1792991036721938 1792991036724417
+Second revocation (after the disable) of alice: the server reports 2 certificate(s) revoked: KRL v1798767831 published (log entries 18, 19).
+Serials: 1798767820325109 1798767820330859
 Checked: ... (as for the first)
 alice is disabled, and the KRL lists every certificate of alice the server reported. Hosts enforce it once their certlease agent applies this KRL.
 ```
 
 So the audit log holds two revoke entries for one `revoke user`, the
 second repeating the first one's certificates (plus any issued in
-between), each followed by its krl_publish entry.
+between), each followed by its krl_publish entry. The directory install
+between them is followed by a krl_publish entry of its own (above, entry 17
+and KRL v1798767830, after the install at entry 16).
 
 | Status | Meaning | What to do |
 |---|---|---|
@@ -780,8 +783,9 @@ re-derives from the logged revocations. An older binary says "not
 verifiable by this version" at the first such entry; that is not
 tampering, use a current binary. `certlease audit verify --json` counts
 the entries by kind (`revoke`, `krl_publish`): each revocation adds one
-of each, and a `certlease revoke user` that disables the user adds two
-of each (section 4). Run in the audit and signer unit tests
+of each and each directory install one `krl_publish`, so a
+`certlease revoke user` that disables the user adds two `revoke` and
+three `krl_publish` entries (section 4). Run in the audit and signer unit tests
 (`TestVerifyRevocations`, `TestRevokeSubjectTracer`) and in CI e2e
 (`TestRevokeSerialEndToEnd`, `TestRevokeUserEndToEnd`); on the homelab
 UNVERIFIED until 03-16.

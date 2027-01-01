@@ -110,11 +110,17 @@ Upgrade in this order:
 2. The signer. Its first start publishes a KRL with the statement.
    `certlease audit verify` of a fresh export then ends with
    `last KRL states the installed directory: yes (vN)`, or
-   `yes (that none is installed)`.
+   `yes (that none is installed)`. The exception is an installation whose
+   trust bundle carries no installation ID: it publishes no KRL, and the
+   line reads `no (this log publishes no KRL)`.
 3. The agents, the fetcher and the applier of a host together.
 
 certlease-server is not part of it. From the upgrade on, every directory
-install publishes one more KRL, which is one more log entry.
+install publishes one more KRL, which is one more log entry. The install is
+answered after that publish, so with an ops key that takes more than 10 s to
+sign, the caller gets a timeout although the directory is installed:
+`directory installs N` of `certlease audit verify` on a fresh export shows
+whether it is.
 
 A `certlease` built from 03-03 up to the release before the statement
 refuses a log with statements: it says that a KRL's SHA-256 is not that of
