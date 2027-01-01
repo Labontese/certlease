@@ -177,9 +177,10 @@ func TestCANextAndAbort(t *testing.T) {
 	}
 
 	// 4. Install; 5. the host trusts both user CA keys after the widening
-	// wait, with no reload. A CA line added alone is a pure widening: the
-	// agent waits and swaps once, with no intermediate generation (that is
-	// for a change that also narrows).
+	// wait, with no reload. The new bundle brings a KRL with other bytes
+	// (the KRL states the bundle), and the agent adds no access in the swap
+	// that changes the KRL: an intermediate generation takes the KRL, and
+	// the CA line follows after the wait.
 	stop = caRotInstall(t, env, succ, "2")
 	h.refreshSpool(t)
 	code, r, stderr := h.apply(t)
