@@ -124,6 +124,10 @@ type Signer struct {
 	// serves unauthenticated GET /api/v1/krl and must not wait for an
 	// issuance or revocation in flight. A stored state is never modified.
 	krl atomic.Pointer[signerdb.KRLState]
+	// statementLimit is the largest KRL that carries the statement, when
+	// below krl.MaxKRL; 0 means krl.MaxKRL. Only tests set it. It never
+	// limits a KRL without the statement. Guarded by mu.
+	statementLimit int
 	// status is the Status snapshot (03-08i). It is written under mu
 	// (publishStatusLocked) and read without it, so Status never waits for
 	// a signature in flight. A stored snapshot is never modified.

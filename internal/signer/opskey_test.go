@@ -451,7 +451,10 @@ func TestStartPublishUnderOpsKey(t *testing.T) {
 		}
 	})
 
-	t.Run("unchanged_ops_key_after_ca_install_publishes_nothing", func(t *testing.T) {
+	// Since 04-07b the KRL states the installed bundle, so this start
+	// publishes once, for the statement; a failure there does not refuse
+	// the start (TestKRLStatesInstalled).
+	t.Run("ca_install_with_unchanged_ops_key_publishes_the_new_bundle", func(t *testing.T) {
 		o := newOpsEnv(t, testInstallationID)
 		o.revokeAny(t, &wire.RevokeRequest{Target: wire.TargetSerial, CARole: wire.CARoleUser, Serial: o.serial})
 		old := o.s.GetKRL()
@@ -466,11 +469,23 @@ func TestStartPublishUnderOpsKey(t *testing.T) {
 		v := serveSigner(t, s, logs, nil)
 		v.started(t)
 		got := answered(t, askKRL(t, v.sock))
-		if string(got.KRL) != string(old.KRL) || string(got.Sig) != string(old.Sig) {
-			t.Fatal("the signer serves another KRL than the young one under the unchanged ops key")
+		stored, err := o.db.LatestBundle(ctx)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if n := o.krlPublishes(); n != before {
-			t.Fatalf("%d krl_publish entries after a start with a young KRL under the ops key in force, want %d", n, before)
+		comment, err := krl.NewInstalled(stored.Bundle, 0, nil).Comment()
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := krl.Parse(got.KRL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Comment != comment || string(got.KRL) == string(old.KRL) {
+			t.Fatalf("the signer serves a KRL with the comment %q, want one that states the new bundle: %q", p.Comment, comment)
+		}
+		if n := o.krlPublishes(); n != before+1 {
+			t.Fatalf("%d krl_publish entries after the start, want %d", n, before+1)
 		}
 	})
 
