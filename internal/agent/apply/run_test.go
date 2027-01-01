@@ -973,6 +973,7 @@ func TestRunTrustDue(t *testing.T) {
 		// this test, so only the timer can apply, and its apply drops the
 		// line.
 		h, old := newDrainingHost(t)
+		h.dirsAlone = true
 		h.publishDir(h.spec("role:ops"))
 		h.write()
 		lp := startTrustLoop(t, h, RunConfig{})

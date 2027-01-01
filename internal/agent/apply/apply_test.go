@@ -460,6 +460,7 @@ func TestApply(t *testing.T) {
 		// account to render a principals file above the cap readGeneration
 		// reads with; installed, it would fail every later apply.
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		cur, gens := h.current(), h.genCount()
 		s := h.spec("role:ops")
@@ -611,6 +612,7 @@ func TestApply(t *testing.T) {
 	t.Run("render_once_from_newest", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		gens := h.genCount()
@@ -748,6 +750,7 @@ func TestApply(t *testing.T) {
 	keptKRL := func(t *testing.T, crashAtSelfTest bool) (*testHost, uint64) {
 		t.Helper()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		lg := h.current()
 		h.cfg.SelfTestTimeout = 300 * time.Millisecond
@@ -1002,6 +1005,7 @@ func TestApply(t *testing.T) {
 	t.Run("widening_swap_waits_since_last_swap", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		h.publishKRL(7)
@@ -1017,6 +1021,7 @@ func TestApply(t *testing.T) {
 	t.Run("last_swap_survives_restart", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		h.publishKRL(7)
@@ -1058,6 +1063,7 @@ func TestApply(t *testing.T) {
 	t.Run("other_boot_no_wait", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.publishKRL(7)
 		h.mustApply()
@@ -1329,6 +1335,7 @@ func TestApply(t *testing.T) {
 					done := false
 					for j := 0; j <= 8; j++ {
 						h := newTestHost(t, newFixture(t))
+						h.dirsAlone = true
 						h.installed("role:old", "role:ops")
 						lg := h.current()
 						if seq.selfFail {
@@ -1715,6 +1722,7 @@ func TestApply(t *testing.T) {
 	t.Run("collapse_with_real_render_headers", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		h.clock.advance(time.Hour)
 		start := h.clock.Monotonic()

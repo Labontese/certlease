@@ -177,6 +177,7 @@ func TestKRLAlone(t *testing.T) {
 		// move collapses into one widening swap; with the verified (older)
 		// KRL its intermediate would hold the accounts of both sides.
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		s := h.spec("role:ops")
 		s.bare = accountNames("u", maxAccounts-1)
@@ -250,6 +251,7 @@ func TestKRLAlone(t *testing.T) {
 	t.Run("refusal_without_newer_krl_is_noop", func(t *testing.T) {
 		t.Parallel()
 		h := newTestHost(t, newFixture(t))
+		h.dirsAlone = true
 		h.installed("role:ops")
 		gen, gens := h.current(), h.genCount()
 		s := h.spec("role:ops")

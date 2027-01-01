@@ -943,6 +943,7 @@ func TestRollbackSites(t *testing.T) {
 	t.Run("double_failure_after_kept_base_keeps_readd_out", func(t *testing.T) {
 		t.Parallel()
 		h := keptBase(t, true, []string{"role:a", "role:c"}, []string{"role:a", "role:b"})
+		h.dirsAlone = true
 		k0 := h.current()
 		h.sshd.setStall(true)
 		f := &failer{point: "swap", n: 1, armAt: "self-test"}
@@ -1043,6 +1044,7 @@ func TestRollbackSites(t *testing.T) {
 			t.Run(v.name, func(t *testing.T) {
 				t.Parallel()
 				h := keepHost(t, v.probes, "role:a", "role:x")
+				h.dirsAlone = true
 				lg := h.lastGood()
 				if v.probes {
 					h.scriptProbes(ProbeRefused)
@@ -1103,6 +1105,7 @@ func TestRollbackSites(t *testing.T) {
 		t.Run("settle_probe_failure_collapsed", func(t *testing.T) {
 			t.Parallel()
 			h := keptBase(t, true, []string{"role:a", "role:c"}, []string{"role:a", "role:b"})
+			h.dirsAlone = true
 			k0 := h.current()
 			h.scriptProbes(ProbeRefused)
 			h.publishDir(h.spec("role:a", "role:c", "role:d"))
@@ -1117,6 +1120,7 @@ func TestRollbackSites(t *testing.T) {
 	bothProbes(t, "pure_addition_failure_goes_back_to_base", func(t *testing.T, probes bool) {
 		// After a normal base: back to last-good itself.
 		h := keepHost(t, probes, "role:a")
+		h.dirsAlone = true
 		lg := h.lastGood()
 		h.sshd.setStall(true)
 		h.publishDir(h.spec("role:a", "role:b"))
@@ -1127,6 +1131,7 @@ func TestRollbackSites(t *testing.T) {
 		}
 		// After a kept base: back to the kept base's generation.
 		h = keptBase(t, probes, []string{"role:a", "role:c"}, []string{"role:a", "role:b"})
+		h.dirsAlone = true
 		k0 := h.current()
 		h.sshd.setStall(true)
 		h.publishDir(h.spec("role:a", "role:d"))

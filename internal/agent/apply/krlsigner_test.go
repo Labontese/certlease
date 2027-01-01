@@ -102,6 +102,7 @@ func recordBelowWait(t *testing.T, recordOps, aboveOps ssh.Signer) *testHost {
 	t.Helper()
 	f := newFixture(t)
 	h := newTestHost(t, f)
+	h.dirsAlone = true
 	spoolInState(t, h)
 	h.installed("role:ops")
 	h.clock.advance(time.Hour)
@@ -1037,6 +1038,7 @@ func recordedRotation(t *testing.T) rotated {
 	t.Helper()
 	f := newFixture(t)
 	h := newTestHost(t, f)
+	h.dirsAlone = true
 	spoolInState(t, h)
 	h.installed("role:ops")
 	h.publishKRL(5)
@@ -1066,6 +1068,7 @@ func heldWait(t *testing.T) *testHost {
 	t.Helper()
 	f := newFixture(t)
 	h := newTestHost(t, f)
+	h.dirsAlone = true
 	withOutbox(t, h)
 	h.installed("role:ops")
 	h.clock.advance(time.Hour)
@@ -1116,6 +1119,7 @@ func newPollWait(t *testing.T) pollWait {
 	t.Helper()
 	f := newFixture(t)
 	h := newTestHost(t, f)
+	h.dirsAlone = true
 	withOutbox(t, h)
 	h.installed("role:ops")
 	h.clock.advance(time.Hour)

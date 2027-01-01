@@ -89,6 +89,15 @@ type fixture struct {
 	// statement and returns the statement to make instead, nil for none
 	// (04-07b).
 	states func(krl.Installed) *krl.Installed
+	// revoked is what the KRL of each version was given to revoke, so that
+	// publishDir's next KRL keeps it (04-07b).
+	revoked map[uint64]revocations
+}
+
+// revocations is what krlWithHeader was given to revoke.
+type revocations struct {
+	serials []uint64
+	keys    []ssh.PublicKey
 }
 
 // statement is what a KRL published now states: the newest bundle and
@@ -320,6 +329,10 @@ func (f *fixture) krlWithHeader(serials []uint64, keys []ssh.PublicKey, id strin
 	if len(serials) > 0 {
 		set.Certs = []krl.CertSection{{CAKey: f.user.PublicKey(), Serials: serials}}
 	}
+	if f.revoked == nil {
+		f.revoked = map[uint64]revocations{}
+	}
+	f.revoked[f.krlVersion] = revocations{serials, keys}
 	if len(f.krlHostSerials) > 0 {
 		set.Certs = append(set.Certs, krl.CertSection{CAKey: f.host.PublicKey(), Serials: f.krlHostSerials})
 	}
@@ -911,6 +924,9 @@ type testHost struct {
 	cfg   Config
 	dirs  []spool.Doc
 	state spool.State
+	// dirsAlone makes publishDir offer no KRL: the lone directory, or the
+	// KRL sequence, is what the test is about (04-07b).
+	dirsAlone bool
 	// probeMu guards queries, the probe queries sshdProbe answered
 	// (03-10b).
 	probeMu sync.Mutex
@@ -975,7 +991,10 @@ func (h *testHost) spec(principals ...string) dirSpec {
 	return dirSpec{principals: principals, accounts: []string{"deploy"}, hostKeys: []ssh.PublicKey{h.sshd.pub}}
 }
 
-// publishDir signs the next directory version and offers it.
+// publishDir signs the next directory version and offers it, and with it,
+// as a signer that publishes a KRL after each install does (04-07b), the
+// next KRL: it revokes what the offered one did. With dirsAlone the
+// directory is offered alone.
 func (h *testHost) publishDir(s dirSpec) spool.Doc {
 	h.t.Helper()
 	var prev []byte
@@ -985,6 +1004,15 @@ func (h *testHost) publishDir(s dirSpec) spool.Doc {
 	d := h.f.directory(prev, s)
 	h.dirs = append(h.dirs, d)
 	h.state.Directories[uint64(len(h.dirs))] = d
+	if !h.dirsAlone {
+		var offered uint64
+		for v := range h.state.KRLs {
+			offered = max(offered, v)
+		}
+		r := h.f.revoked[offered]
+		v, files := h.f.krl(r.serials, r.keys, "")
+		h.state.KRLs = map[uint64]spool.KRLFiles{v: files}
+	}
 	return d
 }
 
@@ -1083,7 +1111,7 @@ func (h *testHost) principals(account string) []string {
 }
 
 // installed brings the host to a first generation: directory version 1
-// with principals, no KRL yet.
+// with principals and, unless dirsAlone, its KRL.
 func (h *testHost) installed(principals ...string) *Report {
 	h.t.Helper()
 	h.publishDir(h.spec(principals...))

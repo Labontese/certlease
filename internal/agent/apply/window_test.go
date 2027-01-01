@@ -653,6 +653,7 @@ func TestSpoolWindow(t *testing.T) {
 		// was recorded (03-08k).
 		f := newFixture(t)
 		h := newTestHost(t, f)
+		h.dirsAlone = true
 		spoolInState(t, h)
 		h.installed("role:ops")
 		newOps := seedKey(t, 22)
@@ -994,6 +995,7 @@ func TestSpoolWindow(t *testing.T) {
 		// line.
 		f := newFixture(t)
 		h := newTestHost(t, f)
+		h.dirsAlone = true
 		spoolInState(t, h)
 		h.installed("role:ops")
 		_, b2, p2 := f.rotationOps(f.bundle, f.bundleDoc, f.policyDoc, f.policy, f.policy.Admins, "2026-10-02T00:00:00Z", seedKey(t, 22))

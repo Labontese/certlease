@@ -607,6 +607,7 @@ func TestProbeGate(t *testing.T) {
 	t.Run("pure_addition_held_changes_nothing_on_disk", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
+		h.dirsAlone = true
 		cur := h.current()
 		h.publishDir(h.spec("role:a", "role:b"))
 		r, err := h.apply()
@@ -1520,6 +1521,7 @@ func probeGateRuns(t *testing.T) {
 	t.Run("widening_positive_refused_rolls_back", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
+		h.dirsAlone = true
 		h.ready()
 		cur := h.current()
 		h.scriptProbes(ProbeRefused)
@@ -1598,6 +1600,7 @@ func probeGateRuns(t *testing.T) {
 	supersede := func(t *testing.T, with, first, then []string, krl uint64, outs ...ProbeOutcome) (*testHost, *Report, []uint64, error) {
 		t.Helper()
 		h := gateHost(t, with...)
+		h.dirsAlone = true
 		h.ready()
 		h.scriptProbes(outs...)
 		var swaps []uint64
@@ -1942,6 +1945,7 @@ func probeGateRuns(t *testing.T) {
 	t.Run("probe_sleeps_for_spacing", func(t *testing.T) {
 		t.Parallel()
 		h := gateHost(t, "role:a")
+		h.dirsAlone = true
 		h.readyFor(time.Hour)
 		h.clock.advance(10 * time.Minute) // no widening wait: the probes run at once
 		now := lockedEngine(h).probeNow()
