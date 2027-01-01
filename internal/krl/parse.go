@@ -166,6 +166,9 @@ func Parse(data []byte) (*Parsed, error) {
 	return &out, nil
 }
 
+// HeaderComment returns the header comment of a KRL (04-07b).
+func HeaderComment([]byte) (string, error) { return "", nil }
+
 // certSection reads one certificate section (type 1).
 func (p *parser) certSection(body cryptobyte.String) error {
 	var ca, reserved cryptobyte.String

@@ -484,15 +484,27 @@ func testStatedDirectory(t *testing.T) {
 	})
 	t.Run("broken_krl_gives_no_hint", func(t *testing.T) {
 		good := statedKRL(t, 5, 90).KRL
-		for what, b := range map[string][]byte{
-			"empty":                             {},
-			"not a KRL":                         []byte("x"),
-			"a good header, then a bad section": append(bytes.Clone(good), 0xff),
+		magic := bytes.Clone(good)
+		magic[0] ^= 1
+		// Broken in the header, which is all that is read, or behind it,
+		// which leaves the hint: nothing here is verified either way.
+		for what, tc := range map[string]struct {
+			krl  []byte
+			hint uint64
+		}{
+			"empty":                             {[]byte{}, 0},
+			"not a KRL":                         {[]byte("x"), 0},
+			"wrong magic":                       {magic, 0},
+			"cut inside the header":             {bytes.Clone(good[:60]), 0},
+			"a good header, then a bad section": {append(bytes.Clone(good), 0xff), 90},
 		} {
+			if _, err := krl.Parse(tc.krl); err == nil {
+				t.Fatalf("%s: the KRL parses", what)
+			}
 			dir := control(t)
-			setKRL(t, dir, b)
+			setKRL(t, dir, tc.krl)
 			st := readStated(t, dir)
-			wantStated(t, what, st, 0)
+			wantStated(t, what, st, tc.hint)
 			wantCapture(t, what, st)
 		}
 	})

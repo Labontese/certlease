@@ -16,7 +16,9 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -862,6 +864,123 @@ func TestParseRoundTrip(t *testing.T) {
 			t.Fatalf("set %d: Parse(Encode(s)) = %+v, want the content of %+v", i, p, s.Normalize())
 		}
 	}
+}
+
+// TestHeaderComment (04-07b, T-04-34): HeaderComment returns Parse's
+// comment, reads nothing behind it, refuses what Parse refuses in a header
+// and a comment above MaxInstalled, and does not copy what it refuses.
+func TestHeaderComment(t *testing.T) {
+	// same asserts that Parse reads data and that both return comment.
+	same := func(t *testing.T, what string, data []byte, comment string) {
+		t.Helper()
+		p, err := Parse(data)
+		if err != nil || p.Comment != comment {
+			t.Fatalf("%s: Parse: %+v, %v; want the comment %q", what, p, err, comment)
+		}
+		if got, err := HeaderComment(data); err != nil || got != comment {
+			t.Fatalf("%s: HeaderComment = %q, %v; want %q", what, got, err, comment)
+		}
+	}
+	// refused asserts that data's header gives no comment, for want.
+	refused := func(t *testing.T, what string, data []byte, want error) {
+		t.Helper()
+		if got, err := HeaderComment(data); !errors.Is(err, want) || got != "" {
+			t.Fatalf("%s: HeaderComment = %q, %v; want %v", what, got, err, want)
+		}
+	}
+	long := func(n int) []byte { return bytes.Repeat([]byte{'c'}, n) }
+	nul := func(b []byte) []byte { return append(b, 0) }
+	good := rawKRLComment([]byte("a comment"))
+
+	t.Run("vectors_have_parse_s_comment", func(t *testing.T) {
+		names, err := filepath.Glob(vectorPath("krl_*.hex"))
+		if err != nil || len(names) < 3 {
+			t.Fatalf("KRL vectors: %q, %v", names, err)
+		}
+		stated := 0
+		for _, name := range names {
+			raw, err := os.ReadFile(filepath.Clean(name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := hex.DecodeString(strings.TrimSpace(string(raw)))
+			if err != nil {
+				continue // not a whole KRL
+			}
+			p, err := Parse(data)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if p.Comment != "" {
+				stated++
+			}
+			same(t, name, data, p.Comment)
+		}
+		if stated == 0 {
+			t.Fatal("no vector with a comment")
+		}
+	})
+	t.Run("longest_comment_returned", func(t *testing.T) {
+		same(t, "no comment", rawKRLComment(nil), "")
+		same(t, "MaxInstalled bytes", rawKRLComment(long(MaxInstalled)), string(long(MaxInstalled)))
+		same(t, "a final NUL", rawKRLComment(nul(long(MaxInstalled-1))), string(nul(long(MaxInstalled-1))))
+	})
+	t.Run("one_byte_too_long_refused", func(t *testing.T) {
+		for what, c := range map[string][]byte{"MaxInstalled+1 bytes": long(MaxInstalled + 1), "MaxInstalled and a NUL": nul(long(MaxInstalled))} {
+			data := rawKRLComment(c)
+			if _, err := Parse(data); err != nil {
+				t.Fatalf("%s: Parse: %v", what, err)
+			}
+			refused(t, what, data, ErrNoStatement)
+		}
+	})
+	t.Run("reads_nothing_behind_the_comment", func(t *testing.T) {
+		for what, tail := range map[string][]byte{
+			"a byte":              {0xff},
+			"an unknown section":  {0x07, 0, 0, 0, 0},
+			"a truncated section": {sectionCertificates, 0xff, 0xff, 0xff, 0xff},
+		} {
+			data := append(bytes.Clone(good), tail...)
+			if _, err := Parse(data); !errors.Is(err, ErrMalformed) {
+				t.Fatalf("%s: Parse: %v, want krl_malformed", what, err)
+			}
+			if got, err := HeaderComment(data); err != nil || got != "a comment" {
+				t.Fatalf("%s: HeaderComment = %q, %v", what, got, err)
+			}
+		}
+	})
+	t.Run("header_refused", func(t *testing.T) {
+		for i := range len(good) {
+			refused(t, "cut to "+strconv.Itoa(i)+" bytes", good[:i], ErrMalformed)
+		}
+		magic := bytes.Clone(good)
+		magic[0] ^= 1
+		refused(t, "wrong magic", magic, ErrMalformed)
+		format := bytes.Clone(good)
+		binary.BigEndian.PutUint32(format[len(Magic):], FormatVersion+1)
+		refused(t, "wrong format version", format, ErrMalformed)
+		// The length of the reserved string, then that of the comment.
+		for _, at := range []int{len(Magic) + 4 + 3*8, len(Magic) + 4 + 3*8 + 4} {
+			length := bytes.Clone(good)
+			binary.BigEndian.PutUint32(length[at:], uint32(len(good))) //nolint:gosec // G115: a few dozen bytes
+			refused(t, "a length beyond the input at "+strconv.Itoa(at), length, ErrMalformed)
+		}
+		refused(t, "flags", rawKRL(1), ErrMalformed)
+		refused(t, "a NUL inside the comment", rawKRLComment([]byte("a\x00b")), ErrMalformed)
+		refused(t, "above MaxKRL", append(bytes.Clone(good), make([]byte, MaxKRL)...), ErrTooLarge)
+	})
+	t.Run("long_comment_not_copied", func(t *testing.T) {
+		data := rawKRLComment(long(MaxKRL - len(rawKRLComment(nil))))
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		for range 16 {
+			refused(t, "a comment of the file's size", data, ErrNoStatement)
+		}
+		runtime.ReadMemStats(&after)
+		if got := after.TotalAlloc - before.TotalAlloc; got > 64<<10 {
+			t.Fatalf("16 reads of a %d byte KRL allocated %d bytes", len(data), got)
+		}
+	})
 }
 
 // randomSet is a random set of up to n entries over cas and keys: serials
