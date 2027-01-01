@@ -4,7 +4,7 @@ plan: 07b
 type: execute
 wave: 1
 depends_on: []
-files_modified: [internal/krl/krl.go, internal/krl/parse.go, internal/krl/installed.go, internal/krl/installed_test.go, internal/krl/krl_test.go, internal/krl/oracle_test.go, internal/krl/fuzz_test.go, test/vectors/krl_installed_v1.hex, internal/audit/revoke.go, internal/audit/verify.go, internal/audit/verify_test.go, internal/audit/installed_test.go, cmd/certlease/audit.go, cmd/certlease/audit_test.go, docs/format-registry.md, internal/signer/krl.go, internal/signer/directory.go, internal/signer/signer.go, internal/signer/installed_test.go, "internal/signer/*_test.go", docs/runbooks/signer-install.md, docs/runbooks/revoke.md, docs/runbooks/enroll-user.md, .planning/phases/04-insider-resistance-and-web-ui/04-07b-PLAN.md]
+files_modified: [internal/krl/krl.go, internal/krl/parse.go, internal/krl/installed.go, internal/krl/installed_test.go, internal/krl/krl_test.go, internal/krl/oracle_test.go, internal/krl/fuzz_test.go, test/vectors/krl_installed_v1.hex, internal/audit/revoke.go, internal/audit/verify.go, internal/audit/verify_test.go, internal/audit/installed_test.go, cmd/certlease/audit.go, cmd/certlease/audit_test.go, docs/format-registry.md, internal/signer/krl.go, internal/signer/directory.go, internal/signer/signer.go, internal/signer/installed_test.go, "internal/signer/*_test.go", docs/runbooks/signer-install.md, docs/runbooks/revoke.md, docs/runbooks/enroll-user.md, internal/agent/spool/spool.go, internal/agent/spool/spool_test.go, "internal/agent/apply/*_test.go", test/e2e/agent_status_test.go, .planning/phases/04-insider-resistance-and-web-ui/04-07b-PLAN.md]
 autonomous: false
 requirements: [AUTHZ-03]
 
@@ -92,6 +92,13 @@ Earlier decisions kept: D-R2 (a refused bundle or directory step never stops the
 - For each krl_publish entry it derives the statement from the last bundle_install and directory_install before it and accepts the KRL encoded with exactly that statement or with none.
 - **A KRL without a statement is accepted also after one that had it.** A signer put back to an earlier release, or a revocation set at the size limit, must not make the log unverifiable for good. Leaving the statement out only makes directories wait; a false statement is refused. The command prints whether the last KRL states the installed directory.
 
+**The spool.**
+- The applier's spool reader also returns the directory version that the spool's newest complete KRL states, apart from the versions it reads today. That version is read also when it lies outside the window of `MaxVersionsPerKind` versions.
+- The KRL is only a hint here for which file to read: nothing in the spool is verified at this point, and the spool reader says so. Whoever uses the document verifies the KRL and the document first.
+- The hint never costs the capture anything: a KRL that does not parse, a comment that is no statement, a stated version that is not in the spool and a file that cannot be read all leave the field empty, and everything else is returned as before.
+- No decision on a host changes with S3a: the versions read today, what is ignored, `More` and the order of steps stay, and nothing reads the new field until S3b.
+- The applier's test fixtures publish KRLs that state what the fixture's signer has installed, as the signer does since S2.
+
 **Upgrade order.** First certlease on every machine that runs `audit verify`, `directory resign` or `revoke recover` (all three verify the log), then the signer, then the agents (fetcher and applier together). certlease-server is not part of it. An agent of S3b upgraded before the signer keeps applying bundles and KRLs; its directories wait until the signer states one.
 
 ## Slices and order
@@ -102,7 +109,7 @@ Merge order **S1, S2, S3a, S3b, S4**. S3a may be open beside S2, and S4 beside S
 |---|---|---|---|---|
 | S1 | The statement in internal/krl, and audit verify | full | none | 550-750 |
 | S2 | The signer states and publishes | full | S1 | 550-750 |
-| S3a | The spool reads and keeps the stated version; the fixtures state what is installed | full | S1 | 300-450 |
+| S3a | The spool reads the stated version; the fixtures state what is installed | full | S1 | 250-450 |
 | S3b | The host rule, its codes, the fetcher and the runbook | full | S2, S3a | 900-1,200 |
 | S4 | The CLI's base, receipt and lists | light, full-strength pass | S1, S2 | 650-850 |
 
@@ -173,6 +180,32 @@ Runbooks: signer-install.md gets the upgrade order of this plan (audit machines,
     <fails_when>non-zero exit: a test fails, a file this plan leaves alone changed, or the full suite fails.</fails_when>
   </verify>
   <done>From the signer's first start on, the KRL it serves states the installed bundle and directory, a directory install is followed by its KRL at once or within a minute, and no revocation is held back by the statement.</done>
+</task>
+
+<task type="auto" tdd="true">
+  <name>S3a: The spool reads the stated version</name>
+  <files>internal/agent/spool/spool.go, internal/agent/spool/spool_test.go, internal/agent/apply/*_test.go, test/e2e/agent_status_test.go</files>
+  <read_first>internal/agent/spool/spool.go (`State`, `Read`, `readOnce`, `pick`, `pickAbove`, `readCapped`); internal/agent/spool/spool_test.go; internal/krl/installed.go (`ParseInstalled`, `NewInstalled`, `EncodeInstalled`); internal/krl/parse.go (`Parse`); internal/agent/apply/apply.go (the call of `spool.Read`) and preflight.go (its call); internal/agent/apply/harness_test.go (`krlWithHeader`, `publishKRL`, `publishKRLNaming`); internal/agent/apply/rollbackkeep_test.go, breakglass_test.go and interleave_test.go (their own KRLs); test/e2e/agent_status_test.go (its KRL).</read_first>
+  <behavior>
+    - `Read` returns the directory document that the newest complete KRL states, in a field of its own, when the spool holds that version complete: inside the window, above it and below the floor.
+    - Everything `Read` returned before is the same with and without a statement: the three version maps, the KRL, the ignored names, `More` and the error.
+    - A KRL that does not parse, a comment that is no statement, a statement of no directory, a version that is not complete in the spool, and a file that is a symlink, too large or gone leave the field empty and never fail the capture.
+    - The applier's tests run with KRLs that state the fixture's installed bundle and directory.
+  </behavior>
+  <action>
+Tests first, in spool_test.go, as leaves of `TestSpool` (red): `stated_version_read_outside_the_window`, `stated_version_inside_the_window_read_once`, `stated_version_below_the_floor_read`, `newest_complete_krl_decides`, `broken_krl_gives_no_hint`, `no_statement_gives_no_hint`, `none_installed_gives_no_hint`, `stated_version_missing_or_incomplete`, `stated_file_refused_keeps_the_capture` (symlink, oversize, FIFO) and `statement_changes_nothing_else` (the same spool with a KRL with and without a statement: every other field equal).
+
+The stated file is opened only through the spool's own capped reader, and only by a name built from the parsed number.
+
+Fixtures: the harness's KRL states by default the newest bundle and directory the fixture has signed when the KRL is published, with a way to state something else or nothing. Tests that offer a new directory alone then publish the next KRL after it, as the signer does, unless the lone directory is what the test is about. A KRL published with a directory can bring an intermediate generation where there was none; every expectation that changes for that reason is named in the pull request, old and new. No other expectation changes.
+
+Mutants (each killed by the named leaf): (1) The stated version added to the versions read before: `statement_changes_nothing_else`. (2) The window applied to the stated version: `stated_version_read_outside_the_window`. (3) An error for the stated file returned: `stated_file_refused_keeps_the_capture`. (4) An older KRL's statement used: `newest_complete_krl_decides`. (5) A parse error returned: `broken_krl_gives_no_hint`.
+  </action>
+  <verify>
+    <automated>bash scripts/linux.sh 'exec 2>&1; go vet ./internal/agent/... ./test/e2e/ && test -z "$(gofmt -l internal/agent test/e2e)" && go test -race -count=1 -timeout 15m ./internal/agent/spool/ ./internal/agent/fetch/ && go test -race -count=1 -timeout 30m ./internal/agent/apply/' && git diff --quiet "$BASE" -- internal/agent/apply/apply.go internal/agent/state internal/agent/fetch internal/server internal/trust go.mod go.sum</automated>
+    <fails_when>non-zero exit: a test fails, or a file this slice leaves alone changed.</fails_when>
+  </verify>
+  <done>The spool reader returns the stated directory beside what it returned before, no host behaves differently, and the applier's tests run with KRLs that state what is installed.</done>
 </task>
 
 </tasks>
