@@ -505,8 +505,8 @@ apply-only `phase2_adoption_pending`. The facts each image ships:
 | archlinux (latest) | 10.6p1 | 2 | yes, listed first | 120 | comes with `openssh` | an ML-DSA-44+Ed25519 host key the agent skips (it reads the Ed25519 one); no `revokedkeys` line while unset |
 
 The two-step swap waits the LoginGraceTime bound plus 30 s, measured on
-CLOCK_MONOTONIC, before an addition takes effect after a removal: 150 s with
-the packaged 120 s.
+CLOCK_MONOTONIC, before an addition takes effect after a removal or a new
+KRL: 150 s with the packaged 120 s.
 
 **What is not tested.** The containers run no service manager, so systemd
 and OpenRC reloads, `systemctl try-reload-or-restart` on Ubuntu's socket
@@ -2664,15 +2664,22 @@ Run in CI e2e (`TestAgentApplyEndToEnd`, 03-05, and
   a removed CA key) are live within one poll of the fetcher (60 s, with a
   random 10 s either way), plus at most 5 s for certlease-server's KRL cache
   and 5 s for the applier's round. They never wait: they only narrow what
-  sshd accepts, so they are swapped in at once.
-- **Additions** (a new principal, a new CA key) are live at most
-  LoginGraceTime + 30 s after the applier's previous swap of the trust
-  files: 150 s with the default LoginGraceTime of 120. That previous swap
-  may be the first step of the same apply, which installs an intermediate
-  generation that allows only what both versions allow, or an earlier
-  apply. With no swap in that interval, additions are live at once. The
-  wait is measured on CLOCK_MONOTONIC (owner decision 2026-10-26, PR #67;
-  the plan's earlier + 5 s, 125 s, is superseded).
+  sshd accepts, so they are swapped in at once. An emergency that makes an
+  installed next CA key the active one is such a removal, because hosts
+  trust the new key already; with a freshly prepared key, the old key goes
+  at once and the new one waits as an addition.
+- **Additions** (a new principal, a new CA key) normally wait
+  LoginGraceTime + 30 s, 150 s with the default LoginGraceTime of 120, on
+  top of the poll times above. A directory install or a new bundle also
+  brings a KRL with other bytes, since the KRL states both, and the applier
+  never adds access in the swap that changes the KRL. So it first installs
+  an intermediate generation with the new KRL and only what both versions
+  allow, and makes the addition LoginGraceTime + 30 s later. The wait counts
+  from the applier's previous swap of the trust files, so less of it is
+  left, or none, when the new KRL and the addition did not arrive in the
+  same poll. It is measured on CLOCK_MONOTONIC (owner decision 2026-10-26,
+  PR #67; the plan's earlier + 5 s, 125 s, is superseded). For a next user
+  CA key from a new bundle, `TestEmergencyCARotation` checks both steps.
 - **A failed self-test** rolls the CA keys, principals and drop-in back to
   the last generation that passed one; the newer KRL stays in force (the
   KRL never rolls back), so `current` can differ from `last-good` at rest.
