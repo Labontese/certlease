@@ -1510,7 +1510,8 @@ swap the row shows `pending: intermediate` (or `final`, `commit`), which is
 not a failure: the versions are still the last committed ones until the
 final step and its self-test. The applier writes that status each time it
 writes the pending marker, so the row shows the swap during its widening
-wait too, which can last LoginGraceTime (PR #72 review). A host removed, disabled or re-keyed in the
+wait too, which can last LoginGraceTime plus 30 s, as it normally does for an
+addition (PR #72 review). A host removed, disabled or re-keyed in the
 directory that is still served shows that on its own row (`removed, served
 until forget`), never as waiting for approval; so does `certlease host
 pending`. An agent that `certlease host approve` approved but that has

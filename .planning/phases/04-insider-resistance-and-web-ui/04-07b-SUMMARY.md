@@ -10,9 +10,9 @@ affects: [04-07b S3a, 04-07b S3b, 04-07b S4]
 requirements-completed: []
 actuals:
   tasks: 2         # S1 and S2 of 5 (S3a, S3b and S4 follow)
-  commits: 15      # 14 measured by git rev-list --count --first-parent --no-merges e72438e..0c0500b, plus the record commit on it; the merge of main is not counted. S1 is one squash commit (a58a6c0) there; on its own branch it had 7
+  commits: 16      # 14 measured by git rev-list --count --first-parent --no-merges e72438e..0c0500b, plus the record commit and one text correction on it; the merge of main is not counted. S1 is one squash commit (a58a6c0) there; on its own branch it had 7
 plan_head_before: e72438e7f6a23637a1cec988b2f9df97f8d44626
-plan_head_after: 0c0500be8903db3b1881859f0c8631562b53fe6b    # the commit S2's last record commit sits on
+plan_head_after: 0c0500be8903db3b1881859f0c8631562b53fe6b    # the commit S2's last record commit and the text correction after it sit on
 ---
 
 # Phase 04 Plan 07b: the KRL states what is installed, Summary
@@ -109,8 +109,9 @@ golangci-lint for linux, windows and darwin over the three changed packages: 0 i
 
 Base: `a58a6c0c01c9bcfd7d7e6b23918ec4403c2f06fa` (the merge of #203). Branch `p04/07b-s2-signer-states`, which
 starts from `00734a9`, a correction of the plan's S2 text. Commits after it: 12 measured by
-`git rev-list --count --first-parent --no-merges 00734a9..0c0500b`, plus the record commit on top of them
-(the earlier records, `93ef3a5` and `8c3978a`, are among the 12). Main was merged in once (`45e0b6c`).
+`git rev-list --count --first-parent --no-merges 00734a9..0c0500b`, plus the record commit and one text
+correction on top of them (the earlier records, `93ef3a5` and `8c3978a`, are among the 12). Main was merged in once
+(`45e0b6c`).
 
 **What changed.**
 - Every KRL the signer publishes states the SHA-256 of the bundle in force and the version and SHA-256 of
@@ -213,8 +214,9 @@ lanes, run locally on OpenSSH 10.5p1:
 After main was merged in, on OpenSSH 10.5p1: the key-rotation lane passes, all six tests, on `704722a`
 (`TestEmergencyCARotation` alone in 73 s, the five others beside it in 134 s), and `TestCANextAndAbort`
 passes. The other lanes were not run again after the merge. gofmt and go vet, with the tags of the
-key-rotation and rotation lanes, report nothing on test/e2e; golangci-lint for linux with those tags reports
-nothing in the two test files changed here, and issues in other e2e files that this slice does not touch.
+key-rotation and rotation lanes, report nothing on test/e2e. golangci-lint for linux with those tags reports
+nothing in key_rotation_test.go and ca_rotation_test.go; what it reports is in other e2e files, and in
+revoke_test.go on lines that this slice does not change.
 
 **Mutants**, each restored:
 1. No publish after an install: `install_publishes_the_new_directory`.
