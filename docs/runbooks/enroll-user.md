@@ -363,6 +363,15 @@ end-to-end test `TestEnrollApproveEndToEnd`
 (`audit_verify_counts_installs`), without the `runuser` wrapper that
 [signer-install.md](signer-install.md) uses on a real host.
 
+Its last line, `last KRL states the installed directory: yes (vN)`, says
+that the signer has published a KRL stating that version (04-07b). If it
+says `no`, the publish after the install did not happen: the signer tries
+again every minute and logs why it fails, so export again after a minute.
+An installation without an installation ID publishes no KRL, and the line
+then says so. The line is printed in the `cmd/certlease` tests and the
+signer's publish after an install runs in its unit tests; UNVERIFIED end to
+end and on a real host.
+
 `<installation id>` is the ID on the ceremony transcript's Installation
 ID line (03-14c). On an installation whose trust bundle names no
 installation ID (pre-D-04; the homelab until 03-15), leave out

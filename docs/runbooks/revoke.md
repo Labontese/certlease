@@ -753,6 +753,26 @@ e2e (`TestRevokeSerialEndToEnd`).
 
 ## 7. The audit log after a revocation
 
+**The statement in the KRL (04-07b).** The comment of every KRL the signer
+publishes says what it has installed: `certlease-installed/v1`, a space and
+a JSON object with `bundle_sha256`, `directory_version` and
+`directory_sha256`. With no directory installed the version is 0 and its
+hash is empty. The KRL manifest's signature covers it, and
+`ssh-keygen -Q -l -f revoked.krl` prints it. A directory install publishes
+a KRL before it is answered, so it adds one `krl_publish` entry. If that
+publish fails, the install stands, and the signer tries again every minute
+and at its next start. A revocation is never held back for the statement: a
+KRL that would be above 4 MiB with it is published without one (the signer
+logs it), while a negative probe certificate is then refused
+`krl_too_large`. `certlease audit verify` checks each statement against the
+bundle and directory the log had installed at that entry. A `certlease`
+built from 03-03 up to the release before the statement says instead that a
+KRL's SHA-256 is not that of the KRL it re-derives, "(an entry omitted,
+added or pruned early?)": that is the older binary, not tampering
+(UNVERIFIED: read from its code, not run). Run in the signer, audit and krl
+unit tests (`TestKRLStatesInstalled`, `TestVerifyInstalledStatement`,
+`TestOracleInstalledStatement`); UNVERIFIED on a real installation.
+
 `certlease audit verify` checks revoke and krl_publish entries since
 03-03: each revoke entry against the admin-signed request it logs and the
 certificates the log issued, and each published KRL against the one it
