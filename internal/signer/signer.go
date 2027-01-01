@@ -124,6 +124,22 @@ type Signer struct {
 	// serves unauthenticated GET /api/v1/krl and must not wait for an
 	// issuance or revocation in flight. A stored state is never modified.
 	krl atomic.Pointer[signerdb.KRLState]
+	// installedBundle is the stored bytes of the bundle in force, which a
+	// KRL's statement hashes (04-07b). Only New sets it.
+	installedBundle []byte
+	// statedFor is the pair of installed documents the KRL of version
+	// krlVersion answers for (04-07b): what its publish had to state,
+	// whether or not it could, or what a KRL read from the database states.
+	// republishIfDue publishes when it is not the installed pair. Guarded
+	// by mu.
+	statedFor struct {
+		krlVersion uint64
+		installed  krl.Installed
+	}
+	// statementLimit is the largest KRL that carries the statement, when
+	// below krl.MaxKRL; 0 means krl.MaxKRL. Only tests set it. It never
+	// limits a KRL without the statement. Guarded by mu.
+	statementLimit int
 	// status is the Status snapshot (03-08i). It is written under mu
 	// (publishStatusLocked) and read without it, so Status never waits for
 	// a signature in flight. A stored snapshot is never modified.
@@ -244,10 +260,11 @@ func New(cfg Config) (*Signer, error) {
 		allowGIDs: slices.Clone(cfg.AllowGIDs),
 		log:       cfg.Logger,
 
-		bundleVersion:  ts.bundle.Version,
-		installationID: ts.bundle.InstallationID,
-		bundle:         ts.bundle,
-		roleCAKeys:     map[wire.CARole][][]byte{},
+		bundleVersion:   ts.bundle.Version,
+		installationID:  ts.bundle.InstallationID,
+		bundle:          ts.bundle,
+		installedBundle: ts.stored.Bundle,
+		roleCAKeys:      map[wire.CARole][][]byte{},
 	}
 	for _, role := range []wire.CARole{wire.CARoleUser, wire.CARoleHost, wire.CARoleMachine} {
 		keys, err := krl.RoleCAKeys(ts.bundle, role.String())

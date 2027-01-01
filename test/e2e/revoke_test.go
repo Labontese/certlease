@@ -369,7 +369,8 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 	}
 
 	// 8. audit verify: two revoke entries of alice's two serials, each
-	// followed by its krl_publish entry, on top of the start-up publish.
+	// followed by its krl_publish entry, on top of the start-up publish and
+	// one publish per directory install (five, 04-07b).
 	export := env.Signer.exportLog(t)
 	code, vout := auditVerify(t, env.Signer, export, "--json")
 	if code != 0 {
@@ -381,8 +382,8 @@ func TestRevokeUserEndToEnd(t *testing.T) {
 	if err := json.Unmarshal([]byte(vout), &res); err != nil {
 		t.Fatalf("audit verify --json: %v\n%s", err, vout)
 	}
-	if res.Kinds["revoke"] != 2 || res.Kinds["krl_publish"] != 3 {
-		t.Fatalf("audit verify kinds = %v, want 2 revoke and 3 krl_publish entries", res.Kinds)
+	if res.Kinds["revoke"] != 2 || res.Kinds["krl_publish"] != 8 {
+		t.Fatalf("audit verify kinds = %v, want 2 revoke and 8 krl_publish entries", res.Kinds)
 	}
 	lines := exportLines(t, export)
 	revokes := 0

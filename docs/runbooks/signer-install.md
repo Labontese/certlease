@@ -99,6 +99,40 @@ certlease-signer version
 them, so it catches a damaged copy only. The recorded values, kept apart
 from the transfer, are what catch a swapped binary.
 
+**Upgrading to a signer that states what is installed (04-07b).** From
+this build the signer states in every KRL which trust bundle and directory
+it has installed ([revoke.md, section 7](revoke.md#7-the-audit-log-after-a-revocation)).
+Upgrade in this order:
+
+1. `certlease` on every machine that runs `certlease audit verify`,
+   `certlease directory resign` or `certlease revoke recover`: all three
+   verify the signer's log.
+2. The signer. Its first start publishes a KRL with the statement.
+   `certlease audit verify` of a fresh export then ends with
+   `last KRL states the installed directory: yes (vN)`, or
+   `yes (that none is installed)`. The exception is an installation whose
+   trust bundle carries no installation ID: it publishes no KRL, and the
+   line reads `no (this log publishes no KRL)`.
+3. The agents, the fetcher and the applier of a host together.
+
+certlease-server is not part of it. From the upgrade on, every directory
+install publishes one more KRL, which is one more log entry. The install is
+answered after that publish, so with an ops key that takes more than 10 s to
+sign, the caller gets a timeout although the directory is installed:
+`directory installs N` of `certlease audit verify` on a fresh export shows
+whether it is.
+
+A `certlease` built from 03-03 up to the release before the statement
+refuses a log with statements: it says that a KRL's SHA-256 is not that of
+the KRL it re-derives, "(an entry omitted, added or pruned early?)". That
+is the older binary, not tampering; use a current one. A signer put back
+to an earlier release states nothing, and `certlease audit verify` accepts
+its KRLs and says so.
+
+The signer's publishing runs in its unit tests (`TestKRLStatesInstalled`).
+UNVERIFIED: this upgrade order on a real installation, and both statements
+about earlier releases, which are read from their code and not run.
+
 **Upgrading to a build with CA key generations (03-12).** The first
 writable open of `signer.db` by this build (`serve`, `install-bundle`,
 `ca-init`, `ca-rotate prepare` or `recover-revocations`) migrates it from

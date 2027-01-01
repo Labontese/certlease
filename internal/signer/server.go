@@ -140,8 +140,9 @@ func Listen(path string, gid int) (*net.UnixListener, error) {
 // bundle carries an installation ID publishes its first, empty KRL as the
 // first leaf the started signer writes, and a signer whose last publish is
 // at least an hour old publishes the next version; a restarted signer
-// with a fresher KRL publishes nothing. krlLoop repeats the check every
-// minute while serving.
+// with a fresher KRL publishes nothing when that KRL states what is
+// installed, and the next version otherwise (04-07b). krlLoop repeats the
+// check every minute while serving.
 //
 // The first start after an ops change (03-13c) publishes whatever the
 // last publish's age: when the bundle carries an installation ID and the
