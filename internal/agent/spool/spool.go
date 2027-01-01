@@ -46,7 +46,8 @@ const (
 	// each.
 	MaxBundle = 1 << 20
 	// MaxVersionsPerKind bounds how many versions of the bundle, policy
-	// and directory the applier reads from one spool capture (see Floor).
+	// and directory the applier reads from one spool capture (see Floor;
+	// State.StatedDirectory can be one directory more).
 	// A host further behind than that catches up over several applies,
 	// MaxVersionsPerKind versions at a time.
 	MaxVersionsPerKind = 64
@@ -365,6 +366,13 @@ func ListDir(dirfd int) ([]string, error) {
 // report. A recognised file that fails the open contract refuses the
 // whole capture.
 //
+// One read is apart from those rules (04-07b): the directory that the KRL's
+// statement names (State.StatedDirectory). Its version may be one Floor left
+// out, which stays listed as ignored. The KRL is parsed for this before
+// anything has verified it, and nothing about that read refuses the capture
+// or takes the second one below: a KRL, a comment or a file that does not do
+// leaves the field empty.
+//
 // A name the listing returned that is gone at its open (the fetcher's
 // prune, between the two) makes Read capture once more from a fresh
 // listing (F01 (03-08e), 03-08j): one fresh listing covers every kind the
@@ -443,19 +451,19 @@ func readOnce(dir string, floor Floor, listed func()) (State, []string, error) {
 	}
 	targets := map[string]map[uint64]Doc{"bundle": st.Bundles, "policy": st.Policies, "directory": st.Directories}
 	floors := map[string]uint64{"bundle": floor.Bundle, "policy": floor.Policy, "directory": floor.Directory}
+	complete := map[string][]uint64{}
 	for _, kind := range []string{"bundle", "policy", "directory"} {
-		var complete []uint64
 		for _, v := range docs[kind] {
 			base := kind + "-" + strconv.FormatUint(v, 10) + ".json"
 			if present[base+".sigs"] {
-				complete = append(complete, v)
+				complete[kind] = append(complete[kind], v)
 			} else {
 				ignored = append(ignored, base+" (no "+base+".sigs)")
 			}
 		}
-		take, more := pick(complete, floors[kind])
+		take, more := pick(complete[kind], floors[kind])
 		st.More = st.More || more
-		for _, v := range complete {
+		for _, v := range complete[kind] {
 			base := kind + "-" + strconv.FormatUint(v, 10) + ".json"
 			if !take[v] {
 				ignored = append(ignored, base+" (outside the versions read this time)")
@@ -504,8 +512,45 @@ func readOnce(dir string, floor Floor, listed func()) (State, []string, error) {
 		}
 		st.KRLs[v] = files
 		read = true
+		// The hint never costs the capture anything: its errors, ENOENT
+		// included (which would take readSpool's second capture), end here.
+		if stated, err := statedDirectory(fd, files.KRL, complete["directory"], st.Directories); err == nil {
+			st.StatedDirectory = stated
+		}
 	}
 	return st, ignored, nil
+}
+
+// statedDirectory is State.StatedDirectory for a capture whose KRL is krlFile
+// (04-07b): the directory that the KRL's statement names, when complete, the
+// versions the spool holds complete, has it (never version 0, which states
+// that none is installed). read are the directories the capture has read
+// already; one outside them is read here, by the name its number gives and
+// under the cap Cap gives that name. An error says why there is none: a KRL
+// that does not parse, a comment that is no statement or a file ReadFileAt
+// refuses or does not find.
+func statedDirectory(dirfd int, krlFile []byte, complete []uint64, read map[uint64]Doc) (VersionedDoc, error) {
+	parsed, err := krl.Parse(krlFile)
+	if err != nil {
+		return VersionedDoc{}, err
+	}
+	in, err := krl.ParseInstalled(parsed.Comment)
+	if err != nil || !slices.Contains(complete, in.DirectoryVersion) {
+		return VersionedDoc{}, err
+	}
+	stated := VersionedDoc{Version: in.DirectoryVersion}
+	if d, ok := read[stated.Version]; ok {
+		stated.Doc = d
+		return stated, nil
+	}
+	base := "directory-" + strconv.FormatUint(stated.Version, 10) + ".json"
+	if stated.Body, err = readCapped(dirfd, base); err != nil {
+		return VersionedDoc{}, err
+	}
+	if stated.Sigs, err = readCapped(dirfd, base+".sigs"); err != nil {
+		return VersionedDoc{}, err
+	}
+	return stated, nil
 }
 
 // pick is Floor's rule over the complete versions vs of one kind. more
