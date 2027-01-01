@@ -363,6 +363,32 @@ end-to-end test `TestEnrollApproveEndToEnd`
 (`audit_verify_counts_installs`), without the `runuser` wrapper that
 [signer-install.md](signer-install.md) uses on a real host.
 
+Its last line, `last KRL states the installed directory: yes (vN)`, says
+that the signer has published a KRL stating that version (04-07b). When it
+starts with `no`, the rest says why:
+
+- `no (it states directory vM)` or `no (it states that none is installed)`:
+  no KRL has been published since the install. Usually the publish after the
+  install failed: the signer logs that, and tries again every minute, so
+  export again after a minute. If the signer logged no failed publish (the
+  install itself may then have been answered with an error), restart it:
+  until then it works with the version before.
+- `no (it states nothing)`: the last KRL was published without the
+  statement. It revokes as usual. It is not retried every minute; the next
+  publish replaces it, at most an hour later. The signer's log gives the
+  reason with `the KRL does not state what is installed`, and the next
+  publish states nothing too while that reason stands: restart the signer
+  if the reason says so. A KRL too large with the statement stays without
+  it until enough of its entries have expired. A signer from before 04-07b
+  states nothing either: upgrade it.
+- `no (this log publishes no KRL)`: an installation without an installation
+  ID publishes no KRL. With one, no publish has succeeded yet: the signer
+  tries every minute and logs why it fails.
+
+The lines are printed in the `cmd/certlease` tests and the signer's publish
+after an install runs in its unit tests; UNVERIFIED end to end and on a real
+host.
+
 `<installation id>` is the ID on the ceremony transcript's Installation
 ID line (03-14c). On an installation whose trust bundle names no
 installation ID (pre-D-04; the homelab until 03-15), leave out

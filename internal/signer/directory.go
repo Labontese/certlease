@@ -139,7 +139,9 @@ func (s *Signer) setDirectoryLocked(ds directoryState) {
 // one transaction stores it and appends a directory_install leaf with the
 // document and its signatures, and only after COMMIT does the signer
 // switch to it and publish the Status snapshot (setDirectoryLocked,
-// 03-08i).
+// 03-08i). Then, before it answers, it publishes the KRL that states the
+// new directory (publishInstalledLocked, 04-07b); a failure there does not
+// fail the install.
 func (s *Signer) InstallDirectory(ctx context.Context, peer Peer, req *wire.InstallDirectoryRequest) (*wire.InstallDirectoryResponse, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -250,6 +252,7 @@ func (s *Signer) InstallDirectory(ctx context.Context, peer Peer, req *wire.Inst
 		"roles", len(d.Roles),
 		"uid", peer.UID,
 		"pid", peer.PID)
+	s.publishInstalledLocked(ctx)
 	return &wire.InstallDirectoryResponse{Version: d.Version, LeafIndex: leafIndex, SHA256: sum}, nil
 }
 

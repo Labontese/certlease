@@ -1361,8 +1361,9 @@ func probeTooLarge(t *testing.T, mode string) {
 }
 
 // probeEdgeFits: inside one transaction that is rolled back, the tuned
-// seed plus the new certificate's entry is exactly krl.MaxKRL bytes and
-// checkKRLFitsLocked accepts it; one byte more is krl_too_large.
+// seed plus the new certificate's entry is exactly krl.MaxKRL bytes with
+// the statement (04-07b) and checkKRLFitsLocked accepts it; one byte more
+// is krl_too_large.
 func probeEdgeFits(t *testing.T) {
 	e := newHostEnv(t, 90)
 	ctx := context.Background()
@@ -1371,12 +1372,20 @@ func probeEdgeFits(t *testing.T) {
 	_, _, last := e.counts()
 	extra := krl.Entry{Kind: krl.EntrySerial, CAKey: machine, Serial: max(uint64(at.UnixMicro()), last+1), ValidBefore: uint64(at.Unix()) + 86400} //nolint:gosec // G115: after 1970
 	tooLargeSeed(t, e, machine, 4176)
-	n := tuneToEdge(t, e, extra, at)
+	stored, err := e.db.LatestBundle(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comment, err := krl.NewInstalled(stored.Bundle, e.s.directoryVersion, e.s.directoryRaw).Comment()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := tuneToEdge(t, e, extra, at) - len(comment) // room for the statement
 	setTuning(t, e, n)
 	errRollback := errors.New("roll back")
 	e.s.mu.Lock()
 	defer e.s.mu.Unlock()
-	err := e.db.WithTx(ctx, func(tx *sql.Tx) error {
+	err = e.db.WithTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO revocation (kind, ca_key, key_id, request_id, leaf_index, revoked_at_us)
 			SELECT 'key_id', ca, key_id, zeroblob(16), 0, 1 FROM bulk`); err != nil {
 			return err

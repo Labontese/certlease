@@ -239,8 +239,10 @@ func TestTPMCARotation(t *testing.T) {
 
 	// 8. ca_init, bundle_install of v1, the first start's krl_publish, the
 	// generation-1 issuance, ca_generation, bundle_install of v2 and of v3,
-	// and the generation-2 issuance (a later start under an hour publishes
-	// no KRL, TestTPMRestartPersistence).
-	tpmAuditVerify(t, env, 8, 2)
+	// the krl_publish of the next start, which states the new bundle
+	// (04-07b), and the generation-2 issuance (a later start under an hour
+	// with nothing newly installed publishes no KRL,
+	// TestTPMRestartPersistence).
+	tpmAuditVerify(t, env, 9, 2)
 	t.Log("tpm rotation: generation 2 signs and generation 1's key and auth files are gone")
 }

@@ -90,12 +90,16 @@ func TestKRLStartupAndRepublish(t *testing.T) {
 	if want := uint64(clock.Now().Unix()); b0.KRLVersion != want || b0.IssuedAtSeconds != want { //nolint:gosec // G115: after 1970
 		t.Fatalf("first KRL version %d, issued_at %d; want both the publish time %d", b0.KRLVersion, b0.IssuedAtSeconds, want)
 	}
-	empty, err := krl.Encode(krl.Set{}, b0.KRLVersion, time.Unix(int64(b0.IssuedAtSeconds), 0)) //nolint:gosec // G115: a test time
+	stored, err := e.db.LatestBundle(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, err := krl.EncodeInstalled(krl.Set{}, b0.KRLVersion, time.Unix(int64(b0.IssuedAtSeconds), 0), krl.NewInstalled(stored.Bundle, 0, nil)) //nolint:gosec // G115: a test time
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := e.s.GetKRL(); string(got.KRL) != string(empty) {
-		t.Fatal("the first KRL is not the empty KRL")
+		t.Fatal("the first KRL is not the empty KRL that states no directory")
 	}
 
 	// A check 59 minutes later publishes nothing (the tick is received
