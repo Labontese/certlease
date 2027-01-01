@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -181,6 +182,38 @@ func keyRotSpool(t *testing.T, h *agentHost, st *wire.StatusResponse) {
 	}
 }
 
+// keyRotIntermediate waits for the intermediate generation of an apply
+// started on h while current named before, and returns it: current has
+// moved, and pending.json names what current names at step final, so that
+// the next swap is the final one. what starts a failure message.
+func keyRotIntermediate(t *testing.T, h *agentHost, what, before string) string {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for h.current(t) == before {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: current never moved to the intermediate generation", what)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mid := h.current(t)
+	// The marker names that intermediate, and moves to step final right
+	// after the swap.
+	for {
+		pending, err := os.ReadFile(filepath.Join(h.state, "pending.json"))
+		var m struct {
+			Intermediate uint64 `json:"intermediate"`
+			Step         string `json:"step"`
+		}
+		if err == nil && json.Unmarshal(pending, &m) == nil && "gen/"+strconv.FormatUint(m.Intermediate, 10) == mid && m.Step == "final" {
+			return mid
+		}
+		if time.Now().After(deadline) || h.current(t) != mid {
+			t.Fatalf("%s: while current names %s, pending.json = %s (%v); want that intermediate at step final", what, mid, pending, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
 // TestEmergencyCARotation (03-13, D-14, KEY-08, REVOKE-01) replaces a
 // compromised user CA key end to end, with the real binaries, a
 // certlease-server and two hosts whose sshd certlease-agent drives. The
@@ -190,9 +223,11 @@ func keyRotSpool(t *testing.T, h *agentHost, st *wire.StatusResponse) {
 // and, after one intermediate step of LoginGraceTime plus 30 s in which
 // neither key is trusted, accepts the new one. The retired key is then
 // revoked by key, and host B, which kept the old bundle, refuses the old
-// CA's certificate through the KRL alone. A next key then replaces the
-// fresh one with no wait, and the exported log verifies across all of it
-// (the e2e-keyrotation lane, 9.5p1 and 10.5p1).
+// CA's certificate through the KRL alone. A next key is then added through
+// one more intermediate step, in which host A has the new KRL and still
+// trusts the fresh key only; its promotion replaces the fresh key with no
+// wait, and the exported log verifies across all of it (the
+// e2e-keyrotation lane, 9.5p1 and 10.5p1).
 func TestEmergencyCARotation(t *testing.T) {
 	// 1. Setup: the server and a stoppable signer, the admin's CLI, the
 	// root, two hosts named in one directory, and c1 on both.
@@ -277,30 +312,7 @@ func TestEmergencyCARotation(t *testing.T) {
 	hA.refreshSpool(t)
 	before := hA.current(t)
 	run := hA.start(t)
-	deadline := time.Now().Add(15 * time.Second)
-	for hA.current(t) == before {
-		if time.Now().After(deadline) {
-			t.Fatal("step 4: current never moved to the intermediate generation")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	mid := hA.current(t)
-	// The marker names that intermediate, and moves to step final right
-	// after the swap: the next swap is the final one.
-	for {
-		pending, err := os.ReadFile(filepath.Join(hA.state, "pending.json"))
-		var m struct {
-			Intermediate uint64 `json:"intermediate"`
-			Step         string `json:"step"`
-		}
-		if err == nil && json.Unmarshal(pending, &m) == nil && "gen/"+strconv.FormatUint(m.Intermediate, 10) == mid && m.Step == "final" {
-			break
-		}
-		if time.Now().After(deadline) || hA.current(t) != mid {
-			t.Fatalf("step 4: while current names %s, pending.json = %s (%v); want that intermediate at step final", mid, pending, err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	mid := keyRotIntermediate(t, hA, "step 4", before)
 	// Neither user CA key is in the intermediate's user CA file.
 	if got := keyRotUserCALines(t, hA, gen1, gen2); len(got) != 0 {
 		t.Fatalf("step 4: while current names %s, live user CA lines of host A %q, want none", mid, got)
@@ -352,7 +364,8 @@ func TestEmergencyCARotation(t *testing.T) {
 	hA.wantAccepted(t, "step 7: c2 on host A after the KRL", c2, login)
 
 	// 8. The next-key replacement: ceremony 1 adds generation 3 as next,
-	// then an emergency promotes it, with no wait on host A.
+	// which host A takes through an intermediate step, then an emergency
+	// promotes it, with no wait on host A.
 	stop()
 	k3 := filepath.Join(keys, "user_g3")
 	sshKeygen(t, "-q", "-t", "ed25519", "-N", "", "-C", "user-g3", "-f", k3)
@@ -374,9 +387,38 @@ func TestEmergencyCARotation(t *testing.T) {
 		t.Fatalf("step 8: root sign and trust verify print the next line %d times, want once each:\n%s", n, out)
 	}
 	stop = keyRotInstall(t, sg, next3, "3")
+	// The new bundle brings a KRL with other bytes, since the KRL states the
+	// bundle, and the agent adds no access in the swap that changes the KRL.
 	hA.refreshSpool(t)
-	code, r, stderr = hA.apply(t)
-	if code != 0 || r.WaitedMS < int64(agentLoginGrace+30)*1000 || r.Intermediate != 0 || r.SelfTest != "pass" {
+	liveKRL := filepath.Join(hA.root, "etc", "ssh", "certlease", "current", "revoked.krl")
+	oldKRL, err := os.ReadFile(liveKRL) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	newKRL, err := signerclient.GetKRL(context.Background(), sg.Socket)
+	if err != nil {
+		t.Fatalf("step 8: %v", err)
+	}
+	before = hA.current(t)
+	run = hA.start(t)
+	mid = keyRotIntermediate(t, hA, "step 8", before)
+	midKRL, err := os.ReadFile(liveKRL) //nolint:gosec // test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(midKRL, oldKRL) || !bytes.Equal(midKRL, newKRL.KRL) {
+		t.Fatalf("step 8: while current names %s, the live KRL of host A is the one before this apply: %t, the signer's new one: %t, want false and true",
+			mid, bytes.Equal(midKRL, oldKRL), bytes.Equal(midKRL, newKRL.KRL))
+	}
+	if got := keyRotUserCALines(t, hA, gen1, gen2, gen3); len(got) != 1 || got[0] != gen2 {
+		t.Fatalf("step 8: while current names %s, live user CA lines of host A %q, want generation 2 only", mid, got)
+	}
+	hA.wantAccepted(t, "step 8: c2 while current names the intermediate", c2, login)
+	if got := hA.current(t); got != mid {
+		t.Fatalf("step 8: current moved from the intermediate %s to %s during its checks", mid, got)
+	}
+	code, r, stderr = run.finish(t)
+	if code != 0 || r.Intermediate == 0 || r.WaitedMS < int64(agentLoginGrace+30)*1000 || r.SelfTest != "pass" || r.Reloaded {
 		t.Fatalf("step 8: the next key on host A: exit %d, report %+v\nstderr:\n%s", code, r, stderr)
 	}
 	if got := keyRotUserCALines(t, hA, gen2, gen3); len(got) != 2 || got[0] != gen2 || got[1] != gen3 {
